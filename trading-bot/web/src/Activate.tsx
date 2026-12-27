@@ -12,12 +12,12 @@ const HEX64 = /^[0-9a-f]{64}$/i;
 function CoinBadge({ coin }: { coin: string }) { return <i className={`coinb ${coin}`} aria-hidden="true">{coin === 'BTC' ? '₿' : coin === 'USDT' ? 'T' : coin === 'USDC' ? '$' : coin[0]}</i>; }
 const netShort = (n: string) => n.replace(/^(TRC|BEP)/, '$1-');
 
-function Ring({ fraction, text, urgent }: { fraction: number; text: string; urgent: boolean }) {
-  const C = 2 * Math.PI * 30;
+function Timer({ fraction, text, urgent }: { fraction: number; text: string; urgent: boolean }) {
   return (
-    <div className={cx('ring-wrap', urgent && 'urgent')} role="timer" aria-label={`Time left to send: ${text}`}>
-      <svg viewBox="0 0 72 72" width="76" height="76" aria-hidden="true"><circle cx="36" cy="36" r="30" className="ring-bg" /><circle cx="36" cy="36" r="30" className="ring-fg" strokeDasharray={C} strokeDashoffset={C * (1 - Math.max(0, Math.min(1, fraction)))} /></svg>
-      <b>{text}</b>
+    <div className={cx('timer', urgent && 'urgent')}>
+      <div className="timer-top" role="timer" aria-label={`Time left to send: ${text}`}><b>{urgent ? 'Hurry, time is nearly up' : 'Time left to send'}</b><span className="t">{text}</span></div>
+      <div className="bar" aria-hidden="true"><i style={{ transform: `scaleX(${Math.max(0, Math.min(1, fraction))})` }} /></div>
+      <p>Your amount is locked until the timer ends. Already sent? Paste your transaction ID below.</p>
     </div>
   );
 }
@@ -25,7 +25,7 @@ function Ring({ fraction, text, urgent }: { fraction: number; text: string; urge
 function Phases({ at }: { at: 0 | 1 | 2 }) {
   return (
     <ol className="phases" aria-label="Payment progress">
-      {['Coin', 'Send', 'Verify'].map((t, i) => <li key={t} className={cx(i < at && 'done', i === at && 'now')} aria-current={i === at ? 'step' : undefined}><span>{i < at ? <Icon name="check" size={13} /> : i + 1}</span>{t}</li>)}
+      {['Coin', 'Send', 'Verify'].map((t, i) => <li key={t} className={cx(i < at && 'done', i === at && 'now')} aria-current={i === at ? 'step' : undefined}><span>{i < at ? <Icon name="check" size={12} /> : i + 1}</span>{t}</li>)}
     </ol>
   );
 }
@@ -72,7 +72,7 @@ export function Activate({ cfg, plans, existing, onPaid }: { cfg: Config; plans:
   useEffect(() => {
     if (!pay || !pay.address) { setQr(''); return; }
     const text = pay.coin === 'BTC' ? `bitcoin:${pay.address}?amount=${pay.cryptoAmount}` : pay.address;
-    QRCode.toDataURL(text, { margin: 1, width: 280, color: { dark: '#0A0B0F', light: '#FFFFFF' } }).then(setQr).catch(() => setQr(''));
+    QRCode.toDataURL(text, { margin: 1, width: 280, color: { dark: '#14171A', light: '#FFFFFF' } }).then(setQr).catch(() => setQr(''));
   }, [pay?.address, pay?.cryptoAmount, pay?.coin]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Live: the server pushes every change of this payment, so the bar and the status move the instant it happens.
@@ -152,61 +152,63 @@ export function Activate({ cfg, plans, existing, onPaid }: { cfg: Config; plans:
           {usable.length > 1 && (
             <div className="plans" role="radiogroup" aria-label="Plan">{usable.map((p) => <button key={p.id} role="radio" aria-checked={p.id === plan.id} className={cx('plan', p.id === plan.id && 'on')} onClick={() => setPlanId(p.id)}><b>{money(p.usd)}</b><span>{p.name}</span><small>{lengthWords(p.days)}</small></button>)}</div>
           )}
-          <div className="fee-card"><div><small>Activation fee</small><b>{money(plan.usd)}</b><span>{periodWords(plan.days)}</span></div><Icon name="shieldCheck" size={30} className="fee-ico" /></div>
+          <div className="fee-row"><small>Activation fee</small><div><b>{money(plan.usd)}</b><span>{periodWords(plan.days)}</span></div></div>
           {expired && <div className="note warn" role="status"><Icon name="clock" size={18} /><span>That payment request ran out of time. Choose again to get a new amount.</span></div>}
           {failed && <div className="note bad" role="alert"><Icon name="warn" size={18} /><span>{pay!.message || 'That payment did not go through.'} You can start a new one below.</span></div>}
           <fieldset className="pick"><legend>Pay with</legend>
-            <div className="coins" role="radiogroup" aria-label="Coin">{coins.map((c) => <button key={c} role="radio" aria-checked={c === coin} className={cx('coin-btn', c === coin && 'on')} onClick={() => setCoin(c)}><CoinBadge coin={c} /><b>{c}</b></button>)}</div>
+            <div className="coins" role="radiogroup" aria-label="Coin">{coins.map((c) => <button key={c} role="radio" aria-checked={c === coin} className={cx('opt', 'coin-btn', c === coin && 'on')} onClick={() => setCoin(c)}><b>{c}</b></button>)}</div>
           </fieldset>
           {networks.length > 1 && (
             <fieldset className="pick"><legend>Network</legend>
-              <div className="nets" role="radiogroup" aria-label="Network">{networks.map((n) => <button key={n.network} role="radio" aria-checked={n.network === network} className={cx('net-btn', n.network === network && 'on')} onClick={() => setNetwork(n.network)}><b>{netShort(n.network)}</b><small>{n.networkLabel}</small></button>)}</div>
+              <div className="nets" role="radiogroup" aria-label="Network">{networks.map((n) => <button key={n.network} role="radio" aria-checked={n.network === network} className={cx('net-btn', n.network === network && 'on')} onClick={() => setNetwork(n.network)}><span><b>{netShort(n.network)}</b><small>{n.networkLabel}</small></span></button>)}</div>
               <p className="hint"><Icon name="info" size={15} />Your wallet or exchange must send on this same network.</p>
             </fieldset>
           )}
           {coin === 'BTC' && <p className="hint"><Icon name="info" size={15} />The Bitcoin amount is worked out from the live price and locked for 60 minutes.</p>}
           {err && <div className="note bad" role="alert"><Icon name="warn" size={18} /><span>{err}</span></div>}
-          <button className="btn gold wide lg" disabled={busy} onClick={create}>{busy ? <><span className="spin dark" aria-hidden="true" />Getting your amount</> : `Pay with ${coin}${coin !== 'BTC' ? ' on ' + netShort(network) : ''}`}</button>
+          <button className="btn primary wide lg" disabled={busy} onClick={create}>{busy ? <><span className="spin" aria-hidden="true" />Getting your amount</> : `Pay with ${coin}${coin !== 'BTC' ? ' on ' + netShort(network) : ''}`}</button>
         </div>
       )}
 
       {phase === 1 && pay && (
         <div className="send">
-          <div className="timer-row">
-            <Ring fraction={left / total} text={mmss(left)} urgent={left < 5 * 60000} />
-            <p><b>{left < 5 * 60000 ? 'Hurry, time is nearly up' : 'Time left to send'}</b><span>Your amount is locked until the timer ends. Already sent? Paste your transaction ID below.</span></p>
-          </div>
+          <Timer fraction={left / total} text={mmss(left)} urgent={left < 5 * 60000} />
 
           <div className="amount-card">
             <small>Send exactly</small>
             <div className="amt" aria-label={`${pay.cryptoAmount} ${pay.coin}`}><span className="amt-n">{amountParts[0]}{amountParts[1] ? <><span className="dot-sep">.</span><em>{amountParts[1]}</em></> : null}</span><span className="amt-c"><CoinBadge coin={pay.coin || ''} />{pay.coin}</span></div>
             <p className="amt-note">{pay.coin === 'BTC' ? 'Send this exact amount, to the last digit.' : 'Include the cents. They are what lets us match this payment to you.'}</p>
-            <button className={cx('btn wide', copied === 'Amount' ? 'ok' : 'soft')} onClick={() => copy(pay.cryptoAmount || '', 'Amount')}><Icon name={copied === 'Amount' ? 'check' : 'copy'} size={18} />{copied === 'Amount' ? 'Amount copied' : 'Copy amount'}</button>
+            <button className={cx('btn', copied === 'Amount' ? 'ok' : '')} onClick={() => copy(pay.cryptoAmount || '', 'Amount')}><Icon name={copied === 'Amount' ? 'check' : 'copy'} size={16} />{copied === 'Amount' ? 'Amount copied' : 'Copy amount'}</button>
           </div>
 
           <div className="net-card" role="note">
-            <span className="net-pill"><CoinBadge coin={pay.coin || ''} />{pay.coin} on {pay.networkLabel}</span>
-            <p><Icon name="warn" size={18} /><span>Send only <b>{pay.coin}</b> on <b>{pay.networkLabel}</b>. Coins sent on a different network cannot be recovered.</span></p>
+            <Icon name="warn" size={18} />
+            <div><span className="net-pill">{pay.coin} on {pay.networkLabel}</span><div>Send only <b>{pay.coin}</b> on <b>{pay.networkLabel}</b>. Coins sent on a different network cannot be recovered.</div></div>
           </div>
 
           <div className="addr-card">
-            <div className="qr">{qr ? <img src={qr} alt={`QR code of the ${pay.networkLabel} address`} width={188} height={188} /> : <span className="shimmer sq" />}</div>
-            <p className="qr-cap">{pay.coin === 'BTC' ? 'Scan with a Bitcoin wallet. It fills in the address and amount.' : 'Scan to fill in the address. Then type the amount above.'}</p>
-            <small>Our address</small>
-            <code className="addr" tabIndex={0}>{pay.address}</code>
-            <button className={cx('btn wide', copied === 'Address' ? 'ok' : 'soft')} onClick={() => copy(pay.address || '', 'Address')}><Icon name={copied === 'Address' ? 'check' : 'copy'} size={18} />{copied === 'Address' ? 'Address copied' : 'Copy address'}</button>
+            <div className="addr-qr">
+              <div className="qr">{qr ? <img src={qr} alt={`QR code of the ${pay.networkLabel} address`} width={168} height={168} /> : <span className="shimmer sq" />}</div>
+              <p className="qr-cap">{pay.coin === 'BTC' ? 'Scan with a Bitcoin wallet. It fills in the address and amount.' : 'Scan to fill in the address. Then type the amount above.'}</p>
+            </div>
+            <div className="addr-info">
+              <small>Our address</small>
+              <code className="addr" tabIndex={0}>{pay.address}</code>
+              <dl className="dl-rows"><div><dt>Coin</dt><dd>{pay.coin}</dd></div><div><dt>Network</dt><dd>{pay.networkLabel}</dd></div><div><dt>Confirmations needed</dt><dd>{need}</dd></div></dl>
+              <button className={cx('btn', copied === 'Address' ? 'ok' : '')} onClick={() => copy(pay.address || '', 'Address')}><Icon name={copied === 'Address' ? 'check' : 'copy'} size={16} />{copied === 'Address' ? 'Address copied' : 'Copy address'}</button>
+            </div>
           </div>
 
           <form onSubmit={verify} className="tx-form" noValidate>
             <h3>Already sent it? Paste the transaction ID</h3>
             <p className="muted small">Find it in your wallet or exchange history. It may be called TxID, hash or transaction hash.</p>
             <div className={cx('tx-row', txErr && 'has-err')}>
-              <input id="txid" className="mono" value={txid} onChange={(e) => { setTxid(e.target.value); setTxErr(''); }} placeholder="Paste the transaction ID" aria-label="Transaction ID" aria-invalid={!!txErr} aria-describedby={txErr ? 'txid-err' : undefined} autoCapitalize="off" autoCorrect="off" spellCheck={false} />
-              {typeof navigator !== 'undefined' && !!navigator.clipboard?.readText && <button type="button" className="paste" onClick={pasteTx} aria-label="Paste from clipboard"><Icon name="paste" size={18} />Paste</button>}
+              <input id="txid" className="mono" value={txid} onChange={(e) => { setTxid(e.target.value); setTxErr(''); }} placeholder="Transaction ID" aria-label="Transaction ID" aria-invalid={!!txErr} aria-describedby={txErr ? 'txid-err' : undefined} autoCapitalize="off" autoCorrect="off" spellCheck={false} />
+              {typeof navigator !== 'undefined' && !!navigator.clipboard?.readText && <button type="button" className="paste" onClick={pasteTx} aria-label="Paste from clipboard"><Icon name="paste" size={16} />Paste</button>}
             </div>
             {txErr && <p className="field-err" id="txid-err" role="alert"><Icon name="warn" size={15} />{txErr}</p>}
             {err && <div className="note bad" role="alert"><Icon name="warn" size={18} /><span>{err}</span></div>}
-            <button className="btn gold wide lg" disabled={busy || !txid.trim()}>{busy ? <><span className="spin dark" aria-hidden="true" />Checking the network</> : 'Verify my payment'}</button>
+            <button className="btn primary wide lg" disabled={busy || !txid.trim()}>{busy ? <><span className="spin" aria-hidden="true" />Checking the network</> : 'Verify my payment'}</button>
           </form>
           <button className="link center-link" onClick={startOver}>Choose a different coin or network</button>
           <Next need={need} network={pay.networkLabel || ''} />
@@ -230,9 +232,9 @@ export function Activate({ cfg, plans, existing, onPaid }: { cfg: Config; plans:
           )}
           {err && <div className="note bad" role="alert"><Icon name="warn" size={18} /><span>{err}</span></div>}
           <div className="tx-mini"><small>Transaction ID</small><code>{pay.txid}</code></div>
-          <button className="btn soft wide" disabled={busy} onClick={() => verify()}>{busy ? <><span className="spin" aria-hidden="true" />Checking</> : 'Check now'}</button>
+          <button className="btn wide" disabled={busy} onClick={() => verify()}>{busy ? <><span className="spin" aria-hidden="true" />Checking</> : 'Check now'}</button>
           <details className="more">
-            <summary>Payment details<Icon name="chevron" size={18} /></summary>
+            <summary>Payment details<Icon name="chevron" size={16} /></summary>
             <dl><div><dt>Amount</dt><dd>{pay.cryptoAmount} {pay.coin}</dd></div><div><dt>Network</dt><dd>{pay.networkLabel}</dd></div><div><dt>Address</dt><dd className="mono breakall">{pay.address}</dd></div></dl>
           </details>
           <Next need={need} network={pay.networkLabel || ''} />

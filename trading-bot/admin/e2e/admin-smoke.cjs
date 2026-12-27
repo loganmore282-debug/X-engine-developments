@@ -46,7 +46,11 @@ const tronAddr = (hex) => { const p = Buffer.concat([Buffer.from([0x41]), Buffer
 
   // Settings: wallets, a test plan, a symbol
   await page.click('.tab[data-tab=settings]'); await page.waitForSelector('#save');
+  if (!(await page.isDisabled('#save'))) problems.push('Save should be disabled while nothing has changed');
   await page.fill('#brandName', 'Pip Pilot'); await page.check('#cryptoEnabled');
+  if (!/Unsaved changes/.test(await page.locator('#dirtyTxt').innerText()) || (await page.isDisabled('#save'))) problems.push('editing a setting should show "Unsaved changes" and enable Save');
+  await page.click('.tab[data-tab=dash]'); await page.waitForSelector('.dlg:has-text("Leave without saving")'); await page.keyboard.press('Escape'); await page.waitForSelector('.dlg', { state: 'detached' });
+  if (!(await page.isVisible('#save'))) problems.push('Escape on the leave-without-saving dialog should keep you on the settings page');
   await page.fill('#w_tron', 'T-not-an-address'); await page.click('#save'); await page.waitForSelector('.toast'); 
   if (!/valid TRON/.test(await page.locator('.toast').first().innerText())) problems.push('a bad TRON address should be refused with a clear message');
   await page.waitForTimeout(2800);

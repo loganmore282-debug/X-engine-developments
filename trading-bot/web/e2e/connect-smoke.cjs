@@ -53,7 +53,7 @@ const post = async (path, body, token) => { const r = await fetch(API + path, { 
   if (!(await page.locator('text=trading engine is not switched on yet').count())) problems.push('users should be told when the engine is not switched on');
   if (!(await page.locator('.feed').count())) problems.push('the activity feed should show');
   await page.waitForSelector('text=Start the bot'); await page.click('text=Start the bot');
-  await page.waitForSelector('text=Stop the bot').catch(() => problems.push('the bot should start')); await page.waitForSelector('.pill.ok >> text=Running').catch(() => problems.push('the pill should say Running')); await shot('14-bot-running');
+  await page.waitForSelector('text=Stop the bot').catch(() => problems.push('the bot should start')); await page.waitForSelector('.state.ok >> text=Running').catch(() => problems.push('the pill should say Running')); await shot('14-bot-running');
   // LIVE: an admin removes the plan; the open page moves to "Activate" by itself and the server has stopped the bot (not closed anything)
   await post('/admin/users/remove-sub', { id: uid }, A);
   await page.waitForSelector('text=Activate your account', { timeout: 10000 }).catch(() => problems.push('LIVE: when the plan is removed the open page should move to the Activate screen'));

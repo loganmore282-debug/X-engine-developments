@@ -59,7 +59,7 @@ export default function App() {
   function logout() { stopLive(); api('/auth/logout', {}).catch(() => {}); setToken(null); setUser(null); setFlash(''); toRoute(null); }
   function signedIn(u: User) { setUser(u); setFlash(''); history.replaceState(null, '', location.pathname + location.search); setRoute(null); window.scrollTo({ top: 0 }); }
 
-  if (!cfg || !ready) return <div className="splash" role="status" aria-label="Loading"><Logo name="" size={56} /></div>;
+  if (!cfg || !ready) return <div className="splash" role="status" aria-label="Loading"><Logo name="" size={48} /></div>;
   const visitor = !user; const onLanding = visitor && !route;
   return (
     <div className="app">
@@ -76,8 +76,8 @@ export default function App() {
             </nav>
           )}
           <div className="top-actions">
-            {user ? <><span className={`live-dot ${live ? 'on' : 'off'}`} role="status" aria-label={live ? 'Live updates: connected' : 'Live updates: reconnecting'} title={live ? 'Live updates: connected' : 'Reconnecting…'}><i aria-hidden="true" /><em aria-hidden="true">{live ? 'Live' : 'Offline'}</em></span><span className="who">{user.name.split(' ')[0]}</span><button className="btn ghost small" onClick={logout}>Log out</button></>
-              : <><button className="btn ghost small" onClick={() => toRoute('in')}>Sign in</button><button className="btn gold small" onClick={() => toRoute('up')}><span className="long">Create account</span><span className="short">Start</span></button></>}
+            {user ? <><span className={`live-dot ${live ? 'on' : 'off'}`} role="status" aria-label={live ? 'Live updates: connected' : 'Live updates: reconnecting'} title={live ? 'Live updates: connected' : 'Reconnecting…'}><i aria-hidden="true" /><em aria-hidden="true">{live ? 'Live' : 'Offline'}</em></span><span className="who">{user.name.split(' ')[0]}</span><button className="btn ghost sm" onClick={logout}>Log out</button></>
+              : <><button className="btn ghost sm" onClick={() => toRoute('in')}>Sign in</button><button className="btn primary sm" onClick={() => toRoute('up')}><span className="long">Create account</span><span className="short">Sign up</span></button></>}
           </div>
         </div>
       </header>

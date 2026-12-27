@@ -9,123 +9,446 @@
   connect-src
   http://localhost:4100
   ; base-uri 'none'; form-action 'none'">
-<meta name="theme-color" content="#0a0b0f">
+<meta name="theme-color" content="#0b0d10">
 <title>Pip Pilot · Admin</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%2312141A'/%3E%3Crect x='15' y='20' width='10' height='24' rx='3' fill='%23F2B84B'/%3E%3Crect x='27' y='14' width='10' height='24' rx='3' fill='%233DDC97'/%3E%3Crect x='39' y='22' width='10' height='18' rx='3' fill='%23F2B84B'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23111419'/%3E%3Crect x='15' y='22' width='9' height='22' rx='2' fill='%233DA9C9'/%3E%3Crect x='27.5' y='14' width='9' height='26' rx='2' fill='%2358B9D6'/%3E%3Crect x='40' y='24' width='9' height='16' rx='2' fill='%233DA9C9'/%3E%3C/svg%3E">
 <style>
-:root { --bg:#0a0b0f; --s1:#12141a; --s2:#181b23; --line:#252a35; --text:#edeff3; --muted:#8d95a6; --gold:#f2b84b; --mint:#3ddc97; --coral:#ff6b6b; --azure:#5aa9ff; --ease:cubic-bezier(.22,1,.36,1); color-scheme: dark; }
-* { box-sizing: border-box; }
-html, body { margin:0; background:var(--bg); color:var(--text); font:400 15px/1.5 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; -webkit-font-smoothing:antialiased; }
-button, input, select { font:inherit; color:inherit; }
-button { cursor:pointer; }
-h1,h2,h3,h4 { margin:0; font-weight:700; letter-spacing:-.01em; }
-.hide { display:none !important; } .muted { color:var(--muted); } .small { font-size:13px; } .mono { font-family:ui-monospace,Menlo,monospace; font-size:13px; word-break:break-all; }
-:focus-visible { outline:2px solid var(--gold); outline-offset:2px; }
+/* ───────────────────────────────────────────────────────────────
+   THEME: change the colours here and nowhere else.
+   Surfaces are a neutral graphite scale; ONE accent; status colours
+   (ok / warn / bad) are used only to show status.
+   ─────────────────────────────────────────────────────────────── */
+:root {
+  --bg:#0b0d10; --surface:#111419; --raised:#171b21; --sunken:#0e1115;
+  --line:#232830; --line-2:#2f3640;
+  --text:#e8eaed; --text-2:#b4bac3; --muted:#8b929c; --faint:#7b838e;
 
-/* sign in */
-.login { min-height:100dvh; display:grid; place-items:center; padding:20px; }
-.login-card { width:100%; max-width:380px; background:var(--s1); border:1px solid var(--line); border-radius:22px; padding:26px; display:grid; gap:14px; }
-.login-card h1 { font-size:24px; } .brand { display:flex; align-items:center; gap:10px; font-weight:700; font-size:18px; }
-label { display:grid; gap:6px; font-size:13px; color:#c3c9d6; font-weight:500; }
-input, select { width:100%; height:46px; padding:0 12px; border-radius:12px; border:1px solid var(--line); background:#0d0f14; }
-input:focus, select:focus { outline:0; border-color:var(--gold); box-shadow:0 0 0 4px rgba(242,184,75,.13); }
-input[type=checkbox] { width:20px; height:20px; accent-color:var(--gold); }
-.btn { height:44px; padding:0 18px; border-radius:12px; border:1px solid var(--line); background:var(--s2); font-weight:600; transition:transform .15s var(--ease), opacity .2s; }
-.btn:hover { transform:translateY(-1px); } .btn:active { transform:scale(.98); } .btn:disabled { opacity:.5; cursor:default; }
-.btn.gold { background:linear-gradient(180deg,#f6c564,#e9a82f); color:#1a1203; border-color:transparent; }
-.btn.red { background:rgba(255,107,107,.12); color:#ff9b9b; border-color:rgba(255,107,107,.35); }
-.btn.green { background:rgba(61,220,151,.12); color:var(--mint); border-color:rgba(61,220,151,.35); }
-.btn.sm { height:36px; padding:0 12px; font-size:13px; border-radius:10px; }
-.err { color:#ff9b9b; font-size:13.5px; min-height:20px; }
+  --accent:#3da9c9; --accent-hover:#58b9d6; --accent-ink:#04141b; --accent-text:#6cc3de; --accent-soft:rgba(61,169,201,.12);
+  --ok:#3fb27f;   --ok-text:#5cc796;   --ok-soft:rgba(63,178,127,.12);
+  --warn:#d9a13b; --warn-text:#e3b45d; --warn-soft:rgba(217,161,59,.12);
+  --bad:#e5645d;  --bad-text:#f08a84;  --bad-soft:rgba(229,100,93,.12); --bad-solid:#c9423b;
 
-/* shell */
-.shell { display:grid; grid-template-columns:220px 1fr; min-height:100dvh; }
-.side { position:sticky; top:0; height:100dvh; padding:18px 12px; border-right:1px solid var(--line); display:flex; flex-direction:column; gap:6px; background:#0c0e13; }
-.side .brand { padding:6px 10px 14px; }
-.side button.tab { text-align:left; background:none; border:0; padding:11px 12px; border-radius:12px; color:var(--muted); font-weight:600; display:flex; justify-content:space-between; align-items:center; }
-.side button.tab.on { background:var(--s2); color:var(--text); }
-.badge { white-space:nowrap; background:var(--gold); color:#1a1203; border-radius:999px; font-size:11.5px; padding:1px 8px; font-weight:700; }
-.side .grow { flex:1; }
-.live { display:flex; align-items:center; gap:8px; padding:8px 12px; color:var(--muted); font-size:13px; }
-.live i { width:9px; height:9px; border-radius:50%; background:#555; flex:none; } .live.on i { background:var(--mint); box-shadow:0 0 0 0 rgba(61,220,151,.6); animation:ping 2s infinite; }
-@keyframes ping { 70% { box-shadow:0 0 0 8px rgba(61,220,151,0); } 100% { box-shadow:0 0 0 0 rgba(61,220,151,0); } }
-main { padding:22px clamp(14px,3vw,34px) 60px; max-width:1100px; width:100%; }
-.bar { display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:18px; flex-wrap:wrap; } .bar h2 { font-size:24px; }
-@media (max-width:820px) {
-  .shell { grid-template-columns:1fr; grid-template-rows:auto 1fr; }
-  .side { position:sticky; top:0; z-index:30; height:auto; flex-direction:row; overflow-x:auto; padding:8px; border-right:0; border-bottom:1px solid var(--line); gap:4px; }
-  .side .brand, .side .grow, .live span { display:none; } .side button.tab { white-space:nowrap; padding:9px 12px; flex:none; align-self:center; gap:8px; }
+  --r:6px; --r-lg:8px;
+  --font:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+
+  --side-w:232px; --top:0px; --nav-h:60px; --pad:32px;
+  --sab:env(safe-area-inset-bottom,0px); --sat:env(safe-area-inset-top,0px);
+  color-scheme:dark;
 }
 
-/* cards and lists */
-.cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px; margin-bottom:18px; }
-.card { background:var(--s1); border:1px solid var(--line); border-radius:16px; padding:16px; }
-.card small { color:var(--muted); display:block; font-size:12.5px; } .card b { font-size:26px; display:block; margin-top:2px; font-variant-numeric:tabular-nums; } .card .sub { font-size:12.5px; color:var(--muted); }
-.panel { background:var(--s1); border:1px solid var(--line); border-radius:18px; padding:18px; margin-bottom:16px; }
-.panel h3 { font-size:17px; margin-bottom:12px; }
-.rows { display:grid; }
-.row { display:grid; grid-template-columns:1fr auto; gap:10px; align-items:center; padding:13px 0; border-top:1px solid var(--line); }
-.row:first-child { border-top:0; } .row b { display:block; } .row small { color:var(--muted); display:block; }
-.row .acts { display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end; }
-.pill { display:inline-block; font-size:12px; font-weight:700; padding:3px 10px; border-radius:999px; background:var(--s2); color:var(--muted); }
-.pill.paid, .pill.active { background:rgba(61,220,151,.12); color:var(--mint); } .pill.failed, .pill.expired, .pill.banned { background:rgba(255,107,107,.12); color:var(--coral); } .pill.pending, .pill.confirming, .pill.review { background:rgba(242,184,75,.12); color:var(--gold); }
-.filters { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px; }
-.filters button { height:36px; padding:0 14px; border-radius:999px; background:var(--s2); border:1px solid var(--line); font-weight:600; font-size:13px; }
-.filters button.on { border-color:var(--gold); color:var(--gold); }
-.search { display:flex; gap:8px; margin-bottom:12px; } .search input { flex:1; }
-.pager { display:flex; justify-content:center; gap:10px; align-items:center; margin-top:12px; }
-.note { padding:10px 12px; border-radius:12px; font-size:13.5px; background:rgba(242,184,75,.09); border:1px solid rgba(242,184,75,.28); color:#f3cd82; margin:8px 0; }
-.note.bad { background:rgba(255,107,107,.09); border-color:rgba(255,107,107,.3); color:#ff9b9b; }
-.kv { display:grid; grid-template-columns:130px 1fr; gap:6px 12px; font-size:14px; } .kv span:nth-child(odd) { color:var(--muted); }
-a { color:var(--gold); }
+/* ── base ── */
+* { box-sizing:border-box; }
+html { -webkit-text-size-adjust:100%; scroll-padding-top:120px; scroll-padding-bottom:140px; }
+html, body { margin:0; background:var(--bg); color:var(--text); font:400 14px/1.5 var(--font); -webkit-font-smoothing:antialiased; }
+button, input, select, textarea { font:inherit; color:inherit; }
+button { cursor:pointer; }
+h1, h2, h3, h4 { margin:0; font-weight:600; letter-spacing:-.005em; }
+p { margin:0; }
+small { font-size:13px; }
+a { color:var(--accent-text); }
+.hide { display:none !important; }
+.muted { color:var(--muted); } .small { font-size:13px; }
+.mono { font-family:var(--mono); font-size:13px; font-variant-numeric:tabular-nums; }
+.num { font-variant-numeric:tabular-nums; }
+.sr { position:absolute; width:1px; height:1px; margin:-1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; border:0; padding:0; }
+:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+::selection { background:rgba(61,169,201,.35); }
+.ic { width:16px; height:16px; flex:none; fill:none; stroke:currentColor; stroke-width:1.75; stroke-linecap:round; stroke-linejoin:round; }
 
-/* settings forms */
-.fgrid { display:grid; grid-template-columns:repeat(auto-fit,minmax(230px,1fr)); gap:12px; }
-.switch { display:flex; align-items:center; gap:10px; padding:10px 0; font-size:14.5px; color:var(--text); }
-.edrow { display:grid; grid-template-columns:repeat(auto-fit,minmax(90px,1fr)); gap:8px; align-items:end; padding:10px; border:1px solid var(--line); border-radius:14px; margin-bottom:8px; background:#0e1015; }
-.edrow.sym { grid-template-columns:90px 1fr 100px auto auto; } .edrow.plan { grid-template-columns:70px 1fr 90px 100px 80px auto auto; }
-@media (max-width:640px) { .edrow.sym, .edrow.plan { grid-template-columns:1fr 1fr; } .kv { grid-template-columns:1fr; } .row { grid-template-columns:1fr; gap:8px; } .row .acts { justify-content:flex-start; } }
+/* ── form controls ── */
+label { display:grid; align-content:start; gap:6px; font-size:13px; font-weight:500; color:var(--text-2); }
+label .hint, .hint { font-weight:400; font-size:12px; color:var(--muted); line-height:1.45; }
+input:not([type=checkbox]), select, textarea { width:100%; min-height:36px; padding:0 12px; border-radius:var(--r); border:1px solid var(--line-2); background:var(--sunken); color:var(--text); font-size:14px; font-weight:400; transition:border-color .12s, box-shadow .12s; }
+textarea { padding:10px 12px; min-height:128px; resize:vertical; line-height:1.5; }
+select { appearance:none; -webkit-appearance:none; padding-right:34px; background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238b929c' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E"); background-repeat:no-repeat; background-position:right 12px center; }
+input::placeholder, textarea::placeholder { color:var(--faint); }
+input:hover:not(:focus):not([type=checkbox]), select:hover:not(:focus), textarea:hover:not(:focus) { border-color:#3a434f; }
+input:not([type=checkbox]):focus, select:focus, textarea:focus { outline:0; border-color:var(--accent); box-shadow:0 0 0 3px var(--accent-soft); }
+input.mono, textarea.mono { font-size:13px; }
+input[type=number] { font-variant-numeric:tabular-nums; }
 
-/* modal + toast */
-.veil { position:fixed; inset:0; background:rgba(0,0,0,.6); backdrop-filter:blur(3px); display:flex; align-items:flex-end; justify-content:center; z-index:60; animation:fade .2s; }
-.dlg { width:100%; max-width:520px; max-height:90dvh; overflow:auto; background:var(--s1); border:1px solid var(--line); border-radius:22px 22px 0 0; padding:20px; animation:up .35s var(--ease); }
-@media (min-width:700px) { .veil { align-items:center; } .dlg { border-radius:22px; } }
-.dlg h3 { margin-bottom:10px; } .dlg .acts { display:flex; gap:8px; flex-wrap:wrap; margin-top:14px; }
-.toast { position:fixed; left:50%; bottom:22px; transform:translateX(-50%); background:#232734; border:1px solid var(--line); padding:11px 18px; border-radius:14px; z-index:80; animation:up .3s var(--ease); max-width:90vw; }
-@keyframes fade { from { opacity:0 } } @keyframes up { from { opacity:0; transform:translate(var(--tx,0),16px) } }
-.toast { --tx:-50%; }
-@media (prefers-reduced-motion:reduce) { * { animation-duration:.001ms !important; transition-duration:.001ms !important; } }
+/* toggle switch: the checkbox itself, so ids, .check() and .isChecked() keep working */
+input[type=checkbox] { appearance:none; -webkit-appearance:none; flex:none; width:40px; height:24px; margin:0; padding:0; position:relative; border-radius:999px; border:1px solid var(--line-2); background:var(--raised); cursor:pointer; transition:background .15s, border-color .15s; }
+input[type=checkbox]::before { content:""; position:absolute; top:2px; left:2px; width:18px; height:18px; border-radius:50%; background:var(--muted); transition:transform .15s, background .15s; }
+input[type=checkbox]:checked { background:var(--accent); border-color:var(--accent); }
+input[type=checkbox]:checked::before { transform:translateX(16px); background:#fff; }
+.sw-danger input[type=checkbox]:checked { background:var(--bad-solid); border-color:var(--bad-solid); }
+input[type=checkbox]:disabled { opacity:.5; cursor:default; }
+.switch { display:flex; align-items:center; justify-content:space-between; gap:16px; min-height:44px; padding:12px 0; cursor:pointer; color:var(--text); font-size:14px; font-weight:400; }
+.sw-copy { display:grid; gap:2px; min-width:0; }
+.sw-copy b { font-weight:500; }
+.sw-copy small { color:var(--muted); font-size:13px; line-height:1.45; }
+.switch + .switch, .switch + .fgrid, .fgrid + .switch, .fgrid + .fgrid, .switch + .note { margin-top:0; }
+
+/* ── buttons ── */
+.btn { display:inline-flex; align-items:center; justify-content:center; gap:8px; height:36px; padding:0 14px; border-radius:var(--r); border:1px solid var(--line-2); background:var(--raised); color:var(--text); font-size:14px; font-weight:500; line-height:1; text-decoration:none; white-space:nowrap; transition:background .12s, border-color .12s, color .12s; }
+.btn:hover { background:#1d222a; border-color:#3a434f; }
+.btn:active { background:#14181d; }
+.btn:disabled { opacity:.45; cursor:default; pointer-events:none; }
+.btn.primary:disabled { opacity:1; background:var(--raised); border-color:var(--line-2); color:var(--faint); }
+.btn.primary { background:var(--accent); border-color:var(--accent); color:var(--accent-ink); font-weight:600; }
+.btn.primary:hover { background:var(--accent-hover); border-color:var(--accent-hover); }
+.btn.ghost { background:transparent; border-color:transparent; color:var(--text-2); }
+.btn.ghost:hover { background:var(--raised); color:var(--text); }
+.btn.danger { background:transparent; border-color:rgba(229,100,93,.45); color:var(--bad-text); }
+.btn.danger:hover { background:var(--bad-soft); border-color:var(--bad); }
+.btn.danger-solid { background:var(--bad-solid); border-color:var(--bad-solid); color:#fff; font-weight:600; }
+.btn.danger-solid:hover { background:#d44d46; border-color:#d44d46; }
+.btn.sm { height:30px; padding:0 10px; font-size:13px; }
+.btn.icon { width:30px; padding:0; }
+.btn.block { width:100%; }
+.btn.full { width:100%; height:40px; }
+
+/* ── sign in ── */
+.login { min-height:100dvh; display:grid; place-items:center; padding:24px; }
+.login-card { width:100%; max-width:380px; display:grid; gap:16px; padding:28px; background:var(--surface); border:1px solid var(--line); border-radius:10px; }
+.login-brand { display:flex; align-items:center; gap:12px; }
+.login-brand b { display:block; font-size:16px; font-weight:600; line-height:1.2; } .login-brand small { color:var(--muted); font-size:13px; }
+.login-card h1 { font-size:20px; margin-top:8px; }
+.login-card .lead { color:var(--muted); font-size:13px; margin-top:-8px; }
+.err { display:flex; align-items:flex-start; gap:8px; padding:10px 12px; border-radius:var(--r); background:var(--bad-soft); border:1px solid rgba(229,100,93,.35); color:var(--bad-text); font-size:13px; }
+.err:empty { display:none; }
+.err::before { content:""; flex:none; width:6px; height:6px; margin-top:7px; border-radius:50%; background:var(--bad); }
+
+/* ── app shell (desktop) ── */
+.shell { display:grid; grid-template-columns:var(--side-w) minmax(0,1fr); min-height:100dvh; }
+.side { position:sticky; top:0; height:100dvh; display:flex; flex-direction:column; gap:16px; padding:16px 12px; background:var(--surface); border-right:1px solid var(--line); }
+.brand { display:flex; align-items:center; gap:10px; padding:4px 8px; min-width:0; }
+.brand .b-name { display:grid; line-height:1.2; font-weight:600; font-size:14px; white-space:nowrap; }
+.brand .b-name small { color:var(--muted); font-weight:400; font-size:12px; }
+.nav { display:flex; flex-direction:column; gap:2px; flex:1; }
+.tab { position:relative; display:flex; align-items:center; gap:10px; width:100%; height:36px; padding:0 10px; border:0; border-radius:var(--r); background:transparent; color:var(--text-2); font-size:14px; font-weight:500; text-align:left; }
+.tab:hover { background:var(--raised); color:var(--text); }
+.tab.on { background:var(--raised); color:var(--text); }
+.tab.on::before { content:""; position:absolute; left:-12px; top:7px; bottom:7px; width:2px; border-radius:0 2px 2px 0; background:var(--accent); }
+.tab.on .ic { color:var(--accent-text); }
+.tab .t { flex:1; }
+.count { min-width:20px; padding:1px 6px; border-radius:999px; background:var(--warn); color:#1a1203; font-size:12px; font-weight:700; line-height:1.4; text-align:center; font-variant-numeric:tabular-nums; }
+.side-foot { display:grid; gap:4px; padding-top:12px; border-top:1px solid var(--line); }
+.live { display:flex; align-items:center; gap:8px; padding:6px 10px; font-size:13px; color:var(--muted); min-width:0; }
+.live i { flex:none; width:8px; height:8px; border-radius:50%; background:#5a626d; }
+.live.on { color:var(--text-2); } .live.on i { background:var(--ok); }
+.signout { color:var(--muted); }
+.content { min-width:0; }
+#view { width:100%; max-width:1240px; margin:0 auto; padding:28px var(--pad) 96px; }
+
+.phead { display:grid; grid-template-columns:minmax(0,1fr) auto; grid-template-areas:"h a" "p a"; column-gap:16px; align-items:center; margin-bottom:24px; }
+.phead h1 { grid-area:h; font-size:20px; line-height:28px; }
+.phead p { grid-area:p; margin-top:2px; max-width:80ch; font-size:13px; color:var(--muted); }
+.pacts { grid-area:a; display:flex; align-items:center; gap:8px; }
+
+/* ── stat cards ── */
+.cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:16px; }
+.card { display:grid; align-content:start; gap:2px; padding:16px; background:var(--surface); border:1px solid var(--line); border-radius:var(--r-lg); min-width:0; }
+.card .lab { font-size:13px; color:var(--muted); }
+.card b { display:block; margin-top:6px; font-size:28px; line-height:34px; font-weight:600; letter-spacing:-.02em; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.card .sub { font-size:13px; color:var(--muted); font-variant-numeric:tabular-nums; }
+.card .sub.ok { color:var(--ok-text); } .card .sub.warn { color:var(--warn-text); }
+.sec-t { display:flex; align-items:baseline; justify-content:space-between; gap:12px; margin:32px 0 12px; }
+.sec-t h2 { font-size:14px; } .sec-t span { font-size:13px; color:var(--muted); }
+.sec-t:first-child { margin-top:0; }
+.sec-t .btn { margin:-6px -10px -6px 0; }
+
+/* ── status badge: dot + text ── */
+.st { display:inline-flex; align-items:center; gap:6px; font-size:13px; font-weight:500; color:var(--text-2); white-space:nowrap; }
+.st i { width:7px; height:7px; border-radius:50%; background:#5a626d; flex:none; }
+.st.ok { color:var(--ok-text); } .st.ok i { background:var(--ok); }
+.st.warn { color:var(--warn-text); } .st.warn i { background:var(--warn); }
+.st.bad { color:var(--bad-text); } .st.bad i { background:var(--bad); }
+
+/* ── tabs, toolbar, data table ── */
+.tabs { display:flex; gap:4px; margin-bottom:16px; overflow-x:auto; border-bottom:1px solid var(--line); scrollbar-width:none; }
+.tabs::-webkit-scrollbar { display:none; }
+.tabs button { flex:none; height:40px; padding:0 12px; margin-bottom:-1px; background:none; border:0; border-bottom:2px solid transparent; color:var(--muted); font-size:14px; font-weight:500; white-space:nowrap; }
+.tabs button:first-child, .jump button:first-child { padding-left:0; }
+.tabs button:hover { color:var(--text); }
+.tabs button.on { color:var(--text); border-bottom-color:var(--accent); }
+.tabs button:focus-visible { outline-offset:-2px; border-radius:var(--r); }
+.toolbar { display:flex; gap:8px; margin-bottom:16px; }
+.toolbar .sbox { position:relative; flex:1; max-width:380px; }
+.toolbar .sbox .ic { position:absolute; left:12px; top:50%; transform:translateY(-50%); color:var(--muted); pointer-events:none; }
+.toolbar .sbox input { padding-left:36px; }
+
+.tcard { background:var(--surface); border:1px solid var(--line); border-radius:var(--r-lg); overflow:clip; }
+.t { width:100%; border-collapse:separate; border-spacing:0; }
+.t th { position:sticky; top:var(--top); z-index:2; padding:10px 16px; background:var(--raised); box-shadow:inset 0 -1px 0 var(--line); text-align:left; font-size:12px; font-weight:500; color:var(--muted); white-space:nowrap; }
+.t td { padding:12px 16px; border-top:1px solid var(--line); vertical-align:middle; font-size:14px; }
+.t thead + tbody > tr:first-child > td { border-top:0; }
+.t td.num, .t th.num { text-align:right; }
+.t tr.row:hover > td, .t tbody.row:hover td { background:rgba(255,255,255,.02); }
+.t tr.clickable { cursor:pointer; }
+.t .who { display:grid; gap:1px; min-width:0; }
+.t .who b { font-weight:500; overflow-wrap:anywhere; }
+.t .sub { font-size:13px; color:var(--muted); }
+.t tbody.row.review tr:first-child td:first-child { box-shadow:inset 2px 0 0 var(--warn); }
+.t tbody.row tr + tr td { border-top:0; padding-top:0; }
+.t tbody.row tr:has(+ tr) td { padding-bottom:10px; }
+.t .c-amt { font-weight:600; white-space:nowrap; }
+.t .c-acts .acts { display:flex; gap:6px; justify-content:flex-end; flex-wrap:wrap; }
+.t .c-acts .btn[data-act=recheck] { order:-1; }
+.t .tx { display:flex; align-items:center; gap:6px; }
+.t .tx code { font-family:var(--mono); font-size:12.5px; color:var(--text-2); }
+.t .bl { display:none; }
+.t .ml { display:none; }
+.t .chips { display:flex; flex-wrap:wrap; gap:4px 6px; }
+.chip { display:inline-flex; gap:6px; padding:1px 8px; border-radius:4px; background:var(--raised); border:1px solid var(--line); font-size:12.5px; color:var(--text-2); max-width:100%; overflow-wrap:anywhere; }
+.chip .k { color:var(--muted); }
+.callout { display:flex; gap:8px; align-items:flex-start; padding:8px 12px; border-radius:var(--r); font-size:13px; line-height:1.45; }
+.callout .ic { margin-top:2px; }
+.callout.warn { background:var(--warn-soft); color:var(--warn-text); }
+.callout.bad { background:var(--bad-soft); color:var(--bad-text); }
+.callout.plain { background:var(--raised); color:var(--text-2); }
+.tfoot { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px 16px; border-top:1px solid var(--line); font-size:13px; color:var(--muted); }
+.tfoot .pg { display:flex; gap:8px; }
+
+.empty { display:grid; justify-items:center; gap:8px; padding:56px 24px; text-align:center; }
+.empty .eico { display:grid; place-items:center; width:40px; height:40px; border-radius:var(--r-lg); background:var(--raised); border:1px solid var(--line); color:var(--muted); }
+.empty .eico .ic { width:20px; height:20px; }
+.empty b { font-weight:600; font-size:14px; } .empty p { max-width:44ch; font-size:13px; color:var(--muted); }
+
+.feed { list-style:none; margin:0; padding:0; }
+.feed li { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px 16px; padding:12px 16px; border-top:1px solid var(--line); }
+.feed li:first-child { border-top:0; }
+.feed .a { font-weight:500; overflow-wrap:anywhere; } .feed .d { grid-column:1; } .feed time { grid-row:1; grid-column:2; font-size:13px; color:var(--muted); white-space:nowrap; font-variant-numeric:tabular-nums; }
+
+/* ── notes ── */
+.note { display:flex; gap:10px; padding:10px 12px; border-radius:var(--r); background:var(--raised); border:1px solid var(--line); border-left:2px solid var(--accent); font-size:13px; color:var(--text-2); line-height:1.5; }
+.note.warn { border-left-color:var(--warn); } .note.bad { border-left-color:var(--bad); color:var(--bad-text); }
+
+/* ── settings ── */
+.jump { position:sticky; top:var(--top); z-index:20; display:flex; gap:4px; margin:-8px 0 24px; padding-top:8px; background:var(--bg); border-bottom:1px solid var(--line); overflow-x:auto; scrollbar-width:none; }
+.jump::-webkit-scrollbar { display:none; }
+.jump button { flex:none; height:36px; padding:0 12px; margin-bottom:-1px; background:none; border:0; border-bottom:2px solid transparent; color:var(--muted); font-size:14px; font-weight:500; }
+.jump button:hover { color:var(--text); }
+.group { scroll-margin-top:calc(var(--top) + 56px); }
+.group + .group { margin-top:16px; }
+.group-t { display:flex; align-items:center; gap:12px; margin:8px 0 4px; font-size:12px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; color:var(--accent-text); }
+.group-t::after { content:""; flex:1; height:1px; background:var(--line); }
+.sect { display:grid; grid-template-columns:240px minmax(0,1fr); gap:16px 40px; padding:24px 0; border-bottom:1px solid var(--line); }
+.group > .sect:last-child { border-bottom:0; }
+.sect-h h3 { font-size:14px; line-height:20px; }
+.sect-h p { margin-top:4px; font-size:13px; color:var(--muted); line-height:1.5; }
+.box { container-type:inline-size; display:grid; gap:0; padding:4px 20px; background:var(--surface); border:1px solid var(--line); border-radius:var(--r-lg); align-content:start; }
+.box > * { padding:16px 0; border-top:1px solid var(--line); }
+.box > *:first-child { border-top:0; }
+.box > .switch { padding:12px 0; }
+.box > .note { padding:10px 12px; margin:16px 0; border-top:1px solid var(--line); border-left:2px solid var(--accent); }
+.box > .note.warn { border-left-color:var(--warn); }
+.box > .note:first-child { margin-top:16px; }
+.fgrid { display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:16px; }
+.fgrid.one { grid-template-columns:1fr; }
+.fgrid.three { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.sub-h { display:grid; gap:2px; padding-bottom:0 !important; border-top:1px solid var(--line); }
+.sub-h b { font-size:13px; font-weight:600; } .sub-h span { font-size:13px; color:var(--muted); }
+.inline { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+.status-line { display:flex; align-items:center; gap:10px; padding:10px 12px; border-radius:var(--r); background:var(--sunken); border:1px solid var(--line); font-size:13px; color:var(--text-2); }
+.status-line::before { content:""; flex:none; width:8px; height:8px; border-radius:50%; background:#5a626d; }
+.status-line[data-state=on]::before { background:var(--ok); } .status-line[data-state=off]::before { background:var(--warn); }
+.test-out { font-size:13px; color:var(--muted); } .test-out.ok { color:var(--ok-text); } .test-out.bad { color:var(--bad-text); }
+.news { display:grid; gap:12px; font-size:13px; color:var(--muted); }
+.news-h { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+.evlist { display:grid; border:1px solid var(--line); border-radius:var(--r); overflow:hidden; }
+.ev { display:flex; justify-content:space-between; gap:12px; padding:8px 12px; border-top:1px solid var(--line); font-size:13px; color:var(--text-2); }
+.ev:first-child { border-top:0; } .ev b { font-weight:500; color:var(--text); } .ev .cur { font-family:var(--mono); color:var(--accent-text); margin-right:8px; } .ev time { color:var(--muted); white-space:nowrap; font-variant-numeric:tabular-nums; }
+
+/* repeating editors (plans, pairs): table-like in a wide box, stacked cards in a narrow one */
+.ed-head, .edrow { display:grid; gap:8px 12px; align-items:center; }
+.ed-head { padding:0 0 8px; font-size:12px; color:var(--muted); font-weight:500; }
+.edrow { padding:8px 0; }
+.edrow label { gap:0; }
+.edrow label .lbl { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+.edrow .switch { min-height:0; padding:0; justify-content:flex-start; }
+.edrow .switch .lbl { margin:0; }
+.edrow .lbl-btn { display:none; }
+.edrow .btn.icon { width:36px; height:36px; }
+.plan, .ed-head.plan { grid-template-columns:88px minmax(0,1fr) 72px 100px 128px 40px 36px; }
+.sym, .ed-head.sym { grid-template-columns:minmax(96px,140px) minmax(0,1fr) 120px 40px 36px; }
+.ed-list { display:grid; }
+.ed-list .edrow + .edrow { border-top:1px solid var(--line); }
+.ed-foot { padding-top:12px; display:flex; }
+@container (max-width:620px) {
+  .ed-head { display:none; }
+  .edrow { grid-template-columns:1fr 1fr !important; padding:16px 0; align-items:end; }
+  .edrow label .lbl { position:static; width:auto; height:auto; overflow:visible; clip:auto; margin-bottom:6px; font-size:13px; font-weight:500; color:var(--text-2); }
+  .edrow label { gap:0; }
+  .edrow.plan > label:nth-child(2) { grid-column:1 / -1; order:-1; }
+  .edrow.sym > label:nth-child(2) { grid-column:1 / -1; order:1; } .edrow.sym > .switch { order:2; } .edrow.sym > .btn { order:3; }
+  .edrow .switch { min-height:44px; }
+  .edrow .switch .lbl { position:static; margin:0; }
+  .edrow .btn.icon { width:100%; height:44px; gap:8px; }
+  .edrow .lbl-btn { display:inline; }
+  .fgrid.three { grid-template-columns:1fr; }
+}
+
+.savebar { position:sticky; bottom:0; z-index:25; margin:32px calc(var(--pad) * -1) -96px; padding:12px var(--pad); background:var(--surface); border-top:1px solid var(--line-2); }
+.savebar .in { display:flex; align-items:center; justify-content:flex-end; gap:12px; max-width:1240px; margin:0 auto; }
+.savebar .txt { flex:1; display:flex; align-items:center; gap:8px; font-size:13px; color:var(--muted); }
+.savebar .txt::before { content:""; width:8px; height:8px; border-radius:50%; background:#5a626d; }
+.savebar.dirty .txt { color:var(--warn-text); } .savebar.dirty .txt::before { background:var(--warn); }
+
+/* ── dialogs, toasts ── */
+.veil { position:fixed; inset:0; z-index:60; display:flex; align-items:center; justify-content:center; padding:16px; background:rgba(4,5,7,.72); animation:fade .15s; }
+.dlg { width:100%; max-width:440px; max-height:calc(100dvh - 32px); overflow:auto; padding:24px; background:var(--surface); border:1px solid var(--line-2); border-radius:10px; box-shadow:0 24px 64px rgba(0,0,0,.55); animation:pop .18s ease-out; }
+.dlg.wide { max-width:560px; }
+.dlg h3 { font-size:16px; line-height:24px; }
+.dlg > p { margin-top:8px; font-size:14px; color:var(--text-2); }
+.dlg .dlg-acts { display:flex; justify-content:flex-end; gap:8px; margin-top:24px; }
+.dlg-h { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; margin-bottom:16px; }
+.dlg-h .sub { font-size:13px; color:var(--muted); }
+.dlg h4 { margin:24px 0 4px; font-size:13px; color:var(--muted); font-weight:500; }
+.kv { display:grid; grid-template-columns:112px minmax(0,1fr); gap:10px 16px; margin:0; font-size:14px; padding:12px 0; border-top:1px solid var(--line); border-bottom:1px solid var(--line); }
+.kv dt { color:var(--muted); } .kv dd { margin:0; overflow-wrap:anywhere; }
+.mini { display:flex; justify-content:space-between; gap:12px; padding:10px 0; border-top:1px solid var(--line); font-size:14px; }
+.mini:first-of-type { border-top:0; } .mini .r { text-align:right; display:grid; justify-items:end; gap:2px; font-variant-numeric:tabular-nums; }
+.dlg .group-a { display:flex; flex-wrap:wrap; gap:8px; margin-top:20px; }
+.danger-zone { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-top:24px; padding:12px 16px; border:1px solid rgba(229,100,93,.4); border-radius:var(--r-lg); }
+.danger-zone b { display:block; font-size:13px; color:var(--bad-text); font-weight:600; } .danger-zone small { color:var(--muted); font-size:13px; }
+.danger-zone .acts { display:flex; gap:8px; flex-wrap:wrap; }
+.chips-r { display:flex; gap:8px; flex-wrap:wrap; }
+.pw { margin-top:12px; padding:12px 16px; border-radius:var(--r); background:var(--sunken); border:1px solid var(--line-2); font-family:var(--mono); font-size:20px; letter-spacing:.02em; word-break:break-all; user-select:all; }
+
+#toasts { position:fixed; z-index:80; top:16px; right:16px; display:grid; gap:8px; width:min(360px,calc(100vw - 32px)); pointer-events:none; }
+.toast { display:flex; align-items:flex-start; gap:10px; padding:8px 14px; background:var(--raised); border:1px solid var(--line-2); border-radius:var(--r-lg); box-shadow:0 8px 24px rgba(0,0,0,.45); font-size:14px; animation:drop .2s ease-out; }
+.toast::before { content:""; flex:none; width:8px; height:8px; margin-top:7px; border-radius:50%; background:var(--ok); }
+.toast.bad::before { background:var(--bad); }
+@keyframes fade { from { opacity:0; } } @keyframes pop { from { opacity:0; transform:translateY(6px) scale(.985); } } @keyframes drop { from { opacity:0; transform:translateY(-6px); } } @keyframes sheet { from { transform:translateY(24px); opacity:0; } }
+
+/* ── loading skeleton ── */
+.sk { border-radius:4px; background:linear-gradient(90deg,var(--raised) 0%,#1e232b 50%,var(--raised) 100%); background-size:200% 100%; animation:shimmer 1.4s linear infinite; }
+@keyframes shimmer { from { background-position:200% 0; } to { background-position:-200% 0; } }
+.sk-t { width:140px; height:24px; } .sk-d { width:260px; max-width:70%; height:14px; margin-top:8px; }
+.sk-cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:16px; margin-bottom:24px; }
+.sk-card { padding:16px; background:var(--surface); border:1px solid var(--line); border-radius:var(--r-lg); display:grid; gap:12px; }
+.sk-card .sk:first-child { width:40%; height:12px; } .sk-card .sk:last-child { width:60%; height:28px; }
+.sk-rows { background:var(--surface); border:1px solid var(--line); border-radius:var(--r-lg); }
+.sk-row { display:flex; gap:16px; align-items:center; padding:16px; border-top:1px solid var(--line); } .sk-row:first-child { border-top:0; }
+.sk-row .sk { height:14px; flex:1; } .sk-row .sk:first-child { flex:2; } .sk-row .sk:last-child { flex:.6; }
+
+@media (prefers-reduced-motion:reduce) {
+  *, *::before, *::after { animation:none !important; transition:none !important; scroll-behavior:auto !important; }
+}
+
+/* ── narrow screens: bottom tab bar, compact top bar, stacked rows ── */
+@media (max-width:1099px) {
+  :root { --top:calc(56px + var(--sat)); --pad:16px; }
+  .shell { display:block; }
+  .side { position:fixed; z-index:40; top:0; left:0; right:0; height:var(--top); padding:var(--sat) 16px 0; flex-direction:row; align-items:center; justify-content:space-between; gap:8px; border-right:0; border-bottom:1px solid var(--line); }
+  .brand { padding:0; } .brand .b-name small { display:none; }
+  .side-foot { display:flex; align-items:center; gap:0; padding:0; border:0; }
+  .live { padding:0 4px 0 0; }
+  .signout { width:44px; height:44px; padding:0; justify-content:center; } .signout .t { display:none; }
+  .signout .ic { width:20px; height:20px; }
+  .nav { position:fixed; z-index:40; left:0; right:0; bottom:0; height:calc(var(--nav-h) + var(--sab)); padding:0 4px var(--sab); flex-direction:row; gap:0; background:var(--surface); border-top:1px solid var(--line); }
+  .tab { flex:1; flex-direction:column; justify-content:center; gap:3px; height:auto; min-height:44px; padding:6px 2px; font-size:12px; text-align:center; border-radius:0; background:none !important; color:var(--muted); }
+  .tab .t { flex:none; line-height:1.2; }
+  .tab .ic { width:20px; height:20px; }
+  .tab.on { color:var(--text); } .tab.on::before { left:20%; right:20%; top:-1px; bottom:auto; width:auto; height:2px; border-radius:0 0 2px 2px; }
+  .tab .count { position:absolute; top:3px; left:calc(50% + 4px); min-width:18px; padding:0 5px; font-size:12px; line-height:18px; }
+  #view { padding:20px var(--pad) calc(var(--nav-h) + var(--sab) + 32px); padding-top:calc(var(--top) + 20px); max-width:760px; }
+  .phead { margin-bottom:20px; grid-template-areas:"h a" "p p"; row-gap:4px; }
+  .pacts .btn.rf { width:44px; padding:0; } .pacts .btn .al { display:none; }
+  .savebar { bottom:calc(var(--nav-h) + var(--sab)); margin-bottom:0; }
+  .savebar .in { gap:8px; }
+  .savebar .txt { font-size:13px; }
+  .sect { grid-template-columns:minmax(0,1fr); gap:12px; padding:20px 0; }
+  .box { padding:4px 16px; }
+  .jump { top:var(--top); margin-left:calc(var(--pad) * -1); margin-right:calc(var(--pad) * -1); padding:8px var(--pad) 0; }
+  #toasts { top:calc(var(--top) + 8px); right:16px; left:16px; width:auto; }
+
+  /* touch targets */
+  .btn, .btn.sm { height:44px; padding:0 16px; font-size:14px; } .btn.icon { width:44px; }
+  .tabs button, .jump button { height:44px; }
+  input:not([type=checkbox]), select { min-height:44px; font-size:16px; } textarea { font-size:16px; }
+  .edrow .btn.icon { height:44px; } .edrow .switch { min-height:44px; }
+  .t .bl { display:inline; }
+  .toolbar .sbox { max-width:none; }
+
+  /* data tables become stacked rows */
+  .t thead { display:none; }
+  .t, .t tbody, .t tr, .t td { display:block; }
+  .t td { padding:0; border:0 !important; }
+  .t tr.row, .t tbody.row tr { padding:0; }
+  .t tr.row:hover > td, .t tbody.row:hover td { background:none; }
+  .t .ml { display:inline; color:var(--muted); }
+  .t tbody.row, .t tr.row { border-top:1px solid var(--line); padding:16px; }
+  .t tbody:first-of-type.row, .t tr.row:first-child { border-top:0; }
+  .t tbody.row tr + tr td, .t tbody.row tr:has(+ tr) td { padding:0; }
+  .t tbody.row.review { box-shadow:inset 2px 0 0 var(--warn); }
+  .t tbody.row.review tr:first-child td:first-child { box-shadow:none; }
+
+  .t.pay tbody.row { display:grid; grid-template-columns:minmax(0,1fr) auto; grid-template-areas:"who amt" "who st" "tx tx" "note note" "acts acts"; gap:4px 12px; }
+  .t.pay tr.pr-main, .t.pay tr.pr-note { display:contents; }
+  .t.pay .c-who { grid-area:who; } .t.pay .c-amt { grid-area:amt; text-align:right; font-size:16px; } .t.pay .c-st { grid-area:st; justify-self:end; } .t.pay .c-tx { grid-area:tx; margin-top:8px; } .t.pay .c-tx.none { display:none; }
+  .t.pay tr.pr-note td { grid-area:note; display:grid; gap:8px; margin-top:8px; }
+  .t.pay .c-acts { grid-area:acts; margin-top:12px; }
+  .t.pay .c-acts .acts { justify-content:stretch; } .t.pay .c-acts .btn { flex:1 1 calc(50% - 6px); order:0 !important; }
+  .t.pay .c-acts .btn[data-act=recheck] { flex-basis:100%; } .t.pay .c-acts .btn:only-child { flex-basis:100%; }
+  .t.pay .tx { justify-content:space-between; padding:6px 6px 6px 12px; border-radius:var(--r); background:var(--sunken); border:1px solid var(--line); }
+  .t.pay .tx .btn { flex:none !important; width:auto; padding:0 12px; }
+
+  .t.usr tr.row { display:grid; grid-template-columns:minmax(0,1fr) auto auto; grid-template-areas:"who st open" "joined joined open" "plan plan open"; gap:2px 8px; align-items:center; }
+  .t.usr .c-plan.none { display:none; }
+  .t.usr .c-who { grid-area:who; } .t.usr .c-st { grid-area:st; align-self:start; padding-top:2px; } .t.usr .c-plan { grid-area:plan; font-size:13px; } .t.usr .c-joined { grid-area:joined; font-size:13px; } .t.usr .c-open { grid-area:open; justify-self:end; margin-right:-8px; }
+  .t.usr .c-open .btn { width:44px; padding:0; } .t.usr .c-open .bl { display:none; }
+
+  .t.act tr.row { display:grid; grid-template-columns:minmax(0,1fr) auto; grid-template-areas:"what when" "detail detail"; gap:6px 12px; }
+  .t.act .c-what { grid-area:what; font-weight:500; overflow-wrap:anywhere; } .t.act .c-when { grid-area:when; font-size:13px; color:var(--muted); } .t.act .c-detail { grid-area:detail; }
+
+  .dlg { max-width:none; }
+  .veil { align-items:flex-end; padding:0; }
+  .dlg { max-height:90dvh; border-radius:14px 14px 0 0; border-bottom:0; padding:12px 20px calc(20px + var(--sab)); animation:sheet .22s ease-out; }
+  .dlg::before { content:""; display:block; width:36px; height:4px; margin:0 auto 16px; border-radius:2px; background:var(--line-2); }
+  .dlg .dlg-acts { flex-direction:column-reverse; }
+  .dlg .dlg-acts .btn { width:100%; }
+  .dlg .group-a .btn { flex:1 1 calc(50% - 4px); } .dlg .group-a .btn.primary { flex-basis:100%; }
+  .danger-zone .acts { width:100%; } .danger-zone .acts .btn { flex:1; }
+  .card b { font-size:24px; line-height:30px; }
+  .cards { grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+  .sk-cards { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .card { padding:14px; }
+}
+@media (max-width:420px) { .fgrid.three { grid-template-columns:1fr; } }
+@media (max-width:480px) { .t.pay .tx .bl { display:none; } .t.pay .tx .btn { width:44px; padding:0; } }
 </style>
 </head>
 <body>
 
 <div id="login" class="login hide">
   <form class="login-card" id="loginForm">
-    <div class="brand"><svg width="30" height="30" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="16" fill="#12141A" stroke="#252a35"/><rect x="15" y="20" width="10" height="24" rx="3" fill="#F2B84B"/><rect x="27" y="14" width="10" height="24" rx="3" fill="#3DDC97"/><rect x="39" y="22" width="10" height="18" rx="3" fill="#F2B84B"/></svg><span>Pip Pilot · Admin</span></div>
+    <div class="login-brand">
+      <svg width="36" height="36" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#171B21" stroke="#2F3640" stroke-width="2"/><rect x="15" y="22" width="9" height="22" rx="2" fill="#3DA9C9"/><rect x="27.5" y="14" width="9" height="26" rx="2" fill="#58B9D6"/><rect x="40" y="24" width="9" height="16" rx="2" fill="#3DA9C9"/></svg>
+      <div><b>Pip Pilot</b><small>Admin console</small></div>
+    </div>
     <h1>Sign in</h1>
+    <p class="lead">Enter the admin key to manage payments, users and settings.</p>
     <label>Admin key<input id="key" type="password" autocomplete="current-password" required></label>
     <label id="codeRow" class="hide">Two-step code<input id="code" inputmode="numeric" autocomplete="one-time-code"></label>
     <div class="err" id="loginErr" role="alert"></div>
-    <button class="btn gold" id="loginBtn">Sign in</button>
-    <small class="muted">The key is used once to sign in and is never kept in this browser.</small>
+    <button class="btn primary full" id="loginBtn">Sign in</button>
+    <small class="hint">The key is used once to sign in and is never kept in this browser.</small>
   </form>
 </div>
 
 <div id="app" class="shell hide">
-  <nav class="side" aria-label="Sections">
-    <div class="brand"><svg width="28" height="28" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="16" fill="#12141A" stroke="#252a35"/><rect x="15" y="20" width="10" height="24" rx="3" fill="#F2B84B"/><rect x="27" y="14" width="10" height="24" rx="3" fill="#3DDC97"/><rect x="39" y="22" width="10" height="18" rx="3" fill="#F2B84B"/></svg><span>Admin</span></div>
-    <button class="tab on" data-tab="dash">Dashboard</button>
-    <button class="tab" data-tab="pay">Payments <span class="badge hide" id="payBadge">0</span></button>
-    <button class="tab" data-tab="users">Users</button>
-    <button class="tab" data-tab="settings">Settings</button>
-    <button class="tab" data-tab="activity">Activity</button>
-    <span class="grow"></span>
-    <div class="live" id="liveBox" title="Updates arrive the moment they happen"><i id="liveDot"></i><span id="liveTxt">Connecting…</span></div>
-    <button class="tab" id="logout">Sign out</button>
-  </nav>
-  <main id="view" aria-live="polite"></main>
+  <aside class="side">
+    <div class="brand"><svg width="28" height="28" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#171B21" stroke="#2F3640" stroke-width="2"/><rect x="15" y="22" width="9" height="22" rx="2" fill="#3DA9C9"/><rect x="27.5" y="14" width="9" height="26" rx="2" fill="#58B9D6"/><rect x="40" y="24" width="9" height="16" rx="2" fill="#3DA9C9"/></svg><span class="b-name">Pip Pilot<small>Admin</small></span></div>
+    <nav class="nav" aria-label="Sections">
+      <button class="tab on" data-tab="dash" aria-current="page"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg><span class="t">Dashboard</span></button>
+      <button class="tab" data-tab="pay"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/></svg><span class="t">Payments</span><span class="count hide" id="payBadge">0</span></button>
+      <button class="tab" data-tab="users"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.3c2.2.7 3.5 2.6 3.5 5.7"/></svg><span class="t">Users</span></button>
+      <button class="tab" data-tab="settings"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg><span class="t">Settings</span></button>
+      <button class="tab" data-tab="activity"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg><span class="t">Activity</span></button>
+    </nav>
+    <div class="side-foot">
+      <div class="live" id="liveBox" title="Updates arrive the moment they happen"><i id="liveDot"></i><span id="liveTxt">Connecting…</span></div>
+      <button class="tab signout" id="logout" aria-label="Sign out"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg><span class="t">Sign out</span></button>
+    </div>
+  </aside>
+  <div class="content"><main id="view" aria-live="polite"></main></div>
 </div>
 <div id="layer"></div>
+<div id="toasts" role="status" aria-live="polite"></div>
 
 <script>
 'use strict';
@@ -139,6 +462,24 @@ const money = (n, cur) => (cur === 'USD' ? '$' + Number(n || 0).toLocaleString('
 const when = (iso) => (iso ? new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '–');
 const day = (iso) => (iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '–');
 
+/* icons (inline SVG, drawn with currentColor) */
+const PATH = {
+  copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/>',
+  ext: '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
+  refresh: '<path d="M20 11a8 8 0 0 0-14.5-4M4 4v4h4M4 13a8 8 0 0 0 14.5 4M20 20v-4h-4"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
+  x: '<path d="M6 6l12 12M18 6L6 18"/>',
+  check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  chev: '<path d="M9 6l6 6-6 6"/>',
+  alert: '<path d="M12 4 2.5 20h19L12 4z"/><path d="M12 10v4.5M12 17.5v.01"/>',
+  inbox: '<path d="M3 13l3-8h12l3 8v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-6z"/><path d="M3 13h5l1 3h6l1-3h5"/>',
+  users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/>',
+  pulse: '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
+};
+const ic = (n) => '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">' + PATH[n] + '</svg>';
+
 async function call(path, body) {
   const res = await fetch(API + path, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) }, body: JSON.stringify(body || {}) });
   let data = null; try { data = await res.json(); } catch (e) { /* not json */ }
@@ -146,23 +487,49 @@ async function call(path, body) {
   if (!res.ok || (data && data.status === 'error')) { const err = new Error((data && data.message) || 'Something went wrong'); err.data = data; throw err; }
   return data;
 }
-function toast(msg) { const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; document.body.appendChild(t); setTimeout(() => t.remove(), 2600); }
-function modal(html, onMount) {
+function toast(msg, bad) { const t = document.createElement('div'); t.className = 'toast' + (bad ? ' bad' : ''); t.textContent = msg; const box = $('#toasts'); while (box.children.length >= 2) box.firstChild.remove(); box.appendChild(t); setTimeout(() => t.remove(), bad ? 4000 : 2600); }
+const toastErr = (e) => { if (e.message !== 'Signed out') toast(e.message, true); };
+function modal(html, onMount, onDismiss) {
   const v = document.createElement('div'); v.className = 'veil'; v.innerHTML = '<div class="dlg" role="dialog" aria-modal="true">' + html + '</div>';
-  v.addEventListener('click', (e) => { if (e.target === v) v.remove(); });
+  v._dismiss = () => { v.remove(); if (onDismiss) onDismiss(); };
+  v.addEventListener('click', (e) => { if (e.target === v) v._dismiss(); });
   $('#layer').appendChild(v); if (onMount) onMount(v); return v;
 }
+document.addEventListener('keydown', (e) => {
+  const top = $('#layer').lastElementChild; if (!top) return;
+  if (e.key === 'Escape') { e.preventDefault(); top._dismiss ? top._dismiss() : top.remove(); return; }
+  if (e.key === 'Tab') {   // keep keyboard focus inside the open dialog
+    const f = [...top.querySelectorAll('button, input, select, textarea, a[href]')].filter((x) => !x.disabled && x.offsetParent !== null); if (!f.length) return;
+    const first = f[0], last = f[f.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); } else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); } else if (!top.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
+  }
+});
 function confirmBox(title, text, yes, danger) {
   return new Promise((resolve) => {
-    const v = modal('<h3>' + esc(title) + '</h3><p class="muted">' + esc(text) + '</p><div class="acts"><button class="btn ' + (danger ? 'red' : 'gold') + '" data-y>' + esc(yes) + '</button><button class="btn" data-n>Cancel</button></div>');
+    const v = modal('<h3>' + esc(title) + '</h3><p>' + esc(text) + '</p><div class="dlg-acts"><button class="btn" data-n>Cancel</button><button class="btn ' + (danger ? 'danger-solid' : 'primary') + '" data-y>' + esc(yes) + '</button></div>', null, () => resolve(false));
     $('[data-y]', v).onclick = () => { v.remove(); resolve(true); }; $('[data-n]', v).onclick = () => { v.remove(); resolve(false); };
+    $(danger ? '[data-n]' : '[data-y]', v).focus();
   });
 }
-async function copyText(t) { try { await navigator.clipboard.writeText(t); toast('Copied'); } catch (e) { toast('Could not copy'); } }
+async function copyText(t) { try { await navigator.clipboard.writeText(t); toast('Copied'); } catch (e) { toast('Could not copy', true); } }
+
+/* small view helpers */
+const head = (title, desc, acts) => '<header class="phead"><h1>' + esc(title) + '</h1>' + (acts ? '<div class="pacts">' + acts + '</div>' : '') + (desc ? '<p>' + esc(desc) + '</p>' : '') + '</header>';
+const REFRESH = '<button class="btn rf" id="refresh" aria-label="Refresh">' + ic('refresh') + '<span class="al">Refresh</span></button>';
+const badge = (tone, text) => '<span class="st ' + tone + '"><i></i>' + esc(text) + '</span>';
+const empty = (icon, title, text) => '<div class="empty"><span class="eico">' + ic(icon) + '</span><b>' + esc(title) + '</b>' + (text ? '<p>' + esc(text) + '</p>' : '') + '</div>';
+const PAY_TONE = { paid: 'ok', pending: 'warn', confirming: 'warn', review: 'warn', failed: 'bad', expired: 'bad' };
+const PAY_TEXT = { paid: 'Paid', pending: 'Waiting', confirming: 'Confirming', review: 'Needs a look', failed: 'Failed', expired: 'Expired' };
+const payBadge = (k) => badge(PAY_TONE[k] || '', PAY_TEXT[k] || k);
+function skeleton(kind) {
+  const rows = (n) => '<div class="sk-rows">' + Array.from({ length: n }, () => '<div class="sk-row"><span class="sk"></span><span class="sk"></span><span class="sk"></span></div>').join('') + '</div>';
+  const cards = '<div class="sk-cards">' + Array.from({ length: 4 }, () => '<div class="sk-card"><span class="sk"></span><span class="sk"></span></div>').join('') + '</div>';
+  return '<div class="phead"><div><div class="sk sk-t"></div><div class="sk sk-d"></div></div></div>' + (kind === 'dash' ? cards + rows(4) : kind === 'settings' ? rows(3) + '<div style="height:16px"></div>' + rows(3) : rows(6));
+}
 
 /* ── sign in / out ── */
 function showLogin(msg) { $('#app').classList.add('hide'); $('#login').classList.remove('hide'); $('#loginErr').textContent = msg || ''; }
-function signedOut(msg) { stopLive(); token = null; try { sessionStorage.removeItem('tb_admin'); } catch (e) { /* */ } showLogin(msg); }
+function signedOut(msg) { stopLive(); token = null; dirty = false; try { sessionStorage.removeItem('tb_admin'); } catch (e) { /* */ } showLogin(msg); }
 $('#loginForm').addEventListener('submit', async (e) => {
   e.preventDefault(); $('#loginErr').textContent = ''; $('#loginBtn').disabled = true;
   try {
@@ -174,8 +541,13 @@ $('#loginForm').addEventListener('submit', async (e) => {
 $('#logout').onclick = async () => { try { await call('/admin/logout'); } catch (e) { /* */ } signedOut(''); };
 
 /* ── tabs ── */
-let tab = 'dash';
-document.querySelectorAll('.side .tab[data-tab]').forEach((b) => { b.onclick = () => { tab = b.dataset.tab; document.querySelectorAll('.side .tab').forEach((x) => x.classList.toggle('on', x === b)); render(); }; });
+let tab = 'dash', dirty = false;
+document.querySelectorAll('.side .tab[data-tab]').forEach((b) => { b.onclick = async () => {
+  if (dirty && tab === 'settings' && !(await confirmBox('Leave without saving?', 'You have unsaved changes in Settings. They will be lost.', 'Leave', true))) return;
+  dirty = false; tab = b.dataset.tab;
+  document.querySelectorAll('.side .tab[data-tab]').forEach((x) => { x.classList.toggle('on', x === b); if (x === b) x.setAttribute('aria-current', 'page'); else x.removeAttribute('aria-current'); });
+  window.scrollTo(0, 0); render();
+}; });
 async function start() {
   try { await call('/admin/check-key'); } catch (e) { return showLogin(''); }
   $('#login').classList.add('hide'); $('#app').classList.remove('hide'); render(); refreshBadge(); startLive();
@@ -183,7 +555,7 @@ async function start() {
 async function refreshBadge() {
   try { const r = await call('/admin/payments/list', { status: 'pending', pageSize: 100 }); const n = r.payments.filter((p) => p.method === 'crypto' && (p.verifyNote || p.txid)).length + 0; const b = $('#payBadge'); b.textContent = n; b.classList.toggle('hide', !n); } catch (e) { /* */ }
 }
-function render() { const v = $('#view'); v.innerHTML = '<p class="muted">Loading…</p>'; ({ dash, pay, users, settings, activity }[tab])(v).catch((e) => { if (e.message !== 'Signed out') v.innerHTML = '<div class="note bad">' + esc(e.message) + '</div>'; }); }
+function render() { const v = $('#view'); v.innerHTML = skeleton(tab); ({ dash, pay, users, settings, activity }[tab])(v).catch((e) => { if (e.message !== 'Signed out') v.innerHTML = '<div class="note bad">' + esc(e.message) + '</div>'; }); }
 
 /* ── real time: the server pushes every change the moment it happens (no reload, no polling) ── */
 let liveCtl = null, softTimer = null, online = null;
@@ -236,22 +608,33 @@ function onLive(ev, o) {
 }
 
 /* ── dashboard ── */
+const detailChips = (d) => Object.entries(d || {}).map(([k, x]) => '<span class="chip"><span class="k">' + esc(k) + '</span>' + esc(x) + '</span>').join('');
 async function dash(v) {
   const s = await call('/admin/stats');
   const p = s.payments;
-  const card = (t, b, sub) => '<div class="card"><small>' + esc(t) + '</small><b>' + esc(b) + '</b>' + (sub ? '<span class="sub">' + esc(sub) + '</span>' : '') + '</div>';
-  v.innerHTML = '<div class="bar"><h2>Dashboard</h2></div><div class="cards">' +
-    card('Users', s.users, s.joinedThisWeek + ' joined this week') + card('Active subscribers', s.subscribers, s.banned + ' suspended') + card('Online now', s.online, 'signed in and watching') +
-    card('Waiting payments', p.pending, p.attention ? p.attention + ' need attention' : 'nothing stuck') + '</div>' +
-    '<div class="panel"><h3>Money received</h3><div class="cards" style="margin:0">' +
-    card('Today', money(p.USD.today, 'USD') + (p.UGX.today ? ' + ' + money(p.UGX.today) : '')) + card('Last 7 days', money(p.USD.week, 'USD') + (p.UGX.week ? ' + ' + money(p.UGX.week) : '')) +
-    card('Last 30 days', money(p.USD.month, 'USD') + (p.UGX.month ? ' + ' + money(p.UGX.month) : '')) + card('All time', money(p.USD.all, 'USD') + (p.UGX.all ? ' + ' + money(p.UGX.all) : ''), p.paidCount + ' paid payments') + '</div></div>';
+  let recent = [];
+  try { recent = (await call('/admin/activity', { pageSize: 6 })).events || []; } catch (e) { if (e.message === 'Signed out') throw e; }
+  const card = (t, b, sub, tone) => '<div class="card"><span class="lab">' + esc(t) + '</span><b>' + esc(b) + '</b>' + (sub || []).map((x, i) => '<span class="sub' + (i === 0 && tone ? ' ' + tone : '') + '">' + esc(x) + '</span>').join('') + '</div>';
+  const cash = (t, k, extra) => card(t, money(p.USD[k], 'USD'), [money(p.UGX[k]) + ' mobile money'].concat(extra || []));
+  v.innerHTML = head('Dashboard', 'Who is using Pip Pilot and what has been paid.', '<button class="btn" id="goPay">Review payments' + (p.attention ? ' (' + esc(p.attention) + ')' : '') + '</button>') +
+    '<div class="cards">' +
+    card('Users', s.users, ['+' + s.joinedThisWeek + ' this week'], s.joinedThisWeek ? 'ok' : '') + card('Active subscribers', s.subscribers, [s.banned + ' suspended']) + card('Online now', s.online, ['signed in and watching']) +
+    card('Waiting payments', p.pending, [p.attention ? p.attention + ' need attention' : 'nothing stuck'], p.attention ? 'warn' : '') + '</div>' +
+    '<div class="sec-t"><h2>Money received</h2><span>Paid payments only</span></div><div class="cards">' +
+    cash('Today', 'today') + cash('Last 7 days', 'week') + cash('Last 30 days', 'month') + cash('All time', 'all', [p.paidCount + ' paid payments']) + '</div>' +
+    '<div class="sec-t"><h2>Recent activity</h2><button class="btn ghost sm" id="goAct">View all</button></div><div class="tcard">' +
+    (recent.length ? '<ul class="feed">' + recent.map((e) => '<li><span class="a">' + esc(e.action) + '</span><time>' + esc(when(e.at)) + '</time><span class="d chips">' + detailChips(e.detail) + '</span></li>').join('') + '</ul>' : empty('pulse', 'Nothing yet', 'Sign-ups, payments and admin actions will be listed here.')) + '</div>';
+  const go = (t) => { const b = document.querySelector('.side .tab[data-tab=' + t + ']'); if (b) b.click(); };
+  $('#goPay', v).onclick = () => go('pay'); $('#goAct', v).onclick = () => go('activity');
 }
 
 /* ── payments ── */
 let payFilter = 'review', payPage = 1, payQ = '';
 const EXPLORER = { tron: (t) => 'https://tronscan.org/#/transaction/' + t, bsc: (t) => 'https://bscscan.com/tx/' + t, btc: (t) => 'https://mempool.space/tx/' + t };
 function explorerLink(p) { if (!p.txid) return ''; const f = /TRC20/.test(p.asset) ? EXPLORER.tron : /BEP20/.test(p.asset) ? EXPLORER.bsc : EXPLORER.btc; return f(p.txid); }
+// the filter strip scrolls sideways on phones: after a redraw, bring the chosen filter back into view
+const keepTabVisible = (v) => { const on = $('.tabs button.on', v); if (on && on.scrollIntoView) on.scrollIntoView({ inline: 'center', block: 'nearest' }); };
+const shortId = (t) => (t.length > 22 ? t.slice(0, 10) + '…' + t.slice(-8) : t);
 async function pay(v) {
   const body = { page: payPage, pageSize: 20, q: payQ };
   if (['pending', 'confirming', 'paid', 'failed', 'expired'].includes(payFilter)) body.status = payFilter;
@@ -260,13 +643,17 @@ async function pay(v) {
   let rows = r.payments;
   if (payFilter === 'review') rows = rows.filter((p) => p.method === 'crypto' && (p.verifyNote || p.txid));
   const filt = [['review', 'Needs a look'], ['confirming', 'Confirming'], ['pending', 'Waiting'], ['paid', 'Paid'], ['failed', 'Failed'], ['expired', 'Expired'], ['all', 'All']];
-  v.innerHTML = '<div class="bar"><h2>Payments</h2></div><div class="filters">' + filt.map(([k, l]) => '<button data-f="' + k + '" class="' + (payFilter === k ? 'on' : '') + '">' + l + '</button>').join('') + '</div>' +
-    '<form class="search" id="pq"><input placeholder="Search name or phone" value="' + esc(payQ) + '"><button class="btn">Search</button></form><div class="panel"><div class="rows">' +
-    (rows.length ? rows.map(payRow).join('') : '<p class="muted">Nothing here.</p>') + '</div></div>' +
-    '<div class="pager"><button class="btn sm" id="pp" ' + (payPage <= 1 ? 'disabled' : '') + '>Previous</button><span class="muted small">Page ' + r.page + ' of ' + Math.max(1, Math.ceil(r.total / r.pageSize)) + '</span><button class="btn sm" id="pn" ' + (r.page * r.pageSize >= r.total ? 'disabled' : '') + '>Next</button></div>';
+  const emptyMsg = payFilter === 'review' ? empty('check', 'Nothing needs your attention', 'Payments with a wrong amount or a transaction we could not confirm show up here.') : empty('inbox', 'No payments here', payQ ? 'Nothing matches that search.' : 'Payments with this status will appear here.');
+  v.innerHTML = head('Payments', 'Crypto and mobile money activations. Approve by hand only after you have checked the transaction in the explorer.', REFRESH) +
+    '<div class="tabs" role="group" aria-label="Filter payments">' + filt.map(([k, l]) => '<button data-f="' + k + '" class="' + (payFilter === k ? 'on' : '') + '"' + (payFilter === k ? ' aria-pressed="true"' : ' aria-pressed="false"') + '>' + l + '</button>').join('') + '</div>' +
+    '<form class="toolbar" id="pq" role="search"><div class="sbox">' + ic('search') + '<input type="search" aria-label="Search name or phone" placeholder="Search name or phone" value="' + esc(payQ) + '"></div><button class="btn">Search</button></form><div class="tcard">' +
+    (rows.length ? '<table class="t pay"><thead><tr><th>Customer</th><th>Transaction</th><th class="num">Amount</th><th>Status</th><th><span class="sr">Actions</span></th></tr></thead>' + rows.map(payRow).join('') + '</table>' : emptyMsg) +
+    (rows.length || payPage > 1 ? '<div class="tfoot"><span>Page ' + r.page + ' of ' + Math.max(1, Math.ceil(r.total / r.pageSize)) + '</span><div class="pg"><button class="btn sm" id="pp" ' + (payPage <= 1 ? 'disabled' : '') + '>Previous</button><button class="btn sm" id="pn" ' + (r.page * r.pageSize >= r.total ? 'disabled' : '') + '>Next</button></div></div>' : '') + '</div>';
+  $('#refresh', v).onclick = () => render();
   v.querySelectorAll('[data-f]').forEach((b) => { b.onclick = () => { payFilter = b.dataset.f; payPage = 1; render(); }; });
   $('#pq', v).onsubmit = (e) => { e.preventDefault(); payQ = $('input', e.target).value; payPage = 1; render(); };
-  $('#pp', v).onclick = () => { payPage -= 1; render(); }; $('#pn', v).onclick = () => { payPage += 1; render(); };
+  if ($('#pp', v)) { $('#pp', v).onclick = () => { payPage -= 1; render(); }; $('#pn', v).onclick = () => { payPage += 1; render(); }; }
+  keepTabVisible(v);
   v.querySelectorAll('[data-pay]').forEach((b) => { b.onclick = () => payAction(b.dataset.act, b.dataset.pay, rows.find((x) => x.id === b.dataset.pay)); });
   v.querySelectorAll('[data-copy]').forEach((b) => { b.onclick = () => copyText(b.dataset.copy); });
 }
@@ -275,14 +662,18 @@ function payRow(p) {
   const review = p.status === 'pending' && crypto && p.verifyNote;
   const what = crypto ? esc(p.asset) : p.method === 'manual' ? 'Given by admin' : 'Mobile money ' + esc(p.phone);
   const link = explorerLink(p);
-  return '<div class="row"><div><b>' + esc(p.user) + ' · ' + esc(money(p.amount, p.currency)) + ' <span class="pill ' + (review ? 'review' : esc(p.status)) + '">' + (review ? 'needs a look' : esc(p.status)) + '</span></b>' +
-    '<small>' + esc(p.planName) + ' · ' + what + ' · ' + esc(when(p.createdAt)) + '</small>' +
-    (p.txid ? '<small class="mono">' + esc(p.txid) + '</small>' : '') + (p.verifyNote ? '<small style="color:#f3cd82">' + esc(p.verifyNote) + '</small>' : '') + (p.failureReason ? '<small style="color:#ff9b9b">' + esc(p.failureReason) + '</small>' : '') +
-    (p.subscriptionUntil ? '<small>Gave access until ' + esc(day(p.subscriptionUntil)) + '</small>' : '') + '</div><div class="acts">' +
-    (p.txid ? '<button class="btn sm" data-copy="' + esc(p.txid) + '">Copy ID</button>' : '') + (link ? '<a class="btn sm" style="display:inline-grid;place-items:center;text-decoration:none;color:inherit" href="' + esc(link) + '" target="_blank" rel="noreferrer noopener">Open explorer</a>' : '') +
+  const open = p.status !== 'paid' && p.status !== 'failed';
+  const notes = (p.verifyNote ? '<div class="callout ' + (open ? 'warn' : 'plain') + '">' + (open ? ic('alert') : '') + '<small>' + esc(p.verifyNote) + '</small></div>' : '') + (p.failureReason ? '<div class="callout bad">' + ic('alert') + '<small>' + esc(p.failureReason) + '</small></div>' : '') +
+    (p.subscriptionUntil ? '<small class="muted">Gave access until ' + esc(day(p.subscriptionUntil)) + '</small>' : '');
+  return '<tbody class="row' + (review ? ' review' : '') + '"><tr class="pr-main">' +
+    '<td class="c-who"><div class="who"><b>' + esc(p.user) + '</b><span class="sub">' + esc(p.planName) + '</span><span class="sub">' + what + ' · ' + esc(when(p.createdAt)) + '</span></div></td>' +
+    '<td class="c-tx' + (p.txid ? '' : ' none') + '">' + (p.txid ? '<div class="tx"><code title="' + esc(p.txid) + '">' + esc(shortId(p.txid)) + '</code><button class="btn sm icon" data-copy="' + esc(p.txid) + '" aria-label="Copy transaction ID" title="Copy transaction ID">' + ic('copy') + '<span class="bl">Copy ID</span></button>' +
+      (link ? '<a class="btn sm icon" href="' + esc(link) + '" target="_blank" rel="noreferrer noopener" aria-label="Open in block explorer" title="Open in block explorer">' + ic('ext') + '<span class="bl">Open explorer</span></a>' : '') + '</div>' : '<span class="muted">–</span>') + '</td>' +
+    '<td class="c-amt num">' + esc(money(p.amount, p.currency)) + '</td><td class="c-st">' + payBadge(review ? 'review' : p.status) + '</td><td class="c-acts"><div class="acts">' +
+    (p.status !== 'paid' && p.status !== 'failed' ? '<button class="btn primary sm" data-pay="' + esc(p.id) + '" data-act="approve">Approve</button><button class="btn danger sm" data-pay="' + esc(p.id) + '" data-act="reject">Reject</button>' : '') +
     (crypto && p.status !== 'paid' && p.txid ? '<button class="btn sm" data-pay="' + esc(p.id) + '" data-act="recheck">Check again</button>' : '') +
-    (p.status !== 'paid' && p.status !== 'failed' ? '<button class="btn green sm" data-pay="' + esc(p.id) + '" data-act="approve">Approve</button><button class="btn red sm" data-pay="' + esc(p.id) + '" data-act="reject">Reject</button>' : '') +
-    (p.status === 'paid' && p.needsAttention ? '<button class="btn sm" data-pay="' + esc(p.id) + '" data-act="recheck">Fix access</button>' : '') + '</div></div>';
+    (p.status === 'paid' && p.needsAttention ? '<button class="btn sm" data-pay="' + esc(p.id) + '" data-act="recheck">Fix access</button>' : '') + '</div></td></tr>' +
+    (notes ? '<tr class="pr-note"><td colspan="5"><div style="display:grid;gap:8px">' + notes + '</div></td></tr>' : '') + '</tbody>';
 }
 async function payAction(act, id, p) {
   try {
@@ -293,113 +684,149 @@ async function payAction(act, id, p) {
     }
     if (act === 'reject') { if (!(await confirmBox('Reject this payment?', 'The user will see it as failed and has to start a new one.', 'Reject', true))) return; await call('/admin/payments/reject', { id }); toast('Rejected'); }
     render(); refreshBadge();
-  } catch (e) { if (e.message !== 'Signed out') toast(e.message); }
+  } catch (e) { toastErr(e); }
 }
 
 /* ── users ── */
 let userQ = '', userPage = 1, userFilter = 'all';
+const userTone = (u) => (u.status === 'banned' ? ['bad', 'Suspended'] : u.subscribed ? ['ok', 'Active'] : ['', 'No plan']);
 async function users(v) {
   const body = { page: userPage, pageSize: 20, q: userQ }; if (userFilter === 'banned') body.status = 'banned'; if (userFilter === 'subscribed') body.subscribed = true;
   const r = await call('/admin/users/list', body);
-  v.innerHTML = '<div class="bar"><h2>Users</h2><span class="muted">' + r.total + ' found</span></div><div class="filters">' + [['all', 'Everyone'], ['subscribed', 'Active'], ['banned', 'Suspended']].map(([k, l]) => '<button data-f="' + k + '" class="' + (userFilter === k ? 'on' : '') + '">' + l + '</button>').join('') + '</div>' +
-    '<form class="search" id="uq"><input placeholder="Search name or phone" value="' + esc(userQ) + '"><button class="btn">Search</button></form><div class="panel"><div class="rows">' +
-    (r.users.length ? r.users.map((u) => '<div class="row"><div><b>' + esc(u.name) + ' <span class="pill ' + (u.status === 'banned' ? 'banned' : u.subscribed ? 'active' : '') + '">' + (u.status === 'banned' ? 'suspended' : u.subscribed ? 'active' : 'no plan') + '</span></b><small>' + esc(u.phone) + ' · joined ' + esc(day(u.createdAt)) + (u.subscribed ? ' · until ' + esc(day(u.subscriptionUntil)) : '') + '</small></div><div class="acts"><button class="btn sm" data-u="' + esc(u.id) + '">Open</button></div></div>').join('') : '<p class="muted">No one found.</p>') +
-    '</div></div><div class="pager"><button class="btn sm" id="up" ' + (userPage <= 1 ? 'disabled' : '') + '>Previous</button><span class="muted small">Page ' + r.page + ' of ' + Math.max(1, Math.ceil(r.total / r.pageSize)) + '</span><button class="btn sm" id="un" ' + (r.page * r.pageSize >= r.total ? 'disabled' : '') + '>Next</button></div>';
+  v.innerHTML = head('Users', r.total + (r.total === 1 ? ' person' : ' people') + ' found', REFRESH) +
+    '<div class="tabs" role="group" aria-label="Filter users">' + [['all', 'Everyone'], ['subscribed', 'Active'], ['banned', 'Suspended']].map(([k, l]) => '<button data-f="' + k + '" class="' + (userFilter === k ? 'on' : '') + '" aria-pressed="' + (userFilter === k) + '">' + l + '</button>').join('') + '</div>' +
+    '<form class="toolbar" id="uq" role="search"><div class="sbox">' + ic('search') + '<input type="search" aria-label="Search name or phone" placeholder="Search name or phone" value="' + esc(userQ) + '"></div><button class="btn">Search</button></form><div class="tcard">' +
+    (r.users.length ? '<table class="t usr"><thead><tr><th>User</th><th>Status</th><th>Plan ends</th><th>Joined</th><th><span class="sr">Open</span></th></tr></thead><tbody>' +
+      r.users.map((u) => { const [tone, label] = userTone(u); return '<tr class="row clickable"><td class="c-who"><div class="who"><b>' + esc(u.name) + '</b><span class="sub mono">' + esc(u.phone) + '</span></div></td><td class="c-st">' + badge(tone, label) + '</td><td class="c-plan' + (u.subscribed ? '' : ' none') + '">' + (u.subscribed ? '<span class="ml">Plan ends </span>' + esc(day(u.subscriptionUntil)) : '<span class="muted">–</span>') + '</td><td class="c-joined muted"><span class="ml">Joined </span>' + esc(day(u.createdAt)) + '</td><td class="c-open"><button class="btn sm ghost" data-u="' + esc(u.id) + '" aria-label="Open ' + esc(u.name) + '"><span class="bl">Open</span>' + ic('chev') + '</button></td></tr>'; }).join('') + '</tbody></table>'
+      : empty('users', 'No one found', userQ ? 'Nothing matches that search.' : 'People who sign up will be listed here.')) +
+    (r.users.length || userPage > 1 ? '<div class="tfoot"><span>Page ' + r.page + ' of ' + Math.max(1, Math.ceil(r.total / r.pageSize)) + '</span><div class="pg"><button class="btn sm" id="up" ' + (userPage <= 1 ? 'disabled' : '') + '>Previous</button><button class="btn sm" id="un" ' + (r.page * r.pageSize >= r.total ? 'disabled' : '') + '>Next</button></div></div>' : '') + '</div>';
+  $('#refresh', v).onclick = () => render();
   v.querySelectorAll('[data-f]').forEach((b) => { b.onclick = () => { userFilter = b.dataset.f; userPage = 1; render(); }; });
   $('#uq', v).onsubmit = (e) => { e.preventDefault(); userQ = $('input', e.target).value; userPage = 1; render(); };
-  $('#up', v).onclick = () => { userPage -= 1; render(); }; $('#un', v).onclick = () => { userPage += 1; render(); };
+  if ($('#up', v)) { $('#up', v).onclick = () => { userPage -= 1; render(); }; $('#un', v).onclick = () => { userPage += 1; render(); }; }
+  keepTabVisible(v);
   v.querySelectorAll('[data-u]').forEach((b) => { b.onclick = () => userDetail(b.dataset.u); });
+  v.querySelectorAll('tr.clickable').forEach((tr) => { tr.onclick = (e) => { if (!e.target.closest('button, a')) tr.querySelector('[data-u]').click(); }; });
 }
 async function userDetail(id) {
-  const r = await call('/admin/users/detail', { id }); const u = r.user;
-  const m = modal('<h3>' + esc(u.name) + '</h3><div class="kv"><span>Phone</span><span>' + esc(u.phone) + '</span><span>Status</span><span>' + esc(u.status) + '</span><span>Joined</span><span>' + esc(when(u.createdAt)) + '</span><span>Last sign-in</span><span>' + esc(when(u.lastLoginAt)) + '</span><span>Plan</span><span>' + (u.subscribed ? 'Active until ' + esc(day(u.subscriptionUntil)) : 'None') + '</span></div>' +
-    '<h4 style="margin-top:16px">Payments</h4><div class="rows">' + (r.payments.length ? r.payments.map((p) => '<div class="row"><div><b>' + esc(p.planName) + ' <span class="pill ' + esc(p.status) + '">' + esc(p.gift ? 'gift' : p.status) + '</span></b><small>' + esc(when(p.createdAt)) + '</small></div><div>' + esc(p.gift ? 'Free' : money(p.amount, p.currency)) + '</div></div>').join('') : '<p class="muted">None yet.</p>') + '</div>' +
-    '<div class="acts"><button class="btn green sm" data-a="give">Give days</button><button class="btn sm" data-a="remove">Remove plan</button><button class="btn sm" data-a="reset">Reset password</button><button class="btn ' + (u.status === 'banned' ? 'green' : 'red') + ' sm" data-a="ban">' + (u.status === 'banned' ? 'Reinstate' : 'Suspend') + '</button><button class="btn red sm" data-a="del">Delete</button><button class="btn sm" data-a="close">Close</button></div>');
+  const r = await call('/admin/users/detail', { id }); const u = r.user; const [tone, label] = userTone(u);
+  const m = modal('<div class="dlg-h"><div><h3>' + esc(u.name) + '</h3><div class="sub mono">' + esc(u.phone) + '</div></div><button class="btn ghost icon" data-a="close" aria-label="Close">' + ic('x') + '</button></div>' +
+    '<dl class="kv"><dt>Status</dt><dd>' + badge(tone, label) + '</dd><dt>Joined</dt><dd>' + esc(when(u.createdAt)) + '</dd><dt>Last sign-in</dt><dd>' + esc(when(u.lastLoginAt)) + '</dd><dt>Plan</dt><dd>' + (u.subscribed ? 'Active until ' + esc(day(u.subscriptionUntil)) : 'None') + '</dd></dl>' +
+    '<h4>Payments</h4><div>' + (r.payments.length ? r.payments.map((p) => '<div class="mini"><div><b>' + esc(p.planName) + '</b><div class="sub muted small">' + esc(when(p.createdAt)) + '</div></div><div class="r"><span>' + esc(p.gift ? 'Free' : money(p.amount, p.currency)) + '</span>' + (p.gift ? badge('', 'Gift') : payBadge(p.status)) + '</div></div>').join('') : '<p class="muted small" style="padding:8px 0">No payments yet.</p>') + '</div>' +
+    '<div class="group-a"><button class="btn primary" data-a="give">Give days</button><button class="btn" data-a="reset">Reset password</button><button class="btn" data-a="remove">Remove plan</button></div>' +
+    '<div class="danger-zone"><div><b>Danger zone</b><small>These change what this person can do.</small></div><div class="acts"><button class="btn danger" data-a="ban">' + (u.status === 'banned' ? 'Reinstate' : 'Suspend') + '</button><button class="btn danger" data-a="del">Delete</button></div></div>');
   m.querySelectorAll('[data-a]').forEach((b) => { b.onclick = async () => {
     const a = b.dataset.a;
     try {
       if (a === 'close') return m.remove();
       if (a === 'give') { m.remove(); return giveDays(u); }
       if (a === 'remove') { if (!(await confirmBox('Remove the plan?', u.name + ' loses access now.', 'Remove', true))) return; await call('/admin/users/remove-sub', { id }); }
-      if (a === 'reset') { if (!(await confirmBox('Reset the password?', 'A new password is made and every device is signed out.', 'Reset'))) return; const rr = await call('/admin/users/reset-password', { id }); m.remove(); return modal('<h3>New password</h3><p class="muted">Shown once. Pass it to ' + esc(u.name) + ' safely.</p><p class="mono" style="font-size:20px;padding:12px;background:#0d0f14;border-radius:12px">' + esc(rr.password) + '</p><div class="acts"><button class="btn gold" id="cp">Copy</button><button class="btn" id="cl">Close</button></div>', (d) => { $('#cp', d).onclick = () => copyText(rr.password); $('#cl', d).onclick = () => d.remove(); }); }
+      if (a === 'reset') { if (!(await confirmBox('Reset the password?', 'A new password is made and every device is signed out.', 'Reset'))) return; const rr = await call('/admin/users/reset-password', { id }); m.remove(); return modal('<h3>New password</h3><p>Shown once. Pass it to ' + esc(u.name) + ' safely.</p><div class="pw">' + esc(rr.password) + '</div><div class="dlg-acts"><button class="btn" id="cl">Close</button><button class="btn primary" id="cp">' + 'Copy password</button></div>', (d) => { $('#cp', d).onclick = () => copyText(rr.password); $('#cl', d).onclick = () => d.remove(); $('#cp', d).focus(); }); }
       if (a === 'ban') { const ban = u.status !== 'banned'; if (!(await confirmBox(ban ? 'Suspend this user?' : 'Reinstate this user?', ban ? 'They are signed out and cannot sign in.' : 'They can sign in again.', ban ? 'Suspend' : 'Reinstate', ban))) return; await call('/admin/users/status', { id, status: ban ? 'banned' : 'active' }); }
       if (a === 'del') { if (!(await confirmBox('Delete this user?', 'The account is removed for good. Payment records are kept.', 'Delete', true))) return; await call('/admin/users/delete', { id }); }
       m.remove(); toast('Done'); render();
-    } catch (e) { if (e.message !== 'Signed out') toast(e.message); }
+    } catch (e) { toastErr(e); }
   }; });
 }
 function giveDays(u) {
-  modal('<h3>Give days to ' + esc(u.name) + '</h3><label>How many days<input id="gd" type="number" min="1" max="730" value="30"></label><div class="acts"><button class="btn gold" id="go">Give</button><button class="btn" id="no">Cancel</button></div>', (d) => {
+  modal('<h3>Give days to ' + esc(u.name) + '</h3><p>The days are added on top of any plan they already have.</p><div style="display:grid;gap:12px;margin-top:16px"><label>How many days<input id="gd" type="number" min="1" max="730" value="30"></label><div class="chips-r">' + [7, 30, 90, 365].map((n) => '<button type="button" class="btn sm" data-d="' + n + '">' + n + ' days</button>').join('') + '</div></div><div class="dlg-acts"><button class="btn" id="no">Cancel</button><button class="btn primary" id="go">Give days</button></div>', (d) => {
     $('#no', d).onclick = () => d.remove();
-    $('#go', d).onclick = async () => { try { await call('/admin/users/give-days', { id: u.id, days: Number($('#gd', d).value) }); d.remove(); toast('Days added'); render(); } catch (e) { toast(e.message); } };
+    d.querySelectorAll('[data-d]').forEach((b) => { b.onclick = () => { $('#gd', d).value = b.dataset.d; }; });
+    $('#go', d).onclick = async () => { try { await call('/admin/users/give-days', { id: u.id, days: Number($('#gd', d).value) }); d.remove(); toast('Days added'); render(); } catch (e) { toastErr(e); } };
+    $('#gd', d).select();
   });
 }
 
 /* ── settings ── */
+function setDirty(d) {
+  dirty = d; const b = $('#save'); if (!b) return;
+  b.disabled = !d; $('#savebar').classList.toggle('dirty', d); $('#dirtyTxt').textContent = d ? 'Unsaved changes' : 'No unsaved changes'; $('#discard').classList.toggle('hide', !d);
+}
 async function settings(v) {
   const r = await call('/admin/settings/get'); const s = r.settings;
   const kinds = ['forex', 'metal', 'index', 'crypto', 'other'];
-  v.innerHTML = '<div class="bar"><h2>Settings</h2><button class="btn gold" id="save">Save changes</button></div>' +
-    '<div class="panel"><h3>Brand and support</h3><div class="fgrid"><label>Name of the product<input id="brandName" value="' + esc(s.brandName) + '"></label><label>Support phone<input id="supportPhone" value="' + esc(s.supportPhone) + '"></label><label>Support WhatsApp (with country code)<input id="supportWhatsapp" value="' + esc(s.supportWhatsapp) + '"></label><label>Support email<input id="supportEmail" value="' + esc(s.supportEmail) + '"></label><label>Support hours<input id="supportHours" value="' + esc(s.supportHours) + '"></label></div>' +
-    '<label class="switch"><input type="checkbox" id="signupsOpen" ' + (s.signupsOpen !== false ? 'checked' : '') + '> New sign-ups are open</label><label class="switch"><input type="checkbox" id="singleDevice" ' + (s.singleDevice !== false ? 'checked' : '') + '> One device at a time per user</label></div>' +
+  const sect = (title, help, body) => '<section class="sect"><div class="sect-h"><h3>' + title + '</h3>' + (help ? '<p>' + help + '</p>' : '') + '</div><div class="box">' + body + '</div></section>';
+  const sw = (id, title, desc, on, cls) => '<label class="switch ' + (cls || '') + '"><span class="sw-copy"><b>' + title + '</b>' + (desc ? '<small>' + desc + '</small>' : '') + '</span><input type="checkbox" id="' + id + '" ' + (on ? 'checked' : '') + '></label>';
+  const fld = (label, inner, hint) => '<label>' + label + inner + (hint ? '<small class="hint">' + hint + '</small>' : '') + '</label>';
+  const nw = s.news || {}; const t1 = nw.tier1 || {}; const rd = s.riskDefaults || {}; const w = s.wallets || {}; const cf = s.confirmations || {};
+  const grp = (id, title, body) => '<div class="group" id="' + id + '"><div class="group-t">' + title + '</div>' + body + '</div>';
 
-    '<div class="panel"><h3>Pay with crypto</h3><label class="switch"><input type="checkbox" id="cryptoEnabled" ' + (s.cryptoEnabled ? 'checked' : '') + '> Crypto payments are open</label>' +
-    '<p class="muted small">Your receiving addresses. USDT and USDC on TRC-20 use the TRON address; on BEP-20 they use the BNB address. Leave a box empty to switch that network off. Double-check each address character by character: money sent to a wrong address is lost.</p>' +
-    '<div class="fgrid"><label>TRON address (starts with T)<input id="w_tron" class="mono" value="' + esc((s.wallets || {}).tron || '') + '" placeholder="T…"></label><label>BNB Smart Chain address (starts with 0x)<input id="w_bsc" class="mono" value="' + esc((s.wallets || {}).bsc || '') + '" placeholder="0x…"></label><label>Bitcoin address<input id="w_btc" class="mono" value="' + esc((s.wallets || {}).btc || '') + '" placeholder="bc1…"></label></div>' +
-    '<h4 style="margin:14px 0 8px">How we read the networks</h4><div class="fgrid"><label>TronGrid key ' + (s.tronApiKeySet ? '(saved; type to replace)' : '(optional)') + '<input id="tronApiKey" type="password" autocomplete="off" placeholder="' + (s.tronApiKeySet ? '••••••••' : 'paste key') + '"></label><label>BNB node address ' + (s.bscRpcUrlSet ? '(saved; type to replace)' : '(optional, https://…)') + '<input id="bscRpcUrl" type="password" autocomplete="off" placeholder="' + (s.bscRpcUrlSet ? '••••••••' : 'https://…') + '"></label>' +
-    '<label>Confirmations: TRON<input id="c_tron" type="number" min="1" max="100" value="' + esc((s.confirmations || {}).tron || 19) + '"></label><label>Confirmations: BNB<input id="c_bsc" type="number" min="1" max="100" value="' + esc((s.confirmations || {}).bsc || 15) + '"></label><label>Confirmations: Bitcoin<input id="c_btc" type="number" min="1" max="12" value="' + esc((s.confirmations || {}).btc || 2) + '"></label></div>' +
-    '<div class="note">Keys are saved on the server and never shown again. Before opening to everyone, make a small test plan (for example $1), pay it yourself on every network, and check that it confirms.</div></div>' +
+  v.innerHTML = head('Settings', 'Everything the platform runs on. Changes apply to the whole product once you save.') +
+    '<nav class="jump" aria-label="Settings sections">' + [['g-general', 'General'], ['g-pay', 'Payments'], ['g-trade', 'Trading'], ['g-safe', 'Safety']].map(([k, l]) => '<button type="button" data-j="' + k + '">' + l + '</button>').join('') + '</nav>' +
+    '<div id="setform">' +
+    grp('g-general', 'General',
+      sect('Brand and support', 'Shown to customers on the website and in the footer.', '<div class="fgrid">' + fld('Name of the product', '<input id="brandName" value="' + esc(s.brandName) + '">') + fld('Support phone', '<input id="supportPhone" value="' + esc(s.supportPhone) + '">') + fld('Support WhatsApp', '<input id="supportWhatsapp" value="' + esc(s.supportWhatsapp) + '">', 'With country code') + fld('Support email', '<input id="supportEmail" value="' + esc(s.supportEmail) + '">') + fld('Support hours', '<input id="supportHours" value="' + esc(s.supportHours) + '">') + '</div>') +
+      sect('Access', 'Who can sign up and how many devices an account may use.', sw('signupsOpen', 'New sign-ups are open', 'Turn off to stop new accounts being created.', s.signupsOpen !== false) + sw('singleDevice', 'One device at a time per user', 'Signing in on a new device signs the old one out.', s.singleDevice !== false))) +
 
-    '<div class="panel"><h3>Plans</h3><p class="muted small">The activation is annual. Price in dollars is for crypto (0 = not sold with crypto). Price in shillings is for mobile money (0 = not sold that way).</p><div id="plans"></div><button class="btn sm" id="addPlan">Add a plan</button></div>' +
-    '<div class="panel"><h3>Mobile money (MarzPay), optional</h3><label class="switch"><input type="checkbox" id="paymentsEnabled" ' + (s.paymentsEnabled ? 'checked' : '') + '> Mobile money payments are open</label><label>MarzPay key ' + (s.marzpayKeySet ? '(saved; type to replace)' : '') + '<input id="marzpayKey" type="password" autocomplete="off" placeholder="' + (s.marzpayKeySet ? '••••••••' : 'user:key') + '"></label></div>' +
-    '<div class="panel"><h3>Pairs the bot may trade</h3><div id="syms"></div><button class="btn sm" id="addSym">Add a pair</button></div>' +
-    '<div class="panel"><h3>Starting risk for new bots</h3><p class="muted small">Used later, when the bot runs. Safe defaults are already filled in.</p><div class="fgrid"><label>Risk per trade (% of balance)<input id="r_risk" type="number" step="0.05" min="0.05" max="2" value="' + esc((s.riskDefaults || {}).riskPercent) + '"></label><label>Daily loss limit (%)<input id="r_day" type="number" step="0.5" min="0.5" max="10" value="' + esc((s.riskDefaults || {}).maxDailyLossPercent) + '"></label><label>Most open trades<input id="r_open" type="number" min="1" max="10" value="' + esc((s.riskDefaults || {}).maxOpenTrades) + '"></label></div></div>';
-  const nw = s.news || {}; const t1 = nw.tier1 || {};
-  v.innerHTML += '<div class="panel"><h3>High-impact news filter</h3><p class="muted small">New trades pause for a symbol while a High-impact ("red folder") event for one of its currencies is close. Trades already open keep their stop-loss, take-profit and trailing stop. Source: the free Forex Factory weekly calendar, refreshed every 6 hours.</p>' +
-    '<label class="switch"><input type="checkbox" id="n_on" ' + (nw.enabled !== false ? 'checked' : '') + '> Pause new trades around High-impact news</label>' +
-    '<div class="fgrid"><label>Minutes before the news<input id="n_before" type="number" min="5" max="240" value="' + esc(nw.minutesBefore || 30) + '"></label><label>Minutes after the news<input id="n_after" type="number" min="5" max="240" value="' + esc(nw.minutesAfter || 30) + '"></label>' +
-    '<label>If the calendar cannot be loaded<select id="n_fail"><option value="block" ' + (nw.failMode !== 'allow' ? 'selected' : '') + '>Pause new trades (safer)</option><option value="allow" ' + (nw.failMode === 'allow' ? 'selected' : '') + '>Keep trading</option></select></label></div>' +
-    '<label class="switch"><input type="checkbox" id="n_t1" ' + (t1.enabled ? 'checked' : '') + '> Longer pause for the biggest events (rate decisions, jobs, inflation): ' + esc(t1.minutesBefore || 45) + ' before, ' + esc(t1.minutesAfter || 60) + ' after</label>' +
-    '<div id="newsBox" class="muted small" style="margin-top:12px">Loading the calendar…</div><button class="btn sm" id="newsRefresh" style="margin-top:8px">Refresh calendar now</button></div>' +
-    '<div class="panel"><h3>Trading engine</h3><p class="muted small">The part that trades for users whose bot is ON. <b>It is OFF until you switch it on here.</b> Start with demo accounts only. Switch real accounts on only after weeks of demo results you have checked yourself.</p>' +
-    '<label class="switch"><input type="checkbox" id="runnerEnabled" ' + (s.runnerEnabled ? 'checked' : '') + '> Trading engine switched ON (off = nobody trades; open trades keep their stop-loss and take-profit)</label>' +
-    '<label class="switch"><input type="checkbox" id="runnerAllowReal" ' + (s.runnerAllowReal ? 'checked' : '') + '> Allow REAL-money accounts (off = demo accounts only)</label>' +
-    '<div class="fgrid"><label>Default strategy mode<select id="engineMode"><option value="auto" ' + (s.engineMode === 'auto' || !s.engineMode ? 'selected' : '') + '>Auto</option><option value="conservative" ' + (s.engineMode === 'conservative' ? 'selected' : '') + '>Conservative (4 of 4 signals)</option><option value="aggressive" ' + (s.engineMode === 'aggressive' ? 'selected' : '') + '>Aggressive (3 of 4 signals)</option></select></label>' +
-    '<label>Most a user may risk per trade (percent, 0.1 to 2)<input id="riskMaxPercent" type="number" step="0.1" min="0.1" max="2" value="' + esc(String(s.riskMaxPercent == null ? 1 : s.riskMaxPercent)) + '"></label></div>' +
-    '<div id="runnerStatus" class="muted small">Loading status…</div>' +
-    '<div class="note">No real-market results exist yet. The numbers in the engine are conventional starting values, not proven ones. No profit is promised to anyone.</div></div>' +
-    '<div class="panel"><h3>MT5 link (MetaApi)</h3><p class="muted small">The cloud service that logs into each user\'s MT5 account for the bot. Create an API token in your MetaApi account and paste it here. It is saved on the server and never shown again. Each linked user is one cloud account on your MetaApi plan, billed by MetaApi.</p>' +
-    '<div class="fgrid"><label>MetaApi API token ' + (s.metaApiTokenSet ? '(saved; type to replace)' : '') + '<input id="metaApiToken" type="password" autocomplete="off" placeholder="' + (s.metaApiTokenSet ? '••••••••' : 'paste token') + '"></label>' +
-    '<label>Region<input id="metaApiRegion" value="' + esc(s.metaApiRegion || 'new-york') + '" placeholder="new-york"></label>' +
-    '<label>Reliability<select id="metaApiReliability"><option value="regular" ' + (s.metaApiReliability !== 'high' ? 'selected' : '') + '>Regular</option><option value="high" ' + (s.metaApiReliability === 'high' ? 'selected' : '') + '>High (about double the cost)</option></select></label></div>' +
-    '<button class="btn sm" id="connTest">Test the connector</button> <span id="connOut" class="muted small"></span>' +
-    '<div class="note">After saving a token, press Test. Then link ONE demo account yourself before opening linking to users.</div></div>' +
-    '<div class="panel"><h3>Accounts, passwords and the risk warning</h3>' +
-    '<label class="switch"><input type="checkbox" id="storeBrokerPassword" ' + (s.storeBrokerPassword !== false ? 'checked' : '') + '> Keep each user\'s MT5 password (encrypted with AES-256) so a dropped link can be rebuilt</label>' +
-    '<p class="muted small">Off = we erase our copy as soon as the connector has the account. Either way the password is never shown, never logged and never sent to the browser.</p>' +
-    '<label>Trading Risk Warning (version ' + esc((s.riskWarning || {}).version || 1) + '; changing the words makes a new version)<textarea id="riskText" rows="6">' + esc((s.riskWarning || {}).text || '') + '</textarea></label><p class="muted small">Every new user must tick that they accept this at sign-up. It also shows in the page footer.</p></div>';
+    grp('g-pay', 'Payments',
+      sect('Pay with crypto', 'Your receiving addresses. USDT and USDC on TRC-20 use the TRON address; on BEP-20 they use the BNB address. Leave a box empty to switch that network off.',
+        sw('cryptoEnabled', 'Crypto payments are open', 'Customers can start a payment on any network with an address below.', s.cryptoEnabled) +
+        '<div class="fgrid one">' + fld('TRON address (starts with T)', '<input id="w_tron" class="mono" value="' + esc(w.tron || '') + '" placeholder="T…" autocomplete="off" spellcheck="false">') + fld('BNB Smart Chain address (starts with 0x)', '<input id="w_bsc" class="mono" value="' + esc(w.bsc || '') + '" placeholder="0x…" autocomplete="off" spellcheck="false">') + fld('Bitcoin address', '<input id="w_btc" class="mono" value="' + esc(w.btc || '') + '" placeholder="bc1…" autocomplete="off" spellcheck="false">') + '</div>' +
+        '<div class="note warn">Double-check each address character by character. Money sent to a wrong address is lost.</div>') +
+      sect('How we read the networks', 'Used to confirm payments on the blockchain. Keys are saved on the server and never shown again.',
+        '<div class="fgrid">' + fld('TronGrid key ' + (s.tronApiKeySet ? '(saved; type to replace)' : '(optional)'), '<input id="tronApiKey" type="password" autocomplete="off" placeholder="' + (s.tronApiKeySet ? '••••••••' : 'paste key') + '">') + fld('BNB node address ' + (s.bscRpcUrlSet ? '(saved; type to replace)' : '(optional, https://…)'), '<input id="bscRpcUrl" type="password" autocomplete="off" placeholder="' + (s.bscRpcUrlSet ? '••••••••' : 'https://…') + '">') + '</div>' +
+        '<div class="fgrid three">' + fld('Confirmations: TRON', '<input id="c_tron" type="number" min="1" max="100" value="' + esc(cf.tron || 19) + '">') + fld('Confirmations: BNB', '<input id="c_bsc" type="number" min="1" max="100" value="' + esc(cf.bsc || 15) + '">') + fld('Confirmations: Bitcoin', '<input id="c_btc" type="number" min="1" max="12" value="' + esc(cf.btc || 2) + '">') + '</div>' +
+        '<div class="note">Before opening to everyone, make a small test plan (for example $1), pay it yourself on every network, and check that it confirms.</div>') +
+      sect('Plans', 'The activation is annual. Price in dollars is for crypto (0 = not sold with crypto). Price in shillings is for mobile money (0 = not sold that way).',
+        '<div><div class="ed-head plan"><span>Code</span><span>Name</span><span>Days</span><span>Dollars</span><span>Shillings</span><span>On</span><span></span></div><div class="ed-list" id="plans"></div><div class="ed-foot"><button class="btn sm" type="button" id="addPlan">' + ic('plus') + 'Add a plan</button></div></div>') +
+      sect('Mobile money (MarzPay)', 'Optional. Lets customers pay with MTN or Airtel mobile money.', sw('paymentsEnabled', 'Mobile money payments are open', '', s.paymentsEnabled) + '<div class="fgrid one">' + fld('MarzPay key ' + (s.marzpayKeySet ? '(saved; type to replace)' : ''), '<input id="marzpayKey" type="password" autocomplete="off" placeholder="' + (s.marzpayKeySet ? '••••••••' : 'user:key') + '">') + '</div>')) +
+
+    grp('g-trade', 'Trading',
+      sect('Trading engine', 'The part that trades for users whose bot is ON. <b>It is OFF until you switch it on here.</b> Start with demo accounts only.',
+        sw('runnerEnabled', 'Trading engine switched ON', 'Off = nobody trades. Open trades keep their stop-loss and take-profit.', s.runnerEnabled) +
+        sw('runnerAllowReal', 'Allow REAL-money accounts', 'Off = demo accounts only. Switch on only after weeks of demo results you have checked yourself.', s.runnerAllowReal, 'sw-danger') +
+        '<div class="fgrid">' + fld('Default strategy mode', '<select id="engineMode"><option value="auto" ' + (s.engineMode === 'auto' || !s.engineMode ? 'selected' : '') + '>Auto</option><option value="conservative" ' + (s.engineMode === 'conservative' ? 'selected' : '') + '>Conservative (4 of 4 signals)</option><option value="aggressive" ' + (s.engineMode === 'aggressive' ? 'selected' : '') + '>Aggressive (3 of 4 signals)</option></select>') + fld('Most a user may risk per trade (%)', '<input id="riskMaxPercent" type="number" step="0.1" min="0.1" max="2" value="' + esc(String(s.riskMaxPercent == null ? 1 : s.riskMaxPercent)) + '">', '0.1 to 2') + '</div>' +
+        '<div id="runnerStatus" class="status-line" data-state="">Loading status…</div>' +
+        '<div class="note warn">No real-market results exist yet. The numbers in the engine are conventional starting values, not proven ones. No profit is promised to anyone.</div>') +
+      sect('MT5 link (MetaApi)', 'The cloud service that logs into each user\'s MT5 account for the bot. It is saved on the server and never shown again. Each linked user is one cloud account on your MetaApi plan, billed by MetaApi.',
+        '<div class="fgrid">' + fld('MetaApi API token ' + (s.metaApiTokenSet ? '(saved; type to replace)' : ''), '<input id="metaApiToken" type="password" autocomplete="off" placeholder="' + (s.metaApiTokenSet ? '••••••••' : 'paste token') + '">') +
+        fld('Region', '<input id="metaApiRegion" value="' + esc(s.metaApiRegion || 'new-york') + '" placeholder="new-york">') + fld('Reliability', '<select id="metaApiReliability"><option value="regular" ' + (s.metaApiReliability !== 'high' ? 'selected' : '') + '>Regular</option><option value="high" ' + (s.metaApiReliability === 'high' ? 'selected' : '') + '>High (about double the cost)</option></select>') + '</div>' +
+        '<div class="inline"><button class="btn" type="button" id="connTest">Test the connector</button><span id="connOut" class="test-out" role="status"></span></div>' +
+        '<div class="note">After saving a token, press Test. Then link ONE demo account yourself before opening linking to users.</div>') +
+      sect('Pairs the bot may trade', 'Symbols users can choose from. Names must match what the broker calls them (the mapper handles suffixes such as m or pro).',
+        '<div><div class="ed-head sym"><span>Symbol</span><span>Label</span><span>Type</span><span>On</span><span></span></div><div class="ed-list" id="syms"></div><div class="ed-foot"><button class="btn sm" type="button" id="addSym">' + ic('plus') + 'Add a pair</button></div></div>') +
+      sect('Starting risk for new bots', 'Used later, when the bot runs. Safe defaults are already filled in.',
+        '<div class="fgrid three">' + fld('Risk per trade (% of balance)', '<input id="r_risk" type="number" step="0.05" min="0.05" max="2" value="' + esc(rd.riskPercent) + '">') + fld('Daily loss limit (%)', '<input id="r_day" type="number" step="0.5" min="0.5" max="10" value="' + esc(rd.maxDailyLossPercent) + '">') + fld('Most open trades', '<input id="r_open" type="number" min="1" max="10" value="' + esc(rd.maxOpenTrades) + '">') + '</div>') +
+      sect('High-impact news filter', 'New trades pause for a symbol while a High-impact ("red folder") event for one of its currencies is close. Trades already open keep their stop-loss, take-profit and trailing stop. Source: the free Forex Factory weekly calendar, refreshed every 6 hours.',
+        sw('n_on', 'Pause new trades around High-impact news', '', nw.enabled !== false) +
+        '<div class="fgrid three">' + fld('Minutes before', '<input id="n_before" type="number" min="5" max="240" value="' + esc(nw.minutesBefore || 30) + '">') + fld('Minutes after', '<input id="n_after" type="number" min="5" max="240" value="' + esc(nw.minutesAfter || 30) + '">') +
+        fld('If the calendar cannot be loaded', '<select id="n_fail"><option value="block" ' + (nw.failMode !== 'allow' ? 'selected' : '') + '>Pause new trades (safer)</option><option value="allow" ' + (nw.failMode === 'allow' ? 'selected' : '') + '>Keep trading</option></select>') + '</div>' +
+        sw('n_t1', 'Longer pause for the biggest events', 'Rate decisions, jobs, inflation: ' + esc(t1.minutesBefore || 45) + ' min before, ' + esc(t1.minutesAfter || 60) + ' min after.', t1.enabled) +
+        '<div><div id="newsBox" class="news">Loading the calendar…</div><div style="margin-top:12px"><button class="btn sm" type="button" id="newsRefresh">' + ic('refresh') + 'Refresh calendar now</button></div></div>')) +
+
+    grp('g-safe', 'Safety and compliance',
+      sect('Broker passwords', 'Either way the password is never shown, never logged and never sent to the browser.', sw('storeBrokerPassword', 'Keep each user\'s MT5 password', 'Encrypted with AES-256 so a dropped link can be rebuilt. Off = we erase our copy as soon as the connector has the account.', s.storeBrokerPassword !== false)) +
+      sect('Trading risk warning', 'Every new user must tick that they accept this at sign-up. It also shows in the page footer.', '<label>Warning text (version ' + esc((s.riskWarning || {}).version || 1) + ')<textarea id="riskText" rows="6">' + esc((s.riskWarning || {}).text || '') + '</textarea><small class="hint">Changing the words makes a new version.</small></label>')) +
+
+    '</div><div class="savebar" id="savebar"><div class="in"><span class="txt" id="dirtyTxt">No unsaved changes</span><button class="btn ghost hide" type="button" id="discard">Discard</button><button class="btn primary" id="save" disabled>Save changes</button></div></div>';
+  setDirty(false);
+  const form = $('#setform', v); form.addEventListener('input', () => setDirty(true)); form.addEventListener('change', () => setDirty(true));
+  v.querySelectorAll('[data-j]').forEach((b) => { b.onclick = () => { const el = document.getElementById(b.dataset.j); if (el) el.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); }; });
+  $('#discard', v).onclick = () => { setDirty(false); render(); };
+
   async function loadNews(refresh) {
     try {
-      const r2 = await call('/admin/news', refresh ? { refresh: true } : {}); const n = r2.news; const box = $('#newsBox');
-      const when = (ms) => new Date(ms).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' });
-      box.innerHTML = '<b>' + (n.dataState === 'ok' ? 'Calendar loaded' : 'Calendar NOT loaded') + '</b>' + (n.fetchedAt ? ' · updated ' + n.ageMinutes + ' min ago' : '') + ' · ' + n.count + ' High-impact events' + (n.lastError ? '<br><span style="color:var(--coral)">' + esc(n.lastError) + '</span>' : '') +
-        (n.paused.length ? '<br><b style="color:var(--gold)">Paused now:</b> ' + n.paused.map((p) => esc(p.symbol)).join(', ') + (n.paused[0].event ? ' (' + esc(n.paused[0].event.currency + ' ' + n.paused[0].event.title) + ')' : '') : '') +
-        '<div class="rows" style="margin-top:8px">' + (n.upcoming.length ? n.upcoming.slice(0, 12).map((e) => '<div class="row"><div><b>' + esc(e.currency) + ' · ' + esc(e.title) + '</b><small>' + esc(when(e.time)) + (e.forecast ? ' · forecast ' + esc(e.forecast) : '') + '</small></div></div>').join('') : '<div class="muted">No High-impact events in the loaded week.</div>') + '</div>';
-    } catch (e) { if (e.message !== 'Signed out') $('#newsBox').textContent = e.message; }
+      const r2 = await call('/admin/news', refresh ? { refresh: true } : {}); const n = r2.news; const box = $('#newsBox'); if (!box) return;
+      const evTime = (ms) => new Date(ms).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+      box.innerHTML = '<div class="news-h">' + badge(n.dataState === 'ok' ? 'ok' : 'bad', n.dataState === 'ok' ? 'Calendar loaded' : 'Calendar not loaded') + '<span>' + (n.fetchedAt ? 'updated ' + esc(n.ageMinutes) + ' min ago · ' : '') + esc(n.count) + ' High-impact events</span></div>' + (n.lastError ? '<div class="callout bad">' + ic('alert') + '<small>' + esc(n.lastError) + '</small></div>' : '') +
+        (n.paused.length ? '<div class="callout warn">' + ic('alert') + '<small><b>Paused now:</b> ' + n.paused.map((p) => esc(p.symbol)).join(', ') + (n.paused[0].event ? ' (' + esc(n.paused[0].event.currency + ' ' + n.paused[0].event.title) + ')' : '') + '</small></div>' : '') +
+        (n.upcoming.length ? '<div class="evlist">' + n.upcoming.slice(0, 12).map((e) => '<div class="ev"><span><span class="cur">' + esc(e.currency) + '</span><b>' + esc(e.title) + '</b></span><time>' + esc(evTime(e.time)) + (e.forecast ? ' · forecast ' + esc(e.forecast) : '') + '</time></div>').join('') + '</div>' : '<div>No High-impact events in the loaded week.</div>');
+    } catch (e) { if (e.message !== 'Signed out' && $('#newsBox')) $('#newsBox').textContent = e.message; }
   }
   loadNews(false); $('#newsRefresh', v).onclick = () => loadNews(true);
-  (async () => { try { const r2 = await call('/admin/runner'); const q = r2.runner; const el = $('#runnerStatus'); if (el) el.textContent = (q.switchedOn ? 'Engine is ON. ' : 'Engine is OFF. ') + q.botsRunning + ' bot(s) running, ' + q.accountsConnected + ' account(s) connected' + (q.lastTickAt ? ', last pass ' + new Date(q.lastTickAt).toLocaleTimeString() + ' (' + q.lastTickMs + ' ms)' : '') + ', ' + q.ordersTotal + ' order(s) sent since the server started' + (q.errorsTotal ? ', ' + q.errorsTotal + ' problem(s) so far' : '') + '.'; } catch (e) { const el = $('#runnerStatus'); if (el && e.message !== 'Signed out') el.textContent = ''; } })();
+  (async () => { try { const r2 = await call('/admin/runner'); const q = r2.runner; const el = $('#runnerStatus'); if (el) { el.dataset.state = q.switchedOn ? 'on' : 'off'; el.textContent = (q.switchedOn ? 'Engine is ON. ' : 'Engine is OFF. ') + q.botsRunning + ' bot(s) running, ' + q.accountsConnected + ' account(s) connected' + (q.lastTickAt ? ', last pass ' + new Date(q.lastTickAt).toLocaleTimeString() + ' (' + q.lastTickMs + ' ms)' : '') + ', ' + q.ordersTotal + ' order(s) sent since the server started' + (q.errorsTotal ? ', ' + q.errorsTotal + ' problem(s) so far' : '') + '.'; } } catch (e) { const el = $('#runnerStatus'); if (el && e.message !== 'Signed out') { el.dataset.state = ''; el.textContent = ''; } } })();
   $('#connTest', v).onclick = async () => {
-    const out = $('#connOut'); out.textContent = 'Testing…';
-    try { const r3 = await call('/admin/connector/test'); out.style.color = r3.result.ok ? 'var(--mint)' : 'var(--coral)'; out.textContent = r3.result.message; }
-    catch (e) { if (e.message !== 'Signed out') { out.style.color = 'var(--coral)'; out.textContent = e.message; } }
+    const out = $('#connOut'); out.className = 'test-out'; out.textContent = 'Testing…';
+    try { const r3 = await call('/admin/connector/test'); out.className = 'test-out ' + (r3.result.ok ? 'ok' : 'bad'); out.textContent = r3.result.message; }
+    catch (e) { if (e.message !== 'Signed out') { out.className = 'test-out bad'; out.textContent = e.message; } }
   };
   const plansBox = $('#plans', v), symsBox = $('#syms', v);
-  const planRow = (p) => { const d = document.createElement('div'); d.className = 'edrow plan'; d.innerHTML = '<label>Code<input data-k="id" value="' + esc(p.id) + '"></label><label>Name<input data-k="name" value="' + esc(p.name) + '"></label><label>Days<input data-k="days" type="number" value="' + esc(p.days) + '"></label><label>Dollars<input data-k="usd" type="number" step="0.01" value="' + esc(p.usd || 0) + '"></label><label>Shillings<input data-k="price" type="number" value="' + esc(p.price || 0) + '"></label><label class="switch"><input data-k="active" type="checkbox" ' + (p.active !== false ? 'checked' : '') + '> On</label><button class="btn red sm" type="button">Remove</button>'; $('button', d).onclick = () => d.remove(); return d; };
-  const symRow = (x) => { const d = document.createElement('div'); d.className = 'edrow sym'; d.innerHTML = '<label>Symbol<input data-k="name" value="' + esc(x.name) + '"></label><label>Label<input data-k="label" value="' + esc(x.label || '') + '"></label><label>Type<select data-k="kind">' + kinds.map((k) => '<option ' + (x.kind === k ? 'selected' : '') + '>' + k + '</option>').join('') + '</select></label><label class="switch"><input data-k="enabled" type="checkbox" ' + (x.enabled !== false ? 'checked' : '') + '> On</label><button class="btn red sm" type="button">Remove</button>'; $('button', d).onclick = () => d.remove(); return d; };
+  const rm = '<button class="btn danger icon" type="button" aria-label="Remove" title="Remove">' + ic('trash') + '<span class="lbl-btn">Remove</span></button>';
+  const planRow = (p) => { const d = document.createElement('div'); d.className = 'edrow plan'; d.innerHTML = '<label><span class="lbl">Code</span><input data-k="id" value="' + esc(p.id) + '"></label><label><span class="lbl">Name</span><input data-k="name" value="' + esc(p.name) + '"></label><label><span class="lbl">Days</span><input data-k="days" type="number" value="' + esc(p.days) + '"></label><label><span class="lbl">Dollars</span><input data-k="usd" type="number" step="0.01" value="' + esc(p.usd || 0) + '"></label><label><span class="lbl">Shillings</span><input data-k="price" type="number" value="' + esc(p.price || 0) + '"></label><label class="switch"><span class="lbl">On</span><input data-k="active" type="checkbox" aria-label="On" ' + (p.active !== false ? 'checked' : '') + '></label>' + rm; $('button', d).onclick = () => { d.remove(); setDirty(true); }; return d; };
+  const symRow = (x) => { const d = document.createElement('div'); d.className = 'edrow sym'; d.innerHTML = '<label><span class="lbl">Symbol</span><input data-k="name" value="' + esc(x.name) + '"></label><label><span class="lbl">Label</span><input data-k="label" value="' + esc(x.label || '') + '"></label><label><span class="lbl">Type</span><select data-k="kind">' + kinds.map((k) => '<option ' + (x.kind === k ? 'selected' : '') + '>' + k + '</option>').join('') + '</select></label><label class="switch"><span class="lbl">On</span><input data-k="enabled" type="checkbox" aria-label="On" ' + (x.enabled !== false ? 'checked' : '') + '></label>' + rm; $('button', d).onclick = () => { d.remove(); setDirty(true); }; return d; };
   s.plans.forEach((p) => plansBox.appendChild(planRow(p))); s.symbols.forEach((x) => symsBox.appendChild(symRow(x)));
-  $('#addPlan', v).onclick = () => plansBox.appendChild(planRow({ id: '', name: '', days: 365, usd: 0, price: 0, active: true }));
-  $('#addSym', v).onclick = () => symsBox.appendChild(symRow({ name: '', label: '', kind: 'forex', enabled: true }));
+  $('#addPlan', v).onclick = () => { plansBox.appendChild(planRow({ id: '', name: '', days: 365, usd: 0, price: 0, active: true })); setDirty(true); };
+  $('#addSym', v).onclick = () => { symsBox.appendChild(symRow({ name: '', label: '', kind: 'forex', enabled: true })); setDirty(true); };
   const read = (box) => [...box.children].map((d) => { const o = {}; d.querySelectorAll('[data-k]').forEach((i) => { o[i.dataset.k] = i.type === 'checkbox' ? i.checked : i.type === 'number' ? Number(i.value) : i.value; }); return o; });
   $('#save', v).onclick = async () => {
     const body = {
@@ -413,14 +840,16 @@ async function settings(v) {
       plans: read(plansBox), symbols: read(symsBox), riskDefaults: { riskPercent: Number($('#r_risk').value), maxDailyLossPercent: Number($('#r_day').value), maxOpenTrades: Number($('#r_open').value) },
     };
     for (const k of ['tronApiKey', 'bscRpcUrl', 'marzpayKey', 'metaApiToken']) if ($('#' + k).value.trim()) body[k] = $('#' + k).value.trim();
-    try { await call('/admin/settings/save', body); toast('Saved'); render(); } catch (e) { if (e.message !== 'Signed out') toast(e.message); }
+    try { await call('/admin/settings/save', body); setDirty(false); toast('Saved'); render(); } catch (e) { toastErr(e); }
   };
 }
 
 /* ── activity ── */
 async function activity(v) {
   const r = await call('/admin/activity', { pageSize: 60 });
-  v.innerHTML = '<div class="bar"><h2>Activity</h2></div><div class="panel"><div class="rows">' + (r.events.length ? r.events.map((e) => '<div class="row"><div><b>' + esc(e.action) + '</b><small>' + esc(Object.entries(e.detail || {}).map(([k, x]) => k + ': ' + x).join(' · ')) + '</small></div><div class="muted small">' + esc(when(e.at)) + '</div></div>').join('') : '<p class="muted">Nothing yet.</p>') + '</div></div>';
+  v.innerHTML = head('Activity', 'Sign-ups, payments and admin actions, newest first.', REFRESH) + '<div class="tcard">' +
+    (r.events.length ? '<table class="t act"><thead><tr><th>When</th><th>Action</th><th>Details</th></tr></thead><tbody>' + r.events.map((e) => '<tr class="row"><td class="c-when muted num" style="white-space:nowrap">' + esc(when(e.at)) + '</td><td class="c-what"><b style="font-weight:500">' + esc(e.action) + '</b></td><td class="c-detail"><div class="chips">' + detailChips(e.detail) + '</div></td></tr>').join('') + '</tbody></table>' : empty('pulse', 'Nothing yet', 'Sign-ups, payments and admin actions will be listed here.')) + '</div>';
+  $('#refresh', v).onclick = () => render();
 }
 
 start();

@@ -44,7 +44,7 @@ export function AuthCard({ mode, setMode, cfg, flash, onDone }: { mode: AuthMode
   function switchMode(m: AuthMode) { if (m === mode) return; setMode(m); setErr(''); setTried(false); setTouched({}); }
   async function submit(e: FormEvent) {
     e.preventDefault(); setErr(''); setTried(true);
-    if (Object.keys(errors).length) { const first = document.querySelector<HTMLElement>('.field.has-err input'); first?.focus(); return; }
+    if (Object.keys(errors).length) { const first = document.querySelector<HTMLElement>('.field.has-err input, .risk-accept.has-err input'); first?.focus(); return; }
     setBusy(true);
     try {
       const r = await api<{ token: string; user: User }>(up ? '/auth/register' : '/auth/login', up ? { name: name.trim(), phone, password, acceptRisk: true } : { phone, password }, false);
@@ -55,7 +55,8 @@ export function AuthCard({ mode, setMode, cfg, flash, onDone }: { mode: AuthMode
   return (
     <div className="auth-wrap">
       <aside className="auth-side rise" aria-label={`About ${cfg.brandName}`}>
-        <h2>{up ? 'Your account is the first of five steps.' : 'Welcome back, pilot.'}</h2>
+        <span className="kicker">{up ? 'Step 1 of 5' : 'Welcome back'}</span>
+        <h2>{up ? 'Your account is the first of five steps.' : 'Sign in to pick up where you left off.'}</h2>
         <ol className="mini-steps">
           {['Create account', 'Activate', 'Confirmed', 'Connect MT5', 'Run the bot'].map((t, i) => <li key={t} className={i === 0 && up ? 'now' : ''}><span>{i + 1}</span>{t}</li>)}
         </ol>
@@ -65,7 +66,6 @@ export function AuthCard({ mode, setMode, cfg, flash, onDone }: { mode: AuthMode
         <div className="seg" role="group" aria-label="Create account or sign in">
           <button type="button" aria-pressed={up} className={up ? 'on' : ''} onClick={() => switchMode('up')}>Create account</button>
           <button type="button" aria-pressed={!up} className={!up ? 'on' : ''} onClick={() => switchMode('in')}>Sign in</button>
-          <i style={{ transform: `translateX(${up ? 0 : 100}%)` }} aria-hidden="true" />
         </div>
         <div key={mode} className="auth-body fade-swap">
           <h1 className="auth-title">{up ? `Welcome to ${cfg.brandName}` : 'Sign in to your account'}</h1>
@@ -107,7 +107,7 @@ export function AuthCard({ mode, setMode, cfg, flash, onDone }: { mode: AuthMode
                 </div>
               )}
               {err && <div className="note bad" role="alert"><Icon name="warn" size={18} />{err}</div>}
-              <button className="btn gold wide lg" disabled={busy}>{busy ? <><span className="spin dark" aria-hidden="true" />Please wait</> : up ? 'Create account' : 'Sign in'}</button>
+              <button className="btn primary wide lg" disabled={busy}>{busy ? <><span className="spin" aria-hidden="true" />Please wait</> : up ? 'Create account' : 'Sign in'}</button>
             </form>
           )}
           <p className="switch-line">{up ? 'Already have an account?' : 'New here?'} <button type="button" className="link" onClick={() => switchMode(up ? 'in' : 'up')}>{up ? 'Sign in' : 'Create an account'}</button></p>

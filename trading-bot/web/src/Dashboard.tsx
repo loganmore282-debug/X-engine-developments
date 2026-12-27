@@ -3,7 +3,7 @@ import { api } from './api';
 import { onLive } from './live';
 import { Activate } from './Activate';
 import { Connect, Run, useBroker } from './Broker';
-import { Icon, kindIcon } from './components/Icon';
+import { Icon } from './components/Icon';
 import { cx, daysLeft, fmtDate, isYearly, shortTx } from './util';
 import type { Config, Payment, Plan, Symbol, User } from './types';
 
@@ -14,32 +14,37 @@ const STEPS: { key: StepKey; label: string }[] = [
 
 function Stepper({ current }: { current: number }) {
   return (
-    <ol className="stepper" aria-label="Your progress">
-      {STEPS.map((s, i) => (
-        <li key={s.key} className={cx(i < current && 'done', i === current && 'now')} aria-current={i === current ? 'step' : undefined}>
-          <span className="dot">{i < current ? <Icon name="check" size={16} /> : i + 1}</span><em>{s.label}</em>
-        </li>
-      ))}
-    </ol>
+    <div className="progress">
+      <p className="step-count" aria-hidden="true">Step {current + 1} of {STEPS.length} <b>{STEPS[current].label}</b></p>
+      <ol className="stepper" aria-label="Your progress">
+        {STEPS.map((s, i) => (
+          <li key={s.key} className={cx(i < current && 'done', i === current && 'now')} aria-current={i === current ? 'step' : undefined}>
+            <span className="dot">{i < current ? <Icon name="check" size={12} /> : i + 1}</span><em>{s.label}</em>
+          </li>
+        ))}
+      </ol>
+    </div>
   );
 }
 
 function Confirmed({ user, last, onNext }: { user: User; last: Payment | null; onNext: () => void }) {
   return (
     <div className="panel confirmed">
-      <div className="tick" aria-hidden="true">
-        <i className="halo" />
-        <svg viewBox="0 0 52 52" width="84" height="84"><circle cx="26" cy="26" r="24" fill="rgba(61,220,151,.1)" stroke="#3DDC97" strokeWidth="2.5" className="t-ring" /><path d="M15 27l8 8 14-16" fill="none" stroke="#3DDC97" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" className="t-check" /></svg>
+      <div className="confirmed-top">
+        <div className="tick" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#0B7A4B" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" className="t-check" /></svg>
+        </div>
+        <div><h2 role="status">Payment confirmed</h2><p>Your account is active. Next, connect your MT5 account.</p></div>
       </div>
-      <h2 className="panel-h" role="status">Payment confirmed</h2>
-      <p className="muted">Your account is active. Welcome aboard.</p>
-      <dl className="receipt">
+      <dl className="receipt dl-rows" aria-label="Receipt">
+        {last?.planName && <div><dt>Plan</dt><dd>{last.planName}</dd></div>}
         <div><dt>Active until</dt><dd>{fmtDate(user.subscriptionUntil)}</dd></div>
         <div><dt>Time left</dt><dd>{daysLeft(user.subscriptionUntil)} days</dd></div>
-        {last?.cryptoAmount && <div><dt>You paid</dt><dd>{last.cryptoAmount} {last.coin}</dd></div>}
+        {last?.cryptoAmount && <div><dt>You paid</dt><dd className="mono">{last.cryptoAmount} {last.coin}</dd></div>}
         {last?.network && <div><dt>Network</dt><dd>{last.networkLabel || last.network}</dd></div>}
+        {last?.txid && <div><dt>Transaction</dt><dd className="mono">{shortTx(last.txid)}</dd></div>}
       </dl>
-      <button className="btn gold lg" onClick={onNext}>Continue to connect MT5<Icon name="arrow" size={18} /></button>
+      <button className="btn primary" onClick={onNext}>Continue to connect MT5<Icon name="arrow" size={16} /></button>
     </div>
   );
 }
@@ -51,26 +56,34 @@ function Subscription({ user, history }: { user: User; history: Payment[] }) {
   const used = Math.max(0, Math.min(1, 1 - left / total));
   const yearly = isYearly(total);
   return (
-    <section className="sub-card" aria-labelledby="sub-h">
-      <div className="sub-top"><span className="sub-ico"><Icon name="shieldCheck" size={22} /></span><div><h3 id="sub-h">Subscription</h3><p>Active until <b>{fmtDate(user.subscriptionUntil)}</b></p></div><span className="status-pill ok"><i />Active</span></div>
-      <div className="sub-days"><b>{left}</b><span>{left === 1 ? 'day' : 'days'} left</span></div>
-      <div className="bar slim" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(used * 100)} aria-label={yearly ? 'How much of the year has passed' : 'How much of the period has passed'}><i style={{ transform: `scaleX(${Math.max(0.02, used)})` }} /></div>
-      <div className="bar-ends"><small>{lastPaid ? fmtDate(new Date(new Date(user.subscriptionUntil!).getTime() - total * 86400000).toISOString()) : ''}</small><small>{yearly ? 'Your year' : 'Your period'}</small><small>{fmtDate(user.subscriptionUntil)}</small></div>
+    <section className="sum" aria-labelledby="sub-h">
+      <div className="sum-top"><h3 id="sub-h">Subscription</h3><span className="state ok"><i className="dot" />Active</span></div>
+      <div className="sum-days"><b>{left}</b><span>{left === 1 ? 'day' : 'days'} left</span></div>
+      <div>
+        <div className="bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(used * 100)} aria-label={yearly ? 'How much of the year has passed' : 'How much of the period has passed'}><i style={{ transform: `scaleX(${Math.max(0.02, used)})` }} /></div>
+        <div className="bar-ends"><span>{lastPaid ? fmtDate(new Date(new Date(user.subscriptionUntil!).getTime() - total * 86400000).toISOString()) : ''}</span><span>{fmtDate(user.subscriptionUntil)}</span></div>
+      </div>
+      <dl className="dl-rows">
+        <div><dt>Plan</dt><dd>{lastPaid?.planName || (yearly ? 'Annual' : 'Active plan')}</dd></div>
+        <div><dt>Active until</dt><dd>{fmtDate(user.subscriptionUntil)}</dd></div>
+      </dl>
     </section>
   );
 }
 
 function History({ history }: { history: Payment[] }) {
   const label = (p: Payment) => (p.gift ? 'Gift' : p.status === 'confirming' ? 'Confirming' : p.status === 'pending' ? 'Waiting' : p.status[0].toUpperCase() + p.status.slice(1));
+  const tone = (p: Payment) => (p.status === 'paid' ? 'ok' : p.status === 'failed' || p.status === 'expired' ? 'bad' : 'wait');
   return (
-    <section className="panel flat" aria-labelledby="hist-h">
-      <h3 className="sec-h" id="hist-h"><Icon name="receipt" size={18} />Payment history</h3>
-      <ul className="hist">
+    <section className="hist" aria-labelledby="hist-h">
+      <h3 className="sec-h hist-h" id="hist-h">Payment history</h3>
+      <ul>
         {history.map((p) => (
           <li key={p.id}>
-            <span className="h-ico"><Icon name={p.gift ? 'check' : 'wallet'} size={18} /></span>
-            <span className="h-main"><b>{p.planName}</b><small>{fmtDate(p.createdAt)} · {p.method === 'crypto' ? `${p.coin} on ${p.networkLabel || p.network}` : p.gift ? 'Added by us' : 'Mobile money'}</small>{p.txid && <small className="mono tx">{shortTx(p.txid)}</small>}</span>
-            <span className="h-end">{p.method === 'crypto' && p.cryptoAmount && <small>{p.cryptoAmount} {p.coin}</small>}<span className={`st ${p.status}`}>{label(p)}</span></span>
+            <small className="num">{fmtDate(p.createdAt)}</small>
+            <b>{p.planName}</b>
+            <small>{p.method === 'crypto' ? `${p.coin} on ${p.networkLabel || p.network}` : p.gift ? 'Added by us' : 'Mobile money'}{p.txid ? <> · <span className="tx">{shortTx(p.txid)}</span></> : null}</small>
+            <span className="h-end">{p.method === 'crypto' && p.cryptoAmount ? <small className="mono h-amt">{p.cryptoAmount} {p.coin}</small> : <small className="h-amt" />}<span className={`state ${tone(p)}`}><i className="dot" />{label(p)}</span></span>
           </li>
         ))}
       </ul>
@@ -97,7 +110,7 @@ export function Dashboard({ cfg, user, setUser, plans, symbols }: { cfg: Config;
   const lastPaid = history?.find((p) => p.status === 'paid') || null;
   return (
     <div className="dash">
-      <div className="hello rise"><div><small>Signed in as</small><h1>Hi, {user.name.split(' ')[0]}</h1></div></div>
+      <div className="hello rise"><h1>Hi, {user.name.split(' ')[0]}</h1><p>Signed in as {user.name}{user.phone ? ` · ${user.phone}` : ''}</p></div>
       <Stepper current={shown === 'confirmed' ? 2 : stepIndex} />
       <div className="dash-grid">
         <div className="dash-main">
@@ -116,11 +129,11 @@ export function Dashboard({ cfg, user, setUser, plans, symbols }: { cfg: Config;
         <div className="dash-side">
           {user.subscribed
             ? <Subscription user={user} history={history || []} />
-            : <section className="sub-card off" aria-labelledby="sub-h"><div className="sub-top"><span className="sub-ico"><Icon name="lock" size={22} /></span><div><h3 id="sub-h">Subscription</h3><p>Not active yet</p></div><span className="status-pill"><i />Inactive</span></div><p className="muted small">Pay the activation fee to switch your account on.</p></section>}
+            : <section className="sum" aria-labelledby="sub-h"><div className="sum-top"><h3 id="sub-h">Subscription</h3><span className="state idle"><i className="dot" />Not active</span></div><p className="locked"><Icon name="lock" size={16} />Pay the activation fee to switch your account on.</p></section>}
           {symbols.length > 0 && (
-            <section className="panel flat" aria-labelledby="sym-h2">
-              <h3 className="sec-h" id="sym-h2"><Icon name="chart" size={18} />Pairs the bot may trade</h3>
-              <ul className="chips">{symbols.map((s) => <li key={s.name} className="chip" title={s.label}><Icon name={kindIcon(s.kind)} size={15} /><b>{s.name}</b></li>)}</ul>
+            <section className="sum" aria-labelledby="sym-h2">
+              <h3 className="sec-h" id="sym-h2">Pairs the bot may trade</h3>
+              <ul className="pairs-grid">{symbols.map((s) => <li key={s.name} title={s.label}>{s.name}</li>)}</ul>
             </section>
           )}
         </div>

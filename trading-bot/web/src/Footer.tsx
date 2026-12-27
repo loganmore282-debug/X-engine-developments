@@ -7,9 +7,9 @@ export function Footer({ cfg, visitor, go, onAuth }: { cfg: Config; visitor: boo
   const a = (id: string, t: string) => <li><a href={`#${id}`} onClick={(e) => { e.preventDefault(); go(id); }}>{t}</a></li>;
   return (
     <footer className="foot">
-      <div className="wrap foot-grid">
+      <div className={`wrap foot-grid${visitor ? '' : ' compact'}`}>
         <div className="foot-brand">
-          <Logo name={cfg.brandName} size={32} />
+          <Logo name={cfg.brandName} size={28} />
           <p>An automated forex trading bot for your own MT5 account. It follows fixed rules, with a stop-loss on every trade.</p>
         </div>
         {visitor && (
@@ -23,17 +23,17 @@ export function Footer({ cfg, visitor, go, onAuth }: { cfg: Config; visitor: boo
         )}
         {(s.whatsapp || s.email || s.phone || s.hours) && (
           <div><h4>Support</h4><ul>
-            {s.whatsapp && <li><a href={`https://wa.me/${s.whatsapp.replace(/\D/g, '')}`} target="_blank" rel="noreferrer"><Icon name="headset" size={16} />WhatsApp</a></li>}
+            {s.whatsapp && <li><a href={`https://wa.me/${s.whatsapp.replace(/\D/g, '')}`} target="_blank" rel="noreferrer">WhatsApp</a></li>}
             {s.email && <li><a href={`mailto:${s.email}`}>{s.email}</a></li>}
             {s.phone && <li><a href={`tel:${s.phone}`}>{s.phone}</a></li>}
             {s.hours && <li className="muted">{s.hours}</li>}
           </ul></div>
         )}
       </div>
-      <div className="wrap foot-risk">
+      <div className="wrap"><div className="foot-risk">
         <p><Icon name="warn" size={16} /><span><strong>Trading Risk Warning.</strong> {cfg.riskWarning?.text || 'Trading carries a high risk of loss and you can lose some or all of your money. This is not financial advice and no profit is promised.'}</span></p>
         <small>© {new Date().getFullYear()} {cfg.brandName}</small>
-      </div>
+      </div></div>
     </footer>
   );
 }
