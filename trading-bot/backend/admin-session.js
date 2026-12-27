@@ -97,7 +97,8 @@ async function login({ key, code, ip, userAgent }) {
   if (mins) return { ok: false, status: 429, message: `Too many wrong attempts. Try again in ${mins} minute${mins === 1 ? '' : 's'}.` };
   const real = process.env.ADMIN_KEY || '';
   await new Promise((r) => setTimeout(r, 250)); // every attempt takes the same time, right or wrong
-  if (!real || !safeEqual(key, real)) { recordFailure(ip, 'wrong key'); return { ok: false, status: 401, message: 'Wrong admin key' }; }
+  // The key is hex, so spaces or a line break can only come from copy and paste on a phone: ignore them.
+  if (!real || !safeEqual(String(key == null ? '' : key).trim(), real.trim())) { recordFailure(ip, 'wrong key'); return { ok: false, status: 401, message: 'Wrong admin key' }; }
   const t = await totpState(true);
   if (t.enabled) {
     if (!code) return { ok: false, status: 401, needCode: true, message: 'Enter the 6-digit code from your authenticator app.' };
