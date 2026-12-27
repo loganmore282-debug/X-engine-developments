@@ -2089,8 +2089,8 @@ window.closeAnnouncement = function(){
 // ── Welcome announcement (the owner's Ship dialog) ──
 // A white card with a light-blue top: the logo and app name, a 3D megaphone, "Platform announcement" (blue), the message (scrolls when long), the
 // "Telegram group / Join the official group" button, and an outlined X under the card. Every word is editable in Admin > Texts.
-var SH_MEGA = '<svg viewBox="0 0 540 630" aria-hidden="true"><defs><linearGradient id="shMgA" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7fb0f8"/><stop offset=".55" stop-color="#2f6fe6"/><stop offset="1" stop-color="#0a49c9"/></linearGradient><linearGradient id="shMgB" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#86b0f6"/><stop offset="1" stop-color="#2f6fe6"/></linearGradient><linearGradient id="shMgC" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a9cbfb"/><stop offset="1" stop-color="#5b93f0"/></linearGradient><linearGradient id="shMgD" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffd877"/><stop offset="1" stop-color="#e3a45a"/></linearGradient></defs><path d="M292 392 372 410 330 556Q320 588 286 584 244 578 238 542Z" fill="url(#shMgB)"/><path d="M118 118C230 20 330 40 362 108 452 188 484 300 446 378 424 410 362 410 300 382 218 360 122 338 80 262 58 210 78 150 118 118Z" fill="url(#shMgA)"/><ellipse cx="214" cy="214" rx="150" ry="122" transform="rotate(-32 214 214)" fill="#1f5fdc" stroke="url(#shMgC)" stroke-width="26"/><rect x="-86" y="-36" width="178" height="72" rx="36" transform="translate(214 196) rotate(33)" fill="url(#shMgD)"/><g stroke="#f1c26c" stroke-width="22" stroke-linecap="round"><path d="M66 104 122 146"/><path d="M118 64 142 98"/><path d="M78 190 114 186"/></g></svg>';
-var SH_TG3D = '<svg viewBox="0 0 48 48" aria-hidden="true"><defs><linearGradient id="shTgA" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#56c8ff"/><stop offset=".6" stop-color="#27a6f8"/><stop offset="1" stop-color="#1b8ff0"/></linearGradient><linearGradient id="shTgB" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1c86e8"/><stop offset="1" stop-color="#1366cc"/></linearGradient></defs><rect x="5.5" y="11" width="37.5" height="33" rx="9.5" fill="url(#shTgB)"/><rect x="5.5" y="7" width="37.5" height="34" rx="10" fill="url(#shTgA)"/><path fill="#fff" d="M37.6 12.6 15 21.4c-1 .4-1 1.7 0 2.1l5.4 1.8 2.1 6.4c.3.8 1.2 1 1.8.5l3-2.8 5.6 4.1c.7.5 1.6.1 1.8-.7l4-18.6c.2-1-.8-1.8-2-1.4z"/><path fill="#cfe7f9" d="m22.8 25.6 10.6-6.6-8 7.8-.5 3.9z"/></svg>';
+var SH_MEGA = '<img src="/img/ann-mega.png" alt="">';   // the owner's own picture, cut from his close-up
+var SH_TG3D = '<img src="/img/ann-tg.png" alt="">';   // the owner's own picture (with its red 1), cut from his close-up
 window.closeAnnouncement = function(){
   const bg = $('annBg');
   if (bg) { if (bg.classList.contains('show')) dlgClosed(); bg.classList.remove('show'); }
@@ -2111,7 +2111,7 @@ function maybeShowAnnouncement(){
       <span class="an-mega">${SH_MEGA}</span>
       <div class="an-title">${esc(Tx('annTitle'))}</div>
       <div class="an-body">${paras}</div>
-      ${link ? `<a class="an-join" href="${esc(link)}" target="_blank" rel="noopener" onclick="closeAnnouncement()"><span class="an-tg">${SH_TG3D}<i>1</i></span><span class="an-jt"><b>${esc(Tx('annJoinTitle'))}</b><em>${esc(Tx('annJoinText'))}</em></span></a>` : ''}
+      ${link ? `<a class="an-join" href="${esc(link)}" target="_blank" rel="noopener" onclick="closeAnnouncement()"><span class="an-tg">${SH_TG3D}</span><span class="an-jt"><b>${esc(Tx('annJoinTitle'))}</b><em>${esc(Tx('annJoinText'))}</em></span></a>` : ''}
     </div>
     <button class="an-x" type="button" onclick="closeAnnouncement()" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7 7 17"/></svg></button>`;
   bg.classList.add('show');
@@ -2326,7 +2326,7 @@ function ptFlipSettle(d){ d.classList.remove('pt-go'); const v = d.getAttribute(
 
 function homeTabProducts(){ return (STATE.products || []).filter(p => p.active !== false); }
 function homeEmptyHtml(){ return '<div class="pt-noprod">No products available</div>'; }
-var SH_GLOBE = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10.4" fill="none" stroke="#3aa7c9" stroke-width="2.2"/><path d="M1.8 12h20.4M12 1.8c4.2 3.6 4.2 16.8 0 20.4M12 1.8c-4.2 3.6-4.2 16.8 0 20.4M4 6.8h16M4 17.2h16" stroke="#3aa7c9" stroke-width="1.7" fill="none"/></svg>';
+var SH_GLOBE = '<img src="/img/ic-globe.png" alt="">';   // the owner's own picture
 // The default picture of an icon slot: the owner's own artwork shipped in /img, replaced by whatever the admin uploads for that slot.
 var SH_ICON_DEFAULT = { navhome: '/img/nav-home.png', navincome: '/img/nav-invest.png', navteam: '/img/nav-team.png', navmy: '/img/nav-mine.png',
   recharge: '/img/tile-deposit.png', withdraw: '/img/tile-withdraw.png', service: '/img/tile-service.png', about: '/img/tile-about.png', ordergift: '/img/wheel.png' };
@@ -4102,7 +4102,7 @@ window.openCustomerService = function(){
 // ── Select Language: one row (English), a page that slides in from the left ──
 var SH_FLAG_UK = '<svg class="flag" viewBox="0 0 60 30" aria-hidden="true"><clipPath id="shUk"><path d="M30,15h30v15zv15h-30zh-30v-15zv-15h30z"/></clipPath><path d="M0,0v30h60v-30z" fill="#012169"/><path d="M0,0 60,30M60,0 0,30" stroke="#fff" stroke-width="6"/><path d="M0,0 60,30M60,0 0,30" clip-path="url(#shUk)" stroke="#C8102E" stroke-width="4"/><path d="M30,0v30M0,15h60" stroke="#fff" stroke-width="10"/><path d="M30,0v30M0,15h60" stroke="#C8102E" stroke-width="6"/></svg>';
 window.openLanguagePage = function(){
-  openSheet('Select Language', `<div class="sh-langhead"><h2>Select Language</h2><button type="button" onclick="closeSheet()" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19"/></svg></button></div>
+  openSheet('Select Language', `<div class="sh-langhead"><h2>Select Language</h2><button type="button" onclick="closeSheet()" aria-label="Close"><img src="/img/ic-x.png" alt=""></button></div>
     <button type="button" class="sh-lang-row" onclick="closeSheet()">${SH_FLAG_UK}<span>English</span><svg class="tick" viewBox="0 0 24 24"><path d="M4 12.5 9.5 18 20 6.5"/></svg></button>`, { cls: 'sh-lang sh-pale', noHead: true });
 };
 function openSheet(title, bodyHtml, opts){
@@ -5107,8 +5107,8 @@ if ('serviceWorker' in navigator) {
 // ══════════ SHIP PAGES (built from the owner's screenshots) ══════════
 // Deposit, Account information (payout account), Withdraw, Invest, Team, Level users, Mine, Total history, Change password, About us.
 var SH_EYE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12s3.4-6 9-6 9 6 9 6-3.4 6-9 6-9-6-9-6z" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12" r="2.8" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>';
-var SH_EYE_OFF = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12s3.4-6 9-6 9 6 9 6-3.4 6-9 6-9-6-9-6z" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12" r="2.8" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M4 4l16 16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
-var SH_COPY = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="8.5" width="11" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M15.5 8.5V6.5a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>';
+var SH_EYE_OFF = '<img src="/img/ic-eye-off2.png" alt="">';   // the owner's own picture
+var SH_COPY = '<img src="/img/ic-copy.png" alt="">';   // the owner's own picture
 var SH_PHONE_LOCAL = a => { const d = localDigits(a && a.phone); return d ? '0' + d.replace(/^0+/, '') : ''; };
 function shMoney(n){ return fmtUGX(n); }
 function shList(text){

@@ -102,6 +102,10 @@ been run for Ship yet. Preview by IP once set up: `http://161.97.98.107:8130/` a
   on `.ann-sheet`; black-pill notice 34 px tall, 13.1 px text; white notice card 318 px wide, 15.5 px serif text; the opening screen (`#loadingScreen`) is the pale page colour with only the cubes
   (the old green screen / bar / percentage are hidden, kept in the DOM for the script that drives them); Level 1 People tab shows text only (no picture), the Commission tab keeps the picture.
   The sign-in picture (`captcha.js`) is 4 characters from `ABCDEFGHJKMNPRSTUVWXYZ23456789`, bold black letters on a transparent 140 x 50 picture with two strike lines, answers are NOT case-sensitive.
+  ICONS are the owner's own pixels, not my drawings: the announcement megaphone and 3D Telegram icon (`user/img/ann-mega.png`, `ann-tg.png`, cut from his close-ups; the red 1 badge is part of the
+  picture) and the small icons `user/img/ic-*.png` (CS Telegram circle and chevron circle, hidden-password eyes, forgot-password plane, globe, X, back arrow, level chevron, copy) cut from his screenshots at
+  1 css px = 2 image px. Method: crop the icon, take the background colour per row from the crop's edge columns, keep only the pixels that differ (flood-fill from the outside for icons with white
+  parts inside), un-premultiply the soft edge. If he sends a new close-up, cut it the same way instead of re-drawing it in SVG.
   `test-ship-geometry.js` and `test-ship-captcha.js` guard these. Still approximate (cannot be matched exactly): browser validation bubbles (native), his per-screenshot top offsets.
 - Not in the screenshots, so built in Ship's own style (owner: "build them yourself, on our system"): USDT, the wheel page, the redeem result, the Download page, the
   owned-product card. The wheel page's coin piles and background swooshes are drawn in SVG/CSS (no files were sent); the floating wheel button takes the owner's picture in the `ordergift` icon slot.
