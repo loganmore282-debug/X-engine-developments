@@ -1,0 +1,274 @@
+// Trading bot platform: Stage 1 backend. Accounts (name + phone + password), plans paid by mobile money (MarzPay),
+// the subscription that payment buys, and an admin API. The bot runner itself is a later stage.
+'use strict';
+const express = require('express');
+const crypto = require('crypto');
+const helmet = require('helmet');
+const cors = require('cors');
+const compression = require('compression');
+const rateLimit = require('express-rate-limit');
+const mongoSanitize = require('express-mongo-sanitize');
+const { ObjectId } = require('mongodb');
+const { connect, getDb } = require('./db');
+const { normalizePhone, isValidPhone } = require('./phone');
+const { hashPassword, verifyPassword, needsRehash, dummyHash, tooLong, createSession, destroySession, forgetUser, bearerToken, requireAuth } = require('./auth');
+const loginGuard = require('./login-guard');
+const adminSession = require('./admin-session');
+const audit = require('./audit');
+const live = require('./live');
+const billing = require('./billing');
+const settingsLib = require('./settings');
+const { enabledSymbols, symbolList } = require('./symbols');
+
+const PORT = process.env.PORT || 4100;
+const HOST = process.env.HOST || '0.0.0.0';
+const app = express();
+app.disable('x-powered-by');
+const TRUST_PROXY = process.env.TRUST_PROXY === undefined ? 1 : Number(process.env.TRUST_PROXY);
+if (TRUST_PROXY > 0) app.set('trust proxy', TRUST_PROXY);
+app.use(helmet());
+app.use(compression({ threshold: 1024, filter: (req, res) => !/\/live$/.test(req.path) && compression.filter(req, res) }));
+app.use(cors({ origin: (process.env.ALLOWED_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean) }));
+app.use(express.json({ limit: '128kb' }));
+app.use(mongoSanitize());
+app.use(rateLimit({ windowMs: 60 * 1000, max: 300, standardHeaders: true, legacyHeaders: false }));
+
+const ah = (fn) => (req, res) => Promise.resolve(fn(req, res)).catch((e) => {
+  console.error(req.method, req.path, 'failed:', e.message);
+  if (!res.headersSent) res.status(500).json({ status: 'error', message: 'Something went wrong on the server' });
+});
+const fail = (res, status, message) => res.status(status).json({ status: 'error', message });
+const toId = (id) => { try { return new ObjectId(String(id)); } catch (_) { return null; } };
+const cleanName = (v) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+
+// Payments talk to MarzPay with the key the owner pasted in the admin panel (read fresh from settings every time).
+let marz = billing.makeMarz({ getKey: async () => (await settingsLib.getSettings()).marzpayKey });
+const setMarzForTests = (m) => { marz = m; };
+
+function publicUser(u) {
+  const until = billing.subscriptionUntil(u);
+  return {
+    id: String(u._id), name: u.name || '', phone: u.phone || null,
+    subscriptionUntil: until ? until.toISOString() : null, subscribed: billing.hasSubscription(u),
+  };
+}
+
+// ── PUBLIC ──────────────────────────────────────────────────────────────────
+app.get('/health', (req, res) => res.json({ status: 'success', app: 'trading-bot', time: new Date().toISOString() }));
+app.get('/config', ah(async (req, res) => { res.set('Cache-Control', 'public, no-cache'); res.json({ status: 'success', config: settingsLib.publicConfig(await settingsLib.getSettings()) }); }));
+app.get('/plans', ah(async (req, res) => {
+  const s = await settingsLib.getSettings();
+  res.json({ status: 'success', paymentsEnabled: s.paymentsEnabled === true, plans: billing.activePlans(s).map(({ id, name, price, days }) => ({ id, name, price, days })) });
+}));
+app.get('/symbols', ah(async (req, res) => res.json({ status: 'success', symbols: enabledSymbols(await settingsLib.getSettings()).map(({ name, label, kind }) => ({ name, label, kind })) })));
+
+// ── ACCOUNTS ────────────────────────────────────────────────────────────────
+const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 20, standardHeaders: true, legacyHeaders: false });
+
+app.post('/auth/register', authLimiter, ah(async (req, res) => {
+  const name = cleanName(req.body.name);
+  const phone = normalizePhone(req.body.phone);
+  const password = String(req.body.password || '');
+  if (!name) return fail(res, 400, 'Name is required');
+  if (!isValidPhone(phone)) return fail(res, 400, 'Enter a valid phone number');
+  if (password.length < 6) return fail(res, 400, 'Password must be at least 6 characters');
+  if (tooLong(password)) return fail(res, 400, 'That password is too long. Use at most 72 characters.');
+  const s = await settingsLib.getSettings();
+  if (s.signupsOpen === false) return fail(res, 403, 'New sign-ups are closed for now. Please try again later or contact support.');
+  const db = getDb();
+  // The unique index on phone is the real guard (two sign-ups racing); this check just answers the common case cheaply.
+  if (await db.collection('users').findOne({ phone })) return fail(res, 409, 'An account with that phone number already exists. Sign in instead.');
+  const doc = { name, phone, passwordHash: await hashPassword(password), status: 'active', createdAt: new Date(), lastLoginAt: new Date(), subscriptionUntil: null };
+  let result;
+  try { result = await db.collection('users').insertOne(doc); }
+  catch (e) {
+    if (e && e.code === 11000) return fail(res, 409, 'An account with that phone number already exists. Sign in instead.');
+    throw e;
+  }
+  let user = { ...doc, _id: result.insertedId };
+  if (s.trialDays > 0) { try { await billing.grantDays(result.insertedId, s.trialDays); user = await db.collection('users').findOne({ _id: result.insertedId }); } catch (_) { /* the account is still made */ } }
+  const { token } = await createSession(String(result.insertedId), { single: s.singleDevice !== false, device: req.headers['user-agent'] });
+  res.json({ status: 'success', token, user: publicUser(user) });
+  live.publish('admin', 'signup', { id: String(result.insertedId), name, phone, at: new Date() });
+}));
+
+app.post('/auth/login', authLimiter, ah(async (req, res) => {
+  const phone = normalizePhone(req.body.phone);
+  const password = String(req.body.password || '');
+  if (!phone || !password) return fail(res, 400, 'Enter your phone number and password');
+  if (loginGuard.isLocked(phone)) return fail(res, 429, `Too many wrong passwords. Try again in ${loginGuard.minutesLeft(phone)} minutes, or ask support to reset it.`);
+  const db = getDb();
+  const user = await db.collection('users').findOne({ phone });
+  const ok = await verifyPassword(password, user ? user.passwordHash : await dummyHash()); // a missing account costs the same time as a wrong password
+  if (!user || !ok) { loginGuard.recordFailure(phone); return fail(res, 401, 'Incorrect phone number or password'); }
+  loginGuard.clear(phone);
+  if (user.status === 'banned') return fail(res, 403, 'This account has been suspended');
+  await db.collection('users').updateOne({ _id: user._id }, { $set: { lastLoginAt: new Date() } });
+  if (needsRehash(user.passwordHash)) hashPassword(password).then((h) => db.collection('users').updateOne({ _id: user._id }, { $set: { passwordHash: h } })).catch(() => {});
+  const { token } = await createSession(String(user._id), { single: (await settingsLib.getSettings()).singleDevice !== false, device: req.headers['user-agent'] });
+  res.json({ status: 'success', token, user: publicUser(user) });
+}));
+
+app.post('/auth/logout', requireAuth, ah(async (req, res) => { await destroySession(bearerToken(req)); res.json({ status: 'success' }); }));
+
+app.get('/me', requireAuth, ah(async (req, res) => {
+  const user = await getDb().collection('users').findOne({ _id: toId(req.userId) });
+  if (!user || user.status === 'banned') return fail(res, 401, 'Please sign in again');
+  res.json({ status: 'success', user: publicUser(user) });
+}));
+
+// ── PAYMENTS ────────────────────────────────────────────────────────────────
+const payLimiter = rateLimit({ windowMs: 10 * 60 * 1000, max: 12, standardHeaders: true, legacyHeaders: false });
+app.post('/payments/start', requireAuth, payLimiter, ah(async (req, res) => {
+  const user = await getDb().collection('users').findOne({ _id: toId(req.userId) });
+  if (!user) return fail(res, 401, 'Please sign in again');
+  const settings = await settingsLib.getSettings();
+  const origin = process.env.PUBLIC_URL ? String(process.env.PUBLIC_URL).replace(/\/+$/, '') : `${req.protocol}://${req.get('host')}`;
+  const r = await billing.startPayment({ settings, user, planId: req.body.planId, phone: req.body.phone, marz, callbackUrl: `${origin}/payments/callback` });
+  if (!r.ok) return fail(res, r.status || 400, r.message);
+  res.json({ status: 'success', payment: billing.publicPayment(r.payment) });
+}));
+app.get('/payments/mine', requireAuth, ah(async (req, res) => res.json({ status: 'success', payments: await billing.userHistory(req.userId) })));
+app.get('/payments/:id/status', requireAuth, ah(async (req, res) => {
+  const id = toId(req.params.id);
+  const p = id ? await getDb().collection('payments').findOne({ _id: id, userId: String(req.userId) }) : null;
+  if (!p) return fail(res, 404, 'Payment not found');
+  const fresh = await billing.refreshPayment(p, marz);
+  const user = await getDb().collection('users').findOne({ _id: toId(req.userId) });
+  res.json({ status: 'success', payment: billing.publicPayment(fresh), user: user ? publicUser(user) : null });
+}));
+// MarzPay's webhook: a nudge only (billing.handleCallback asks MarzPay for the truth before granting anything).
+app.post('/payments/callback', ah(async (req, res) => { await billing.handleCallback(req.body, marz); res.json({ status: 'success' }); }));
+
+// ── LIVE (Server-Sent Events) ───────────────────────────────────────────────
+app.get('/live', requireAuth, (req, res) => {
+  const keys = ['user:' + req.userId];
+  if (req.sessionId) keys.push('session:' + req.sessionId);
+  live.subscribe(req, res, keys, {});
+});
+
+// ── ADMIN ───────────────────────────────────────────────────────────────────
+const adminKeyLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 20, standardHeaders: true, legacyHeaders: false });
+app.use('/admin', (req, res, next) => {
+  res.set('Cache-Control', 'no-store');
+  if (!adminSession.ipAllowed(req.ip)) return fail(res, 403, 'The admin panel is not available from this address.');
+  next();
+});
+app.use('/admin', rateLimit({ windowMs: 60 * 1000, max: 200, standardHeaders: true, legacyHeaders: false }));
+app.use('/admin', rateLimit({ windowMs: 15 * 60 * 1000, max: 30, standardHeaders: true, legacyHeaders: false, skipSuccessfulRequests: true, requestWasSuccessful: (req, res) => res.statusCode !== 401 }));
+app.use('/admin', (req, res, next) => {
+  adminSession.authenticate(req).then((ok) => {
+    req.isAdmin = ok;
+    if (!ok && req.path !== '/login' && req.path !== '/check-key') return fail(res, 401, 'Unauthorized');
+    next();
+  }).catch((e) => { console.error('admin sign-in check failed:', e.message); fail(res, 500, 'Something went wrong on the server'); });
+});
+app.use('/admin', audit.middleware());
+
+app.post('/admin/login', adminKeyLimiter, ah(async (req, res) => {
+  const r = await adminSession.login({ key: req.body.key, code: req.body.code, ip: req.ip, userAgent: req.get('user-agent') });
+  if (!r.ok) return res.status(r.status).json({ status: 'error', message: r.message, needCode: !!r.needCode });
+  res.json({ status: 'success', token: r.token, expiresAt: r.expiresAt });
+}));
+app.post('/admin/check-key', (req, res) => (req.isAdmin ? res.json({ status: 'success' }) : fail(res, 401, 'Not signed in')));
+app.post('/admin/logout', ah(async (req, res) => { await adminSession.logout(req); res.json({ status: 'success' }); }));
+
+const adminUser = (u) => ({ id: String(u._id), name: u.name || '', phone: u.phone || '', status: u.status === 'banned' ? 'banned' : 'active', createdAt: u.createdAt || null, lastLoginAt: u.lastLoginAt || null, subscriptionUntil: u.subscriptionUntil || null, subscribed: billing.hasSubscription(u) });
+
+app.post('/admin/stats', ah(async (req, res) => {
+  const users = getDb().collection('users');
+  const weekAgo = new Date(Date.now() - 7 * 86400000);
+  const [total, week, banned, subscribers] = await Promise.all([users.countDocuments({}), users.countDocuments({ createdAt: { $gte: weekAgo } }), users.countDocuments({ status: 'banned' }), users.countDocuments({ subscriptionUntil: { $gt: new Date() } })]);
+  res.json({ status: 'success', users: total, joinedThisWeek: week, banned, subscribers, payments: await billing.paymentSummary(), online: live.onlineStudents() });
+}));
+
+app.post('/admin/users/list', ah(async (req, res) => {
+  const size = Math.min(Math.max(parseInt(req.body.pageSize, 10) || 25, 1), 100);
+  const current = Math.max(parseInt(req.body.page, 10) || 1, 1);
+  const filter = {};
+  const q = String(req.body.q || '').trim().slice(0, 40);
+  if (q) {
+    const digits = q.replace(/\D/g, '');
+    const ors = [{ name: { $regex: q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' } }];
+    if (digits.length >= 4) ors.push({ phone: { $regex: digits.slice(-9) } });
+    filter.$or = ors;
+  }
+  if (req.body.status === 'banned') filter.status = 'banned';
+  if (req.body.subscribed === true) filter.subscriptionUntil = { $gt: new Date() };
+  const col = getDb().collection('users');
+  const total = await col.countDocuments(filter);
+  const rows = await col.find(filter).sort({ createdAt: -1 }).skip((current - 1) * size).limit(size).toArray();
+  res.json({ status: 'success', total, page: current, pageSize: size, users: rows.map(adminUser) });
+}));
+app.post('/admin/users/detail', ah(async (req, res) => {
+  const id = toId(req.body.id);
+  const u = id ? await getDb().collection('users').findOne({ _id: id }) : null;
+  if (!u) return fail(res, 404, 'User not found');
+  res.json({ status: 'success', user: adminUser(u), payments: await billing.userHistory(u._id) });
+}));
+app.post('/admin/users/status', ah(async (req, res) => {
+  const id = toId(req.body.id);
+  const status = req.body.status === 'banned' ? 'banned' : 'active';
+  const r = id ? await getDb().collection('users').updateOne({ _id: id }, { $set: { status } }) : { matchedCount: 0 };
+  if (!r.matchedCount) return fail(res, 404, 'User not found');
+  if (status === 'banned') {
+    await getDb().collection('sessions').deleteMany({ userId: String(id) });
+    forgetUser(String(id));
+    live.publishAndClose('user:' + String(id), 'signed_out', { code: 'suspended', message: 'This account has been suspended.' });
+  }
+  res.json({ status: 'success' });
+}));
+app.post('/admin/users/give-days', ah(async (req, res) => { const r = await billing.adminGiveDays(req.body.id, req.body.days); r.ok ? res.json({ status: 'success', subscriptionUntil: r.subscriptionUntil }) : fail(res, r.status, r.message); }));
+app.post('/admin/users/remove-sub', ah(async (req, res) => { const r = await billing.adminRemoveSubscription(req.body.id); r.ok ? res.json({ status: 'success' }) : fail(res, r.status, r.message); }));
+app.post('/admin/users/reset-password', ah(async (req, res) => {
+  const id = toId(req.body.id);
+  const u = id ? await getDb().collection('users').findOne({ _id: id }) : null;
+  if (!u) return fail(res, 404, 'User not found');
+  const fresh = crypto.randomBytes(6).toString('base64').replace(/[^A-Za-z0-9]/g, 'x').slice(0, 8) + '7';
+  await getDb().collection('users').updateOne({ _id: id }, { $set: { passwordHash: await hashPassword(fresh) } });
+  await getDb().collection('sessions').deleteMany({ userId: String(id) });
+  forgetUser(String(id));
+  live.publishAndClose('user:' + String(id), 'signed_out', { code: 'password_reset', message: 'Your password was reset. Sign in with the new one.' });
+  loginGuard.clear(u.phone);
+  res.json({ status: 'success', password: fresh }); // shown to the owner once, so they can pass it on
+}));
+app.post('/admin/users/delete', ah(async (req, res) => {
+  const id = toId(req.body.id);
+  if (!id) return fail(res, 400, 'Invalid id');
+  await getDb().collection('sessions').deleteMany({ userId: String(id) });
+  forgetUser(String(id));
+  live.publishAndClose('user:' + String(id), 'signed_out', { code: 'account_removed', message: 'This account was removed.' });
+  await getDb().collection('users').deleteOne({ _id: id }); // payment records are kept (they are the books)
+  res.json({ status: 'success' });
+}));
+
+app.post('/admin/payments/list', ah(async (req, res) => res.json({ status: 'success', ...(await billing.listPayments(req.body || {})) })));
+app.post('/admin/payments/recheck', ah(async (req, res) => { const r = await billing.adminRecheck(req.body.id, marz); r.ok ? res.json({ status: 'success' }) : fail(res, r.status, r.message); }));
+
+app.post('/admin/settings/get', ah(async (req, res) => {
+  const s = await settingsLib.getSettings();
+  res.json({ status: 'success', settings: settingsLib.adminView({ ...s, plans: billing.planList(s), symbols: symbolList(s) }) });
+}));
+app.post('/admin/settings/save', ah(async (req, res) => { const r = await settingsLib.saveSettings(req.body || {}); r.ok ? res.json({ status: 'success' }) : fail(res, 400, r.message); }));
+app.post('/admin/activity', ah(async (req, res) => res.json({ status: 'success', ...(await audit.list(req.body || {})) })));
+
+async function start() {
+  await connect();
+  if ((process.env.ADMIN_KEY || '').length < 20) console.warn('WARNING: ADMIN_KEY is shorter than 20 characters. Put a long random key in the server .env.');
+  const server = app.listen(PORT, HOST, () => console.log(`Trading bot platform listening on ${HOST}:${PORT}`));
+  server.keepAliveTimeout = 65 * 1000;
+  server.headersTimeout = 66 * 1000;
+  let stopping = false;
+  const stop = (signal) => {
+    if (stopping) return;
+    stopping = true;
+    console.log(`${signal}: finishing the requests in progress, then stopping`);
+    server.close(async () => { try { await require('./db').client.close(); } catch (_) { /* already closed */ } process.exit(0); });
+    live.closeAll();
+    setTimeout(() => process.exit(0), 10000).unref();
+  };
+  process.on('SIGTERM', () => stop('SIGTERM'));
+  process.on('SIGINT', () => stop('SIGINT'));
+}
+if (require.main === module) start().catch((e) => { console.error('Could not start:', e); process.exit(1); });
+module.exports = { app, setMarzForTests };
