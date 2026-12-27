@@ -4,7 +4,7 @@
 #   sudo bash setup.sh you@example.com        (your email, only for the HTTPS certificates)
 #
 # It only ADDS: its own user, its own folders (/opt/trading-bot, /etc/trading-bot, /var/www/pilot-*), its own database
-# (tradingbot) inside the MongoDB that Shule Notes already runs, one systemd service (trading-bot, port 4100) and three nginx
+# (tradingbot) inside the MongoDB that Shule Notes already runs, one systemd service (trading-bot, port 4100 or the next free one) and three nginx
 # files. Safe to run again. After this, every push to GitHub that changes trading-bot/ goes live by itself within a minute.
 # Needs: Shule Notes already installed (this reads its nginx file, its MongoDB login and its deploy settings).
 set -euo pipefail
@@ -24,8 +24,15 @@ echo "==> Addresses:  https://$WEB   https://$API   https://$ADMIN"
 . "$SHULE_CONF"   # REPO_URL BRANCH NODE_DIR
 NODE_DIR="${NODE_DIR:-$(dirname "$(command -v node)")}"
 [ -x "$NODE_DIR/node" ] || { echo "Cannot find node ($NODE_DIR)."; exit 1; }
-PORT=4100
-if ss -ltnH "( sport = :$PORT )" | grep -q . && ! systemctl is-active --quiet trading-bot; then echo "Port $PORT is used by something else."; exit 1; fi
+# The service listens only on this machine (127.0.0.1); nginx is the only thing that reaches it. A re-run keeps the port it chose the first time.
+used() { ss -ltnH "( sport = :$1 )" 2>/dev/null | grep -q .; }
+if [ -f /etc/trading-bot/.env ] && grep -q '^PORT=' /etc/trading-bot/.env; then PORT="$(grep -m1 '^PORT=' /etc/trading-bot/.env | cut -d= -f2)"
+else
+  PORT="${TB_PORT:-4100}"
+  if used "$PORT"; then for p in $(seq 4101 4199); do used "$p" || { echo "==> Port $PORT is taken by something else, using free port $p instead"; PORT=$p; break; }; done; fi
+  used "$PORT" && { echo "No free port found between 4100 and 4199."; exit 1; }
+fi
+echo "==> Port: $PORT"
 
 echo "==> Users and folders"
 id tradingbot >/dev/null 2>&1 || useradd --system --home /opt/trading-bot --shell /usr/sbin/nologin tradingbot

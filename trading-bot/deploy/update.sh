@@ -7,6 +7,7 @@ set -euo pipefail
 WORK=/var/lib/tradingbot-deploy; REPO=$WORK/repo
 export PATH="$NODE_DIR:$PATH"
 log() { echo "[$(date -u +%FT%TZ)] $*"; }
+PORT="$(grep -m1 '^PORT=' /etc/trading-bot/.env 2>/dev/null | cut -d= -f2)"; PORT="${PORT:-4100}"
 exec 9>"$WORK/lock"; flock -n 9 || exit 0
 as_deploy() { runuser -u tbdeploy -- env PATH="$PATH" HOME="$WORK" "$@"; }
 
@@ -35,7 +36,7 @@ if changed "$FIRST" backend || changed "$FIRST" engine; then
   rsync -rtp --delete "$REPO/trading-bot/backend/" /opt/trading-bot/backend/
   chown -R root:tradingbot /opt/trading-bot/backend /opt/trading-bot/engine; chmod -R g+rX,go-w /opt/trading-bot/backend /opt/trading-bot/engine
   systemctl restart trading-bot
-  ok=""; for _ in $(seq 1 25); do if curl -fsS --max-time 3 http://127.0.0.1:4100/health >/dev/null 2>&1; then ok=1; break; fi; sleep 1; done
+  ok=""; for _ in $(seq 1 25); do if curl -fsS --max-time 3 http://127.0.0.1:$PORT/health >/dev/null 2>&1; then ok=1; break; fi; sleep 1; done
   if [ -z "$ok" ]; then
     log "the new backend did not start: putting the previous one back"
     rsync -rtp --delete "$PREV/" /opt/trading-bot/backend/; rsync -rtp --delete "$PREVE/" /opt/trading-bot/engine/; systemctl restart trading-bot; exit 1
