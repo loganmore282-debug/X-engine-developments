@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api } from './api';
 import { onLive } from './live';
 import { Activate } from './Activate';
+import { Connect, Run, useBroker } from './Broker';
 import { Icon, kindIcon } from './components/Icon';
 import { cx, daysLeft, fmtDate, isYearly, shortTx } from './util';
 import type { Config, Payment, Plan, Symbol, User } from './types';
@@ -39,30 +40,6 @@ function Confirmed({ user, last, onNext }: { user: User; last: Payment | null; o
         {last?.network && <div><dt>Network</dt><dd>{last.networkLabel || last.network}</dd></div>}
       </dl>
       <button className="btn gold lg" onClick={onNext}>Continue to connect MT5<Icon name="arrow" size={18} /></button>
-    </div>
-  );
-}
-
-function Connect({ support }: { support: Config['support'] }) {
-  return (
-    <div className="panel">
-      <div className="panel-head"><h2 className="panel-h">Connect your MT5 account</h2><span className="badge-soon">Opens after demo testing</span></div>
-      <p className="muted">This step is not open yet. We are testing the bot on demo accounts first, and we will tell you the moment connecting opens.</p>
-      <ul className="ticks">
-        <li><Icon name="check" size={18} />You will need your MT5 <b>login number</b>, the <b>broker server</b> name and your <b>trading password</b>.</li>
-        <li><Icon name="check" size={18} />We will start you on a <b>demo account</b>, so you can watch the bot with no money at risk.</li>
-        <li><Icon name="check" size={18} />We never hold your money. It stays with your broker.</li>
-      </ul>
-      {(support.whatsapp || support.email) && <p className="muted small">Questions meanwhile? <a href={support.whatsapp ? `https://wa.me/${support.whatsapp.replace(/\D/g, '')}` : `mailto:${support.email}`} target={support.whatsapp ? '_blank' : undefined} rel="noreferrer">Contact support</a>.</p>}
-    </div>
-  );
-}
-function Run() {
-  return (
-    <div className="panel">
-      <div className="panel-head"><h2 className="panel-h">Run the bot</h2><span className="badge-soon"><Icon name="lock" size={13} />Locked</span></div>
-      <p className="muted">After you connect an account, you will start, pause and stop the bot here, set your risk, and see every trade it makes.</p>
-      <div className="locked"><Icon name="lock" size={20} />Unlocks after step 4 is done</div>
     </div>
   );
 }
@@ -113,7 +90,9 @@ export function Dashboard({ cfg, user, setUser, plans, symbols }: { cfg: Config;
     return () => { window.clearTimeout(t); offs.forEach((f) => f()); };
   }, [load]);
   const open = history?.find((p) => p.method === 'crypto' && (p.status === 'pending' || p.status === 'confirming') && (p.txid || (p.expiresAt && new Date(p.expiresAt).getTime() > Date.now()))) || null;
-  const stepIndex = user.subscribed ? 3 : 1;
+  const broker = useBroker(user.subscribed);
+  const linkedOk = !!broker.data && broker.data.account.hasAccount && broker.data.account.status === 'connected';
+  const stepIndex = user.subscribed ? (linkedOk ? 4 : 3) : 1;
   const shown: StepKey = view || STEPS[stepIndex].key;
   const lastPaid = history?.find((p) => p.status === 'paid') || null;
   return (
@@ -126,8 +105,8 @@ export function Dashboard({ cfg, user, setUser, plans, symbols }: { cfg: Config;
             <>
               {shown === 'activate' && !user.subscribed && <Activate key={open?.id || 'new'} cfg={cfg} plans={plans} user={user} existing={open} onPaid={(u) => { setUser(u); setView('confirmed'); load(); }} />}
               {shown === 'confirmed' && <Confirmed user={user} last={lastPaid} onNext={() => setView('connect')} />}
-              {shown === 'connect' && <Connect support={cfg.support} />}
-              {shown === 'run' && <Run />}
+              {shown === 'connect' && <Connect cfg={cfg} b={broker} onConnected={() => setView('run')} />}
+              {shown === 'run' && <Run b={broker} subscribed={user.subscribed} support={cfg.support} />}
               {user.subscribed && shown !== 'confirmed' && (
                 <div className="row-links"><button className="link" onClick={() => setView(shown === 'connect' ? 'run' : 'connect')}>{shown === 'connect' ? <>Preview: Run the bot<Icon name="arrow" size={16} /></> : <><Icon name="arrowLeft" size={16} />Back to connect</>}</button></div>
               )}

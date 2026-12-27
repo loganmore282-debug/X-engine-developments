@@ -22,6 +22,7 @@ const cryptoBilling = require('./crypto-billing');
 const newsCalendar = require('./news-calendar');
 const { createVault } = require('./vault');
 const { createLink } = require('./broker-link');
+const { createMetaApiConnector } = require('./metaapi-connector');
 const subSweep = require('./subscription-sweep');
 const settingsLib = require('./settings');
 const { enabledSymbols, symbolList } = require('./symbols');
@@ -182,15 +183,25 @@ app.get('/payments/:id/status', requireAuth, ah(async (req, res) => {
 // MarzPay's webhook: a nudge only (billing.handleCallback asks MarzPay for the truth before granting anything).
 // ── MT5 account link (broker-link.js). Live linking needs the MetaApi connector (demo-testing stage): until it is plugged in, connecting answers 503.
 const vault = createVault();
-let brokerConnector = null;
-const connectorProxy = new Proxy({}, { get: (_, m) => (...a) => { if (!brokerConnector) throw Object.assign(new Error('connector unavailable'), { code: 'connector_unavailable' }); return brokerConnector[m](...a); } });
+let brokerConnector = null;   // tests plug a pretend connector in here
+let metaCache = { key: '', conn: null };
+// The real connector is built from the admin's settings (token never leaves the server) and rebuilt when they change. null = not set up yet.
+async function currentConnector() {
+  if (brokerConnector) return brokerConnector;
+  const s = await settingsLib.getSettings();
+  if (!s.metaApiToken) return null;
+  const key = [s.metaApiToken, s.metaApiRegion, s.metaApiReliability].join('|');
+  if (metaCache.key !== key) { try { metaCache = { key, conn: createMetaApiConnector({ token: s.metaApiToken, region: s.metaApiRegion || 'new-york', reliability: s.metaApiReliability || 'regular' }) }; } catch (e) { console.error('MetaApi connector not usable:', e.message); metaCache = { key, conn: null }; } }
+  return metaCache.conn;
+}
+const connectorProxy = new Proxy({}, { get: (_, m) => async (...a) => { const c = await currentConnector(); if (!c) throw Object.assign(new Error('connector unavailable'), { code: 'connector_unavailable' }); return c[m](...a); } });
 const link = createLink({ getDb, connector: connectorProxy, vault, getSettings: settingsLib.getSettings, symbolNames: async () => enabledSymbols(await settingsLib.getSettings()).map((x) => x.name) });
 // Wrong logins can lock a broker account, so connecting is slow on purpose: 6 attempts per 10 minutes per user.
 const brokerLimiter = [rateLimit({ windowMs: 10 * 60 * 1000, max: Number(process.env.BROKER_RATE_MAX) || 6, standardHeaders: true, legacyHeaders: false, keyGenerator: (req) => 'b:' + (req.userId || req.ip) })];
 const subscribed = async (userId) => billing.hasSubscription(await getDb().collection('users').findOne({ _id: toId(userId) }));
-app.get('/broker/status', requireAuth, ah(async (req, res) => res.json({ status: 'success', account: await link.status(req.userId), linkAvailable: !!brokerConnector, subscribed: await subscribed(req.userId) })));
+app.get('/broker/status', requireAuth, ah(async (req, res) => res.json({ status: 'success', account: await link.status(req.userId), linkAvailable: !!(await currentConnector()), subscribed: await subscribed(req.userId) })));
 app.post('/broker/connect', requireAuth, brokerLimiter, ah(async (req, res) => {
-  if (!brokerConnector) return fail(res, 503, 'Linking your MT5 account opens after our demo testing.');
+  if (!(await currentConnector())) return fail(res, 503, 'Linking your MT5 account opens after our demo testing.');
   if (!(await subscribed(req.userId))) return fail(res, 402, 'Activate your account first.');
   const r = await link.connect(req.userId, req.body || {});
   r.ok ? res.json({ status: 'success', account: r.account }) : res.status(r.status).json({ status: 'error', message: r.message, account: r.account });
@@ -284,7 +295,7 @@ app.post('/admin/users/status', ah(async (req, res) => {
   res.json({ status: 'success' });
 }));
 app.post('/admin/users/give-days', ah(async (req, res) => { const r = await billing.adminGiveDays(req.body.id, req.body.days); r.ok ? res.json({ status: 'success', subscriptionUntil: r.subscriptionUntil }) : fail(res, r.status, r.message); }));
-app.post('/admin/users/remove-sub', ah(async (req, res) => { const r = await billing.adminRemoveSubscription(req.body.id); r.ok ? res.json({ status: 'success' }) : fail(res, r.status, r.message); }));
+app.post('/admin/users/remove-sub', ah(async (req, res) => { const r = await billing.adminRemoveSubscription(req.body.id); if (r.ok) { try { await subSweep.sweep({ getDb }); } catch (e) { console.error('sweep after plan removal failed:', e.message); } } r.ok ? res.json({ status: 'success' }) : fail(res, r.status, r.message); }));
 app.post('/admin/users/reset-password', ah(async (req, res) => {
   const id = toId(req.body.id);
   const u = id ? await getDb().collection('users').findOne({ _id: id }) : null;
@@ -332,6 +343,13 @@ app.post('/admin/news', ah(async (req, res) => {
   const now = Date.now();
   res.json({ status: 'success', news: { ...st, config: cfg, upcoming: calendar.upcoming(168).map((e) => ({ id: e.id, title: e.title, currency: e.currency, time: e.time, forecast: e.forecast, previous: e.previous })),
     paused: symbols.map((sym) => ({ symbol: sym, ...calendar.check(sym, now, cfg) })).filter((r) => r.blocked).map((r) => ({ symbol: r.symbol, reason: r.reason, event: r.event || null, resumesAt: r.resumesAt || null })) } });
+}));
+// "Test the connector": proves the saved MetaApi token works (lists accounts, creates nothing).
+app.post('/admin/connector/test', ah(async (req, res) => {
+  const c = await currentConnector();
+  if (!c) return res.json({ status: 'success', result: { ok: false, message: 'No MetaApi token is saved yet.' } });
+  try { const r = await c.ping(); res.json({ status: 'success', result: { ok: true, accounts: r.accounts, region: r.region, message: `The token works. ${r.accounts} cloud account(s) exist.` } }); }
+  catch (e) { res.json({ status: 'success', result: { ok: false, message: String(e.message || 'Failed').replace(/auth-token[^\s]*/gi, '').slice(0, 300) } }); }
 }));
 app.post('/admin/activity', ah(async (req, res) => res.json({ status: 'success', ...(await audit.list(req.body || {})) })));
 

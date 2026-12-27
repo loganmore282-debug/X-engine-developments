@@ -23,6 +23,9 @@ const DEFAULTS = {
   signupsOpen: true,
   singleDevice: true,
   riskDefaults: { riskPercent: 0.5, maxDailyLossPercent: 3, maxOpenTrades: 3 }, // what a user's bot starts with (later stages)
+  metaApiToken: '',           // MetaApi API token (secret: never sent back); the cloud MT5 bridge
+  metaApiRegion: 'new-york',  // where the user's cloud terminals run
+  metaApiReliability: 'regular', // 'high' doubles the cost (redundant servers)
   storeBrokerPassword: true,  // keep the user's MT5 password (AES-256 encrypted) so a dropped link can be rebuilt; OFF = erased once the connector has the account
   riskWarning: {
     version: 1,
@@ -62,8 +65,8 @@ function cryptoAssetsOn(s) {
 }
 // What the admin panel may see: everything except secrets (it only learns whether a key is set).
 function adminView(s) {
-  const { marzpayKey, tronApiKey, bscRpcUrl, ...rest } = s;
-  return { ...rest, marzpayKeySet: !!marzpayKey, tronApiKeySet: !!tronApiKey, bscRpcUrlSet: !!bscRpcUrl };
+  const { marzpayKey, tronApiKey, bscRpcUrl, metaApiToken, ...rest } = s;
+  return { ...rest, marzpayKeySet: !!marzpayKey, tronApiKeySet: !!tronApiKey, bscRpcUrlSet: !!bscRpcUrl, metaApiTokenSet: !!metaApiToken };
 }
 
 // Validates and saves what the panel sent. Returns { ok } or { ok:false, message }. A blank key means "keep the one I have".
@@ -93,6 +96,13 @@ async function saveSettings(input) {
       maxOpenTrades: Math.round(num(input.riskDefaults.maxOpenTrades, 1, 10, d.maxOpenTrades)),
     };
   }
+  if (input.metaApiToken !== undefined) {
+    const t = String(input.metaApiToken).trim();
+    if (t && (/\s/.test(t) || t.length < 40 || t.length > 4000)) return { ok: false, message: 'That does not look like a MetaApi token. Copy the whole API token from your MetaApi account.' };
+    next.metaApiToken = t;   // '' removes it
+  }
+  if (input.metaApiRegion !== undefined) { const r = String(input.metaApiRegion).trim().toLowerCase(); if (!/^[a-z0-9-]{2,30}$/.test(r)) return { ok: false, message: 'Region names use letters, digits and dashes, like new-york.' }; next.metaApiRegion = r; }
+  if (input.metaApiReliability !== undefined) next.metaApiReliability = input.metaApiReliability === 'high' ? 'high' : 'regular';
   if (input.storeBrokerPassword !== undefined) next.storeBrokerPassword = !!input.storeBrokerPassword;
   if (input.riskWarning && typeof input.riskWarning === 'object') {
     const d = cur.riskWarning || DEFAULTS.riskWarning; const text = String(input.riskWarning.text == null ? d.text : input.riskWarning.text).trim();
@@ -138,7 +148,7 @@ async function saveSettings(input) {
   }
   if (typeof input.marzpayKey === 'string' && input.marzpayKey.trim()) next.marzpayKey = input.marzpayKey.trim().slice(0, 400);
   // A saved key or node address can be taken OFF again (a blank field only means "keep it"): { clear: ['tronApiKey', 'bscRpcUrl', 'marzpayKey'] }.
-  const cleared = (Array.isArray(input.clear) ? input.clear : []).filter((k) => ['tronApiKey', 'bscRpcUrl', 'marzpayKey'].includes(k));
+  const cleared = (Array.isArray(input.clear) ? input.clear : []).filter((k) => ['tronApiKey', 'bscRpcUrl', 'marzpayKey', 'metaApiToken'].includes(k));
   for (const k of cleared) next[k] = '';
   if (next.paymentsEnabled === true && !(next.marzpayKey || cur.marzpayKey)) return { ok: false, message: 'Paste the MarzPay key before switching payments on' };
   const wallets = next.wallets || cur.wallets || {};

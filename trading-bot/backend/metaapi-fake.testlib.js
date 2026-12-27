@@ -1,0 +1,63 @@
+// A pretend MetaApi (provisioning + trading + market data in one small HTTP server) that follows the shapes read from MetaApi's SDK.
+// It lets the real connector code run over real HTTP in tests. It is NOT MetaApi: behaviour it cannot know (real error wording, timing) is simplified.
+'use strict';
+const http = require('http');
+const crypto = require('crypto');
+
+function startFake(opts = {}) {
+  const TOKEN = opts.token || 'T'.repeat(60);
+  const st = { accounts: new Map(), requests: [], polls: opts.connectAfterPolls == null ? 2 : opts.connectAfterPolls, listShape: opts.listShape || 'array', slowCreate: !!opts.slowCreate, rateLimitNext: 0, failNext: null,
+    info: { platform: 'mt5', broker: 'Pretend Broker', currency: 'USD', server: 'Pretend-Server', balance: 1000, equity: 1005.5, margin: 10, freeMargin: 995.5, leverage: 500, marginLevel: 1000, tradeAllowed: true, investorMode: false, name: 'Demo Person', login: 12345678, credit: 0, type: 'ACCOUNT_TRADE_MODE_DEMO', currencyDigits: 2 },
+    symbols: { XAUUSDm: { contractSize: 100, digits: 2, tickSize: 0.01, minVolume: 0.01, maxVolume: 100, volumeStep: 0.01, tradeMode: 'SYMBOL_TRADE_MODE_FULL' }, EURUSD: { contractSize: 100000, digits: 5, tickSize: 0.00001, minVolume: 0.01, maxVolume: 100, volumeStep: 0.01, tradeMode: 'SYMBOL_TRADE_MODE_FULL' }, EURUSDm: { contractSize: 1000, digits: 5, tickSize: 0.00001, minVolume: 0.01, maxVolume: 100, volumeStep: 0.01, tradeMode: 'SYMBOL_TRADE_MODE_FULL' }, BTCUSDT: { contractSize: 1, digits: 2, tickSize: 0.01, minVolume: 0.01, maxVolume: 10, volumeStep: 0.01, tradeMode: 'SYMBOL_TRADE_MODE_FULL' }, GBPJPY: { contractSize: 100000, digits: 3, tickSize: 0.001, minVolume: 0.01, maxVolume: 100, volumeStep: 0.01, tradeMode: 'SYMBOL_TRADE_MODE_FULL' } },
+    positions: [{ id: '777', type: 'POSITION_TYPE_BUY', symbol: 'XAUUSDm', magic: 20260101, time: '2026-04-01T09:00:00.000Z', openPrice: 2000, currentPrice: 2005, stopLoss: 1990, takeProfit: 2030, volume: 0.01, swap: 0, profit: 5, comment: 'x', clientId: 'sig-1' }],
+    tradeResult: { numericCode: 10009, stringCode: 'TRADE_RETCODE_DONE', message: 'Request completed', orderId: '9001', positionId: '9001' },
+    candles: [], now: () => Date.now() };
+  const json = (res, code, body, headers = {}) => { res.writeHead(code, { 'Content-Type': 'application/json', ...headers }); res.end(body === undefined ? '' : JSON.stringify(body)); };
+  const acc = (a) => { if (!a.dropped && (a.state === 'DEPLOYING' || (a.state === 'DEPLOYED' && a.connectionStatus === 'DISCONNECTED' && a.reconnectIn > 0))) { a.pollCount = (a.pollCount || 0) + 1; if (a.pollCount >= st.polls && !a.neverConnect) { a.state = 'DEPLOYED'; a.connectionStatus = 'CONNECTED'; a.reconnectIn = 0; } } return { _id: a.id, id: a.id, state: a.state, connectionStatus: a.connectionStatus, login: a.login, server: a.server, name: a.name, platform: a.platform, type: a.type, region: a.region, magic: a.magic }; };
+
+  const server = http.createServer((req, res) => {
+    let raw = ''; req.on('data', (c) => (raw += c)); req.on('end', () => {
+      const url = new URL(req.url, 'http://x'); const body = raw ? JSON.parse(raw) : null; const m = req.method; const p = url.pathname;
+      st.requests.push({ m, p, query: Object.fromEntries(url.searchParams), headers: req.headers, body });
+      if (req.headers['auth-token'] !== TOKEN) return json(res, 401, { message: 'Unauthorized: invalid auth-token ' + (req.headers['auth-token'] || '') });
+      if (st.rateLimitNext > 0) { st.rateLimitNext -= 1; return json(res, 429, { message: 'Too many requests', metadata: { recommendedRetryTime: new Date(Date.now() + 10).toISOString() } }); }
+      if (st.failNext) { const f = st.failNext; st.failNext = null; return json(res, f.status, f.body || { message: 'boom' }); }
+      const parts = p.split('/').filter(Boolean); // users current accounts [id] [sub...]
+      if (parts[0] !== 'users' || parts[2] !== 'accounts') return json(res, 404, { message: 'not found' });
+      const id = parts[3]; const sub = parts.slice(4).join('/');
+      if (!id) {
+        if (m === 'GET') { const items = [...st.accounts.values()].map(acc); return json(res, 200, st.listShape === 'items' ? { count: items.length, items } : items); }
+        if (m === 'POST') {
+          if (!req.headers['transaction-id']) return json(res, 400, { message: 'transaction-id header is required' });
+          if (st.slowCreate && !st.seenTx) { st.seenTx = req.headers['transaction-id']; return json(res, 202, { message: 'preparing', metadata: { recommendedRetryTime: 1 } }, { 'Retry-After': '1' }); }
+          if (st.seenTx && st.seenTx !== req.headers['transaction-id'] && st.slowCreate) return json(res, 400, { message: 'transaction id changed between retries' });
+          if (body.password === 'BADPW') return json(res, 400, { message: 'Validation error', details: [{ parameter: 'password', message: 'E_AUTH Authorization failed. Please check login and password. (sent: ' + body.password + ')' }] });
+          if (body.password === 'INVESTOR') { /* created fine; investorMode is reported by account-information */ }
+          if (body.server === 'NoSuchServer') return json(res, 400, { message: 'Validation error', details: [{ parameter: 'server', message: 'E_SRV_NOT_FOUND Server file not found' }] });
+          if (body.server === 'NoSlots') return json(res, 400, { message: 'Validation error', details: [{ message: 'E_RESOURCE_SLOTS Not enough resource slots' }] });
+          const a = { id: crypto.randomBytes(12).toString('hex'), state: 'DEPLOYING', connectionStatus: 'DISCONNECTED', login: String(body.login), server: body.server, name: body.name, platform: body.platform, type: body.type, region: body.region, magic: body.magic, password: body.password, neverConnect: body.password === 'NEVER' };
+          st.accounts.set(a.id, a); st.lastCreateBody = body; return json(res, 201, { id: a.id, state: 'DEPLOYING' });
+        }
+      }
+      const a = st.accounts.get(id);
+      if (!sub) {
+        if (!a) return json(res, 404, { message: 'Account not found' });
+        if (m === 'GET') return json(res, 200, acc(a));
+        if (m === 'PUT') { Object.assign(a, { password: body.password, server: body.server || a.server }); st.lastPut = body; return json(res, 204); }
+        if (m === 'DELETE') { st.accounts.delete(id); return json(res, 204); }
+      }
+      if (!a) return json(res, 404, { message: 'Account not found' });
+      if (['deploy', 'redeploy', 'undeploy'].includes(sub) && m === 'POST') { a.state = sub === 'undeploy' ? 'UNDEPLOYED' : 'DEPLOYING'; a.connectionStatus = 'DISCONNECTED'; a.pollCount = 0; a.dropped = false; st.lastAction = sub; return json(res, 204); }
+      if (sub === 'account-information') return json(res, 200, { ...st.info, ...(a.password === 'INVESTOR' ? { investorMode: true } : {}), login: Number(a.login) });
+      if (sub === 'positions') return json(res, 200, st.positions);
+      if (sub === 'symbols') return json(res, 200, Object.keys(st.symbols));
+      let mm = sub.match(/^symbols\/([^/]+)\/specification$/); if (mm) { const s = st.symbols[decodeURIComponent(mm[1])]; return s ? json(res, 200, { symbol: decodeURIComponent(mm[1]), ...s }) : json(res, 404, { message: 'symbol not found' }); }
+      mm = sub.match(/^symbols\/([^/]+)\/current-price$/); if (mm) return json(res, 200, { symbol: decodeURIComponent(mm[1]), bid: 2005.1, ask: 2005.4, time: new Date().toISOString() });
+      if (sub === 'trade' && m === 'POST') { st.lastTrade = body; return json(res, 200, st.tradeResult); }
+      mm = sub.match(/^historical-market-data\/symbols\/([^/]+)\/timeframes\/([^/]+)\/candles$/); if (mm) { st.lastCandleReq = { symbol: mm[1], tf: mm[2], query: Object.fromEntries(url.searchParams) }; return json(res, 200, st.candles); }
+      return json(res, 404, { message: 'not found: ' + sub });
+    });
+  });
+  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => { const base = 'http://127.0.0.1:' + server.address().port; resolve({ st, base, token: TOKEN, hosts: { provisioning: base, client: base, marketData: base }, close: () => new Promise((r) => server.close(r)) }); }));
+}
+module.exports = { startFake };

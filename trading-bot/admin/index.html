@@ -361,6 +361,12 @@ async function settings(v) {
     '<label>If the calendar cannot be loaded<select id="n_fail"><option value="block" ' + (nw.failMode !== 'allow' ? 'selected' : '') + '>Pause new trades (safer)</option><option value="allow" ' + (nw.failMode === 'allow' ? 'selected' : '') + '>Keep trading</option></select></label></div>' +
     '<label class="switch"><input type="checkbox" id="n_t1" ' + (t1.enabled ? 'checked' : '') + '> Longer pause for the biggest events (rate decisions, jobs, inflation): ' + esc(t1.minutesBefore || 45) + ' before, ' + esc(t1.minutesAfter || 60) + ' after</label>' +
     '<div id="newsBox" class="muted small" style="margin-top:12px">Loading the calendar…</div><button class="btn sm" id="newsRefresh" style="margin-top:8px">Refresh calendar now</button></div>' +
+    '<div class="panel"><h3>MT5 link (MetaApi)</h3><p class="muted small">The cloud service that logs into each user\'s MT5 account for the bot. Create an API token in your MetaApi account and paste it here. It is saved on the server and never shown again. Each linked user is one cloud account on your MetaApi plan, billed by MetaApi.</p>' +
+    '<div class="fgrid"><label>MetaApi API token ' + (s.metaApiTokenSet ? '(saved; type to replace)' : '') + '<input id="metaApiToken" type="password" autocomplete="off" placeholder="' + (s.metaApiTokenSet ? '••••••••' : 'paste token') + '"></label>' +
+    '<label>Region<input id="metaApiRegion" value="' + esc(s.metaApiRegion || 'new-york') + '" placeholder="new-york"></label>' +
+    '<label>Reliability<select id="metaApiReliability"><option value="regular" ' + (s.metaApiReliability !== 'high' ? 'selected' : '') + '>Regular</option><option value="high" ' + (s.metaApiReliability === 'high' ? 'selected' : '') + '>High (about double the cost)</option></select></label></div>' +
+    '<button class="btn sm" id="connTest">Test the connector</button> <span id="connOut" class="muted small"></span>' +
+    '<div class="note">After saving a token, press Test. Then link ONE demo account yourself before opening linking to users.</div></div>' +
     '<div class="panel"><h3>Accounts, passwords and the risk warning</h3>' +
     '<label class="switch"><input type="checkbox" id="storeBrokerPassword" ' + (s.storeBrokerPassword !== false ? 'checked' : '') + '> Keep each user\'s MT5 password (encrypted with AES-256) so a dropped link can be rebuilt</label>' +
     '<p class="muted small">Off = we erase our copy as soon as the connector has the account. Either way the password is never shown, never logged and never sent to the browser.</p>' +
@@ -375,6 +381,11 @@ async function settings(v) {
     } catch (e) { if (e.message !== 'Signed out') $('#newsBox').textContent = e.message; }
   }
   loadNews(false); $('#newsRefresh', v).onclick = () => loadNews(true);
+  $('#connTest', v).onclick = async () => {
+    const out = $('#connOut'); out.textContent = 'Testing…';
+    try { const r3 = await call('/admin/connector/test'); out.style.color = r3.result.ok ? 'var(--mint)' : 'var(--coral)'; out.textContent = r3.result.message; }
+    catch (e) { if (e.message !== 'Signed out') { out.style.color = 'var(--coral)'; out.textContent = e.message; } }
+  };
   const plansBox = $('#plans', v), symsBox = $('#syms', v);
   const planRow = (p) => { const d = document.createElement('div'); d.className = 'edrow plan'; d.innerHTML = '<label>Code<input data-k="id" value="' + esc(p.id) + '"></label><label>Name<input data-k="name" value="' + esc(p.name) + '"></label><label>Days<input data-k="days" type="number" value="' + esc(p.days) + '"></label><label>Dollars<input data-k="usd" type="number" step="0.01" value="' + esc(p.usd || 0) + '"></label><label>Shillings<input data-k="price" type="number" value="' + esc(p.price || 0) + '"></label><label class="switch"><input data-k="active" type="checkbox" ' + (p.active !== false ? 'checked' : '') + '> On</label><button class="btn red sm" type="button">Remove</button>'; $('button', d).onclick = () => d.remove(); return d; };
   const symRow = (x) => { const d = document.createElement('div'); d.className = 'edrow sym'; d.innerHTML = '<label>Symbol<input data-k="name" value="' + esc(x.name) + '"></label><label>Label<input data-k="label" value="' + esc(x.label || '') + '"></label><label>Type<select data-k="kind">' + kinds.map((k) => '<option ' + (x.kind === k ? 'selected' : '') + '>' + k + '</option>').join('') + '</select></label><label class="switch"><input data-k="enabled" type="checkbox" ' + (x.enabled !== false ? 'checked' : '') + '> On</label><button class="btn red sm" type="button">Remove</button>'; $('button', d).onclick = () => d.remove(); return d; };
@@ -388,10 +399,11 @@ async function settings(v) {
       signupsOpen: $('#signupsOpen').checked, singleDevice: $('#singleDevice').checked, cryptoEnabled: $('#cryptoEnabled').checked, paymentsEnabled: $('#paymentsEnabled').checked,
       wallets: { tron: $('#w_tron').value, bsc: $('#w_bsc').value, btc: $('#w_btc').value }, confirmations: { tron: Number($('#c_tron').value), bsc: Number($('#c_bsc').value), btc: Number($('#c_btc').value) },
       news: { enabled: $('#n_on').checked, minutesBefore: Number($('#n_before').value), minutesAfter: Number($('#n_after').value), failMode: $('#n_fail').value, tier1: { enabled: $('#n_t1').checked } },
+      metaApiRegion: $('#metaApiRegion').value, metaApiReliability: $('#metaApiReliability').value,
       storeBrokerPassword: $('#storeBrokerPassword').checked, riskWarning: { text: $('#riskText').value },
       plans: read(plansBox), symbols: read(symsBox), riskDefaults: { riskPercent: Number($('#r_risk').value), maxDailyLossPercent: Number($('#r_day').value), maxOpenTrades: Number($('#r_open').value) },
     };
-    for (const k of ['tronApiKey', 'bscRpcUrl', 'marzpayKey']) if ($('#' + k).value.trim()) body[k] = $('#' + k).value.trim();
+    for (const k of ['tronApiKey', 'bscRpcUrl', 'marzpayKey', 'metaApiToken']) if ($('#' + k).value.trim()) body[k] = $('#' + k).value.trim();
     try { await call('/admin/settings/save', body); toast('Saved'); render(); } catch (e) { if (e.message !== 'Signed out') toast(e.message); }
   };
 }

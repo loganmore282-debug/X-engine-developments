@@ -1,0 +1,122 @@
+#!/usr/bin/env node
+/** The MetaApi connector, run over real HTTP against a pretend MetaApi that follows the shapes in MetaApi's own SDK. */
+'use strict';
+process.env.MONGODB_URI = 'mongodb://unused/unused';
+const { startFake } = require('./metaapi-fake.testlib');
+const { createMetaApiConnector } = require('./metaapi-connector');
+const { classify } = require('./broker-errors');
+const { makeDb, stubDb } = require('./fake-mongo.testlib');
+const db = makeDb(); stubDb(db);
+const { createLink } = require('./broker-link');
+const { createVault, generateKey } = require('./vault');
+let bad = 0; const ck = (ok, l) => { if (!ok) bad++; console.log((ok ? 'PASS  ' : 'FAIL  ') + l); };
+const quiet = { info() {}, warn() {}, error() {} };
+const NAMES = ['XAUUSD', 'EURUSD', 'US30', 'BTCUSD'];
+const mk = (f, over = {}) => createMetaApiConnector({ token: f.token, hosts: f.hosts, region: 'new-york', sleep: async () => {}, log: quiet, connectTimeoutMs: 5000, pollMs: 1, ...over });
+const creds = (o = {}) => ({ login: '12345678', password: 'RealPw#77', server: 'Pretend-Server', platform: 'mt5', names: NAMES, ...o });
+const code = async (fn) => { try { await fn(); return null; } catch (e) { return e; } };
+
+(async () => {
+  console.log('— connecting —');
+  let f = await startFake(); let c = mk(f);
+  const r = await c.connect(creds());
+  const create = f.st.requests.find((x) => x.m === 'POST' && x.p === '/users/current/accounts');
+  ck(create && create.headers['auth-token'] === f.token && /^[0-9a-f]{32}$/.test(create.headers['transaction-id']), 'creating the cloud account sends the token and a transaction id (as MetaApi requires)');
+  const b = f.st.lastCreateBody;
+  ck(b.type === 'cloud-g2' && b.platform === 'mt5' && b.login === '12345678' && b.server === 'Pretend-Server' && b.region === 'new-york' && b.reliability === 'regular' && b.manualTrades === false && b.magic === 20260101 && b.tags[0] === 'pip-pilot', 'with the fields the SDK documents (cloud-g2, region, reliability, magic number, tag)');
+  ck(b.name === 'PipPilot-12345678' && !JSON.stringify(b).includes('Demo Person'), 'the account name holds no personal details');
+  ck(f.st.requests.some((x) => x.m === 'GET' && /^\/users\/current\/accounts\/[0-9a-f]{24}$/.test(x.p)), 'it waits (polls) until the terminal reports CONNECTED');
+  ck(r.info.balance === 1000 && r.info.equity === 1005.5 && r.info.freeMargin === 995.5 && r.info.accountType === 'demo' && r.info.currency === 'USD' && r.info.leverage === 500, 'balance, equity, free margin, currency, leverage and Demo/Real come from the account');
+  const names = r.symbols.map((s) => s.symbol).sort();
+  ck(names.join() === 'EURUSD,EURUSDm,XAUUSDm' && !names.includes('BTCUSDT') && !names.includes('GBPJPY'), 'only symbols that could be OUR instruments are returned (look-alike BTCUSDT and unrelated GBPJPY are left out)');
+  ck(r.symbols.find((s) => s.symbol === 'EURUSD').contractSize === 100000 && r.symbols.find((s) => s.symbol === 'EURUSDm').contractSize === 1000, 'with their contract sizes, so the symbol mapper can tell standard from micro');
+  ck(f.st.requests.filter((x) => x.m === 'POST' && x.p.endsWith('/deploy')).length === 0, 'a fresh account is already deploying, so no extra deploy call');
+
+  console.log('— the same account again —');
+  const before = f.st.accounts.size; const calls0 = f.st.requests.length;
+  await c.connect(creds({ password: 'NewPw#88' }));
+  ck(f.st.accounts.size === before && f.st.lastPut && f.st.lastPut.password === 'NewPw#88', 'reconnecting the same login and server re-uses the cloud account (no duplicate to pay for) and sends the new password');
+  ck(!f.st.requests.slice(calls0).some((x) => x.m === 'POST' && x.p === '/users/current/accounts'), 'and does not create a second one');
+
+  console.log('— failures at connect —');
+  f.st.accounts.clear();
+  let e = await code(() => c.connect(creds({ password: 'BADPW' })));
+  ck(e && classify(e).title === 'Invalid MT5 password' && !e.message.includes('BADPW') && !JSON.stringify(e).includes('BADPW'), 'a wrong password -> "Invalid MT5 password" and the password is not echoed in the error');
+  ck(f.st.accounts.size === 0, 'no half-made cloud account is left behind');
+  e = await code(() => c.connect(creds({ server: 'NoSuchServer' }))); ck(e && classify(e).title === 'Broker server not found', 'an unknown server -> "Broker server not found"');
+  e = await code(() => c.connect(creds({ server: 'NoSlots' }))); ck(e && classify(e).code === 'connector_capacity', 'no free account slots on our MetaApi plan -> "Trading service is at capacity" (not blamed on the user)');
+  e = await code(() => c.connect(creds({ password: 'INVESTOR' }))); ck(e && classify(e).code === 'investor_password' && f.st.accounts.size === 0, 'the view-only investor password is recognised and cleaned up');
+  f.st.info.tradeAllowed = false; e = await code(() => c.connect(creds())); f.st.info.tradeAllowed = true;
+  ck(e && classify(e).code === 'no_trading_permission' && f.st.accounts.size === 0, 'an account where trading is not allowed is refused and cleaned up');
+  e = await code(() => c.connect(creds({ password: 'NEVER' }))); ck(e && (classify(e).retry === 'backoff') && f.st.accounts.size === 0, 'a terminal that never connects times out, is reported as a retryable problem, and is cleaned up');
+  const wrong = mk(f, { token: 'W'.repeat(60) });
+  e = await code(() => wrong.connect(creds())); ck(e && e.code === 'connector_unavailable' && classify(e).title !== 'Invalid MT5 password' && !e.message.includes('WWWW'), 'OUR token being rejected is never blamed on the user\'s password, and the token is not echoed');
+
+  console.log('— retries and limits —');
+  await f.close(); f = await startFake({ slowCreate: true }); c = mk(f);
+  const rr = await c.connect(creds()); const posts = f.st.requests.filter((x) => x.m === 'POST' && x.p === '/users/current/accounts');
+  ck(rr.accountId && posts.length === 2 && posts[0].headers['transaction-id'] === posts[1].headers['transaction-id'], 'a "202 try again" answer is retried with the SAME transaction id (so only one account is made)');
+  f.st.rateLimitNext = 2; const again = await c.getCandles(rr.accountId, 'EURUSD', 'M15', {}); ck(Array.isArray(again), 'a 429 "too many requests" is waited out and retried');
+  f.st.failNext = { status: 503, body: { message: 'upstream down' } }; e = await code(() => c.getPositions(rr.accountId)); ck(e && e.code === 'connector_unavailable' && classify(e).retry === 'backoff', 'a 5xx from MetaApi is "service temporarily unavailable", retried later');
+  await f.close();
+
+  console.log('— staying connected —');
+  f = await startFake({ listShape: 'items' }); c = mk(f);
+  const a1 = await c.connect(creds()); const id = a1.accountId;
+  const lists0 = f.st.requests.filter((x) => x.m === 'GET' && x.p === '/users/current/accounts').length;
+  const flags = await Promise.all(Array.from({ length: 25 }, () => c.isConnected(id)));
+  ck(flags.every((x) => x === true) && f.st.requests.filter((x) => x.m === 'GET' && x.p === '/users/current/accounts').length - lists0 <= 1, '25 "is it connected?" checks cost one list request (and the answer list format {items} is understood)');
+  const acct = f.st.accounts.get(id); acct.connectionStatus = 'DISCONNECTED'; acct.dropped = true;
+  const c2 = mk(f, { statusTtlMs: 0 }); ck((await c2.isConnected(id)) === false, 'a dropped terminal is noticed');
+  const rec = await c2.reconnect(id, null, { names: NAMES });
+  ck(f.st.lastAction === 'redeploy' && rec.accountId === id && rec.info.balance === 1000, 'reconnect restarts the cloud terminal and waits until it is connected again');
+  await c2.reconnect(id, null, { names: NAMES }).catch(() => {}); ck(f.st.requests.filter((x) => x.p.endsWith('/redeploy')).length === 1, 'it does not restart it again and again (cooldown)');
+  f.st.accounts.get(id).state = 'UNDEPLOYED'; f.st.accounts.get(id).connectionStatus = 'DISCONNECTED'; f.st.accounts.get(id).dropped = true;
+  await c2.reconnect(id, null, { names: NAMES }); ck(f.st.requests.some((x) => x.p.endsWith('/deploy')), 'an undeployed account is deployed again');
+  f.st.accounts.delete(id);
+  const re = await c2.reconnect(id, creds(), { names: NAMES }); ck(re.accountId !== id && f.st.accounts.size === 1, 'if MetaApi no longer has the account, it is created again from the saved credentials');
+  e = await code(() => c2.reconnect('deadbeef', null, {})); ck(e && classify(e).code === 'connection_lost', 'with no saved credentials a vanished account is reported as a lost connection');
+  const rid = re.accountId; await c2.remove(rid); ck(f.st.accounts.size === 0 && (await code(() => c2.remove(rid))) === null, 'removing deletes the cloud account (and removing it twice is fine)');
+  const ping = await c2.ping(); ck(ping.ok && ping.accounts === 0, '"Test the connector" works with the token alone and creates nothing');
+
+  console.log('— data and orders for the runner —');
+  const a2 = await c.connect(creds()); const aid = a2.accountId;
+  const now = Date.now(); const base = Math.floor(now / 900000) * 900000;
+  f.st.candles = [3, 2, 1, 0].map((k) => ({ symbol: 'EURUSD', timeframe: '15m', time: new Date(base - k * 900000).toISOString(), open: 1.1, high: 1.101, low: 1.099, close: 1.1005, tickVolume: 120, spread: 12 }));
+  const cs = await c.getCandles(aid, 'EURUSD', 'M15', { limit: 4 });
+  ck(f.st.lastCandleReq.tf === '15m' && f.st.lastCandleReq.query.limit === '4' && cs.length === 4 && cs.every((x, i) => i === 0 || x.time > cs[i - 1].time), 'candles are fetched with MetaApi\'s timeframe names and returned oldest first');
+  ck(cs[3].forming === true && !cs[2].forming, 'the newest candle is flagged as still forming (the engine ignores it)');
+  ck((await code(() => c.getCandles(aid, 'EURUSD', 'M7'))).message.includes('Unknown timeframe'), 'an unknown timeframe is refused');
+  const pos = await c.getPositions(aid); ck(pos[0].id === '777' && pos[0].side === 'buy' && pos[0].stopLoss === 1990 && pos[0].takeProfit === 2030, 'open positions are read with their stop-loss and take-profit');
+  const px = await c.getPrice(aid, 'XAUUSDm'); ck(px.bid === 2005.1 && Math.abs(px.spread - 0.3) < 1e-9, 'the live price gives bid, ask and spread');
+  const ok = await c.placeOrder(aid, { symbol: 'XAUUSDm', side: 'sell', volume: 0.02, stopLoss: 2020, takeProfit: 1980, clientId: 'sig-9' });
+  ck(ok.orderId === '9001' && f.st.lastTrade.actionType === 'ORDER_TYPE_SELL' && f.st.lastTrade.stopLoss === 2020 && f.st.lastTrade.takeProfit === 1980 && f.st.lastTrade.clientId === 'sig-9' && f.st.lastTrade.magic === 20260101, 'an order carries its stop-loss, take-profit, a client id and our magic number');
+  f.st.tradeResult = { numericCode: 10019, stringCode: 'TRADE_RETCODE_NO_MONEY', message: 'No money' };
+  e = await code(() => c.placeOrder(aid, { symbol: 'XAUUSDm', side: 'buy', volume: 1, stopLoss: 1, takeProfit: 3 })); ck(e && classify(e).title === 'Insufficient margin', 'a refused order becomes "Insufficient margin" on the dashboard');
+  f.st.tradeResult = { numericCode: 10018, stringCode: 'TRADE_RETCODE_MARKET_CLOSED', message: 'closed' };
+  e = await code(() => c.placeOrder(aid, { symbol: 'XAUUSDm', side: 'buy', volume: 1 })); ck(e && classify(e).title === 'Market closed', 'and a closed market as "Market closed"');
+  f.st.tradeResult = { numericCode: 10009, stringCode: 'TRADE_RETCODE_DONE', message: 'ok', positionId: '777' };
+  await c.modifyPosition(aid, 777, { stopLoss: 2000, takeProfit: 2030 }); ck(f.st.lastTrade.actionType === 'POSITION_MODIFY' && f.st.lastTrade.positionId === '777', 'stops are moved with POSITION_MODIFY (break-even / trailing)');
+  await c.closePosition(aid, 777); ck(f.st.lastTrade.actionType === 'POSITION_CLOSE_ID', 'closing one position uses POSITION_CLOSE_ID (for the runner\'s own exits only)');
+  ck(!JSON.stringify(f.st.requests.map((x) => x.body)).includes('"password":"undefined"'), 'no request ever sent a missing password');
+
+  console.log('— the link, end to end with this connector —');
+  const clock = { t: Date.UTC(2026, 3, 1, 10) };
+  const link = createLink({ getDb: () => db, connector: mk(f, { statusTtlMs: 0 }), vault: createVault({ CREDENTIAL_KEY: generateKey() }), getSettings: async () => ({ storeBrokerPassword: true }), symbolNames: async () => NAMES, now: () => clock.t, publish() {}, log: quiet });
+  f.st.accounts.clear();
+  const U = 'user-meta-1';
+  const badpw = await link.connect(U, { login: '12345678', password: 'BADPW', server: 'Pretend-Server' });
+  ck(!badpw.ok && /Invalid MT5 password/.test(badpw.message) && !badpw.message.includes('BADPW') && badpw.account.status === 'error', 'a wrong password through the whole chain shows "Invalid MT5 password" and the link waits for the user');
+  const good = await link.connect(U, { login: '12345678', password: 'RealPw#77', server: 'Pretend-Server' });
+  ck(good.ok && good.account.status === 'connected' && good.account.account.balance === 1000 && good.account.mapping.XAUUSD.broker === 'XAUUSDm' && good.account.mapping.BTCUSD.status === 'missing', 'a right one connects, shows the real balance and maps XAUUSD to XAUUSDm (BTCUSDT is NOT taken for BTCUSD)');
+  ck(good.account.mapping.EURUSD.status === 'ambiguous' && good.account.mapping.EURUSD.candidates.length === 2, 'EURUSD vs EURUSDm differ in contract size, so the account is asked to choose');
+  const ch = await link.chooseSymbol(U, 'EURUSD', 'EURUSD'); ck(ch.ok && ch.account.mapping.EURUSD.broker === 'EURUSD', 'the choice is saved');
+  const stored = JSON.stringify(await db.collection('brokerAccounts').findOne({ userId: U })); ck(!stored.includes('RealPw#77'), 'the password is not stored in plain text');
+  const live = [...f.st.accounts.values()][0]; live.connectionStatus = 'DISCONNECTED'; live.dropped = true;
+  await link.tick(); ck((await link.status(U)).status === 'reconnecting', 'a dropped terminal is noticed by the link');
+  clock.t += 60000; await link.tick(); ck((await link.status(U)).status === 'connected', 'and brought back automatically');
+  await link.disconnect(U); ck(f.st.accounts.size === 0, 'disconnecting a user removes their cloud account');
+  await f.close();
+
+  console.log(bad ? `\n${bad} check(s) failed` : '\nall MetaApi connector checks pass'); process.exit(bad ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });

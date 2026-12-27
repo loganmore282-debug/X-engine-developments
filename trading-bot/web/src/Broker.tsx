@@ -1,0 +1,187 @@
+// Step 4 and 5 of the dashboard: link the user's MT5 account, see it live, and start or stop the bot.
+// Everything shown here comes from the server (GET /broker/status) and is kept fresh by the live events `broker` and `bot`.
+// The user's MT5 password is typed once, sent to our server over HTTPS, and never shown or stored in the browser.
+import { FormEvent, useCallback, useEffect, useState } from 'react';
+import { api } from './api';
+import { onLive } from './live';
+import { Icon } from './components/Icon';
+import { cx } from './util';
+import type { BrokerAccount, BrokerStatus, Config } from './types';
+
+export function useBroker(enabled: boolean) {
+  const [data, setData] = useState<BrokerStatus | null>(null);
+  const load = useCallback(() => api<BrokerStatus>('/broker/status').then(setData).catch(() => setData((d) => d)), []);
+  useEffect(() => { if (enabled) load(); }, [enabled, load]);
+  useEffect(() => {
+    if (!enabled) return;
+    const offB = onLive('broker', (acct: BrokerAccount) => setData((d) => (d ? { ...d, account: acct } : d)));
+    const offBot = onLive('bot', (e: { running: boolean; reason?: string; message?: string }) => { setData((d) => (d ? { ...d, account: { ...d.account, botRunning: e.running, botStoppedReason: e.reason || '' } } : d)); load(); });
+    const offSub = onLive('subscription', () => load());
+    return () => { offB(); offBot(); offSub(); };
+  }, [enabled, load]);
+  return { data, reload: load, set: (account: BrokerAccount) => setData((d) => (d ? { ...d, account } : d)) };
+}
+
+const money = (n: number | undefined, cur?: string) => (n == null || !Number.isFinite(n) ? '—' : `${n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}${cur ? ' ' + cur : ''}`);
+const when = (iso?: string | null) => (iso ? new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '');
+
+function ErrorCard({ a }: { a: BrokerAccount }) {
+  if (!a.error) return null;
+  return (
+    <div className={cx('note', a.status === 'reconnecting' ? 'warn' : 'bad')} role="alert">
+      <Icon name="warn" size={18} />
+      <div><b>{a.error.title}</b><div>{a.error.message}</div>
+        {a.status === 'reconnecting' && <small className="muted">Reconnecting by itself{a.nextRetryAt ? ` · next try ${when(a.nextRetryAt)}` : ''}. Trades you already have keep their stop-loss and take-profit.</small>}
+      </div>
+    </div>
+  );
+}
+
+function Stats({ a }: { a: BrokerAccount }) {
+  const x = a.account;
+  return (
+    <div className="acct">
+      <div className="acct-top">
+        <span className={cx('pill', a.status === 'connected' ? 'ok' : a.status === 'error' ? 'bad' : 'wait')}><i className="dot" aria-hidden="true" />{a.status === 'connected' ? 'Connected' : a.status === 'reconnecting' ? 'Reconnecting' : a.status === 'error' ? 'Needs attention' : 'Connecting'}</span>
+        {a.accountType && <span className={cx('badge-type', a.accountType)}>{a.accountType === 'demo' ? 'Demo account' : a.accountType === 'real' ? 'Real account' : 'Contest account'}</span>}
+        <small className="muted">#{a.login} · {a.server}</small>
+      </div>
+      <dl className="acct-grid">
+        <div><dt>Balance</dt><dd>{money(x?.balance, x?.currency)}</dd></div>
+        <div><dt>Equity</dt><dd>{money(x?.equity, x?.currency)}</dd></div>
+        <div><dt>Free margin</dt><dd>{money(x?.freeMargin, x?.currency)}</dd></div>
+        <div><dt>Leverage</dt><dd>{x?.leverage ? `1:${x.leverage}` : '—'}</dd></div>
+      </dl>
+    </div>
+  );
+}
+
+export function Connect({ cfg, b, onConnected }: { cfg: Config; b: ReturnType<typeof useBroker>; onConnected: () => void }) {
+  const a = b.data?.account; const support = cfg.support;
+  const [login, setLogin] = useState(''); const [server, setServer] = useState(''); const [pw, setPw] = useState(''); const [show, setShow] = useState(false);
+  const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const [tried, setTried] = useState(false);
+  const loginOk = /^\d{4,12}$/.test(login.trim());
+  async function submit(e: FormEvent) {
+    e.preventDefault(); setTried(true); setErr('');
+    if (!loginOk || !server.trim() || !pw) return;
+    setBusy(true);
+    try { const r = await api<{ account: BrokerAccount }>('/broker/connect', { login: login.trim(), server: server.trim(), password: pw, platform: 'mt5' }); b.set(r.account); setPw(''); onConnected(); }
+    catch (e2) { setErr((e2 as Error).message); b.reload(); } finally { setBusy(false); }
+  }
+  async function disconnect() { setBusy(true); try { await api('/broker/disconnect', {}); b.reload(); } catch (e2) { setErr((e2 as Error).message); } finally { setBusy(false); } }
+
+  if (!b.data) return <div className="panel"><span className="shimmer tall" /></div>;
+  if (!b.data.linkAvailable) {
+    return (
+      <div className="panel">
+        <div className="panel-head"><h2 className="panel-h">Connect your MT5 account</h2><span className="badge-soon">Opens after demo testing</span></div>
+        <p className="muted">This step is not open yet. We are testing the bot on demo accounts first, and we will tell you the moment connecting opens.</p>
+        <ul className="ticks">
+          <li><Icon name="check" size={18} />You will need your MT5 <b>login number</b>, the <b>broker server</b> name and your <b>trading password</b>.</li>
+          <li><Icon name="check" size={18} />We will start you on a <b>demo account</b>, so you can watch the bot with no money at risk.</li>
+          <li><Icon name="check" size={18} />We never hold your money. It stays with your broker.</li>
+        </ul>
+        {(support.whatsapp || support.email) && <p className="muted small">Questions meanwhile? <a href={support.whatsapp ? `https://wa.me/${support.whatsapp.replace(/\D/g, '')}` : `mailto:${support.email}`} target="_blank" rel="noreferrer">Contact support</a></p>}
+      </div>
+    );
+  }
+  const linked = a?.hasAccount && (a.status === 'connected' || a.status === 'reconnecting');
+  return (
+    <div className="panel">
+      <div className="panel-head"><h2 className="panel-h">{linked ? 'Your MT5 account' : 'Connect your MT5 account'}</h2></div>
+      {linked && a ? (
+        <>
+          <Stats a={a} /><ErrorCard a={a} />
+          <div className="row-actions"><button className="btn ghost small" onClick={disconnect} disabled={busy}>Disconnect this account</button></div>
+        </>
+      ) : (
+        <form onSubmit={submit} noValidate>
+          {a?.error && <ErrorCard a={a} />}
+          <p className="muted">Use the same details you use to sign in to MetaTrader 5. <b>We recommend starting with a demo account.</b> Use your main trading password, not the investor (view-only) password.</p>
+          <div className={cx('field', tried && !loginOk && 'has-err')}>
+            <label htmlFor="mt-login">MT5 login number</label>
+            <input id="mt-login" inputMode="numeric" autoComplete="off" value={login} onChange={(e) => setLogin(e.target.value.replace(/\D/g, ''))} placeholder="12345678" aria-invalid={tried && !loginOk} />
+            {tried && !loginOk && <p className="field-err" role="alert"><Icon name="warn" size={15} />Enter the digits of your login number.</p>}
+          </div>
+          <div className={cx('field', tried && !server.trim() && 'has-err')}>
+            <label htmlFor="mt-server">Broker server</label>
+            <input id="mt-server" autoComplete="off" autoCapitalize="none" spellCheck={false} value={server} onChange={(e) => setServer(e.target.value)} placeholder="Exness-MT5Real8" aria-invalid={tried && !server.trim()} />
+            <p className="hint"><Icon name="info" size={15} />Copy it exactly as it appears in your MT5 login screen.</p>
+            {tried && !server.trim() && <p className="field-err" role="alert"><Icon name="warn" size={15} />Enter the broker server name.</p>}
+          </div>
+          <div className={cx('field', tried && !pw && 'has-err')}>
+            <label htmlFor="mt-pw">MT5 trading password</label>
+            <span className="pw">
+              <input id="mt-pw" type={show ? 'text' : 'password'} autoComplete="off" value={pw} onChange={(e) => setPw(e.target.value)} aria-invalid={tried && !pw} />
+              <button type="button" onClick={() => setShow(!show)} aria-pressed={show} aria-label={show ? 'Hide password' : 'Show password'}>{show ? 'Hide' : 'Show'}</button>
+            </span>
+            <p className="hint"><Icon name="lock" size={15} />Sent over a secure connection and stored encrypted. Your money stays with your broker.</p>
+            {tried && !pw && <p className="field-err" role="alert"><Icon name="warn" size={15} />Enter your trading password.</p>}
+          </div>
+          {err && <div className="note bad" role="alert"><Icon name="warn" size={18} />{err}</div>}
+          <button className="btn gold wide lg" disabled={busy}>{busy ? <><span className="spin dark" aria-hidden="true" />Connecting. This can take up to a minute</> : 'Connect account'}</button>
+        </form>
+      )}
+    </div>
+  );
+}
+
+export function Run({ b, subscribed, support }: { b: ReturnType<typeof useBroker>; subscribed: boolean; support: Config['support'] }) {
+  const a = b.data?.account; const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
+  if (!b.data) return <div className="panel"><span className="shimmer tall" /></div>;
+  const ready = !!a && a.hasAccount && a.status === 'connected';
+  async function toggle(start: boolean) { setBusy(true); setErr(''); try { const r = await api<{ account: BrokerAccount }>(start ? '/broker/bot/start' : '/broker/bot/stop', {}); b.set(r.account); } catch (e2) { setErr((e2 as Error).message); b.reload(); } finally { setBusy(false); } }
+  async function choose(symbol: string, broker: string) { try { const r = await api<{ account: BrokerAccount }>('/broker/symbol', { symbol, broker }); b.set(r.account); } catch (e2) { setErr((e2 as Error).message); } }
+  if (!ready || !a) {
+    return (
+      <div className="panel">
+        <div className="panel-head"><h2 className="panel-h">Run the bot</h2><span className="badge-soon"><Icon name="lock" size={13} />Locked</span></div>
+        <p className="muted">Connect your MT5 account first. Then you can start and stop the bot here and see what it is doing.</p>
+        {a?.error && <ErrorCard a={a} />}
+      </div>
+    );
+  }
+  const mapping = Object.entries(a.mapping || {});
+  const mapped = mapping.filter(([, m]) => m.status === 'mapped').length;
+  const stoppedMsg = a.botStoppedReason === 'subscription_expired' ? 'Your activation has expired, so the bot stopped opening new trades. Trades you already have keep their stop-loss and take-profit. Renew to start it again.' : '';
+  return (
+    <div className="panel">
+      <div className="panel-head"><h2 className="panel-h">Run the bot</h2><span className={cx('pill', a.botRunning ? 'ok' : 'wait')}><i className="dot" aria-hidden="true" />{a.botRunning ? 'Running' : 'Stopped'}</span></div>
+      <Stats a={a} />
+      {a.error && <ErrorCard a={a} />}
+      {stoppedMsg && !a.botRunning && <div className="note warn" role="status"><Icon name="info" size={18} />{stoppedMsg}</div>}
+      {a.lastTradeError && (
+        <div className="note warn" role="status"><Icon name="warn" size={18} /><div><b>{a.lastTradeError.title}</b>{a.lastTradeError.symbol ? ` (${a.lastTradeError.symbol})` : ''}<div>{a.lastTradeError.message}</div><small className="muted">{when(a.lastTradeError.at)} · the bot skipped that trade and carries on.</small></div></div>
+      )}
+      {mapping.length > 0 && (
+        <div className="map">
+          <h3 className="sec-h"><Icon name="chart" size={18} />Your broker's names for each pair</h3>
+          <ul className="map-list">
+            {mapping.map(([sym, m]) => (
+              <li key={sym}>
+                <b>{sym}</b>
+                {m.status === 'mapped' && <span className="ok-t"><Icon name="check" size={15} />{m.broker}</span>}
+                {m.status === 'missing' && <span className="muted">Not offered by your broker, skipped</span>}
+                {m.status === 'ambiguous' && (
+                  <label className="choose"><span className="warn-t">Choose which one to trade</span>
+                    <select defaultValue="" onChange={(e) => e.target.value && choose(sym, e.target.value)} aria-label={`Broker symbol for ${sym}`}>
+                      <option value="" disabled>Select…</option>{(m.candidates || []).map((c) => <option key={c} value={c}>{c}</option>)}
+                    </select>
+                  </label>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {err && <div className="note bad" role="alert"><Icon name="warn" size={18} />{err}</div>}
+      <div className="row-actions">
+        {a.botRunning
+          ? <button className="btn ghost lg" onClick={() => toggle(false)} disabled={busy}>Stop the bot</button>
+          : <button className="btn gold lg" onClick={() => toggle(true)} disabled={busy || !subscribed || mapped === 0}>{busy ? 'Please wait' : 'Start the bot'}</button>}
+      </div>
+      <p className="muted small">Stopping the bot only stops NEW trades. Trades you already have stay open with their stop-loss and take-profit at your broker. Trading carries a high risk of loss and no profit is promised.</p>
+      {(support.whatsapp || support.email) && <p className="muted small">Something not right? <a href={support.whatsapp ? `https://wa.me/${support.whatsapp.replace(/\D/g, '')}` : `mailto:${support.email}`} target="_blank" rel="noreferrer">Contact support</a></p>}
+    </div>
+  );
+}

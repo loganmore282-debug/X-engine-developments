@@ -24,6 +24,7 @@ const STATUS = { DISCONNECTED: 'disconnected', CONNECTING: 'connecting', CONNECT
 function createLink({ getDb, connector, vault, getSettings, symbolNames, now = () => Date.now(), publish = live.publish, log = console }) {
   const col = () => getDb().collection('brokerAccounts');
   const locks = new Set();   // one connect/reconnect at a time per user
+  const namesNow = async () => (typeof symbolNames === 'function' ? await symbolNames() : (symbolNames || []));
   const clean = (v, n = 80) => String(v == null ? '' : v).trim().slice(0, n);
 
   // What the user may see: never the password, never the encrypted text.
@@ -75,7 +76,7 @@ function createLink({ getDb, connector, vault, getSettings, symbolNames, now = (
       let a = await col().findOne({ userId: uid });
       if (existing && existing.connectorAccountId && existing.login !== login) { try { await connector.remove(existing.connectorAccountId); } catch (_) { /* best effort */ } a = await save(uid, { connectorAccountId: null }); }
       try {
-        const res = await connector.connect({ login, password, server, platform });
+        const res = await connector.connect({ login, password, server, platform, names: await namesNow() });
         a = await applySuccess(uid, a, res);
         return { ok: true, status: 200, account: publicView(a) };
       } catch (err) {
@@ -149,7 +150,7 @@ function createLink({ getDb, connector, vault, getSettings, symbolNames, now = (
       try {
         let creds = null;
         if (a.passwordEnc) { try { creds = { login: a.login, server: a.server, platform: a.platform, password: vault.decrypt(a.passwordEnc, 'broker:' + uid) }; } catch (e) { log.error('[broker] cannot read a stored credential:', e.code); } }
-        const res = await connector.reconnect(a.connectorAccountId, creds);
+        const res = await connector.reconnect(a.connectorAccountId, creds, { names: await namesNow() });
         await applySuccess(uid, a, res);
       } catch (err) { await applyFailure(uid, a, err); }
       finally { locks.delete(uid); }

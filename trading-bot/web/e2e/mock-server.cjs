@@ -3,11 +3,16 @@
 process.env.ADMIN_KEY = 'a-long-test-admin-key-with-lots-of-characters-123';
 process.env.MONGODB_URI = 'mongodb://unused/unused';
 process.env.PAY_RATE_MAX = '1000';
+process.env.CREDENTIAL_KEY = 'ab'.repeat(32);   // the vault that encrypts MT5 passwords needs a key (the real server gets one from deploy/setup.sh)
 process.env.ALLOWED_ORIGINS = 'http://localhost:4174,http://127.0.0.1:4174';
 const path = require('path');
 const backend = path.join(__dirname, '..', '..', 'backend');
 const { makeDb, stubDb } = require(path.join(backend, 'fake-mongo.testlib'));
 const db = makeDb(); stubDb(db);
+// With MOCK_METAAPI=1 a pretend MetaApi is started and its token saved in the settings, so the Connect and Run screens can be driven too.
+const metaMod = require(path.join(backend, 'metaapi-connector'));
+let fakeMeta = null; const realCreate = metaMod.createMetaApiConnector;
+metaMod.createMetaApiConnector = (o) => realCreate({ ...o, hosts: fakeMeta.hosts, sleep: async () => {}, pollMs: 1, connectTimeoutMs: 4000, log: { info() {}, warn() {}, error() {} } });
 const { app, setReadersForTests } = require(path.join(backend, 'server'));
 const crypto = require(path.join(backend, 'crypto-pay'));
 const settings = require(path.join(backend, 'settings'));
@@ -44,5 +49,9 @@ setReadersForTests(crypto.makeReaders({ fetchImpl: fakeFetch }));
 (async () => {
   await settings.saveSettings({ brandName: 'Pip Pilot', supportWhatsapp: '+256700000000', supportEmail: 'help@example.com', supportHours: 'Daily, 8am to 10pm',
     cryptoEnabled: true, wallets: OUR, plans: [{ id: 'act', name: 'Annual activation', price: 0, usd: 120, days: 365 }] });
+  if (process.env.MOCK_METAAPI === '1') {
+    fakeMeta = await require(path.join(backend, 'metaapi-fake.testlib')).startFake({ connectAfterPolls: 3 });
+    await settings.saveSettings({ metaApiToken: fakeMeta.token, metaApiRegion: 'new-york' });
+  }
   app.listen(4011, () => console.log('trading-bot mock server up on 4011'));
 })();

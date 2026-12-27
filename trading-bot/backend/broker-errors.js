@@ -17,6 +17,17 @@ const RETCODES = {
   10027: 'autotrading_off_client', 10030: 'invalid_fill', 10033: 'too_many_orders', 10034: 'volume_limit', 10040: 'positions_limit',
 };
 
+// MetaApi trade answers carry stringCode such as TRADE_RETCODE_NO_MONEY (same meaning as the MT5 return codes above).
+const STRING_CODES = {
+  TRADE_RETCODE_REQUOTE: 'requote', TRADE_RETCODE_REJECT: 'rejected', TRADE_RETCODE_TIMEOUT: 'timeout', TRADE_RETCODE_INVALID_VOLUME: 'invalid_volume',
+  TRADE_RETCODE_INVALID_PRICE: 'invalid_price', TRADE_RETCODE_INVALID_STOPS: 'invalid_stops', TRADE_RETCODE_TRADE_DISABLED: 'trade_disabled',
+  TRADE_RETCODE_MARKET_CLOSED: 'market_closed', TRADE_RETCODE_NO_MONEY: 'insufficient_margin', TRADE_RETCODE_TOO_MANY_REQUESTS: 'too_many_requests',
+  TRADE_RETCODE_SERVER_DISABLES_AT: 'autotrading_off_server', TRADE_RETCODE_CLIENT_DISABLES_AT: 'autotrading_off_client', TRADE_RETCODE_INVALID_FILL: 'invalid_fill',
+  TRADE_RETCODE_LIMIT_ORDERS: 'too_many_orders', TRADE_RETCODE_LIMIT_VOLUME: 'volume_limit', TRADE_RETCODE_LIMIT_POSITIONS: 'positions_limit',
+  ERR_TRADE_DISABLED: 'trade_disabled', ERR_TRADE_NOT_ALLOWED: 'no_trading_permission', ERR_TRADE_NOT_ENOUGH_MONEY: 'insufficient_margin',
+  ERR_TRADE_MARKET_CLOSED: 'market_closed', ERR_TRADE_INVALID_STOPS: 'invalid_stops', ERR_TRADE_INVALID_VOLUME: 'invalid_volume',
+};
+
 const CATALOG = {
   invalid_credentials: { title: 'Invalid MT5 password', message: 'The broker did not accept that MT5 login or password. Check them (use the main trading password, not the investor password) and connect again.', retry: 'never', stopBot: true, fixBy: 'user' },
   investor_password: { title: 'Read-only password', message: 'That is the investor (view-only) password, which cannot place trades. Use your main MT5 trading password.', retry: 'never', stopBot: true, fixBy: 'user' },
@@ -42,6 +53,7 @@ const CATALOG = {
   timeout: { title: 'Broker did not answer in time', message: 'The broker was slow to respond. We will retry.', retry: 'backoff', stopBot: false, fixBy: 'none' },
   connection_lost: { title: 'Connection to your broker was lost', message: 'We lost the connection and are reconnecting. Trades you already have stay protected by their stop-loss and take-profit.', retry: 'backoff', stopBot: false, fixBy: 'none' },
   connector_unavailable: { title: 'Trading service temporarily unavailable', message: 'Our link to MT5 is temporarily down. We are retrying; your open trades keep their stop-loss and take-profit.', retry: 'backoff', stopBot: false, fixBy: 'none' },
+  connector_capacity: { title: 'Trading service is at capacity', message: 'Our link to MT5 cannot take another account right now. Please contact support.', retry: 'backoff', stopBot: false, fixBy: 'none' },
   unknown: { title: 'Something went wrong', message: 'Something went wrong talking to your broker. We are retrying. If this stays, contact support.', retry: 'backoff', stopBot: false, fixBy: 'none' },
 };
 
@@ -49,7 +61,8 @@ const CATALOG = {
 const PHRASES = [
   [/investor|read[- ]?only password|trading is disabled for investor/i, 'investor_password'],
   [/invalid (account|login|credentials)|authentication (failed|error)|wrong password|incorrect password|invalid password|e_auth|unauthori[sz]ed|bad credentials|login failed/i, 'invalid_credentials'],
-  [/server (not found|is invalid|name)|unknown server|invalid server|no broker (server|settings)|e_server_timezone|server.*not.*found/i, 'invalid_server'],
+  [/server (not found|is invalid|name)|unknown server|invalid server|no broker (server|settings)|e_srv_not_found|server.*not.*found/i, 'invalid_server'],
+  [/e_resource_slots|resource slots|account limit|too many accounts/i, 'connector_capacity'],
   [/account (is )?(disabled|expired|blocked|closed)|e_account_disabled|trade (is )?disabled for (this )?account/i, 'account_disabled'],
   [/(not enough|insufficient|no) (money|margin|free margin|funds)|margin.*(insufficient|not enough)/i, 'insufficient_margin'],
   [/market (is )?closed|trade.*session.*closed|off quotes/i, 'market_closed'],
@@ -68,6 +81,7 @@ function classify(err) {
   const e = err || {};
   let code = null;
   if (e.code && CATALOG[e.code]) code = e.code;                                       // our own code
+  if (!code && e.stringCode && STRING_CODES[String(e.stringCode).toUpperCase()]) code = STRING_CODES[String(e.stringCode).toUpperCase()];
   if (!code && Number.isFinite(Number(e.retcode)) && RETCODES[Number(e.retcode)]) code = RETCODES[Number(e.retcode)]; // MT5 return code
   if (!code && Number.isFinite(Number(e.numericCode)) && RETCODES[Number(e.numericCode)]) code = RETCODES[Number(e.numericCode)];
   if (!code) {

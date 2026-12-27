@@ -363,3 +363,22 @@ input::placeholder { color: #667084; }
 .risk-accept .check { display: flex; gap: 12px; align-items: flex-start; cursor: pointer; font-size: 14px; line-height: 1.45; min-height: 44px; padding: 6px 0; }
 .risk-accept .check input { width: 22px; height: 22px; flex: none; margin-top: 1px; accent-color: var(--gold, #f2b84b); }
 .foot-risk p strong { color: var(--gold, #f2b84b); }
+
+/* MT5 link + bot panel */
+.acct { margin: 6px 0 14px; padding: 16px; border: 1px solid var(--line); border-radius: 16px; background: rgba(255,255,255,.03); }
+.acct-top { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: center; margin-bottom: 14px; }
+.acct-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 0; }
+.acct-grid div { padding: 12px 14px; border-radius: 12px; background: rgba(255,255,255,.04); }
+.acct-grid dt { font-size: 12.5px; color: var(--muted); letter-spacing: .02em; }
+.acct-grid dd { margin: 4px 0 0; font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 19px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+@media (min-width: 640px) { .acct-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.pill.ok { color: var(--mint); border-color: rgba(61,220,151,.35); } .pill.bad { color: #ff9b9b; border-color: rgba(255,107,107,.4); } .pill.wait { color: var(--gold); border-color: rgba(242,184,75,.35); }
+.pill .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; display: inline-block; }
+.badge-type { padding: 5px 11px; border-radius: 999px; font-size: 13px; font-weight: 600; background: rgba(90,169,255,.12); color: #b3d4fb; border: 1px solid rgba(90,169,255,.3); }
+.badge-type.real { background: rgba(255,107,107,.1); color: #ffb3b3; border-color: rgba(255,107,107,.35); }
+.row-actions { display: flex; flex-wrap: wrap; gap: 12px; margin: 16px 0 10px; }
+.map { margin-top: 18px; } .map-list { display: grid; gap: 8px; margin: 10px 0 0; }
+.map-list li { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; justify-content: space-between; padding: 11px 14px; border-radius: 12px; background: rgba(255,255,255,.035); min-height: 48px; }
+.map-list .ok-t { display: inline-flex; gap: 6px; align-items: center; color: var(--mint); font-family: 'Space Grotesk', sans-serif; }
+.map-list .warn-t { color: var(--gold); font-size: 13.5px; margin-right: 8px; }
+.map-list select { min-height: 44px; border-radius: 10px; background: #12141b; color: inherit; border: 1px solid var(--line2); padding: 0 10px; }
