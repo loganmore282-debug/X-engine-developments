@@ -243,7 +243,7 @@ async function handleCallback(body, marz) {
 
 function publicPayment(p) {
   const base = { id: String(p._id), status: p.status, method: p.method || 'mobile', currency: p.currency || 'UGX', planName: p.planName, amount: p.amount, days: p.days, phone: p.phone || '', createdAt: p.createdAt, subscriptionUntil: p.grantedUntil || null, message: p.failureReason || p.verifyNote || '' };
-  if (p.method === 'crypto') Object.assign(base, { asset: p.asset, coin: p.coin, network: p.network, networkLabel: p.networkLabel, address: p.address, cryptoAmount: p.cryptoAmountText, expiresAt: p.expiresAt, txid: p.txid || null, confirmations: p.confirmations || 0 });
+  if (p.method === 'crypto') Object.assign(base, { asset: p.asset, coin: p.coin, network: p.network, networkLabel: p.networkLabel, address: p.address, cryptoAmount: p.cryptoAmountText, expiresAt: p.expiresAt, txid: p.txid || null, confirmations: p.confirmations || 0, confirmationsNeeded: p.confirmationsNeeded || 0 });
   return base;
 }
 async function userHistory(userId) {

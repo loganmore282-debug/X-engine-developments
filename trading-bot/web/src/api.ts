@@ -3,6 +3,7 @@ export const API: string = ((import.meta.env.VITE_API_BASE as string | undefined
 const KEY = 'tb_token';
 let token: string | null = (() => { try { return localStorage.getItem(KEY); } catch { return null; } })();
 export const hasToken = () => !!token;
+export const getToken = () => token;
 export function setToken(v: string | null) { token = v; try { v ? localStorage.setItem(KEY, v) : localStorage.removeItem(KEY); } catch { /* private mode */ } }
 
 export class ApiError extends Error { constructor(public status: number, message: string) { super(message); } }

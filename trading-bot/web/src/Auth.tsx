@@ -1,0 +1,104 @@
+import { useId, useState, type FormEvent, type ReactNode } from 'react';
+import { api, setToken } from './api';
+import { Icon } from './components/Icon';
+import { cx } from './util';
+import type { AuthMode, Config, User } from './types';
+
+const phoneOk = (v: string) => { const d = v.replace(/[^\d]/g, ''); return d.length >= 9 && d.length <= 15 && /^[+\d\s()-]+$/.test(v.trim()); };
+function strength(pw: string): { score: number; label: string } {
+  if (!pw) return { score: 0, label: '' };
+  if (pw.length < 6) return { score: 1, label: 'Too short' };
+  let s = 1;
+  if (pw.length >= 8) s++;
+  if (/[a-z]/i.test(pw) && /\d/.test(pw)) s++;
+  if (pw.length >= 10 && (/[^a-z\d]/i.test(pw) || (/[a-z]/.test(pw) && /[A-Z]/.test(pw)))) s++;
+  return { score: Math.min(4, s), label: ['', 'Weak', 'Fair', 'Good', 'Strong'][Math.min(4, s)] };
+}
+
+function Field({ id, label, error, hint, children }: { id: string; label: string; error?: string; hint?: ReactNode; children: ReactNode }) {
+  return (
+    <div className={cx('field', error && 'has-err')}>
+      <label htmlFor={id}>{label}</label>
+      {children}
+      {error ? <p className="field-err" id={`${id}-err`} role="alert"><Icon name="warn" size={15} />{error}</p> : hint ? <p className="hint" id={`${id}-hint`}>{hint}</p> : null}
+    </div>
+  );
+}
+
+export function AuthCard({ mode, setMode, cfg, flash, onDone }: { mode: AuthMode; setMode: (m: AuthMode) => void; cfg: Config; flash: string; onDone: (u: User) => void }) {
+  const uid = useId();
+  const [name, setName] = useState(''); const [phone, setPhone] = useState(''); const [password, setPassword] = useState('');
+  const [show, setShow] = useState(false); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
+  const [tried, setTried] = useState(false); const [touched, setTouched] = useState<Record<string, boolean>>({});
+  const up = mode === 'up';
+
+  const errors: Record<string, string> = {};
+  if (up && name.trim().length < 2) errors.name = 'Please enter your name.';
+  if (!phone.trim()) errors.phone = 'Enter your phone number.'; else if (!phoneOk(phone)) errors.phone = 'That does not look like a phone number. Use digits, like 0772 123 456 or +256 772 123 456.';
+  if (!password) errors.password = up ? 'Choose a password.' : 'Enter your password.'; else if (up && password.length < 6) errors.password = 'Use at least 6 characters.';
+  const showErr = (k: string) => (tried || touched[k] ? errors[k] : undefined);
+  const touch = (k: string) => () => setTouched((t) => ({ ...t, [k]: true }));
+  const st = strength(password);
+
+  function switchMode(m: AuthMode) { if (m === mode) return; setMode(m); setErr(''); setTried(false); setTouched({}); }
+  async function submit(e: FormEvent) {
+    e.preventDefault(); setErr(''); setTried(true);
+    if (Object.keys(errors).length) { const first = document.querySelector<HTMLElement>('.field.has-err input'); first?.focus(); return; }
+    setBusy(true);
+    try {
+      const r = await api<{ token: string; user: User }>(up ? '/auth/register' : '/auth/login', up ? { name: name.trim(), phone, password } : { phone, password }, false);
+      setToken(r.token); onDone(r.user);
+    } catch (e2) { setErr((e2 as Error).message); } finally { setBusy(false); }
+  }
+  const closed = up && !cfg.signupsOpen;
+  return (
+    <div className="auth-wrap">
+      <aside className="auth-side rise" aria-label={`About ${cfg.brandName}`}>
+        <h2>{up ? 'Your account is the first of five steps.' : 'Welcome back, pilot.'}</h2>
+        <ol className="mini-steps">
+          {['Create account', 'Activate', 'Confirmed', 'Connect MT5', 'Run the bot'].map((t, i) => <li key={t} className={i === 0 && up ? 'now' : ''}><span>{i + 1}</span>{t}</li>)}
+        </ol>
+        <p className="muted small">We never hold your trading funds. Trading carries a high risk of loss and no profit is promised.</p>
+      </aside>
+      <div className="auth rise" style={{ animationDelay: '60ms' }}>
+        <div className="seg" role="group" aria-label="Create account or sign in">
+          <button type="button" aria-pressed={up} className={up ? 'on' : ''} onClick={() => switchMode('up')}>Create account</button>
+          <button type="button" aria-pressed={!up} className={!up ? 'on' : ''} onClick={() => switchMode('in')}>Sign in</button>
+          <i style={{ transform: `translateX(${up ? 0 : 100}%)` }} aria-hidden="true" />
+        </div>
+        <div key={mode} className="auth-body fade-swap">
+          <h1 className="auth-title">{up ? `Welcome to ${cfg.brandName}` : 'Sign in to your account'}</h1>
+          <p className="sub">{up ? 'Takes about a minute. Next you activate your account.' : 'Use the phone number and password you signed up with.'}</p>
+          {flash && !err && <div className="note warn" role="status"><Icon name="info" size={18} />{flash}</div>}
+          {closed ? <div className="note bad" role="alert"><Icon name="warn" size={18} />New sign-ups are closed for now. Please try again later.</div> : (
+            <form onSubmit={submit} noValidate>
+              {up && (
+                <Field id={`${uid}-name`} label="Your name" error={showErr('name')}>
+                  <input id={`${uid}-name`} autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} onBlur={touch('name')} placeholder="Amina Nakato" aria-invalid={!!showErr('name')} aria-describedby={showErr('name') ? `${uid}-name-err` : undefined} />
+                </Field>
+              )}
+              <Field id={`${uid}-phone`} label="Phone number" error={showErr('phone')} hint="With or without the country code.">
+                <input id={`${uid}-phone`} inputMode="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} onBlur={touch('phone')} placeholder="+256 772 123 456" aria-invalid={!!showErr('phone')} aria-describedby={showErr('phone') ? `${uid}-phone-err` : `${uid}-phone-hint`} />
+              </Field>
+              <Field id={`${uid}-pw`} label="Password" error={showErr('password')}>
+                <span className="pw">
+                  <input id={`${uid}-pw`} type={show ? 'text' : 'password'} autoComplete={up ? 'new-password' : 'current-password'} value={password} onChange={(e) => setPassword(e.target.value)} onBlur={touch('password')} aria-invalid={!!showErr('password')} aria-describedby={showErr('password') ? `${uid}-pw-err` : up ? `${uid}-meter` : undefined} />
+                  <button type="button" onClick={() => setShow(!show)} aria-pressed={show} aria-label={show ? 'Hide password' : 'Show password'}>{show ? 'Hide' : 'Show'}</button>
+                </span>
+                {up && (
+                  <div className="meter" id={`${uid}-meter`} aria-live="polite">
+                    <span className={`bars s${st.score}`} aria-hidden="true"><i /><i /><i /><i /></span>
+                    <small>{st.label ? `Strength: ${st.label}` : 'At least 6 characters. Longer is stronger.'}</small>
+                  </div>
+                )}
+              </Field>
+              {err && <div className="note bad" role="alert"><Icon name="warn" size={18} />{err}</div>}
+              <button className="btn gold wide lg" disabled={busy}>{busy ? <><span className="spin dark" aria-hidden="true" />Please wait</> : up ? 'Create account' : 'Sign in'}</button>
+            </form>
+          )}
+          <p className="switch-line">{up ? 'Already have an account?' : 'New here?'} <button type="button" className="link" onClick={() => switchMode(up ? 'in' : 'up')}>{up ? 'Sign in' : 'Create an account'}</button></p>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -19,25 +19,30 @@ const tronAddr = (hex) => { const p = Buffer.concat([Buffer.from([0x41]), Buffer
 const OUR = { tron: tronAddr('aa'.repeat(20)), bsc: '0x' + 'bb'.repeat(20), btc: 'bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq' };
 
 // Any transaction ID ending in "0" is a perfect payment of exactly the amount asked for, with plenty of confirmations (looked up from the payment).
+// One ending in "7" is the same payment but with only CONF confirmations; the browser test raises CONF with POST http://localhost:4012 { n }.
+let CONF = 3; let lastTx = '';
 const json = (o, status = 200) => ({ status, json: async () => o, text: async () => String(o) });
 const fakeFetch = async (url, opts = {}) => {
   const u = String(url);
   if (u.endsWith('/v1/prices')) return json({ USD: 100000 });
-  if (u.includes('/wallet/getnowblock')) return json({ block_header: { raw_data: { number: 2000 } } });
+  if (u.includes('/wallet/getnowblock')) return json({ block_header: { raw_data: { number: 1000 + (lastTx.endsWith('7') ? CONF : 100) - 1 } } });
   if (u.includes('/wallet/gettransactioninfobyid')) {
     const txid = JSON.parse(opts.body).value;
-    if (!txid.endsWith('0')) return json({});
+    lastTx = txid;
+    if (!txid.endsWith('0') && !txid.endsWith('7')) return json({});
     const pay = await db.collection('payments').findOne({ txid });
     const asset = pay && crypto.ASSETS[pay.asset];
     if (!asset) return json({});
-    return json({ id: txid, blockNumber: 1000, receipt: { result: 'SUCCESS' }, log: [{ address: crypto.tronAddressHex(asset.contract), topics: [crypto.TRANSFER_TOPIC, '0'.repeat(64), '0'.repeat(24) + 'aa'.repeat(20)], data: BigInt(Math.round(Number(pay.cryptoAmount) * 1e6)).toString(16).padStart(64, '0') }] });
+    return json({ id: txid, blockNumber: 1000, blockTimeStamp: Date.now(), receipt: { result: 'SUCCESS' }, log: [{ address: crypto.tronAddressHex(asset.contract), topics: [crypto.TRANSFER_TOPIC, '0'.repeat(64), '0'.repeat(24) + 'aa'.repeat(20)], data: BigInt(Math.round(Number(pay.cryptoAmount) * 1e6)).toString(16).padStart(64, '0') }] });
   }
   return json({}, 404);
 };
+// the test remote control lives on its own port (the real app has a catch-all 404 after its routes)
+require('http').createServer((req, res) => { let b = ''; req.on('data', (c) => { b += c; }); req.on('end', () => { try { CONF = Number(JSON.parse(b || '{}').n) || 3; } catch (_) { /* keep */ } res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify({ ok: true, CONF })); }); }).listen(4012);
 setReadersForTests(crypto.makeReaders({ fetchImpl: fakeFetch }));
 
 (async () => {
   await settings.saveSettings({ brandName: 'Pip Pilot', supportWhatsapp: '+256700000000', supportEmail: 'help@example.com', supportHours: 'Daily, 8am to 10pm',
-    cryptoEnabled: true, wallets: OUR, plans: [{ id: 'act', name: 'Activation', price: 0, usd: 120, days: 30 }] });
+    cryptoEnabled: true, wallets: OUR, plans: [{ id: 'act', name: 'Annual activation', price: 0, usd: 120, days: 365 }] });
   app.listen(4011, () => console.log('trading-bot mock server up on 4011'));
 })();

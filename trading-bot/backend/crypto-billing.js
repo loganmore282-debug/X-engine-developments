@@ -58,7 +58,7 @@ async function startOne({ settings, user, planId, coin, network, readers }) {
   const doc = {
     userId, method: 'crypto', currency: 'USD', planId: plan.id, planName: plan.name, amount: plan.usd, days: plan.days,
     asset, coin: a.coin, network: a.network, networkLabel: a.networkLabel, address, cryptoAmount, cryptoAmountText: crypto.formatAmount(asset, cryptoAmount),
-    status: 'pending', granted: false, confirmations: 0, createdAt: now, expiresAt: new Date(now.getTime() + crypto.QUOTE_MINUTES * 60000),
+    status: 'pending', granted: false, confirmations: 0, confirmationsNeeded: Math.max(crypto.MIN_CONFIRMATIONS[a.chain], Number((settings.confirmations || {})[a.chain]) || crypto.DEFAULT_CONFIRMATIONS[a.chain]), createdAt: now, expiresAt: new Date(now.getTime() + crypto.QUOTE_MINUTES * 60000),
     reference: require('crypto').randomUUID(),
   };
   const inserted = await col.insertOne(doc);
