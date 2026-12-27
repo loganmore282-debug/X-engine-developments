@@ -86,6 +86,7 @@ systemctl enable trading-bot >/dev/null 2>&1
 echo "==> First build and start (this takes a minute or two)"
 bash /opt/trading-bot/update.sh --first
 
+[ -f /etc/nginx/pilot-hook-location.conf ] || echo "# GitHub deploy hook: filled in by deploy/webhook/setup-webhook.sh" > /etc/nginx/pilot-hook-location.conf
 echo "==> nginx (new files only)"
 for part in api web admin; do
   sed -e "s|__API_DOMAIN__|$API|g" -e "s|__WEB_DOMAIN__|$WEB|g" -e "s|__ADMIN_DOMAIN__|$ADMIN|g" -e "s|__PORT__|$PORT|g" "$HERE/nginx-$part.conf" > "/etc/nginx/conf.d/pilot-$part.conf"
