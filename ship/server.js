@@ -537,7 +537,7 @@ app.use(async (req, res, next) => {
 // ladder"). Admin panel overrides live in the settings/products collections;
 // these are only the boot fallback.
 const DEFAULT_SETTINGS = {
-  withdrawFeePct: 15, minWithdraw: 8000, minDeposit: 30000,
+  withdrawFeePct: 15, minWithdraw: 8000, maxWithdraw: 3000000, minDeposit: 30000,
   welcomeBonus: 5000, commL1: 25, commL2: 2, commL3: 1,
   // Reward tiers (Myteam > Reward tab): the team's total purchases decide which tiers are reached; each reached tier is claimed ONCE, for good.
   // Edited in the admin panel under Settings > Reward tiers. `id` stays with a row when its numbers are edited, so an edit can never
@@ -2620,11 +2620,14 @@ function productOpenState(p, nowMs) {
   if (opensAt <= now) opensAt += DAY;
   return { open: false, mode: 'window', opensAt };
 }
+// Every product has a purchase limit per member (the "0/3" on its card): the number the admin set, or 3 when none is set.
+const BUY_LIMIT_DEFAULT = 3;
+const effBuyLimit = p => (Number(p && p.buyLimit) > 0 ? Math.floor(Number(p.buyLimit)) : BUY_LIMIT_DEFAULT);
 function publicProductView(p, sett) {
   const cycle = Number(p.cycle) || 150;
   const expectedReturn = productExpectedReturn(p, sett);
   const st = productOpenState(p, Date.now());
-  return { ...p, cycle, expectedReturn, dailyPayout: Math.round(expectedReturn / cycle),
+  return { ...p, buyLimit: effBuyLimit(p), cycle, expectedReturn, dailyPayout: Math.round(expectedReturn / cycle),
     isOpen: st.open, openMode: st.mode, opensAt: st.opensAt || null, closesAt: st.closesAt || null };
 }
 // ── WHY THESE READS CARRY AN ETag ──
@@ -3137,9 +3140,9 @@ app.post('/invest/create', async (req, res) => {
       if (fresh.data().status === 'banned') { const banErr = new Error('Account suspended. Contact customer service.'); banErr.code = 'BANNED'; throw banErr; }
       if (fresh.data().registrationDone === false) { const regErr = new Error('Finish signing up before buying.'); regErr.code = 'REGISTRATION_REQUIRED'; throw regErr; }
       const bal = fresh.data().walletBalance || 0;
-      // Per-member purchase limit (admin-set per asset; 0 = none). Counted inside the
+      // Per-member purchase limit (admin-set per asset; none set = 3). Counted inside the
       // balance lock, from the investments themselves, so two quick taps cannot both pass.
-      const limit = Number(liveTier.buyLimit) || 0;
+      const limit = effBuyLimit(liveTier);
       if (limit > 0) {
         const ownedSnap = await db.collection('investments').where('userId', '==', userId).where('tierKey', '==', liveTier.key).get();
         if (ownedSnap.size >= limit) {
@@ -5027,7 +5030,7 @@ app.get('/admin/settings', async (req, res) => {
   catch (e) { res.status(500).json({ status: 'error', message: 'Could not load settings' }); }
 });
 const SETTINGS_CRITICAL_RANGES = {
-  withdrawFeePct: [0, 100], minWithdraw: [0, MAX_MONEY_AMOUNT], minDeposit: [0, MAX_MONEY_AMOUNT],
+  withdrawFeePct: [0, 100], minWithdraw: [0, MAX_MONEY_AMOUNT], maxWithdraw: [0, MAX_MONEY_AMOUNT], minDeposit: [0, MAX_MONEY_AMOUNT],
   welcomeBonus: [0, MAX_MONEY_AMOUNT], commL1: [0, 100], commL2: [0, 100], commL3: [0, 100],
   maxWithdrawalsPerDay: [0, 1000],
   // 0 = not scheduled; upper bound is a plain sanity cap (year 2100), not a
@@ -5532,11 +5535,12 @@ function sanitizeProductInput(p, fallbackOrder, out) {
     return refuse(multiplier != null ? 'Multiplier (×)' : 'Total payout', `must give a total payout between 1 and ${MAX_MONEY_AMOUNT} (price x multiplier is ${Number.isFinite(promised) ? promised : 'not a number'})`);
   const image = typeof p?.image === 'string' ? p.image.slice(0, 2_800_000) : '';
   const order = (p?.order != null && p.order !== '') ? Number(p.order) : fallbackOrder;
-  // How many of this asset one member may own (the "0/3" badge on the card). 0 or blank = no limit.
-  let buyLimit = 0;
+  // How many of this asset one member may own (the "0/3" badge on the card). Blank or 0 = the default, 3.
+  let buyLimit = BUY_LIMIT_DEFAULT;
   if (p?.buyLimit != null && p.buyLimit !== '') {
     buyLimit = Number(p.buyLimit);
-    if (!Number.isInteger(buyLimit) || buyLimit < 0 || buyLimit > 1000) return refuse('Purchase limit', 'must be a whole number from 0 to 1000 (0 = no limit)');
+    if (!Number.isInteger(buyLimit) || buyLimit < 0 || buyLimit > 1000) return refuse('Purchase limit', 'must be a whole number from 1 to 1000 (blank = 3)');
+    if (buyLimit === 0) buyLimit = BUY_LIMIT_DEFAULT;
   }
   // The VIP number this asset gives its owner (0 = none). A member's VIP is the
   // highest number among the assets they own, bought or given.
@@ -5569,7 +5573,7 @@ function sanitizeProductInput(p, fallbackOrder, out) {
 const STARTER_ASSETS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'].map((letter, i) => ({
   key: 'ship' + letter.toLowerCase(), name: 'Ship ' + letter,
   price: [30000, 60000, 90000, 120000, 150000, 200000, 300000, 500000, 700000, 1000000][i],
-  cycle: 8, multiplier: 3, buyLimit: 0, vip: 0, order: i,
+  cycle: 8, multiplier: 3, buyLimit: 3, vip: 0, order: i,
 }));
 async function createStarterAssets() {
   let created = 0;

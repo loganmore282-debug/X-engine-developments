@@ -62,20 +62,22 @@ function runStats(rows) {
 
 // 4. purchase limit per member ("0/3" on the card): real /invest/create + real sanitizer
 const sanSrc = (() => { let st = src.indexOf('function sanitizeProductInput('), d = 0; for (let k = src.indexOf('{', st); ; k++) { if (src[k] === '{') d++; else if (src[k] === '}' && --d === 0) return src.slice(st, k + 1); } })();
-const sanitize = new Function('MAX_MONEY_AMOUNT', 'hhmmToMin', sanSrc + '; return sanitizeProductInput;')(1e9, () => 0);
+const sanitize = new Function('MAX_MONEY_AMOUNT', 'hhmmToMin', 'BUY_LIMIT_DEFAULT', sanSrc + '; return sanitizeProductInput;')(1e9, () => 0, 3);
+const effBuyLimit = new Function('BUY_LIMIT_DEFAULT', src.match(/const effBuyLimit = [^\n]+/)[0] + '; return effBuyLimit;')(3);
 const out0 = {};
 const base = { key: 'a1', name: 'A', price: 1000, cycle: 8, multiplier: 3 };
 ok(sanitize({ key: 'a1', name: 'A', price: 1000, multiplier: 3 }, 0, {}) === null, 'an asset without a cycle is refused, not given a hidden 150 days');
 ok(sanitize({ key: 'a1', name: 'A', price: 1000, cycle: 8 }, 0, {}) === null, 'an asset with no multiplier or total payout is refused, not given a hidden x30');
 ok(sanitize({ key: 'a1', name: 'A', price: 1000, cycle: 8, expectedReturn: 3000 }, 0, {}) !== null, 'a total payout alone is enough');
-ok(sanitize(base, 0, out0).buyLimit === 0, 'no limit by default');
+ok(sanitize(base, 0, out0).buyLimit === 3, 'a product has the limit 3 by default ("0/3" on the card)');
 ok(/const STARTER_ASSETS = \['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'\]\.map/.test(src) && /name: 'Ship ' \+ letter/.test(src), 'ten starter assets named Ship A to Ship J exist');
 ok(/seedStarterAssetsOnce\(\)\.then/.test(src) && /createIfAbsent\(\{ at: new Date\(\) \}\)/.test(src), 'they are created once, on the first start only (never again after the owner edits or deletes them)');
 ok(/\/admin\/products\/add-starters/.test(src) && /id="addStarters"/.test(adm), 'the admin has an Add Ship A to J button for any that are missing');
 ok(sanitize({ ...base, vip: '3' }, 0, {}).vip === 3 && sanitize(base, 0, {}).vip === 0 && sanitize({ ...base, vip: '' }, 0, {}).vip === 0, 'an asset has a VIP number, 0 by default');
 ok(sanitize({ ...base, vip: '-1' }, 0, {}) === null && sanitize({ ...base, vip: '1.5' }, 0, {}) === null && sanitize({ ...base, vip: '101' }, 0, {}) === null, 'a VIP number must be a whole number from 0 to 100');
 ok(sanitize({ ...base, buyLimit: '3' }, 0, {}).buyLimit === 3, 'the admin can set 3');
-ok(sanitize({ ...base, buyLimit: '0' }, 0, {}).buyLimit === 0 && sanitize({ ...base, buyLimit: '' }, 0, {}).buyLimit === 0, '0 or blank = no limit');
+ok(sanitize({ ...base, buyLimit: '0' }, 0, {}).buyLimit === 3 && sanitize({ ...base, buyLimit: '' }, 0, {}).buyLimit === 3, '0 or blank = the default, 3');
+ok(effBuyLimit({ buyLimit: 0 }) === 3 && effBuyLimit({}) === 3 && effBuyLimit({ buyLimit: 5 }) === 5 && effBuyLimit({ buyLimit: '2' }) === 2, 'a product saved before this (limit 0 or missing) is held to 3 as well');
 for (const bad of ['-1', '2.5', 'abc', '5000']) ok(sanitize({ ...base, buyLimit: bad }, 0, {}) === null, 'refuses ' + bad);
 
 const invRoute = grab("app.post('/invest/create'", "app.get('/investments'");
@@ -89,8 +91,8 @@ async function buy(limit, owned) {
   const db = { collection: n => n === 'users' ? { doc: () => ({ get: async () => ({ exists: true, data: () => user }), update: async u => { for (const [k, v] of Object.entries(u)) user[k] = v && v.__inc !== undefined ? (user[k] || 0) + v.__inc : v; } }) }
     : n === 'investments' ? { ...q(investments), doc: () => ({ id: 'new', set: async d => { investments.push(d); }, delete: async () => {} }) }
     : { add: async () => ({}) } };
-  new Function('app', 'db', 'verifyAuth', 'getProductByKey', 'productOpenState', 'getSettings', 'withLock', 'productExpectedReturn', 'FieldValue', 'nowStr', 'newStatementId', 'fmtMoney', 'grantTurntableSpins', 'console', 'eatNextMidnight', 'payoutDueAtMs', 'investmentMaturityMs', 'grantPurchaseSpin',
-    'const _vipCache = new Map(); const round2 = n => Math.round((Number(n) || 0) * 100) / 100;\n' + invRoute)(app, db, async () => 'u1', async () => tier, () => ({ open: true }), async () => ({ cycleDays: 30 }), (_k, fn) => fn(), () => 30000,
+  new Function('effBuyLimit', 'app', 'db', 'verifyAuth', 'getProductByKey', 'productOpenState', 'getSettings', 'withLock', 'productExpectedReturn', 'FieldValue', 'nowStr', 'newStatementId', 'fmtMoney', 'grantTurntableSpins', 'console', 'eatNextMidnight', 'payoutDueAtMs', 'investmentMaturityMs', 'grantPurchaseSpin',
+    'const _vipCache = new Map(); const round2 = n => Math.round((Number(n) || 0) * 100) / 100;\n' + invRoute)(effBuyLimit, app, db, async () => 'u1', async () => tier, () => ({ open: true }), async () => ({ cycleDays: 30 }), (_k, fn) => fn(), () => 30000,
     { increment: n => ({ __inc: n }), serverTimestamp: () => 0 }, () => ({ date: 'd', time: 't' }), () => 's', n => String(n), () => {}, console, ts => (Math.floor((ts + 10800000) / 86400000) + 1) * 86400000 - 10800000, ts => (Math.floor((ts + 10800000) / 86400000) + 1) * 86400000 - 10800000, (createdMs, total) => createdMs + total * 86400000, async () => false);
   let code = 200, body; const res = { status: c => { code = c; return res; }, json: b => { body = b; } };
   await handler({ headers: {}, body: { tierKey: 'a1' } }, res);
@@ -99,7 +101,8 @@ async function buy(limit, owned) {
 (async () => {
   let r = await buy(2, 1); ok(r.body.status === 'success' && r.count === 2 && r.user.walletBalance === 90000, 'under the limit: bought and charged once');
   r = await buy(2, 2); ok(r.code === 400 && r.body.code === 'PURCHASE_LIMIT' && r.user.walletBalance === 100000 && r.count === 2, 'at the limit: refused, nothing charged, nothing created');
-  r = await buy(0, 9); ok(r.body.status === 'success', 'no limit means no restriction');
+  r = await buy(0, 9); ok(r.code === 400 && r.body.code === 'PURCHASE_LIMIT', 'no limit set means the default 3: a member who owns 9 is refused');
+  r = await buy(0, 2); ok(r.body.status === 'success' && r.count === 3, 'and one who owns 2 may buy the 3rd');
   r = await buy(1, 0); ok(r.body.status === 'success', 'the first one of a limit-1 asset is fine');
   console.log(`PASS: purchase limit (${n} checks so far)`);
 })().catch(e => { console.error(e); process.exit(1); });

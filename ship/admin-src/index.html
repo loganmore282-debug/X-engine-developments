@@ -2480,7 +2480,7 @@ async function renderProducts(){
       <div class="prod">
         <div class="thumb" style="${p.image?`background-image:url('${esc(p.image)}')`:''}">${p.image?'':tintSwatch()}</div>
         <div class="pb">
-          <div class="pt">${esc(p.name||p.label)}${p.active===false?'<span class="pill-tag t-mut">Off</span>':''}${p.comingSoon?'<span class="pill-tag t-warn">Upcoming</span>':''}${(!p.comingSoon&&p.openFrom&&p.openTo)?`<span class="pill-tag t-warn">${esc(p.openFrom)}–${esc(p.openTo)}</span>`:''}${(!p.comingSoon&&p.openAt&&Number(p.openAt)>Date.now())?'<span class="pill-tag t-warn">Scheduled</span>':''}</div>
+          <div class="pt">${esc(p.name||p.label)}${p.active===false?'<span class="pill-tag t-mut">Off</span>':''}${p.comingSoon?'<span class="pill-tag t-warn">Locked</span>':''}${(!p.comingSoon&&p.openFrom&&p.openTo)?`<span class="pill-tag t-warn">${esc(p.openFrom)}–${esc(p.openTo)}</span>`:''}${(!p.comingSoon&&p.openAt&&Number(p.openAt)>Date.now())?'<span class="pill-tag t-warn">Scheduled</span>':''}</div>
           <div class="pp">${ugx(p.price)} · ${p.cycle||0} days</div>
           <div class="pr">Pays ${ugx(resolvedPayout(p))}${(Number(p.multiplier)>0)?` <span class="muted">(&times;${esc(String(p.multiplier))})</span>`:''}</div>
           <div class="pa"><button class="btn sm ghost" data-edit="${esc(p.key)}">Edit</button><button class="btn sm danger" data-del="${esc(p.key)}">Delete</button></div>
@@ -2523,7 +2523,7 @@ function editProduct(p, order){
       <div><label>Daily payout (${adminCur()}) <span class="muted" style="font-weight:400">automatic</span></label><input id="pDaily" type="text" readonly tabindex="-1" value=""></div>
     </div>
     <p class="muted" style="margin:-4px 0 10px;font-size:11.5px">Each product has its OWN multiplier — nothing is fixed globally. Type a multiplier and the total payout fills in automatically (and vice versa). If both are set, the multiplier wins, so repricing a product updates its payout on its own.</p>
-    <label>Purchase limit per member (0 = no limit)</label><input id="pLimit" type="number" min="0" step="1" value="${p.buyLimit>0?p.buyLimit:''}" placeholder="0">
+    <label>Purchase limit per member (blank = 3, shown as 0/3 on the card)</label><input id="pLimit" type="number" min="0" step="1" value="${p.buyLimit>0?p.buyLimit:''}" placeholder="3">
     <p class="muted" style="margin:-4px 0 10px;font-size:11.5px">Members see it on the card as owned/limit, for example 0/3.</p>
     <div class="row">
       <div><label>Display position (lower appears first)</label><input id="pOrder" type="number" value="${p.order!=null?p.order:(order!=null?order:0)}"></div>
@@ -2540,10 +2540,10 @@ function editProduct(p, order){
     <input id="pImage" value="${esc(p.image&&!/^data:/.test(p.image)?p.image:'')}" placeholder="https://…/product.png">
     <div class="switch-row" style="margin-top:10px"><span><b>Active</b> <span class="muted">(shown in the app)</span></span>
       <label style="width:auto;margin:0"><input type="checkbox" id="pActive" ${p.active!==false?'checked':''} style="width:auto"></label></div>
-    <div class="switch-row"><span><b>Upcoming</b> <span class="muted">(shown, but not buyable — no clock)</span></span>
+    <div class="switch-row"><span><b>Locked</b> <span class="muted">(shown with a grey "Locked" button, not buyable — no clock)</span></span>
       <label style="width:auto;margin:0"><input type="checkbox" id="pSoon" ${p.comingSoon?'checked':''} style="width:auto"></label></div>
     <div class="muted" style="margin:14px 0 6px"><b>Opening schedule</b> — leave blank for always open.
-      Upcoming above overrides both. Times are Uganda time (UTC+3).</div>
+      Locked above overrides both. Times are Uganda time (UTC+3).</div>
     <label>Opens at (one-off) — shows a countdown until then, open for good after</label>
     <input id="pOpenAt" type="datetime-local" value="${p.openAt?openAtToField(p.openAt):''}">
     <div class="row2">
@@ -3384,6 +3384,7 @@ async function renderSettings(){
       <div class="row">
         <div><label>Min recharge</label><input id="sMinDep" type="number" value="${v('minDeposit',30000)}"></div>
         <div><label>Min withdraw</label><input id="sMinWit" type="number" value="${v('minWithdraw',8000)}"></div>
+        <div><label>Max withdraw (0 = no limit)</label><input id="sMaxWit" type="number" min="0" value="${v('maxWithdraw',3000000)}"></div>
         <div><label>Welcome bonus</label><input id="sWelcome" type="number" value="${v('welcomeBonus',5000)}"></div>
       </div>
       <div class="row" style="margin-top:6px">
@@ -3455,13 +3456,13 @@ async function renderSettings(){
     px.addEventListener('input',showRef); showRef(); }
   $('saveRates').addEventListener('click', async()=>{
     // A blank number box would be read as 0 (a 0% commission or a 0 minimum would be saved silently): refuse it instead.
-    for(const id of ['sMinDep','sMinWit','sWelcome','sFee','sC1','sC2','sC3','sMaxWitDay']){ if($(id)&&$(id).value.trim()!==''&&!/^\d+$/.test($(id).value.trim())){ toast('Use whole numbers only (no decimals or minus sign).','err'); $(id).focus(); return; } }
-    for(const [id,label] of [['sMinDep','Minimum deposit'],['sMinWit','Minimum withdrawal'],['sWelcome','Welcome bonus'],['sFee','Withdrawal fee'],['sC1','Level 1 commission'],['sC2','Level 2 commission'],['sC3','Level 3 commission'],['sMaxWitDay','Withdrawals per day']]){
+    for(const id of ['sMinDep','sMinWit','sMaxWit','sWelcome','sFee','sC1','sC2','sC3','sMaxWitDay']){ if($(id)&&$(id).value.trim()!==''&&!/^\d+$/.test($(id).value.trim())){ toast('Use whole numbers only (no decimals or minus sign).','err'); $(id).focus(); return; } }
+    for(const [id,label] of [['sMinDep','Minimum deposit'],['sMinWit','Minimum withdrawal'],['sMaxWit','Maximum withdrawal'],['sWelcome','Welcome bonus'],['sFee','Withdrawal fee'],['sC1','Level 1 commission'],['sC2','Level 2 commission'],['sC3','Level 3 commission'],['sMaxWitDay','Withdrawals per day']]){
       if($(id) && $(id).value.trim()===''){ toast(label+' cannot be blank. Type a number (0 is allowed).','err'); $(id).focus(); return; }
     }
     const upd = {
       depositChips:$('sChips').value, usdtEnabled:$('sUsdtOn').value==='true', usdtWalletAddress:$('sUsdtWallet').value.trim(), usdtWalletAddressBep20:$('sUsdtWalletBep').value.trim(), appDownloadUrl:$('sAppUrl').value.trim(), usdtRate:+$('sUsdtRate').value||0, ...wheelCollect(), withdrawMethod:$('sWitMethod').value, bankpayPayoutEmail:$('sBpEmail').value.trim(), bankpayBankcode:$('sBpCode').value.trim()||'bank', bankpayBanksOn:$('sBpBanks').value==='true',
-      minDeposit:+$('sMinDep').value, minWithdraw:+$('sMinWit').value, welcomeBonus:+$('sWelcome').value,
+      minDeposit:+$('sMinDep').value, minWithdraw:+$('sMinWit').value, maxWithdraw:+$('sMaxWit').value, welcomeBonus:+$('sWelcome').value,
       withdrawFeePct:+$('sFee').value,
       commL1:+$('sC1').value, commL2:+$('sC2').value, commL3:+$('sC3').value,
       maxWithdrawalsPerDay:+$('sMaxWitDay').value,

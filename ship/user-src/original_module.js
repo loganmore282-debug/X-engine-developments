@@ -2240,12 +2240,14 @@ function mgPicture(p){
     ? `<img src="${esc(p.image)}" alt="${esc(p.name)}" onerror="vNoPicture(this,'${initial}')">`
     : `<span class="v-glyph">${initial}</span>`;
 }
+// Every product has a purchase limit; one without a number set uses 3 (the "0/3" on the owner's cards).
+function vBuyLimit(p){ const n = Number(p && p.buyLimit); return n > 0 ? n : 3; }
 function mgProductOpen(p){ return p.isOpen !== false && !p.comingSoon; }
 function ptMoneyInt(n){ return cur() + ' ' + Math.round(Number(n) || 0).toLocaleString('en-US'); }
 // A product card (Home): name, picture on the left, Quantity limit / Daily income / Total income / Price on the right, a full-width Buy button.
 function vProductCardHtml(p){
   const { cycle, daily, expected } = planFigures(p);
-  const limit = Number(p.buyLimit) || 0;
+  const limit = vBuyLimit(p);
   const owned = vOwnedCount(p.key);
   return `
   <article class="sh-card" data-key="${esc(p.key)}">
@@ -2253,10 +2255,10 @@ function vProductCardHtml(p){
     <div class="sh-cbody">
       <div class="sh-pic">${mgPicture(p)}</div>
       <dl>
-        <dt>Quantity limit</dt><dd>${limit > 0 ? owned + '/' + limit : 'Unlimited'}</dd>
-        <dt>Daily income</dt><dd>${esc(fmtUGX(daily))}</dd>
-        <dt>Total income</dt><dd>${esc(fmtUGX(expected))}</dd>
-        <dt>Price</dt><dd class="sh-price">${esc(fmtUGX(p.price))}</dd>
+        <dt>Quantity limit</dt><dd>${owned}/${limit}</dd>
+        <dt>Daily income</dt><dd>${esc(vMoney2(daily))}</dd>
+        <dt>Total income</dt><dd>${esc(vMoney2(expected))}</dd>
+        <dt>Price</dt><dd class="sh-price">${esc(vMoney2(p.price))}</dd>
       </dl>
     </div>
     ${vBuyHtml(p)}
@@ -2264,17 +2266,18 @@ function vProductCardHtml(p){
 }
 // Buy shows "Processing" for a moment, then opens that product's details page (where the purchase itself is confirmed).
 function vBuyHtml(p){
-  const limit = Number(p.buyLimit) || 0;
-  if (limit > 0 && vOwnedCount(p.key) >= limit) return `<button class="sh-buy off" type="button" disabled>Buy</button>`;
-  if (mgProductOpen(p)) return `<button class="sh-buy" type="button" onclick="shBuyTap('${esc(p.key)}')">Buy</button>`;
+  const limit = vBuyLimit(p);
+  if (vOwnedCount(p.key) >= limit) return `<button class="sh-buy off" type="button" disabled>Buy</button>`;
+  if (mgProductOpen(p)) return `<button class="sh-buy" type="button" onclick="shBuyTap('${esc(p.key)}',this)">Buy</button>`;
   const at = Number(p.opensAt) || 0;
-  // Not `disabled`: a disabled button swallows the tap, and the screen shows the "Coming soon, please wait" notice when it is tapped.
-  if (!at || p.openMode === 'soon' || p.comingSoon) return '<button class="sh-buy soon" type="button" onclick="notify(\'Coming soon, please wait\')">Coming soon</button>';
-  return `<button class="sh-buy soon" type="button" onclick="notify('Coming soon, please wait')" data-opens-at="${at}">Coming soon in ${fmtCountdown(at - ptServerNow())}</button>`;
+  // A product the admin marked Locked is a grey "Locked" button (#888, as on the owner's cards). Not `disabled`: a disabled button swallows the tap, and the screen shows a notice instead.
+  if (!at || p.openMode === 'soon' || p.comingSoon) return '<button class="sh-buy soon" type="button" onclick="notify(\'This product is locked.\')">Locked</button>';
+  return `<button class="sh-buy soon" type="button" onclick="notify('This product is locked.')" data-opens-at="${at}">Locked &middot; opens in ${fmtCountdown(at - ptServerNow())}</button>`;
 }
-window.shBuyTap = function(key){
-  notify('Processing', null, 'dark');
-  setTimeout(() => { dismissNotify(); openProductDetail(key); }, 650);
+// The button itself says "Processing..." for a moment (as on the owner's card), then Product details opens.
+window.shBuyTap = function(key, btn){
+  if (btn) { if (btn.dataset.busy) return; btn.dataset.busy = '1'; btn.textContent = 'Processing...'; }
+  setTimeout(() => { openProductDetail(key); if (btn) { delete btn.dataset.busy; btn.textContent = 'Buy'; } }, 650);
 };
 function vBannerHtml(){
   const st = STATE.settings || {};
@@ -2350,8 +2353,8 @@ function paintHome(){
   <div class="sh-hbody">
     ${vBannerHtml()}
     <div class="sh-cards">
-      <div class="sh-c sh-c-bal"><span class="sh-cl">TOTAL BALANCE${SH_WALLET_W}</span><b id="homeWalletBalance">${esc(fmtUGX(acc.walletBalance))}</b></div>
-      <div class="sh-c"><span class="sh-cl">TODAY'S INCOME${SH_BARS_D}</span><b id="homeTodayIncome">${esc(fmtUGX(ptTodayIncome()))}</b></div>
+      <div class="sh-c sh-c-bal"><span class="sh-cl">TOTAL BALANCE${SH_WALLET_W}</span><b id="homeWalletBalance">${esc(vMoney2(acc.walletBalance))}</b></div>
+      <div class="sh-c"><span class="sh-cl">TODAY'S INCOME${SH_BARS_D}</span><b id="homeTodayIncome">${esc(vMoney2(ptTodayIncome()))}</b></div>
     </div>
     <div class="sh-tiles">
       ${tile('recharge', 'Deposit', 'openDepositSheet()')}${tile('withdraw', 'Withdraw', 'openWithdrawSheet()')}${tile('service', 'Service', 'openCustomerService()')}${tile('about', 'About US', 'openAboutPage()')}
@@ -2395,16 +2398,16 @@ function ptFitValues(){
 })();
 function patchHomeBalances(){
   const account = STATE.account || {};
-  { const ti = $('homeTodayIncome'); if (ti) ti.textContent = fmtUGX(ptTodayIncome()); }
+  { const ti = $('homeTodayIncome'); if (ti) ti.textContent = vMoney2(ptTodayIncome()); }
   for (const [id, key] of [['homeWalletBalance','walletBalance'], ['homeTotalEarned','totalEarned'], ['homeTotalDeposited','totalDeposited'], ['homeTotalWithdrawn','totalWithdrawn']]) {
     const el = $(id);
-    if (el) el.textContent = fmtUGX(account[key]);
+    if (el) el.textContent = id === 'homeWalletBalance' ? vMoney2(account[key]) : fmtUGX(account[key]);   // Home and Invest show two decimals
   }
   // The figures the current screens actually show: My (balance), Income (total earnings) and the Balance Record header.
   for (const [id, key] of [['myBalance','walletBalance'], ['myIncome','totalEarned'], ['recBalance','walletBalance'], ['witBalance','walletBalance']]) {
     const el = $(id);
     if (!el) continue;
-    if (id === 'myBalance' || id === 'myIncome') ptSetMoney(el, account[key]);
+    if (id === 'myBalance' || id === 'myIncome') el.textContent = fmtUGX(account[key]);   // Mine shows whole figures, as on the owner's screen
     else el.textContent = vMoney2(account[key]);
   }
 }
@@ -2459,7 +2462,7 @@ function startProductCountdowns(){
     nodes.forEach(el => {
       const left = Number(el.getAttribute('data-opens-at')) - ptServerNow();   // the SERVER's clock, so a wrong phone clock cannot open or hold a product early
       if (left <= 0) { due = true; el.textContent = 'Opening…'; return; }
-      el.textContent = 'Coming soon in ' + fmtCountdown(left);
+      el.textContent = 'Locked \u00b7 opens in ' + fmtCountdown(left);
     });
     if (due) {
       clearInterval(_openCountdownTimer); _openCountdownTimer = null;
@@ -3138,6 +3141,7 @@ function ptSetMoney(el, target){
 // The run-up from zero belongs to arriving on a page (a tab tap, or coming back from a page opened from it), not to every repaint of it.
 var _ptCountOnPaint = '';
 function ptCountMyBalances(){
+  return;   // Ship's Mine page shows its figures at once (whole numbers); the old count-up from zero would redraw them with decimals
   if (STATE.page !== 'account') return;
   const a = STATE.account || {};
   ptCountUp($('myBalance'), a.walletBalance, 1100);
@@ -4090,19 +4094,19 @@ function maybeAnnounceOnEntry(){
 window.openProductDetail = function(key){
   const p = (STATE.products || []).find(x => x.key === key); if (!p) return;
   const { cycle, daily, expected } = planFigures(p);
-  const limit = Number(p.buyLimit) || 0, owned = vOwnedCount(p.key);
+  const limit = vBuyLimit(p), owned = vOwnedCount(p.key);
   const desc = (p.description && String(p.description).trim()) || Tx('productDesc');
-  const open = mgProductOpen(p) && !(limit > 0 && owned >= limit);
+  const open = mgProductOpen(p) && !(owned >= limit);
   openSheet('Product details', `
     <div class="pd-page">
       <div class="pd-pic">${p.image ? `<img src="${esc(p.image)}" alt="${esc(p.name)}">` : '<span class="pd-nopic"></span>'}</div>
       <h2>Product description</h2>
       <p class="pd-desc">${esc(desc)}</p>
       <div class="pd-stats">
-        <div><i>Daily income</i><b>${esc(fmtUGX(daily))}</b></div><div><i>Total income</i><b>${esc(fmtUGX(expected))}</b></div>
-        <div><i>Cycle</i><b>${cycle} days</b></div><div><i>Purchase limit</i><b>${limit > 0 ? owned + '/' + limit : 'Unlimited'}</b></div>
+        <div><i>Daily income</i><b>${esc(vMoney2(daily))}</b></div><div><i>Total income</i><b>${esc(vMoney2(expected))}</b></div>
+        <div><i>Cycle</i><b>${cycle} days</b></div><div><i>Purchase limit</i><b>${owned}/${limit}</b></div>
       </div>
-      <div class="pd-price"><span>Price</span><b>${esc(fmtUGX(p.price))}</b></div>
+      <div class="pd-price"><span>Price</span><b>${esc(vMoney2(p.price))}</b></div>
       <button class="pd-buy" type="button" ${open ? `onclick="openInvestConfirm('${esc(p.key)}',this)"` : 'disabled'}>Buy</button>
     </div>`);
 };
@@ -4158,6 +4162,7 @@ function openSheet(title, bodyHtml, opts){
   $('sheetBg').classList.add('show');
   document.body.classList.add('sheet-open');
   _openSheetTitle = title;
+  if ($('spBal')) shFitBal();
   if (alreadyOpen) history.replaceState({ sheet: title }, '', '');
   else history.pushState({ sheet: title }, '', '');
   lockBodyScroll();
@@ -5133,7 +5138,7 @@ var SH_EYE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12s3.4-6 9
 var SH_EYE_OFF = '<img src="/img/ic-eye-off2.png" alt="">';   // the owner's own picture
 var SH_COPY = '<img src="/img/ic-copy.png" alt="">';   // the owner's own picture
 var SH_PHONE_LOCAL = a => { const d = localDigits(a && a.phone); return d ? '0' + d.replace(/^0+/, '') : ''; };
-function shMoney(n){ return fmtUGX(n); }
+function shMoney(n){ return vMoney2(n); }   // balances on Deposit, Withdraw and Invest: two decimals
 function shList(text){
   const lines = String(text || '').split(/\n+/).map(t => t.trim()).filter(Boolean);
   return '<ol class="sp-rules">' + lines.map(t => '<li>' + esc(t) + '</li>').join('') + '</ol>';
@@ -5141,11 +5146,25 @@ function shList(text){
 // A text with the platform's own figures filled in ({min} {max} {fee} {from} {to}).
 function shRule(key){
   const s = STATE.settings || {}, w = withdrawWindow(s);
-  return Tx(key, { min: numGroup(Number(s.minDeposit) || 0, false), max: numGroup(Number(s.maxDeposit) || 0, false), fee: withdrawalFeePct(s), from: w.from || '00:00', to: w.to || '23:59' });
+  const wd = key === 'withdrawRules';   // the Withdraw page lists the WITHDRAWAL limits, the Deposit page the recharge limits
+  const lo = Number(wd ? s.minWithdraw : s.minDeposit) || 0, hi = Number(wd ? s.maxWithdraw : s.maxDeposit) || 0;
+  const t = Tx(key, { min: numGroup(lo, false), max: hi > 0 ? numGroup(hi, false) : 'no limit', fee: withdrawalFeePct(s), from: w.from || '00:00', to: w.to || '23:59' });
+  return t.replace(' to no limit', ' and above');
 }
-function shBalCard(label){
+// The receipt icon on the right opens the records: `tab` is 'deposit' on the Deposit page and 'withdraw' on the Withdraw page.
+function shBalCard(label, tab){
   const a = STATE.account || {};
-  return `<div class="sp-bal"><img class="sp-bi l" src="/img/wallet.png" alt=""><img class="sp-bi r" src="/img/receipt.png" alt=""><span>${label}</span><b id="spBal">${esc(shMoney(a.walletBalance))}</b></div>`;
+  return `<div class="sp-bal"><img class="sp-bi l" src="/img/wallet.png" alt=""><img class="sp-bi r" src="/img/receipt.png" alt=""><button type="button" class="sp-hbtn" aria-label="Records" onclick="openHistory('${tab || 'all'}')"></button><span>${label}</span><b id="spBal">${esc(shMoney(a.walletBalance))}</b></div>`;
+}
+// The big amount sits between the wallet icon and the receipt icon: with its two decimals a large balance would touch them, so it shrinks to fit (36 px when it fits).
+function shFitBal(){
+  const b = $('spBal'); if (!b || !b.parentNode) return;
+  const avail = b.parentNode.clientWidth - 110; if (avail <= 0) return;
+  const probe = document.createElement('span');
+  probe.style.cssText = 'position:absolute;left:-9999px;visibility:hidden;white-space:nowrap;font:500 36px/1 Roboto,system-ui,sans-serif;letter-spacing:-.2px';
+  probe.textContent = b.textContent; document.body.appendChild(probe);
+  const w = probe.getBoundingClientRect().width; probe.remove();
+  b.style.fontSize = w > avail ? (Math.floor(360 * avail / w) / 10) + 'px' : '';
 }
 // ── Deposit ──
 window.openDepositSheet = function(){
@@ -5154,7 +5173,7 @@ window.openDepositSheet = function(){
   const min = Number(s.minDeposit) || 0;
   const chips = (Array.isArray(s.depositChips) && s.depositChips.length ? s.depositChips : [30000, 50000, 100000, 200000, 500000, 1000000]).map(Number).filter(n => n > 0 && n >= min).slice(0, 6);
   openSheet('Deposit', `<div class="sp-page">
-    ${shBalCard('Current balance')}
+    ${shBalCard('Current balance', 'deposit')}
     <label class="sp-lab" for="depAmount">Recharge amount</label>
     <div class="sp-amt"><b>${esc(cur())}</b><input id="depAmount" type="text" inputmode="numeric" maxlength="9" placeholder="Please enter the amount" oninput="this.value=this.value.replace(/[^0-9]/g,'')"></div>
     <div class="sp-chips">${chips.map(a => `<button type="button" onclick="shPickAmt(${a})">${esc(cur())} ${esc(numGroup(a, false))}</button>`).join('')}</div>
@@ -5235,35 +5254,55 @@ window.openWithdrawSheet = async function(){
   if (!Array.isArray(STATE.bankAccounts)) { const r = await api('/bank/list'); if (r.status === 'success') STATE.bankAccounts = r.accounts; }
   if (!witSelectedWallet()) return openPayoutSheet();
   const s = STATE.settings || {}, w = witSelectedWallet(), fee = withdrawalFeePct(s);
+  const lim = witLimits(s);
+  // A number box with min / max / step: the BROWSER's own bubble ("Value must be greater than or equal to ...", "... less than or equal to ...") answers a wrong amount.
   openSheet('Withdraw', `<div class="sp-page sp-wd">
-    ${shBalCard('Available balance')}
+    ${shBalCard('Available balance', 'withdraw')}
     <label class="sp-lab w" for="witAmount">Withdrawal amount (Fee <em>${fee}%</em>)</label>
-    <div class="sp-amt sp-amt2"><input id="witAmount" type="text" inputmode="numeric" maxlength="9" placeholder="Please enter the amount" oninput="this.value=this.value.replace(/[^0-9]/g,'')"><b>${esc(cur())}</b></div>
+    <div class="sp-amt sp-amt2"><input id="witAmount" type="number" inputmode="numeric" min="${lim.min}"${lim.max ? ` max="${lim.max}"` : ''} step="${lim.step}" placeholder="Please enter the amount" oninput="shWitSync()" onkeydown="if(/^[eE+\\-.,]$/.test(event.key))event.preventDefault()"><b>${esc(cur())}</b></div>
+    <div class="sp-recv"><span>Fee <b id="witFee">${esc(vMoney2(0))}</b></span><span>You will receive <b id="witNet">${esc(vMoney2(0))}</b></span></div>
     <div class="sp-bank"><h4>Bank account</h4><div><span>Account number</span><b>${esc(walletDestDisplay(w))}</b></div></div>
     <button class="sp-go wide" id="witSubmitBtn" type="button" onclick="submitWithdraw()">Confirm now</button>
     <h3 class="sp-h3 l">Withdrawal Rules</h3>${shList(shRule('withdrawRules'))}
   </div>`, { cls: 'sh-sky sh-chev' });
 };
+// The smallest / largest amount and the step the Withdraw box accepts (the minimum is moved up to the next multiple when withdrawals must be in multiples).
+function witLimits(s){
+  const mult = Math.max(0, Math.floor(Number(s.withdrawMultiple) || 0)), lo = Math.max(0, Number(s.minWithdraw) || 0), hi = Math.max(0, Number(s.maxWithdraw) || 0);
+  const min = mult > 0 ? Math.max(mult, Math.ceil(lo / mult) * mult) : Math.max(1, lo);
+  return { min, max: hi >= min ? hi : 0, step: mult > 0 ? mult : 1 };
+}
+// What the member will receive: the fee is worked out as the server does (rounded to a whole amount), live as he types.
+window.shWitSync = function(){
+  const amt = Math.floor(Number(($('witAmount') || {}).value) || 0), pct = withdrawalFeePct(STATE.settings || {});
+  const fee = amt > 0 ? Math.round(amt * pct / 100) : 0, net = amt > 0 ? amt - fee : 0;
+  const f = $('witFee'), n = $('witNet'); if (f) f.textContent = vMoney2(fee); if (n) n.textContent = vMoney2(net);
+};
 window.submitWithdraw = async function(){
   const btn = $('witSubmitBtn'); if (!btn || btn.disabled || _withdrawSubmitting) return;
   const s = STATE.settings || {}, acct = witSelectedWallet();
   const amount = parseMoneyInput(($('witAmount') || {}).value);
-  if (shNative('witAmount')) return;
+  if (shNative('witAmount')) return;   // empty: "Please fill out this field."
+  // below the minimum, above the maximum or not a multiple: the browser's own bubble under the box ("Value must be greater than or equal to ...")
+  { const box = $('witAmount'); if (box && box.checkValidity && !box.checkValidity()) { try { box.focus(); box.reportValidity(); } catch (_) {} return; } }
   if (!amount || amount <= 0) return notify('Please enter the amount');
-  const wMin = Number(s.minWithdraw) || 0, wMult = Math.max(0, Math.floor(Number(s.withdrawMultiple) || 0));
+  const wMin = Number(s.minWithdraw) || 0, wMax = Number(s.maxWithdraw) || 0, wMult = Math.max(0, Math.floor(Number(s.withdrawMultiple) || 0));
   if (wMin > 0 && amount < wMin) return notify('Minimum withdrawal is ' + fmtUGX(wMin));
+  if (wMax > 0 && amount > wMax) return notify('Maximum withdrawal is ' + fmtUGX(wMax));
   if (wMult > 0 && amount % wMult !== 0) return notify('Withdrawal must be a multiple of ' + fmtUGX(wMult));
   if (!acct) return openPayoutSheet();
   const win = withdrawWindow(s);
   if (win.enabled && !win.open && !(STATE.account && STATE.account.withdrawAnytime)) return notify('Withdrawal is open from ' + win.from + ' to ' + win.to);
-  _withdrawSubmitting = true; btn.disabled = true;
+  // The button says "Processing..." until the answer comes, then the "Withdrawal submitted successfully" notice appears.
+  _withdrawSubmitting = true; btn.disabled = true; btn.textContent = 'Processing...';
   let r;
   try { r = await post('/withdraw/request', { amount, network: acct.network, phone: acct.phone }); }
-  finally { _withdrawSubmitting = false; btn.disabled = false; }
+  finally { _withdrawSubmitting = false; btn.disabled = false; btn.textContent = 'Confirm now'; }
   if (r.stale) return;
   if (r.status !== 'success') return notify(r.message || 'Could not request the withdrawal.');
   if (STATE.account) STATE.account.walletBalance = Math.max(0, (Number(STATE.account.walletBalance) || 0) - amount);
-  notify('Withdrawal submitted successfully', () => { closeSheet({ fromAction: true }); openHistory('withdraw'); });
+  // The notice closes by itself; then the Withdraw records open IN PLACE of this page (closing the page first made the browser's Back step close the records as well).
+  notify('Withdrawal submitted successfully', () => { openHistory('withdraw'); });
   refreshAfterWithdraw();
 };
 // ── Total history ──
@@ -5282,7 +5321,7 @@ function shTxRows(tab){
     const st = String(t.status || 'success').toLowerCase();
     const label = /pend|process|wait/.test(st) ? ['Pending', 'pe'] : /fail|reject|cancel|expire/.test(st) ? ['Failed', 'fa'] : ['Success', 'su'];
     const amt = Number(t.amount) || 0, out = isW(t) || t.type === 'investment' || t.type === 'admin_debit' || amt < 0;
-    return `<div class="sp-tx"><div><span>${esc(shTxDate(t))}</span><i class="${label[1]}">${label[0]}</i></div><hr><div><span>${esc(SH_TYPE[t.type] || cleanDesc(t.description) || 'Record')}</span><b class="${out ? 'o' : 'i'}">${out ? '- ' : '+ '}${esc(fmtUGX(Math.abs(amt)))}</b></div></div>`;
+    return `<div class="sp-tx"><div><span>${esc(shTxDate(t))}</span><i class="${label[1]}">${label[0]}</i></div><hr><div><span>${esc(SH_TYPE[t.type] || cleanDesc(t.description) || 'Record')}</span><b class="${out ? 'o' : 'i'}">${out ? '- ' : '+ '}${esc(vMoney2(Math.abs(amt)))}</b></div></div>`;
   }).join('');
 }
 window.openHistory = function(tab){
@@ -5322,7 +5361,7 @@ function shOwnedCard(inv){
   const name = inv.tierLabel || p.name || 'Product';
   const pct = Math.max(0, Math.min(100, st.total ? Math.round(st.made / st.total * 100) : 0));
   return `<article class="sh-card sh-own"><h3>${esc(name)}<em class="${st.matured ? 'done' : ''}">${st.matured ? 'Completed' : 'Running'}</em></h3><div class="sh-cbody"><div class="sh-pic">${mgPicture(Object.assign({}, p, { name }))}</div><dl>
-    <dt>Price</dt><dd class="sh-price">${esc(fmtUGX(st.amount))}</dd><dt>Daily income</dt><dd>${esc(fmtUGX(st.daily))}</dd><dt>Total income</dt><dd>${esc(fmtUGX(st.expected))}</dd><dt>${st.matured ? 'Collected' : 'Days left'}</dt><dd>${st.matured ? esc(fmtUGX(st.earned)) : st.daysLeft}</dd></dl></div>
+    <dt>Price</dt><dd class="sh-price">${esc(vMoney2(st.amount))}</dd><dt>Daily income</dt><dd>${esc(vMoney2(st.daily))}</dd><dt>Total income</dt><dd>${esc(vMoney2(st.expected))}</dd><dt>${st.matured ? 'Collected' : 'Days left'}</dt><dd>${st.matured ? esc(vMoney2(st.earned)) : st.daysLeft}</dd></dl></div>
     <div class="sh-prog"><div class="sh-pbar"><i style="width:${pct}%"></i></div><span>Day ${st.made} of ${st.total}</span><b>${pct}%</b></div></article>`;
 }
 function paintAssets(){
@@ -5343,10 +5382,10 @@ function paintNetwork(loading){
   const t = ptTeamData(), rates = t.commRates || {}, team = t.team || {}, lc = t.levelCommission || {};
   const code = (STATE.account || {}).referralCode || t.referralCode || '';
   const lvl = n => `<section class="sp-lv" onclick="openLevelUsers(${n})"><header><b>Team level ${n}</b><em>Commission rate: ${esc(String(rates['l' + n] != null ? rates['l' + n] : 0))}%</em></header>
-    <div class="sp-lvb">${shMedal(n)}<div class="sp-lvi"><div><b>${loading ? '…' : Number(team['l' + n]) || 0}</b><span>People</span></div><div class="r"><b>${esc(fmtUGX(lc['l' + n]))}</b><span>Investment rebate:</span></div></div></div></section>`;
+    <div class="sp-lvb">${shMedal(n)}<div class="sp-lvi"><div><b>${loading ? '…' : Number(team['l' + n]) || 0}</b><span>People</span></div><div class="r"><b>${esc(vMoney2(lc['l' + n]))}</b><span>Investment rebate:</span></div></div></div></section>`;
   $('pageHost').innerHTML = `<div class="sp-tab sp-team">
     <h1 class="sp-title">Team development</h1>
-    <div class="sp-tcard"><img src="/img/chart3d.png" alt=""><div><span>Total team investment</span><b>${esc(fmtUGX(t.teamDeposits))}</b></div><div class="m"><span>Team members</span><b>${loading ? '…' : Number(t.totalTeam) || 0}</b></div><div><span>Total commission income</span><b>${esc(fmtUGX(t.teamCommission))}</b></div></div>
+    <div class="sp-tcard"><img src="/img/chart3d.png" alt=""><div><span>Total team investment</span><b>${esc(vMoney2(t.teamDeposits))}</b></div><div class="m"><span>Team members</span><b>${loading ? '…' : Number(t.totalTeam) || 0}</b></div><div><span>Total commission income</span><b>${esc(vMoney2(t.teamCommission))}</b></div></div>
     <div class="sp-link"><img src="/img/chain-white.png" alt=""><span>${esc(promoLink() || '')}</span><button type="button" onclick="shCopyLink(this)">Copy code</button></div>
     ${lvl(1)}${lvl(2)}${lvl(3)}
     <h3 class="sp-about-h">About the team</h3><div class="sp-aboutbox">${esc(Tx('teamAbout', { l1: rates.l1 != null ? rates.l1 : 0, l2: rates.l2 != null ? rates.l2 : 0, l3: rates.l3 != null ? rates.l3 : 0 })).replace(/\n/g, '<br>')}</div>
@@ -5359,7 +5398,7 @@ window.openLevelUsers = async function(n){
     const mem = STATE.teamMembers[n] || [], t = ptTeamData(), lc = ((t.levelCommission || {})['l' + n]) || 0;
     $('spLv').innerHTML = tab === 'people'
       ? (mem.length ? mem.map(m => `<div class="sp-mem"><b>${esc(m.phoneMasked || maskPhone(m.phone))}</b><span>${esc(joinedStamp(m.createdAt))}</span></div>`).join('') : '<div class="sp-empty t"><p style="margin-top:0">No records yet!</p></div>')
-      : (lc > 0 ? `<div class="sp-mem"><b>Total commission</b><span class="g">${esc(fmtUGX(lc))}</span></div>` : shEmpty('No commission records yet!'));
+      : (lc > 0 ? `<div class="sp-mem"><b>Total commission</b><span class="g">${esc(vMoney2(lc))}</span></div>` : shEmpty('No commission records yet!'));
   };
   openSheet('Level ' + n + ' users', `<div class="sp-hist sp-lvu"><div class="sp-seg3 two" id="spLvTabs"><button type="button" class="on" data-t="people">People</button><button type="button" data-t="commission">Commission</button></div><div id="spLv" class="sp-txs"></div></div>`, { cls: 'sh-pale sh-chev' });
   $('spLvTabs').onclick = e => { const b = e.target.closest('button'); if (!b) return; tab = b.dataset.t; $('spLvTabs').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); paint(); };
@@ -5376,7 +5415,7 @@ async function renderAccount(){
   $('pageHost').innerHTML = `<div class="sp-tab sp-mine">
     <div class="sp-who"><span class="sp-av">${STATE.profileLogo ? `<img src="${esc(STATE.profileLogo)}" alt="">` : ''}</span><div><b>${esc(SH_PHONE_LOCAL(a) || formatPhoneDisplay(a.phone))}</b><span>${esc(code)}<button type="button" onclick="copyText('${esc(code)}');notify('Copied Successfully!')" aria-label="Copy">${SH_COPY}</button></span></div></div>
     <div class="sp-inv"><b>Invite friends</b><div class="sp-invrow"><img src="/img/chain.png" alt=""><span>${esc(promoLink() || '')}</span><button type="button" onclick="shCopyLink(this)">Copy</button></div></div>
-    <div class="sp-bcard"><div><b id="myBalance">${esc(shMoney(a.walletBalance))}</b><span>Current balance</span><button type="button" onclick="openDepositSheet()">Recharge</button></div><div><b id="myIncome">${esc(shMoney(a.totalEarned))}</b><span>Total income</span><button type="button" onclick="openWithdrawSheet()">Withdraw</button></div></div>
+    <div class="sp-bcard"><div><b id="myBalance">${esc(fmtUGX(a.walletBalance))}</b><span>Current balance</span><button type="button" onclick="openDepositSheet()">Recharge</button></div><div><b id="myIncome">${esc(fmtUGX(a.totalEarned))}</b><span>Total income</span><button type="button" onclick="openWithdrawSheet()">Withdraw</button></div></div>
     <div class="sp-reward" style="background-image:url(/img/reward-bg.jpg)"><b>Reward redemption area</b><div><input id="rwCode" type="text" placeholder="Please enter the redemption code" autocomplete="off"><button type="button" onclick="shRedeem(this)">Receive</button></div></div>
     <div class="sp-tiles">${tile('m-details', 'Details', "openHistory('all')")}${tile('m-account', 'Account', 'openPayoutSheet()')}${tile('m-password', 'Password', 'openChangeLoginPasswordSheet()')}${tile('m-about', 'About us', 'openAboutPage()')}${tile('m-service', 'Service', 'openCustomerService()')}${tile('m-download', 'Download', 'openDownloadPage()')}${tile('m-logout', 'Log out', 'doLogout()')}</div>
   </div>`;
@@ -5398,7 +5437,7 @@ window.shRewardDialog = function(o){
 };
 window.shCloseReward = function(){ const b = $('shWinBg'); if (!b) return; b.classList.remove('show'); setTimeout(() => b.remove(), 200); };
 async function shRefreshAccount(){
-  try { const ar = await api('/account'); if (ar && ar.status === 'success') { STATE.account = ar.account; const e = $('spBal'); if (e) e.textContent = fmtUGX(ar.account.walletBalance); if (STATE.page === 'account') renderAccount(); else if (STATE.page === 'home' && typeof paintHome === 'function') paintHome(); } } catch (_) {}
+  try { const ar = await api('/account'); if (ar && ar.status === 'success') { STATE.account = ar.account; const e = $('spBal'); if (e) { e.textContent = vMoney2(ar.account.walletBalance); shFitBal(); } if (STATE.page === 'account') renderAccount(); else if (STATE.page === 'home' && typeof paintHome === 'function') paintHome(); } } catch (_) {}
 }
 // ── Redemption code (Mine > Reward redemption area) ──
 window.shRedeem = async function(btn){
@@ -5435,7 +5474,7 @@ window.openUsdtSheet = function(){
   const min = Number((STATE.settings || {}).minDeposit) || 0, rate = Number(cfg.rate) || 1;
   const chips = [10, 20, 50, 100, 200, 500].filter(a => a * rate >= min).slice(0, 6);
   openSheet('USDT recharge', `<div class="sp-page us">
-    ${shBalCard('Current balance')}
+    ${shBalCard('Current balance', 'deposit')}
     ${nets.length > 1 ? `<label class="sp-lab">Network</label><div class="sp-seg3 two" id="usNets">${nets.map(n => `<button type="button" data-k="${esc(n.key)}" class="${n.key === _us.net ? 'on' : ''}" onclick="usNet('${esc(n.key)}')">${esc(n.key)}</button>`).join('')}</div>` : ''}
     <label class="sp-lab" for="usAmt">USDT amount</label>
     <div class="sp-amt"><b>USDT</b><input id="usAmt" type="text" inputmode="decimal" maxlength="9" placeholder="Please enter the USDT amount" oninput="this.value=this.value.replace(/[^0-9.]/g,'').replace(/(\\..*)\\./g,'$1');usCalc()"></div>
