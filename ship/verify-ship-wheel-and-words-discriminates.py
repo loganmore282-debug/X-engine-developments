@@ -19,9 +19,11 @@ MUT = [
  ('lights: all one colour', LIGHTS, swap('.lw-lt i.e{background:#e3fd00;', '.lw-lt i.e{background:#fefefc;')),
  ('lights: they blink again', LIGHTS, swap('@media (prefers-reduced-motion:reduce){.lw-lt{animation:none;}}', '@keyframes lwBk{50%{opacity:0}}.lw-lt i{animation:lwBk .5s infinite;}')),
  ('words: not capital letters', WORDS, swap('color:#fff;text-transform:uppercase;text-shadow', 'color:#fff;text-shadow')),
- ('words: not bold', WORDS, swap('min-height:24px;margin:0;font:700 19.3px/24px Roboto', 'min-height:24px;margin:0;font:400 19.3px/24px Roboto')),
- ('words: too small', WORDS, swap('min-height:24px;margin:0;font:700 19.3px/24px Roboto', 'min-height:24px;margin:0;font:700 16px/24px Roboto')),
- ('words: empty second line collapses', WORDS, swap('display:block;min-height:24px;margin:0;font:700', 'display:block;margin:0;font:700')),
+ ('words: not bold', WORDS, swap('min-height:48px;margin:0;white-space:pre-line;font:700 19.3px/24px Roboto', 'min-height:48px;margin:0;white-space:pre-line;font:400 19.3px/24px Roboto')),
+ ('words: too small', WORDS, swap('min-height:48px;margin:0;white-space:pre-line;font:700 19.3px/24px Roboto', 'min-height:48px;margin:0;white-space:pre-line;font:700 16px/24px Roboto')),
+ ('words: the reserved second line collapses', WORDS, swap('display:block;min-height:48px;margin:0;white-space:pre-line;font:700', 'display:block;margin:0;white-space:pre-line;font:700')),
+ ('words: Enter no longer makes a second line', WORDS, swap('min-height:48px;margin:0;white-space:pre-line;font:700', 'min-height:48px;margin:0;font:700')),
+ ('words: the small-words line comes back', WORDS, swap('<b id="authWordsT"></b></div>', '<b id="authWordsT"></b><span id="authWordsS"></span></div>')),
  ('words: too high above the edge', WORDS, swap('bottom:14.3px;z-index:2;text-align:center;color:#fff;text-transform', 'bottom:24px;z-index:2;text-align:center;color:#fff;text-transform')),
 ]
 def main():

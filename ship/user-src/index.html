@@ -2496,7 +2496,7 @@ body{font-family:Roboto,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;colo
    Two lines are always reserved (an empty second line keeps its height), so the first line sits 45px above the banner's bottom edge on Create an account
    and the last one 21px above it on Log in, as in the screenshots. */
 .sa-words{position:absolute;left:4px;right:4px;bottom:14.3px;z-index:2;text-align:center;color:#fff;text-transform:uppercase;text-shadow:0 1px 3px rgba(0,0,0,.45);}
-.sa-words b,.sa-words span{display:block;min-height:24px;margin:0;font:700 19.3px/24px Roboto,system-ui,sans-serif;letter-spacing:0;opacity:1;}
+.sa-words b{display:block;min-height:48px;margin:0;white-space:pre-line;font:700 19.3px/24px Roboto,system-ui,sans-serif;letter-spacing:0;opacity:1;}   /* two 24px lines are always reserved, so one line sits where it does in the screenshot */
 .sa-card{padding:19px 29px 40px;}
 .sa-head{display:flex;align-items:center;height:36px;}
 .sa-head img{display:block;width:36.3px;height:37.6px;margin:-0.8px 0 -0.8px .5px;object-fit:fill;}
@@ -3324,7 +3324,7 @@ window.createShipIdleSession = function(key, onExpire, onActivity){
       <span class="sa-hero-bg" id="authBanner" aria-hidden="true"></span>
       <button class="sa-lang" type="button" onclick="openLanguagePage()" aria-label="Language"><img src="/img/ic-globe.png" alt=""><span>Language</span></button>
       <span class="sa-logo" id="authLogo" aria-hidden="true"><span class="sa-logo-img" id="authLogoImg"></span></span>
-      <div class="sa-words" id="authWords"><b id="authWordsT"></b><span id="authWordsS"></span></div>
+      <div class="sa-words" id="authWords"><b id="authWordsT"></b></div>
       <i class="sa-dot" style="left:30px"></i><i class="sa-dot" style="right:30px"></i>
     </div>
     <section class="sa-card">

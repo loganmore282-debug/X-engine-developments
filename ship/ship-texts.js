@@ -5,10 +5,9 @@
 // To make a new wording editable: add a row here, and read it in the app with T('key'). Nothing else is needed.
 const TEXTS = [
   // ── Login and Create an account banners ──
-  { key: 'authLoginTitle', group: 'Login page banner', label: 'Banner big words', def: 'Smart investing for' },
-  { key: 'authLoginText', group: 'Login page banner', label: 'Banner small words', def: 'smarter living' },
-  { key: 'authRegTitle', group: 'Create an account banner', label: 'Banner big words', def: 'Join us and earn money together!' },
-  { key: 'authRegText', group: 'Create an account banner', label: 'Banner small words', def: '' },
+  // One box each: the words over the banner (press Enter for a second line). There are no "small words" any more.
+  { key: 'authLoginTitle', group: 'Login page banner', label: 'Banner words (Enter = second line)', rows: 2, def: 'Smart investing for\nsmarter living' },
+  { key: 'authRegTitle', group: 'Create an account banner', label: 'Banner words (Enter = second line)', rows: 2, def: 'Join us and earn money together!' },
   // ── Home ──
   { key: 'homeListTitle', group: 'Home', label: 'Product list heading', def: 'Investment list' },
   { key: 'homeNote', group: 'Home', label: 'Red note beside the heading', def: 'income is paid to your balance' },
