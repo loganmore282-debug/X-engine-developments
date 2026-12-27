@@ -34,13 +34,14 @@ def banner(src, out, box, size, q=86):
     im.save(os.path.join(OUT, out), 'WEBP', quality=q, method=6)
     print('%-20s %dx%d  %d KB' % (out, im.width, im.height, os.path.getsize(os.path.join(OUT, out)) // 1024))
 
-def cutout(src, out, crop, size, lo=7.0, hi=30.0, q=92):
+def cutout(src, out, crop, size, lo=7.0, hi=30.0, q=92, side=None):
     """Cut the cream backdrop away. crop = (left, top, right, bottom) of the area to keep; it is padded (transparent) to the target's shape."""
     full = np.asarray(load(src)).astype(np.float64)
     l, t, r, b = crop
     a = full[t:b, l:r]
     # backdrop colour per row from the two outer strips of the whole picture (the backdrop is a smooth vertical gradient)
-    strips = np.concatenate([full[t:b, :14], full[t:b, -14:]], axis=1)
+    sl, sr = side if side else (0, full.shape[1])      # side = where the backdrop's own edges are (the picture's outer strips are the default; a picture on a card uses the card's inner edges)
+    strips = np.concatenate([full[t:b, sl:sl + 14], full[t:b, sr - 14:sr]], axis=1)
     bg = np.median(strips, axis=1)[:, None, :]
     bg = np.apply_along_axis(lambda v: np.convolve(np.pad(v, 6, mode='edge'), np.ones(13) / 13, mode='valid'), 0, bg[:, 0, :])[:, None, :]
     d = np.sqrt(((a - bg) ** 2).sum(axis=2))

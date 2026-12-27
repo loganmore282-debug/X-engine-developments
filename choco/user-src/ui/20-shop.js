@@ -123,7 +123,7 @@ uiDefine('orders', {
   async load(){ await Promise.all([loadOrders('all', 0), loadAccount(5000)]); },
   render(){
     const d = (STATE.orders && STATE.orders.all) || null;
-    const right = '<a class="icon-btn cream" href="#" onclick="uiGo(\'shop\');return false;" aria-label="Shop">' + uiIc('bag') + '</a>';
+    const right = '<a class="icon-btn cream" href="#" onclick="uiGo(\'shop\');return false;" aria-label="Shop">' + ic3Glyph('h-bag', 'h3 hb') + '</a>';
     if (!d) return { head: uiInnerHead('My Orders', right), body: uiLoadError() };
     const act = d.orders.filter(o => o.status !== 'finished'), fin = d.orders.filter(o => o.status === 'finished');
     const tot = d.totals || {};

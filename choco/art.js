@@ -51,7 +51,7 @@ const SLOTS = [
   ['emptybox', 'Empty states', 'Empty: box', 'Nothing here yet (shop, orders, errors)', 140, 120, 420, 360, true, 'empty-box.webp', 900],
   ['emptybell', 'Empty states', 'Empty: bell', 'No notifications', 140, 120, 420, 360, true, 'empty-bell.svg', 900],
   ['emptyreceipt', 'Empty states', 'Empty: receipt', 'No transactions or claims yet', 140, 120, 420, 360, true, 'empty-receipt.svg', 900],
-  ['emptyteam', 'Empty states', 'Empty: team', 'No team members yet', 140, 120, 420, 360, true, 'empty-team.svg', 900],
+  ['emptyteam', 'Empty states', 'Empty: team', 'No team members yet', 140, 120, 420, 360, true, 'empty-team.webp', 900],
   ['emptyticket', 'Empty states', 'Empty: ticket', 'Lucky Draw paused, no tokens', 140, 120, 420, 360, true, 'empty-ticket.svg', 900],
 ].map(r => ({ key: r[0], group: r[1], label: r[2], where: r[3], w: r[4], h: r[5], rw: r[6], rh: r[7], alpha: r[8], builtin: r[9], max: r[10] }));
 const SLOT_KEYS = SLOTS.map(s => s.key);

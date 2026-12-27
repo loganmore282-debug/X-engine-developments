@@ -6,7 +6,7 @@ const TP = JSON.parse(fs.readFileSync(path.join(__dirname, 'textpaths.json'), 'u
 fs.mkdirSync(OUT, { recursive: true });
 // These seven are photographs (design/art/<name>.webp) made by tools/photos.py from the owner's own pictures in design/art-src/. The vector sketches that used to be
 // drawn here for them are no longer written, so a rebuild never brings the old artwork back.
-const PHOTO_ART = new Set(['hero-1.svg', 'hero-2.svg', 'hero-3.svg', 'promo-banner.svg', 'profile-banner.svg', 'spot-gift.svg', 'empty-box.svg', 'salary-weekly.svg', 'salary-monthly.svg', 'salary-annual.svg']);
+const PHOTO_ART = new Set(['hero-1.svg', 'hero-2.svg', 'hero-3.svg', 'promo-banner.svg', 'profile-banner.svg', 'spot-gift.svg', 'empty-box.svg', 'salary-weekly.svg', 'salary-monthly.svg', 'salary-annual.svg', 'empty-team.svg']);
 const w = (name, svg) => { if (!PHOTO_ART.has(name)) fs.writeFileSync(path.join(OUT, name), svg); };
 const f = (n) => +n.toFixed(2);
 const svg = (vw, vh, inner, extra = '') => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${vw} ${vh}" width="${vw}" height="${vh}" ${extra}>${inner}</svg>\n`;

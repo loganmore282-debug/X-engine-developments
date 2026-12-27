@@ -57,7 +57,7 @@ Display size is in CSS pixels at the phone's width (390). Phones draw at 2 to 3 
 | `emptybox` | Empty states | Empty: box - Nothing here yet (shop, orders, errors) | 140 x 120 | 420 x 360 (transparent PNG/WebP) | 1.17:1 | `design/art/empty-box.webp` | 900 |
 | `emptybell` | Empty states | Empty: bell - No notifications | 140 x 120 | 420 x 360 (transparent PNG/WebP) | 1.17:1 | `design/art/empty-bell.svg` | 900 |
 | `emptyreceipt` | Empty states | Empty: receipt - No transactions or claims yet | 140 x 120 | 420 x 360 (transparent PNG/WebP) | 1.17:1 | `design/art/empty-receipt.svg` | 900 |
-| `emptyteam` | Empty states | Empty: team - No team members yet | 140 x 120 | 420 x 360 (transparent PNG/WebP) | 1.17:1 | `design/art/empty-team.svg` | 900 |
+| `emptyteam` | Empty states | Empty: team - No team members yet | 140 x 120 | 420 x 360 (transparent PNG/WebP) | 1.17:1 | `design/art/empty-team.webp` | 900 |
 | `emptyticket` | Empty states | Empty: ticket - Lucky Draw paused, no tokens | 140 x 120 | 420 x 360 (transparent PNG/WebP) | 1.17:1 | `design/art/empty-ticket.svg` | 900 |
 
 ## The logo: one upload replaces the built-in gold C everywhere

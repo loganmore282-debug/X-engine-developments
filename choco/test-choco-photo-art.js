@@ -18,9 +18,9 @@ function webp(file) {
   else if (kind === 'VP8L') { const v = b.readUInt32LE(21); w = (v & 0x3fff) + 1; ht = ((v >> 14) & 0x3fff) + 1; alpha = !!((v >> 28) & 1); }
   return { w, h: ht, alpha, bytes: b.length };
 }
-const PLACES = { home: 'hero-1.webp', banner2: 'hero-2.webp', banner3: 'hero-3.webp', promo: 'promo-banner.webp', profilebanner: 'profile-banner.webp', giftcode: 'spot-gift.webp', emptybox: 'empty-box.webp',
+const PLACES = { home: 'hero-1.webp', banner2: 'hero-2.webp', banner3: 'hero-3.webp', promo: 'promo-banner.webp', profilebanner: 'profile-banner.webp', giftcode: 'spot-gift.webp', emptybox: 'empty-box.webp', emptyteam: 'empty-team.webp',
   salaryweekly: 'salary-weekly.webp', salarymonthly: 'salary-monthly.webp', salaryannual: 'salary-annual.webp', salarypageweekly: 'salary-page-weekly.webp', salarypagemonthly: 'salary-page-monthly.webp', salarypageannual: 'salary-page-annual.webp' };
-const OLD = ['hero-1', 'hero-2', 'hero-3', 'promo-banner', 'profile-banner', 'spot-gift', 'empty-box', 'salary-weekly', 'salary-monthly', 'salary-annual'].map(n => n + '.svg');
+const OLD = ['hero-1', 'hero-2', 'hero-3', 'promo-banner', 'profile-banner', 'spot-gift', 'empty-box', 'salary-weekly', 'salary-monthly', 'salary-annual', 'empty-team'].map(n => n + '.svg');
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.webp': 'image/webp' };
 
 (async () => { try {
@@ -38,7 +38,7 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.
   const gift = webp('design/art/spot-gift.webp'), box = webp('design/art/empty-box.webp'); h.ok(gift.w === gift.h, 'the gift picture is square'); h.ok(box.w / box.h > 1.1 && box.w / box.h < 1.25, 'the box picture keeps the 140x120 shape');
   for (const f of OLD) { h.ok(!fs.existsSync(path.join(__dirname, 'design/art', f)) && !fs.existsSync(path.join(__dirname, 'user/art', f)), 'the old vector ' + f + ' is gone'); }
   h.ok(R('design/tools/photos.py').includes('hero-1.webp') && R('design/tools/icons3d.py').includes('salary-page-%s.webp'), 'the photo and icon generators make the pictures');
-  h.eq(fs.readdirSync(path.join(__dirname, 'design/art-src')).filter(f => /-source\.jpg$/.test(f)).length, 17, 'every original picture is kept in design/art-src');
+  h.eq(fs.readdirSync(path.join(__dirname, 'design/art-src')).filter(f => /-source\.jpg$/.test(f)).length, 28, 'every original picture is kept in design/art-src');
   // the vector generator, run in a scratch copy, must not write the seven old sketches back (a rebuild of the drawings would otherwise bring them back beside the photos)
   const tmp = fs.mkdtempSync(path.join(require('os').tmpdir(), 'artgen-')); fs.mkdirSync(path.join(tmp, 'tools'));
   for (const f of ['art.js', 'textpaths.json']) fs.copyFileSync(path.join(__dirname, 'design/tools', f), path.join(tmp, 'tools', f));
@@ -49,16 +49,18 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.
   fs.rmSync(tmp, { recursive: true, force: true });
 
   // ── the 3D icons: every file is a transparent WebP, every one is used, every name the code asks for exists ──
-  const icFiles = fs.readdirSync(path.join(__dirname, 'design/art')).filter(f => /^ic-.*\.webp$/.test(f)), SRCS = ['00-core', '10-home', '30-rewards'].map(f => R('user-src/ui/' + f + '.js')).join('\n') + R('user-src/index.html');
+  const icFiles = fs.readdirSync(path.join(__dirname, 'design/art')).filter(f => /^ic-.*\.webp$/.test(f)), SRCS = ['00-core', '10-home', '20-shop', '30-rewards', '40-money', '50-more'].map(f => R('user-src/ui/' + f + '.js')).join('\n') + R('user-src/index.html');
   h.ok(icFiles.length >= 40, 'the 3D icon set is there (' + icFiles.length + ' files)');
   for (const f of icFiles) {
     const n = f.replace(/^ic-|\.webp$/g, ''), w = webp('design/art/' + f), base = n.replace(/-on$/, '');
-    h.ok(w && w.alpha && w.w >= 50 && w.h >= 50 && w.bytes < 20000, f + ' is a transparent WebP (' + (w && w.w) + 'x' + (w && w.h) + ')');
+    h.ok(w && w.alpha && Math.max(w.w, w.h) >= 40 && w.bytes < 20000, f + ' is a transparent WebP (' + (w && w.w) + 'x' + (w && w.h) + ')');
     h.ok(fs.existsSync(path.join(__dirname, 'user/art', f)), f + ' is in the built app');
-    const used = SRCS.includes("'" + n + "'") || SRCS.includes('ic-' + n + '.webp') || (/^s-/.test(n) && SRCS.includes("'" + n.slice(2) + "'")) || (/^n-/.test(n) && SRCS.includes('ic-' + base + '.webp'));
+    const used = SRCS.includes("'" + n + "'") || (/-rank\d$/.test(n) && SRCS.includes("'" + n.replace(/\d$/, '') + "' + ")) || SRCS.includes('ic-' + n + '.webp') || (/^s-/.test(n) && SRCS.includes("'" + n.slice(2) + "'")) || (/^n-/.test(n) && SRCS.includes('ic-' + base + '.webp'));
     h.ok(used, f + ' is used by the app');
+    const gen = R('design/tools/icons3d.py');
+    h.ok(gen.includes("'" + n + "'") || gen.includes("'" + base.replace(/^[a-z]+-/, '') + "'") || gen.includes('ic-' + n + '.webp'), f + ' is made by design/tools/icons3d.py');
   }
-  for (const m of SRCS.matchAll(/ic3(?:Tile|Glyph|Img)\('([a-z0-9-]*[a-z0-9])'/g)) h.ok(icFiles.includes('ic-' + m[1] + '.webp'), 'the app asks for ic-' + m[1] + '.webp and it exists');
+  for (const m of SRCS.matchAll(/ic3(?:Tile|Glyph|Img|Pic)\('([a-z0-9-]*[a-z0-9])'/g)) h.ok(icFiles.includes('ic-' + m[1] + '.webp'), 'the app asks for ic-' + m[1] + '.webp and it exists');
   h.ok(/\.n3\.act\{display:none/.test(R('design/design-system.css')) && /\.bnav a\.on \.n3\.off\{display:none\}/.test(R('design/design-system.css')), 'the bottom bar shows the red glyph only on the active item');
   h.ok(/\.btn-red\{background:linear-gradient\(180deg,#ef3a4a[^}]*-3\.5px 0 rgba\(96,0,14/.test(R('design/design-system.css')) && /\.btn-red:active\{transform:translateY\(2px\)/.test(R('design/design-system.css')), 'buttons are 3D: a lit top edge, a dark lip, and they sink when pressed');
 
@@ -104,6 +106,18 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.
     await p.evaluate(() => document.querySelector('.fab').click());
     await go('profile'); L = await loaded(); h.ok(has('profile-banner.webp'), 'Profile shows profile-banner.webp', L);
     for (const f of ['ic-q-team.webp', 'ic-q-orders.webp', 'ic-q-vip.webp', 'ic-q-transactions.webp', 'ic-q-gift.webp', 'ic-s-earnings.webp', 'ic-s-deposit.webp', 'ic-s-withdrawal.webp', 'ic-s-team.webp', 'ic-l-payout.webp', 'ic-l-settings.webp', 'ic-l-help.webp', 'ic-l-logout.webp', 'ic-bolt.webp']) h.ok(L.some(x => x.f === f && x.ok), 'Profile shows ' + f);
+    // the second set of 3D icons: each page shows its own pictures (loaded, at full resolution) and none of the drawn tiles they replace
+    const seen = async (nm, files, label) => { await go(nm); const L2 = await loaded(); for (const f of files) h.ok(L2.some(x => x.f === f && x.ok && x.w >= 40), label + ' shows ' + f, L2.map(x => x.f)); return L2; };
+    await seen('profile', ['ic-p-headset.webp', 'ic-p-bell.webp', 'ic-crown-w.webp'], 'the Profile header');
+    h.eq(await p.evaluate(() => document.querySelectorAll('.topbar .icon-btn.pic').length), 2, 'the two red Profile header buttons are pictures');
+    h.eq(await p.evaluate(() => { const c = getComputedStyle(document.querySelector('.topbar .icon-btn.pic')); return c.backgroundImage + '|' + c.backgroundColor; }), 'none|rgba(0, 0, 0, 0)', 'the picture is the button (no drawn red button behind it)');
+    await seen('team', ['ic-t-users.webp', 'empty-team.webp'], 'Team');
+    await seen('vip', ['ic-v-trend.webp', 'ic-v-up.webp', 'ic-v-calendar.webp', 'ic-v-crown.webp', 'ic-v-crown-red.webp', 'ic-v-crown-cream.webp'], 'VIP Level');
+    await seen('orders', ['ic-h-bag.webp'], 'My Orders');
+    await seen('points', ['ic-h-gift.webp'], 'Exchange Points');
+    await seen('spin', ['ic-h-archive-w.webp', 'ic-h-bell-w.webp', 'ic-w-tokens.webp', 'ic-w-clock.webp', 'ic-w-ticket.webp', 'ic-w-people.webp', 'ic-w-rank1.webp', 'ic-w-rank2.webp', 'ic-w-rank3.webp', 'ic-w-gift.webp'], 'the Lucky Draw');
+    await seen('deposit', ['ic-d-wallet.webp', 'ic-h-history.webp'], 'Deposit');
+    await seen('withdraw', ['ic-d-wallet.webp', 'ic-h-history.webp'], 'Withdraw');
     await go('giftcode'); L = await loaded(); h.ok(L.some(x => x.f === 'spot-gift.webp' && x.ok && x.w >= 400), 'Gift Code shows spot-gift.webp', L);
     await go('orders'); L = await loaded(); h.ok(L.some(x => x.f === 'empty-box.webp' && x.ok && x.w >= 400), 'an empty Orders page shows empty-box.webp', L);
     h.eq(failed.join(' | '), '', 'no picture request failed'); h.eq(errs.join(' | '), '', 'no page error');

@@ -15,7 +15,7 @@ function teamMemberRow(m){
 function teamPanel(l){
   const list = (STATE.teamMembers || {})[l];
   if (!list) return '<p class="help-txt" style="padding:16px;margin:0">Members could not be loaded.</p>';
-  if (!list.length) return '<div style="text-align:center;padding:14px 16px">' + artImg('emptyteam', 'empty-team.svg', { w: 140, h: 120, lazy: true, style: 'width:96px;height:auto;margin:0 auto' }) + '<p class="help-txt" style="margin:0">No members at this level yet.</p></div>';
+  if (!list.length) return '<div style="text-align:center;padding:14px 16px">' + artImg('emptyteam', 'empty-team.webp', { w: 140, h: 120, lazy: true, style: 'width:96px;height:auto;margin:0 auto' }) + '<p class="help-txt" style="margin:0">No members at this level yet.</p></div>';
   return list.map(teamMemberRow).join('<div class="hr" style="margin:0 14px"></div>');
 }
 uiDefine('team', {
@@ -29,7 +29,7 @@ uiDefine('team', {
     const code = a.referralCode || t.referralCode || '', link = code ? teamLink() : '';
     const lvl = (n, k) => '<button class="' + (TEAM.lvl === String(n) ? 'on' : '') + '" data-tab="' + n + '"><b>Level ' + n + '</b><small>' + (Number(rates[k]) + extra) + '% · ' + (tm[k] || 0) + '</small></button>';
     return { head: uiInnerHead('My Team', share), scope: 1,
-      body: '<section class="card-dark on-dark" style="margin-top:4px;padding:16px"><div class="flex between items-c"><div><div class="w-label">Total commission</div><div class="w-amount" data-money style="margin-top:2px">' + uiMoney(t.teamCommission) + '</div></div><span class="tile-ic soft-dark" style="width:44px;height:44px">' + uiIc('users') + '</span></div>' +
+      body: '<section class="card-dark on-dark" style="margin-top:4px;padding:16px"><div class="flex between items-c"><div><div class="w-label">Total commission</div><div class="w-amount" data-money style="margin-top:2px">' + uiMoney(t.teamCommission) + '</div></div><span class="q3 s44" style="--g:110,70,10">' + ic3Img('t-users') + '</span></div>' +
         '<div class="w-stats"><div><small>Members</small><b>' + uiNum(t.totalTeam) + '</b></div><div><small>Level 1</small><b>' + (tm.l1 || 0) + '</b></div><div><small>Level 2</small><b>' + (tm.l2 || 0) + '</b></div><div><small>Level 3</small><b>' + (tm.l3 || 0) + '</b></div></div></section>' +
         '<section class="card lg pad" style="margin-top:13px;text-align:center"><div class="card-title" style="justify-content:center">' + uiIc('link', 'ic-16') + 'Invite friends</div><div class="qr-box" style="margin-top:12px" id="qrBox" data-link="' + uiEscAttr(link) + '"></div><p class="help-txt">Scan to sign up with your invite code</p>' +
         '<div class="copy-row" style="margin-top:12px"><span style="color:var(--muted);font-weight:500;flex:none;font-size:11px">Code</span><span style="letter-spacing:1.5px;font-weight:800" data-no-i18n>' + esc(code || '-') + '</span><button class="btn btn-xs btn-red" data-copy="' + uiEscAttr(code) + '" data-msg="Code copied">' + uiIc('copy') + 'Copy</button></div>' +
@@ -90,7 +90,8 @@ uiDefine('vip', {
     const v = STATE.vip; if (!v || !v.level) return uiPageError('VIP Level');
     const isMoney = v.unit !== 'members', val = n => isMoney ? uiMoney(n) : uiNum(n) + (Number(n) === 1 ? ' member' : ' members');
     const pct = Math.round(uiClamp(Number(v.progress && v.progress.pct) || 0, 0, 1) * 100), lv = v.level, nx = v.next;
-    const benefit = (tone, ic, big, small) => '<div class="card stat">' + uiTile(tone, ic, 'sm') + '<b style="margin-top:8px;font-size:13px">' + big + '</b><small>' + small + '</small></div>';
+    const VB = { 'trending-up': 'v-trend', 'arrow-up': 'v-up', calendar: 'v-calendar', crown: 'v-crown' };
+    const benefit = (tone, ic, big, small) => '<div class="card stat">' + (VB[ic] ? ic3Tile(VB[ic], '214,150,30', 's36') : uiTile(tone, ic, 'sm')) + '<b style="margin-top:8px;font-size:13px">' + big + '</b><small>' + small + '</small></div>';
     const ben = benefit('t-gold', 'trending-up', '+' + (Number(lv.extraCommissionPct) || 0) + '%', 'Extra team commission') + benefit('t-gold', 'arrow-up', Number(lv.extraWithdrawLimit) && Number(uiSet().maxWithdraw) > 0 ? '+' + uiMoney(lv.extraWithdrawLimit) : 'Standard', 'Withdrawal limit') + benefit('t-gold', 'calendar', lv.salaryEligible ? 'Unlocked' : 'Locked', 'Salary claims') + (nx ? benefit('t-gold', 'crown', 'VIP ' + nx.level, 'Next level') : benefit('t-gold', 'crown', 'Top level', 'You are at the top'));
     const perks = (lv.perks || []).map(p => '<div class="row">' + uiTile('t-gold', 'sparkle', 'sm') + '<div class="grow"><div class="t">' + esc(p) + '</div></div></div>').join('');
     return { head: uiInnerHead('VIP Level', ''),
@@ -99,7 +100,7 @@ uiDefine('vip', {
         '<div class="flex between" style="margin-top:14px;font-size:10px;color:#ffd7db"><span>' + (isMoney ? 'Total invested ' : 'Team size ') + val(v.value) + '</span><span>' + (nx ? 'Next: VIP ' + nx.level : 'Top level') + '</span></div><div class="progress" style="margin-top:6px;background:rgba(255,255,255,.22)"><i style="width:' + (nx ? pct : 100) + '%"></i></div>' +
         (nx ? '<div style="font-size:10px;color:#ffd7db;margin-top:6px">' + (isMoney ? 'Invest ' : 'Add ') + val(v.progress.remaining) + ' more to reach VIP ' + nx.level + '</div>' : '<div style="font-size:10px;color:#ffd7db;margin-top:6px">You have reached the highest level.</div>') + '</section>' +
         '<div class="sec-title"><h2>Your benefits</h2></div><div class="stat-grid">' + ben + '</div>' + (perks ? '<section class="list" style="margin-top:11px">' + perks + '</section>' : '') +
-        '<div class="sec-title"><h2>All levels</h2></div><section class="list">' + (v.levels || []).map(l => { const cur = l.level === lv.level; return '<div class="row">' + uiTile(cur ? 't-red' : 'soft', 'crown-fill', 'sm').replace('<svg class="ic" aria-hidden="true"><use href="#i-crown-fill"/></svg>', uiFic('crown-fill', 'ic-16')) + '<div class="grow"><div class="t">VIP ' + l.level + ' · ' + esc(l.name) + '</div><div class="s">' + (isMoney ? 'Total invested ' : 'Team of ') + val(l.threshold) + '</div></div><span class="end"><b class="' + (cur ? 'red' : 'green') + '" style="font-size:11px">+' + (Number(l.extraCommissionPct) || 0) + '%</b>' + (cur ? '<span class="pill pill-red">Current</span>' : (l.unlocked ? '<span class="pill pill-green">Unlocked</span>' : uiIc('lock'))) + '</span></div>'; }).join('') + '</section>' };
+        '<div class="sec-title"><h2>All levels</h2></div><section class="list">' + (v.levels || []).map(l => { const cur = l.level === lv.level; return '<div class="row">' + (cur ? ic3Tile('v-crown-red', '214,30,70', 's36') : ic3Tile('v-crown-cream', '200,150,70', 's36')) + '<div class="grow"><div class="t">VIP ' + l.level + ' · ' + esc(l.name) + '</div><div class="s">' + (isMoney ? 'Total invested ' : 'Team of ') + val(l.threshold) + '</div></div><span class="end"><b class="' + (cur ? 'red' : 'green') + '" style="font-size:11px">+' + (Number(l.extraCommissionPct) || 0) + '%</b>' + (cur ? '<span class="pill pill-red">Current</span>' : (l.unlocked ? '<span class="pill pill-green">Unlocked</span>' : uiIc('lock'))) + '</span></div>'; }).join('') + '</section>' };
   },
 });
 
@@ -166,13 +167,13 @@ uiDefine('points', {
   title: 'Exchange Points',
   async load(){ await Promise.all([loadPoints(0), loadAccount(5000), api('/points/ledger?limit=20').then(r => { STATE.pointsLedger = r.status === 'success' ? (r.entries || []) : null; })]); },
   render(){
-    const p = STATE.points, right = '<a class="icon-btn cream" href="#" onclick="uiGo(\'redeem\');return false;" aria-label="Redeem">' + uiIc('gift') + '</a>';
+    const p = STATE.points, right = '<a class="icon-btn cream" href="#" onclick="uiGo(\'redeem\');return false;" aria-label="Redeem">' + ic3Glyph('h-gift', 'h3 hg') + '</a>';
     if (!p) return { head: uiInnerHead('Exchange Points', right), body: uiLoadError() };
     if (p.enabled === false || (p.exchange && p.exchange.enabled === false)) return { head: uiInnerHead('Exchange Points', right), body: uiEmpty('empty-box', 'Points are not available', 'Points exchange is switched off right now.', '') };
     const x = p.exchange || {}, per = Number(x.pointsPer) || 100, cash = Number(x.cashPer) || 0, total = Number(p.points) || 0, min = Number(x.minPoints) || per;
     const all = Math.floor(total / per) * per, quick = Array.from(new Set([per, per * 2, all].filter(n => n >= min && n <= total || n === per))).slice(0, 3);
     const amt = PTS.amount || (quick[1] || quick[0] || 0);
-    const ledger = (STATE.pointsLedger || []).map(h => '<div class="row">' + uiTile(h.type === 'exchange' ? 't-gold' : 'soft', h.type === 'exchange' ? 'swap' : 'coin', 'sm') + '<div class="grow"><div class="t">' + esc(h.label || h.type) + '</div><div class="s">' + uiDateShort(h.createdAt) + '</div></div><div style="text-align:right"><b style="font-size:12px;color:var(--purple-500)">' + (h.delta > 0 ? '+' : '') + uiNum(h.delta) + ' P</b></div></div>').join('');
+    const ledger = (STATE.pointsLedger || []).map(h => '<div class="row">' + (h.type === 'exchange' ? uiTile('t-gold', 'swap', 'sm') : ic3Tile('pt-coin', '214,160,60', 's38')) + '<div class="grow"><div class="t">' + esc(h.label || h.type) + '</div><div class="s">' + uiDateShort(h.createdAt) + '</div></div><div style="text-align:right"><b style="font-size:12px;color:var(--purple-500)">' + (h.delta > 0 ? '+' : '') + uiNum(h.delta) + ' P</b></div></div>').join('');
     return { head: uiInnerHead('Exchange Points', right), style: 'padding-bottom:110px',
       body: '<section class="card-dark on-dark" style="margin-top:4px;padding:16px;display:flex;align-items:center;justify-content:space-between;gap:10px"><div><div class="w-label">Total Points</div><div style="font-size:30px;font-weight:800;color:var(--purple-300);letter-spacing:1px;margin-top:2px">' + uiNum(total) + ' P</div></div><div style="text-align:right"><div class="w-label">Rate</div><div style="font-weight:800;font-size:13px;margin-top:3px">' + per + ' P = ' + uiMoney(cash) + '</div></div></section>' +
         '<div class="sec-title"><h2>Points to exchange</h2></div><label class="amount-input"><span style="color:var(--purple-500)">P</span><input id="ptsAmt" inputmode="numeric" autocomplete="off" value="' + (amt || '') + '" oninput="ptsSync()" aria-label="Points"></label>' +

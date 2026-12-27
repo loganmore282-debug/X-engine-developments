@@ -43,7 +43,7 @@ def fit_squircle(mask, a, n=3.1):
         if best is None or r.fun < best.fun: best = r
     return [best.x[0], best.x[1], a, a, n]
 
-def tile(a, box, shrink=1.0, thr=48.0, sat_min=0.45, pad=46, n=3.1, feather=1.2):
+def tile(a, box, shrink=1.0, thr=48.0, sat_min=0.45, pad=46, n=3.1, feather=1.2, auto=False):
     H, W, _ = a.shape; x0, y0, x1, y1 = box
     cx0, cy0, cx1, cy1 = max(0, x0 - pad), max(0, y0 - pad), min(W, x1 + pad), min(H, y1 + pad); c = a[cy0:cy1, cx0:cx1]; h, w, _ = c.shape
     left = np.median(c[:, :6], axis=1); right = np.median(c[:, -6:], axis=1)
@@ -56,16 +56,18 @@ def tile(a, box, shrink=1.0, thr=48.0, sat_min=0.45, pad=46, n=3.1, feather=1.2)
         if best is None or sz > best[0]: best = (sz, i)
     mask = ndi.binary_opening(ndi.binary_fill_holes(lab == best[1]), iterations=2)
     half = (x1 - x0) / 2.0 - shrink
+    if auto:   # the size from the picture itself (width of what was found), for tiles whose box was only estimated by eye
+        xs_ = np.where(mask.any(axis=0))[0]; half = (xs_.max() - xs_.min() + 1) / 2.0 - shrink
     p = fit_squircle(mask, half, n)
     f = sq_f(mask.shape, p); al = np.clip((1 - f) * half / feather + .5, 0, 1)
     ideal = al > .5; core = ndi.distance_transform_edt(ideal) >= 3
     idx = ndi.distance_transform_edt(~core, return_distances=False, return_indices=True)
     fg = np.where(core[..., None], c, c[idx[0], idx[1]])
     ys, xs = np.where(al > .01); y0_, y1_, x0_, x1_ = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
-    return Image.fromarray(np.clip(np.dstack([fg, al * 255])[y0_:y1_, x0_:x1_], 0, 255).astype(np.uint8), 'RGBA')
+    im = Image.fromarray(np.clip(np.dstack([fg, al * 255])[y0_:y1_, x0_:x1_], 0, 255).astype(np.uint8), 'RGBA'); im.off = (cx0 + x0_, cy0 + y0_); return im
 
 # ---------------------------------------------------------------- glyphs
-def glyph(a, box, pad=18, thr=30.0, close=3, keep_frac=.04, soft=.5):
+def glyph(a, box, pad=18, thr=30.0, close=3, keep_frac=.04, soft=.5, fill=True):
     H, W, _ = a.shape; x0, y0, x1, y1 = box
     cx0, cy0, cx1, cy1 = max(0, x0 - pad), max(0, y0 - pad), min(W, x1 + pad), min(H, y1 + pad); c = a[cy0:cy1, cx0:cx1]; h, w, _ = c.shape
     ring = np.concatenate([c[:4].reshape(-1, 3), c[-4:].reshape(-1, 3), c[:, :4].reshape(-1, 3), c[:, -4:].reshape(-1, 3)]); bgc = np.median(ring, axis=0)
@@ -75,12 +77,40 @@ def glyph(a, box, pad=18, thr=30.0, close=3, keep_frac=.04, soft=.5):
     big = max(o[1] for o in objs); keep = np.zeros_like(m)
     for sl, sz, i in objs:
         if sz >= big * keep_frac: keep |= (lab == i)
-    keep = ndi.binary_fill_holes(keep); core = ndi.binary_erosion(keep, iterations=3)
+    if fill: keep = ndi.binary_fill_holes(keep)
+    core = ndi.binary_erosion(keep, iterations=3)
     dc = np.percentile(d[core], 40) if core.any() else d[keep].max()
     alpha = np.clip((d - 6) / (soft * dc - 6), 0, 1) * ndi.binary_dilation(keep, iterations=2); alpha = np.where(core, 1.0, alpha)
     safe = np.maximum(alpha, 1e-3)[..., None]; fg = np.clip((c - (1 - alpha[..., None]) * bgc) / safe, 0, 255); fg = np.where((alpha >= .999)[..., None], c, fg); fg[alpha < .02] = 0
     ys, xs = np.where(alpha > .02); y0_, y1_, x0_, x1_ = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
-    return Image.fromarray(np.clip(np.dstack([fg, alpha * 255])[y0_:y1_, x0_:x1_], 0, 255).astype(np.uint8), 'RGBA')
+    im = Image.fromarray(np.clip(np.dstack([fg, alpha * 255])[y0_:y1_, x0_:x1_], 0, 255).astype(np.uint8), 'RGBA'); im.off = (cx0 + x0_, cy0 + y0_); return im
+
+def disc(a, box, pad=30, thr=48.0, sat_min=0.45):
+    """a round button (the red plus badge, the red people ball): found by its colour, drawn as a perfect circle of the same size and centre, colour taken from the picture"""
+    H, W, _ = a.shape; x0, y0, x1, y1 = box
+    cx0, cy0, cx1, cy1 = max(0, x0 - pad), max(0, y0 - pad), min(W, x1 + pad), min(H, y1 + pad); c = a[cy0:cy1, cx0:cx1]; h, w, _ = c.shape
+    mx = c.max(2); mn = c.min(2); sat = np.where(mx > 0, (mx - mn) / np.maximum(mx, 1e-6), 0)
+    m = ndi.binary_fill_holes(ndi.binary_opening((sat > sat_min) & (mx > 120), iterations=2)); lab, _ = ndi.label(m)
+    sizes = ndi.sum(m, lab, range(1, lab.max() + 1)); m = lab == (1 + int(np.argmax(sizes)))
+    ys, xs = np.where(m); cx, cy = xs.mean() + .5, ys.mean() + .5; r = np.sqrt(m.sum() / np.pi)
+    yy, xx = np.mgrid[0:h, 0:w]; al = np.clip(r - np.hypot(xx + .5 - cx, yy + .5 - cy) + .5, 0, 1)
+    core = ndi.distance_transform_edt(al > .5) >= 3
+    idx = ndi.distance_transform_edt(~core, return_distances=False, return_indices=True)
+    fg = np.where(core[..., None], c, c[idx[0], idx[1]])
+    ys, xs = np.where(al > .01); y0_, y1_, x0_, x1_ = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
+    im = Image.fromarray(np.clip(np.dstack([fg, al * 255])[y0_:y1_, x0_:x1_], 0, 255).astype(np.uint8), 'RGBA'); im.off = (cx0 + x0_, cy0 + y0_); return im
+
+def compose(*parts):
+    """pieces cut from the same source (each knows where it sat) laid back into one picture, first piece at the bottom"""
+    X0 = min(p.off[0] for p in parts); Y0 = min(p.off[1] for p in parts); X1 = max(p.off[0] + p.width for p in parts); Y1 = max(p.off[1] + p.height for p in parts)
+    out = Image.new('RGBA', (X1 - X0, Y1 - Y0), (0, 0, 0, 0))
+    for p in parts: out.alpha_composite(p, (p.off[0] - X0, p.off[1] - Y0))
+    out.off = (X0, Y0); return out
+
+def fit(im, side, by='max'):
+    """scaled so its longest side (or its width / height) is `side` px: the pictures are kept at about 3x the size they are shown at"""
+    k = side / (max(im.size) if by == 'max' else im.width if by == 'w' else im.height)
+    return im.resize((max(1, round(im.width * k)), max(1, round(im.height * k))), Image.LANCZOS)
 
 def reshade(src, ramp):
     """gives src the colours of ramp: every opaque pixel takes the colour that ramp has at the same brightness rank (so the lit and shaded places stay where they are)"""
@@ -95,6 +125,41 @@ def reshade(src, ramp):
     near = ndi.distance_transform_edt(~sm, return_distances=False, return_indices=True)
     out[..., :3] = np.where(sm[..., None], out[..., :3], out[near[0], near[1]][..., :3])
     return Image.fromarray(np.clip(out, 0, 255).astype(np.uint8), 'RGBA')
+
+# ---------------------------------------------------------------- the second set: Profile header, Team, VIP, Orders, Points, Exchange, Lucky Draw, Deposit / Withdraw
+CREAM = {'thr': 18.0, 'sat_min': 0.0, 'pad': 30, 'shrink': 2.2, 'auto': True}     # cream / pale tiles on a cream card (the rim is only a little darker than the card)
+
+def more():
+    a = load('ic-profile-header-source.jpg')                                         # the two red Profile header buttons, whole, and the white crown of the "Level" pill
+    save(fit(tile(a, (280, 222, 625, 566), auto=True), 120), 'ic-p-headset.webp')
+    save(fit(tile(a, (680, 222, 1025, 566), auto=True), 120), 'ic-p-bell.webp')
+    save(fit(glyph(a, (500, 830, 600, 920), pad=6, thr=34, fill=False), 44), 'ic-crown-w.webp')
+    save(fit(tile(load('ic-team-card-source.jpg'), (265, 285, 740, 760), auto=True, thr=40, pad=40, shrink=2.0), 132), 'ic-t-users.webp')   # gold-edged brown tile on the dark Team card
+    a = load('ic-vip-source.jpg')
+    for nm, box in (('v-trend', (70, 58, 155, 145)), ('v-up', (458, 58, 545, 145)), ('v-calendar', (70, 275, 155, 362)), ('v-crown', (458, 275, 545, 362)), ('v-crown-red', (70, 552, 155, 640))):
+        save(fit(tile(a, box, auto=True, pad=30), 108), 'ic-%s.webp' % nm)
+    save(fit(tile(a, (70, 667, 155, 755), **dict(CREAM, pad=10)), 108), 'ic-v-crown-cream.webp')
+    save(fit(tile(load('ic-points-source.jpg'), (56, 122, 146, 214), **dict(CREAM, pad=10)), 114), 'ic-pt-coin.webp')
+    # header buttons: only the brown glyph (the cream button under it is drawn by the app)
+    save(fit(glyph(load('ic-orders-source.jpg'), (890, 165, 988, 270), pad=10, thr=30), 72), 'ic-h-bag.webp')
+    save(fit(glyph(load('ic-exchange-source.jpg'), (1342, 180, 1460, 300), pad=10, thr=30), 72), 'ic-h-gift.webp')
+    save(fit(glyph(load('ic-deposit-page-source.jpg'), (784, 138, 892, 248), pad=8, thr=30, fill=False), 72), 'ic-h-history.webp')
+    a = load('ic-wheel-head-source.jpg')                                             # the dark Lucky Draw header: white archive box and white bell on a dark glass circle
+    save(fit(glyph(a, (404, 320, 552, 458), pad=10, thr=30), 72), 'ic-h-archive-w.webp')
+    save(fit(glyph(a, (818, 308, 952, 470), pad=10, thr=30), 72), 'ic-h-bell-w.webp')
+    a = load('ic-wheel-top-source.jpg')
+    tok = compose(tile(a, (104, 157, 239, 293), **dict(CREAM, auto=False, shrink=1.0)), disc(a, (185, 240, 270, 324)))   # the ticket tile with its red plus badge
+    save(fit(tok, round(max(tok.size) * 100 / 135)), 'ic-w-tokens.webp')
+    save(fit(tile(a, (894, 157, 1030, 293), **CREAM), 100), 'ic-w-clock.webp')
+    save(fit(glyph(a, (112, 458, 180, 508), pad=6, thr=24), 56), 'ic-w-ticket.webp')
+    a = load('ic-wheel-prizes-source.jpg')
+    save(fit(disc(a, (52, 46, 146, 138)), 112), 'ic-w-people.webp')
+    for nm, box in (('w-rank1', (52, 248, 142, 336)), ('w-rank2', (52, 350, 142, 438)), ('w-rank3', (52, 452, 142, 540))):
+        save(fit(tile(a, box, auto=True, thr=26, sat_min=0.0, pad=10, shrink=1.5, n=4.0), 104), 'ic-%s.webp' % nm)
+    save(fit(tile(a, (52, 554, 142, 642), **dict(CREAM, pad=10)), 104), 'ic-w-gift.webp')
+    save(fit(tile(load('ic-deposit-page-source.jpg'), (622, 400, 860, 640), auto=True, thr=40, pad=40, shrink=2.0), 132), 'ic-d-wallet.webp')   # brown tile with the gold wallet, on the dark balance card
+    import photos
+    photos.cutout('ic-team-empty-source.jpg', 'empty-team.webp', (530, 88, 910, 414), (420, 360), side=(70, 1370))     # the three-person picture of an empty team level
 
 # ---------------------------------------------------------------- the list of everything
 HOME_QUICK = [('deposit', (171, 13, 386, 229)), ('withdraw', (567, 13, 784, 230)), ('invite', (963, 12, 1181, 230)), ('checkin', (1361, 14, 1576, 229)), ('gift-red', (1757, 13, 1974, 229))]
@@ -125,6 +190,7 @@ def main():
     for nm, f in SALARY:
         photos.cutout(f, 'salary-%s.webp' % nm, (80, 180, 950, 850), (480, 370))            # Home card: 118 x 91 on screen, the same crop for all three so they keep one scale
         photos.cutout(f, 'salary-page-%s.webp' % nm, (60, 100, 964, 1004), (480, 480))     # top card of each Salary page: 104 x 104, square
+    more()
 
 if __name__ == '__main__':
     main()

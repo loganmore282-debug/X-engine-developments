@@ -37,7 +37,7 @@ const SECRET = 'SecretCamera', NOTE = 'private note';
   r = await get(r.j.slots.find(s => s.builtin).builtinUrl); h.ok(r.status === 200 && /svg/.test(r.headers.get('content-type')) && /sandbox/.test(r.headers.get('content-security-policy') || ''), 'a built-in preview is served as SVG, sandboxed');
   // the photographs and the 3D Salary pictures are built-in pictures too: each is served as a real WebP (never labelled SVG), the bytes are a WebP file, nothing may sniff them into something else
   const photoSlots = (await h.admin('GET', '/admin/art', null, 'ug')).j.slots.filter(x => /\.webp$/.test(x.builtin));
-  h.eq(photoSlots.map(x => x.key).sort().join(','), 'announcement,banner2,banner3,emptybox,giftcode,home,profilebanner,promo,salaryannual,salarymonthly,salarypageannual,salarypagemonthly,salarypageweekly,salaryweekly', 'these places start on the photographs and 3D pictures');
+  h.eq(photoSlots.map(x => x.key).sort().join(','), 'announcement,banner2,banner3,emptybox,emptyteam,giftcode,home,profilebanner,promo,salaryannual,salarymonthly,salarypageannual,salarypagemonthly,salarypageweekly,salaryweekly', 'these places start on the photographs and 3D pictures');
   for (const sl of photoSlots) {
     const pr = await get(sl.builtinUrl), buf = Buffer.from(await pr.arrayBuffer());
     h.ok(pr.status === 200 && pr.headers.get('content-type') === 'image/webp' && buf.slice(0, 4).toString() === 'RIFF' && buf.slice(8, 12).toString() === 'WEBP' && pr.headers.get('x-content-type-options') === 'nosniff', 'the built-in ' + sl.key + ' (' + sl.builtin + ') is served as a real WebP with the right type', [pr.status, pr.headers.get('content-type')]);

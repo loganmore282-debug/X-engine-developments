@@ -4,7 +4,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 function uiBalCard(label){
   const a = STATE.account || {};
-  return '<div class="card-dark on-dark stat-row" style="padding:14px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px"><div><div class="w-label">' + label + '</div><div class="w-amount" style="margin-top:2px"><span data-money data-bind="balance">' + uiMoney(a.walletBalance) + '</span><button data-eye aria-label="Show or hide balance">' + uiIc('eye') + '</button></div></div><span class="tile-ic soft-dark" style="width:44px;height:44px">' + uiIc('wallet') + '</span></div>';
+  return '<div class="card-dark on-dark stat-row" style="padding:14px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px"><div><div class="w-label">' + label + '</div><div class="w-amount" style="margin-top:2px"><span data-money data-bind="balance">' + uiMoney(a.walletBalance) + '</span><button data-eye aria-label="Show or hide balance">' + uiIc('eye') + '</button></div></div><span class="q3 s44" style="--g:60,30,5">' + ic3Img('d-wallet') + '</span></div>';
 }
 function uiFmtInput(el){ const d = String(el.value).replace(/\D/g, ''); const n = d ? Number(d) : 0; el.value = d ? n.toLocaleString('en-US') : '';
   // the quick amounts follow what is typed: only the one that matches stays lit
@@ -51,7 +51,7 @@ uiDefine('deposit', {
   async load(){ await Promise.all([loadSettings(10000), loadAccount(5000), loadProducts(30000)]); },
   reset(){ DEP.method = 'mm'; _usdtIntent = null; },
   render(){
-    const s = uiSet(), min = Number(s.minDeposit) || 0, methods = depMethods(), right = '<a class="icon-btn cream" href="#" onclick="uiGo(\'transactions\');return false;" aria-label="History">' + uiIc('history') + '</a>';
+    const s = uiSet(), min = Number(s.minDeposit) || 0, methods = depMethods(), right = '<a class="icon-btn cream" href="#" onclick="uiGo(\'transactions\');return false;" aria-label="History">' + ic3Glyph('h-history', 'h3 hh') + '</a>';
     if (s.depositAvailable === false) return { head: uiInnerHead('Deposit', right), body: uiEmpty('empty-box', 'Deposits are paused', 'Recharges are not available right now. Please try again later.', '') };
     const manual = s.manualPay === true, presets = uiAmountPresets(min, 1);
     const phone = localDigits((STATE.account || {}).phone) || '';
@@ -210,7 +210,7 @@ uiDefine('withdraw', {
   async load(){ await Promise.all([loadSettings(10000), loadAccount(0), loadBanks(0), loadPinInfo(0)]); },
   render(){
     const s = uiSet(), min = Number(s.minWithdraw) || 0, mult = Math.max(0, Math.floor(Number(s.withdrawMultiple) || 0)), presets = wdPresets(), w = wdWallet();
-    const win = withdrawWindow(s), right = '<a class="icon-btn cream" href="#" onclick="uiGo(\'transactions\');return false;" aria-label="History">' + uiIc('history') + '</a>';
+    const win = withdrawWindow(s), right = '<a class="icon-btn cream" href="#" onclick="uiGo(\'transactions\');return false;" aria-label="History">' + ic3Glyph('h-history', 'h3 hh') + '</a>';
     const { lo, hi } = wdLimits(s);
     const hint = 'Minimum ' + uiMoney(lo) + (mult ? ' · multiples of ' + uiMoney(mult) : '') + (hi > 0 ? ' · maximum ' + uiMoney(hi) : '');
     return { head: uiInnerHead('Withdraw', right), style: 'padding-bottom:110px',
