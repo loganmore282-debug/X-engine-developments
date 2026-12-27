@@ -45,6 +45,9 @@ module.exports = {
         // the libuv thread pool does the password hashing, disk syncs and file work: 4 threads is the default, 16 keeps logins from queueing behind each other
         UV_THREADPOOL_SIZE: '16',
         ...secrets,
+        // The port is set HERE, after the secrets, on purpose (the server's own default is 3000, which another app on this VPS uses).
+        // Change it only with SHIP_PORT=<port> when starting, never in the secrets file.
+        PORT: String(process.env.SHIP_PORT || 3030),
       },
       // A database outage at start-up must not make pm2 give up after a couple of minutes: keep trying, a little slower each time (up to ~15 s apart).
       max_restarts: 200,
