@@ -1,0 +1,5 @@
+# Trading Bot Platform — Project Memory (read this first)
+Status: PLANNING. See PLAN.md for the full plan. Owner's answers so far: market = forex (MT5 broker such as Exness); start money under 100 dollars (if real); runs on the owner's Contabo VPS; Telegram control wanted. Product = a WEBSITE where users register/login, pay (MarzPay mobile money) and connect their MT5 account so the bot trades for them.
+Recommended model (awaiting the owner's confirmation): hosted via a cloud MT5 connector (MetaApi); we never store broker passwords. Stages: 0 decisions, 1 website+payments+admin, 2 honest backtest, 3 demo run >= 4 weeks, 4 tiny real money only with the owner's written OK.
+Reuse the Shule Notes backend patterns (see ../shule-notes/CLAUDE.md): bcrypt auth, MarzPay payments with the pending->paid atomic update, admin panel, live updates, push-to-deploy on the Contabo VPS.
+Owner preferences: wants things done not questions; phone-only; no deploy commands (push deploys; one-time VPS setup command is allowed when unavoidable); secrets only pasted in the admin panel never in chat; no profit promises; tell him plainly what could not be tested.
