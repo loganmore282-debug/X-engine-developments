@@ -84,6 +84,14 @@ let n = 0; const ok = (c, m, x) => { n++; assert.ok(c, m + (x ? ' ' + JSON.strin
     ok(turned > 0 && Math.abs(turned - want) < 3.5, 'the ring turns clockwise at 60 degrees a second', { turned, want });
     ok(lt.s0.every((d, i) => Math.abs(turn(d.a, lt.s1[i].a) - turned) < 1.5) && lt.s2.every((d, i) => turn(lt.s1[i].a, d.a) > 0), 'all 24 lights turn together, and keep turning');
     ok((await pg.locator('.lw-face svg text').allTextContents()).join(',') === '1,2,5,7,10,15,20,25,30,50', 'the ten numbers read 1 2 5 7 10 15 20 25 30 50 clockwise from the top');
+    // ONE size for every figure on the wheel (the owner sent 360 ... 18,011 drawn at 30, 27, 24 and 18): the size the longest figure needs, at most 33
+    const sz = async amts => pg.evaluate(a => { const svg = document.querySelector('.lw-face svg'), keep = svg.innerHTML; svg.innerHTML = lwLabels(a);
+      const t = [...svg.querySelectorAll('text')].map(x => ({ txt: x.textContent, fs: +x.getAttribute('font-size'), w: x.getBBox().width })); svg.innerHTML = keep; return t; }, amts);
+    const own = await sz([360, 720, 1801, 2522, 3602, 5403, 7204, 9006, 10807, 18011]);
+    ok(own.length === 10 && new Set(own.map(t => t.fs)).size === 1, 'the owner\'s ten figures (360 ... 18,011) are all drawn at ONE size', own.map(t => t.fs));
+    ok(own[0].fs >= 24 && own[0].fs <= 33 && Math.max(...own.map(t => t.w)) <= 125, 'that size is readable (24 to 33) and the longest figure (18,011) still fits its section', own.map(t => [t.txt, t.fs, Math.round(t.w)]));
+    const dflt = await sz([1, 2, 5, 7, 10, 15, 20, 25, 30, 50]); ok(dflt.every(t => t.fs === 33), 'the built-in figures keep the size of the recording (33)', dflt.map(t => t.fs));
+    const big = await sz([1000000, 2500000, 5, 5, 5, 5, 5, 5, 5, 5]); ok(new Set(big.map(t => t.fs)).size === 1 && big[0].fs >= 16 && big[0].fs < 33 && Math.max(...big.map(t => t.w)) <= 125, 'seven-digit figures shrink ALL the figures together, still one size and inside the section', big.map(t => [t.fs, Math.round(t.w)]).slice(0, 3));
     ok(/Event rules/.test(await pg.textContent('.lw-tabs')) && /Prize history/.test(await pg.textContent('.lw-tabs')) && /Rules:/.test(await pg.textContent('.lw-rules')), 'tabs and the rules card are there');
     ok(/first package purchase/.test(await pg.textContent('.lw-rules')) && /friend you invite/.test(await pg.textContent('.lw-rules')), 'the rules are the owner\'s two lines');
     const bgOk = await pg.evaluate(() => getComputedStyle(document.getElementById('lwPage')).backgroundImage.includes('/img/wheel-bg.jpg'));

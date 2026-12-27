@@ -5565,11 +5565,15 @@ var _wl = { slices: [], rot: 0, busy: false, spins: 0 };
 var LW_LIGHTS = [[16.02,-121.73],[46.7,-113.25],[74.8,-97.62],[97.38,-74.32],[113.53,-47.15],[121.93,-15.65],[121.91,15.96],[113.63,47.55],[97.69,74.9],[74.88,98.26],[47.46,113.79],[16.2,122.72],[-15.52,122.39],[-46.55,114.79],[-74.37,98.24],[-97.23,76.15],[-113.04,47.88],[-121.63,17.4],[-121.61,-15.26],[-113.41,-45.79],[-97.31,-74.22],[-75.04,-96.58],[-46.87,-113.2],[-16.22,-121.29]];
 function lwLights(){ return LW_LIGHTS.map((p, i) => `<i class="${i % 2 ? 'o' : 'e'}" style="left:${p[0]}px;top:${p[1]}px"></i>`).join(''); }
 function lwLabels(slices){
-  // the numbers sit on the face (r = 288 px from its centre), each turned to its own section; the face picture has none, so they turn with it
-  return slices.map((amt, i) => {
-    const txt = amt > 0 ? numGroup(amt, false) : 'Try again', n = txt.length, fs = n <= 2 ? 33 : n === 3 ? 30 : n === 4 ? 27 : n === 5 ? 24 : 18;
-    return `<g transform="rotate(${i * 36})"><text y="${-288 + fs * 0.36}" text-anchor="middle" font-size="${fs}" font-weight="700" fill="#df524f" font-family="Roboto,system-ui,sans-serif">${esc(txt)}</text></g>`;
-  }).join('');
+  // the numbers sit on the face (r = 288 px from its centre), each turned to its own section; the face picture has none, so they turn with it.
+  // ONE size for all ten (the owner, 2026-12-27: figures of 3 to 6 characters were drawn at 30, 27, 24 and 18, which looked uneven): the size the LONGEST
+  // figure needs to fit its section, never above 33 (the size of the video's "1" ... "50"), never below 16.
+  const txts = slices.map(amt => amt > 0 ? numGroup(amt, false) : 'Try again');
+  const em = t => [...t].reduce((w, c) => w + (c === ',' || c === '.' ? .26 : c === ' ' ? .28 : .56), 0);
+  const fs = Math.max(16, Math.min(33, Math.floor(120 / Math.max(...txts.map(em), 1))));
+  return txts.map((txt, i) =>
+    `<g transform="rotate(${i * 36})"><text y="${-288 + fs * 0.36}" text-anchor="middle" font-size="${fs}" font-weight="700" fill="#df524f" font-family="Roboto,system-ui,sans-serif">${esc(txt)}</text></g>`
+  ).join('');
 }
 window.openWheelPage = async function(){
   const s = STATE.settings || {};
