@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; font-src 'none';
@@ -40,12 +40,18 @@
 /* ── base ── */
 * { box-sizing:border-box; }
 html { -webkit-text-size-adjust:100%; scroll-padding-top:120px; scroll-padding-bottom:140px; }
+html { scrollbar-gutter:stable; }
+html.modal-open { overflow:hidden; }
 html, body { margin:0; background:var(--bg); color:var(--text); font:400 14px/1.5 var(--font); -webkit-font-smoothing:antialiased; }
 button, input, select, textarea { font:inherit; color:inherit; }
 button { cursor:pointer; }
 h1, h2, h3, h4 { margin:0; font-weight:600; letter-spacing:-.005em; }
 p { margin:0; }
 small { font-size:13px; }
+/* any grid with one column must not grow wider than its box because of one long unbroken word (a phone number, a transaction id) */
+label, .card, .who, .sw-copy, .news, .sub-h, .empty, .box, .dlg-h > div, .mini > div { min-width:0; }
+label, .card, .who, .sw-copy, .news, .sub-h { grid-template-columns:minmax(0,1fr); }
+.sub, .hint, .chip, .callout small, .kv dd, .mini, .dlg h3, .sec-t h2, .phead p, .empty p, .toast, .note, .err { overflow-wrap:anywhere; }
 a { color:var(--accent-text); }
 .hide { display:none !important; }
 .muted { color:var(--muted); } .small { font-size:13px; }
@@ -133,10 +139,10 @@ input[type=checkbox]:disabled { opacity:.5; cursor:default; }
 .content { min-width:0; }
 #view { width:100%; max-width:1240px; margin:0 auto; padding:28px var(--pad) 96px; }
 
-.phead { display:grid; grid-template-columns:minmax(0,1fr) auto; grid-template-areas:"h a" "p a"; column-gap:16px; align-items:center; margin-bottom:24px; }
-.phead h1 { grid-area:h; font-size:20px; line-height:28px; }
-.phead p { grid-area:p; margin-top:2px; max-width:80ch; font-size:13px; color:var(--muted); }
-.pacts { grid-area:a; display:flex; align-items:center; gap:8px; }
+.phead { display:flex; flex-wrap:wrap; align-items:center; gap:2px 16px; margin-bottom:24px; }
+.phead h1 { flex:1 1 auto; min-width:0; font-size:20px; line-height:28px; overflow-wrap:anywhere; }
+.phead p { flex:0 0 100%; max-width:none; font-size:13px; color:var(--muted); }
+.pacts { display:flex; align-items:center; gap:8px; margin-left:auto; }
 
 /* ── stat cards ── */
 .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:16px; }
@@ -158,42 +164,39 @@ input[type=checkbox]:disabled { opacity:.5; cursor:default; }
 .st.bad { color:var(--bad-text); } .st.bad i { background:var(--bad); }
 
 /* ── tabs, toolbar, data table ── */
-.tabs { display:flex; gap:4px; margin-bottom:16px; overflow-x:auto; border-bottom:1px solid var(--line); scrollbar-width:none; }
+.tabs { display:flex; gap:4px; margin-bottom:16px; overflow-x:auto; border-bottom:1px solid var(--line); scrollbar-width:none; overscroll-behavior-x:contain; }
 .tabs::-webkit-scrollbar { display:none; }
 .tabs button { flex:none; height:40px; padding:0 12px; margin-bottom:-1px; background:none; border:0; border-bottom:2px solid transparent; color:var(--muted); font-size:14px; font-weight:500; white-space:nowrap; }
 .tabs button:first-child, .jump button:first-child { padding-left:0; }
 .tabs button:hover { color:var(--text); }
 .tabs button.on { color:var(--text); border-bottom-color:var(--accent); }
 .tabs button:focus-visible { outline-offset:-2px; border-radius:var(--r); }
+/* a strip that scrolls sideways fades out on the side that still has more in it */
+.tabs.fade-r { -webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 36px),transparent); mask-image:linear-gradient(90deg,#000 calc(100% - 36px),transparent); }
+.tabs.fade-l { -webkit-mask-image:linear-gradient(270deg,#000 calc(100% - 36px),transparent); mask-image:linear-gradient(270deg,#000 calc(100% - 36px),transparent); }
+.tabs.fade-l.fade-r { -webkit-mask-image:linear-gradient(90deg,transparent,#000 36px,#000 calc(100% - 36px),transparent); mask-image:linear-gradient(90deg,transparent,#000 36px,#000 calc(100% - 36px),transparent); }
 .toolbar { display:flex; gap:8px; margin-bottom:16px; }
-.toolbar .sbox { position:relative; flex:1; max-width:380px; }
+.toolbar .sbox { position:relative; flex:1; min-width:0; max-width:380px; }
 .toolbar .sbox .ic { position:absolute; left:12px; top:50%; transform:translateY(-50%); color:var(--muted); pointer-events:none; }
 .toolbar .sbox input { padding-left:36px; }
 
-.tcard { background:var(--surface); border:1px solid var(--line); border-radius:var(--r-lg); overflow:clip; }
+.tcard { container:card / inline-size; background:var(--surface); border:1px solid var(--line); border-radius:var(--r-lg); overflow:clip; }
 .t { width:100%; border-collapse:separate; border-spacing:0; }
 .t th { position:sticky; top:var(--top); z-index:2; padding:10px 16px; background:var(--raised); box-shadow:inset 0 -1px 0 var(--line); text-align:left; font-size:12px; font-weight:500; color:var(--muted); white-space:nowrap; }
 .t td { padding:12px 16px; border-top:1px solid var(--line); vertical-align:middle; font-size:14px; }
 .t thead + tbody > tr:first-child > td { border-top:0; }
 .t td.num, .t th.num { text-align:right; }
-.t tr.row:hover > td, .t tbody.row:hover td { background:rgba(255,255,255,.02); }
+.t.usr .c-st, .t.usr .c-plan, .t.usr .c-joined { white-space:nowrap; }
+.t tr.row:hover > td { background:rgba(255,255,255,.02); }
 .t tr.clickable { cursor:pointer; }
 .t .who { display:grid; gap:1px; min-width:0; }
 .t .who b { font-weight:500; overflow-wrap:anywhere; }
 .t .sub { font-size:13px; color:var(--muted); }
-.t tbody.row.review tr:first-child td:first-child { box-shadow:inset 2px 0 0 var(--warn); }
-.t tbody.row tr + tr td { border-top:0; padding-top:0; }
-.t tbody.row tr:has(+ tr) td { padding-bottom:10px; }
-.t .c-amt { font-weight:600; white-space:nowrap; }
-.t .c-acts .acts { display:flex; gap:6px; justify-content:flex-end; flex-wrap:wrap; }
-.t .c-acts .btn[data-act=recheck] { order:-1; }
-.t .tx { display:flex; align-items:center; gap:6px; }
-.t .tx code { font-family:var(--mono); font-size:12.5px; color:var(--text-2); }
-.t .bl { display:none; }
-.t .ml { display:none; }
+.t .bl, .t .ml { display:none; }
 .t .chips { display:flex; flex-wrap:wrap; gap:4px 6px; }
-.chip { display:inline-flex; gap:6px; padding:1px 8px; border-radius:4px; background:var(--raised); border:1px solid var(--line); font-size:12.5px; color:var(--text-2); max-width:100%; overflow-wrap:anywhere; }
+.chip { display:inline-flex; flex-wrap:wrap; gap:0 6px; padding:1px 8px; border-radius:4px; background:var(--raised); border:1px solid var(--line); font-size:12.5px; color:var(--text-2); max-width:100%; overflow-wrap:anywhere; }
 .chip .k { color:var(--muted); }
+.chip.mono { font-family:var(--mono); }
 .callout { display:flex; gap:8px; align-items:flex-start; padding:8px 12px; border-radius:var(--r); font-size:13px; line-height:1.45; }
 .callout .ic { margin-top:2px; }
 .callout.warn { background:var(--warn-soft); color:var(--warn-text); }
@@ -201,6 +204,67 @@ input[type=checkbox]:disabled { opacity:.5; cursor:default; }
 .callout.plain { background:var(--raised); color:var(--text-2); }
 .tfoot { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px 16px; border-top:1px solid var(--line); font-size:13px; color:var(--muted); }
 .tfoot .pg { display:flex; gap:8px; }
+
+/* payments: one small grid per payment. The columns depend on how wide the card is, not on the screen:
+   narrow = a compact phone card (the transaction and the note open with a tap), middle = two lines, wide = a real table row */
+.t.pay, .t.pay thead, .t.pay tbody, .t.pay tr, .t.pay th, .t.pay td { display:block; }
+.t.pay tr { display:contents; }
+.t.pay thead { display:none; }
+.t.pay td { padding:0; border:0; min-width:0; }
+.t.pay tbody.row { display:grid; align-items:center; column-gap:12px; row-gap:2px; padding:14px 16px; border-top:1px solid var(--line); grid-template-columns:minmax(0,1fr) fit-content(46%); grid-template-areas:"who amt" "who st" "tx tx" "note note" "acts acts"; }
+.t.pay tbody.row:first-of-type { border-top:0; }
+.t.pay tbody.row.review { box-shadow:inset 2px 0 0 var(--warn); }
+.t.pay tbody.row:hover { background:rgba(255,255,255,.015); }
+.t.pay .c-who { grid-area:who; align-self:start; }
+.t.pay .c-amt { grid-area:amt; text-align:right; font-size:16px; font-weight:600; overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
+.t.pay .c-st { grid-area:st; justify-self:end; }
+.t.pay .c-tx { grid-area:tx; margin-top:10px; }
+.t.pay .c-note { grid-area:note; display:grid; gap:8px; margin-top:8px; }
+.t.pay .c-acts { grid-area:acts; margin-top:12px; }
+.t.pay .acts { display:flex; flex-wrap:wrap; gap:8px; }
+.t.pay .acts .btn { flex:1 1 auto; }
+.t.pay .acts .btn.icon { flex:none; }
+.t.pay .peek { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:1; line-clamp:1; overflow:hidden; margin-top:4px; color:var(--warn-text); }
+.t.pay tbody.row.open .peek { display:none; }
+.t.pay .more .ic { transition:transform .15s; } .t.pay tbody.row.open .more .ic { transform:rotate(180deg); }
+.t.pay .tx { display:flex; align-items:center; justify-content:space-between; gap:6px; padding:6px 6px 6px 12px; border-radius:var(--r); background:var(--sunken); border:1px solid var(--line); }
+.t.pay .tx code { font-family:var(--mono); font-size:12.5px; color:var(--text-2); overflow-wrap:anywhere; }
+.t.pay .tx .btn { flex:none; }
+.t.pay .tx code { flex:1; min-width:0; }
+.t.pay .tx-b { display:flex; gap:6px; flex:none; }
+.t.pay .tx-f { display:none; }
+.t.pay .tx .bl { display:inline; }
+.t.pay .acts .soft .bl { display:inline; }
+@container card (max-width:599px) {
+  .t.pay tbody.row:not(.open) .c-tx, .t.pay tbody.row:not(.open) .c-note, .t.pay tbody.row:not(.open) .btn.soft { display:none; }
+  .t.pay .acts .btn.soft { flex:1 1 100%; width:auto; order:5; }
+  .t.pay tbody.row.open .tx-s { display:none; } .t.pay tbody.row.open .tx-f { display:inline; }
+  .t.pay .tx { align-items:flex-start; } .t.pay .tx code { padding-top:6px; line-height:1.5; }
+  .t.pay .acts .btn.primary, .t.pay .acts .btn.danger { flex:1 1 0; }
+  .t.pay .acts .more { flex:0 0 auto; }
+  .t.pay .acts .more:only-child { flex:1 1 100%; }
+}
+@container card (max-width:479px) { .t.pay .tx .bl { display:none; } .t.pay .tx .btn { width:44px; padding:0; } }
+@container card (min-width:600px) {
+  .t.pay tbody.row { grid-template-columns:minmax(0,1fr) minmax(100px,max-content) minmax(128px,max-content); column-gap:16px; row-gap:6px; grid-template-areas:"who amt st" "tx acts acts" "note note note"; }
+  .t.pay .c-amt { font-size:15px; white-space:nowrap; }
+  .t.pay .c-st { justify-self:start; }
+  .t.pay .c-tx, .t.pay .c-note, .t.pay .c-acts { margin-top:0; }
+  .t.pay .c-tx { align-self:center; }
+  .t.pay .acts { flex-wrap:nowrap; justify-content:flex-end; }
+  .t.pay .acts .btn { flex:none; }
+  .t.pay .more, .t.pay .peek { display:none; }
+  .t.pay .tx { justify-self:start; padding:0; background:none; border:0; }
+  .t.pay .acts .soft .bl, .t.pay .tx .bl { display:none; }
+}
+@media (min-width:1100px) { @container card (min-width:600px) { .t.pay .tx .btn { width:30px; padding:0; } } }
+@container card (min-width:1080px) {
+  .t.pay thead { display:block; }
+  .t.pay thead tr { display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) minmax(96px,max-content) minmax(128px,max-content) minmax(250px,max-content); column-gap:16px; padding:0 16px; background:var(--raised); box-shadow:inset 0 -1px 0 var(--line); position:sticky; top:var(--top); z-index:2; }
+  .t.pay th { position:static; padding:10px 0; background:none; box-shadow:none; }
+  .t.pay tbody.row { grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) minmax(96px,max-content) minmax(128px,max-content) minmax(250px,max-content); grid-template-areas:"who tx amt st acts" "note note note note note"; align-items:center; }
+  .t.pay .c-who { align-self:center; }
+}
 
 .empty { display:grid; justify-items:center; gap:8px; padding:56px 24px; text-align:center; }
 .empty .eico { display:grid; place-items:center; width:40px; height:40px; border-radius:var(--r-lg); background:var(--raised); border:1px solid var(--line); color:var(--muted); }
@@ -236,8 +300,8 @@ input[type=checkbox]:disabled { opacity:.5; cursor:default; }
 .box > .note { padding:10px 12px; margin:16px 0; border-top:1px solid var(--line); border-left:2px solid var(--accent); }
 .box > .note.warn { border-left-color:var(--warn); }
 .box > .note:first-child { margin-top:16px; }
-.fgrid { display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:16px; }
-.fgrid.one { grid-template-columns:1fr; }
+.fgrid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr)); gap:16px; }
+.fgrid.one { grid-template-columns:minmax(0,1fr); }
 .fgrid.three { grid-template-columns:repeat(3,minmax(0,1fr)); }
 .sub-h { display:grid; gap:2px; padding-bottom:0 !important; border-top:1px solid var(--line); }
 .sub-h b { font-size:13px; font-weight:600; } .sub-h span { font-size:13px; color:var(--muted); }
@@ -282,19 +346,21 @@ input[type=checkbox]:disabled { opacity:.5; cursor:default; }
 }
 
 .savebar { position:sticky; bottom:0; z-index:25; margin:32px calc(var(--pad) * -1) -96px; padding:12px var(--pad); background:var(--surface); border-top:1px solid var(--line-2); }
-.savebar .in { display:flex; align-items:center; justify-content:flex-end; gap:12px; max-width:1240px; margin:0 auto; }
-.savebar .txt { flex:1; display:flex; align-items:center; gap:8px; font-size:13px; color:var(--muted); }
-.savebar .txt::before { content:""; width:8px; height:8px; border-radius:50%; background:#5a626d; }
+.savebar .in { display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:8px 12px; max-width:1240px; margin:0 auto; }
+.savebar .txt { flex:1 1 150px; min-width:0; display:flex; align-items:center; gap:8px; font-size:13px; color:var(--muted); }
+.savebar .txt::before { content:""; flex:none; width:8px; height:8px; border-radius:50%; background:#5a626d; }
 .savebar.dirty .txt { color:var(--warn-text); } .savebar.dirty .txt::before { background:var(--warn); }
 
 /* ── dialogs, toasts ── */
-.veil { position:fixed; inset:0; z-index:60; display:flex; align-items:center; justify-content:center; padding:16px; background:rgba(4,5,7,.72); animation:fade .15s; }
-.dlg { width:100%; max-width:440px; max-height:calc(100dvh - 32px); overflow:auto; padding:24px; background:var(--surface); border:1px solid var(--line-2); border-radius:10px; box-shadow:0 24px 64px rgba(0,0,0,.55); animation:pop .18s ease-out; }
+.veil { position:fixed; inset:0; z-index:60; display:flex; align-items:center; justify-content:center; padding:16px; background:rgba(4,5,7,.72); animation:fade .15s; overscroll-behavior:contain; }
+.dlg { width:100%; max-width:440px; max-height:calc(100dvh - 32px); overflow:auto; overscroll-behavior:contain; padding:24px; background:var(--surface); border:1px solid var(--line-2); border-radius:10px; box-shadow:0 24px 64px rgba(0,0,0,.55); animation:pop .18s ease-out; }
 .dlg.wide { max-width:560px; }
 .dlg h3 { font-size:16px; line-height:24px; }
 .dlg > p { margin-top:8px; font-size:14px; color:var(--text-2); }
 .dlg .dlg-acts { display:flex; justify-content:flex-end; gap:8px; margin-top:24px; }
 .dlg-h { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; margin-bottom:16px; }
+.dlg-h > div { flex:1; } .dlg-h .btn { flex:none; margin:-6px -10px 0 0; }
+.dlg:focus { outline:0; }
 .dlg-h .sub { font-size:13px; color:var(--muted); }
 .dlg h4 { margin:24px 0 4px; font-size:13px; color:var(--muted); font-weight:500; }
 .kv { display:grid; grid-template-columns:112px minmax(0,1fr); gap:10px 16px; margin:0; font-size:14px; padding:12px 0; border-top:1px solid var(--line); border-bottom:1px solid var(--line); }
@@ -309,6 +375,7 @@ input[type=checkbox]:disabled { opacity:.5; cursor:default; }
 .pw { margin-top:12px; padding:12px 16px; border-radius:var(--r); background:var(--sunken); border:1px solid var(--line-2); font-family:var(--mono); font-size:20px; letter-spacing:.02em; word-break:break-all; user-select:all; }
 
 #toasts { position:fixed; z-index:80; top:16px; right:16px; display:grid; gap:8px; width:min(360px,calc(100vw - 32px)); pointer-events:none; }
+#toasts .toast { pointer-events:auto; cursor:pointer; }
 .toast { display:flex; align-items:flex-start; gap:10px; padding:8px 14px; background:var(--raised); border:1px solid var(--line-2); border-radius:var(--r-lg); box-shadow:0 8px 24px rgba(0,0,0,.45); font-size:14px; animation:drop .2s ease-out; }
 .toast::before { content:""; flex:none; width:8px; height:8px; margin-top:7px; border-radius:50%; background:var(--ok); }
 .toast.bad::before { background:var(--bad); }
@@ -329,63 +396,123 @@ input[type=checkbox]:disabled { opacity:.5; cursor:default; }
   *, *::before, *::after { animation:none !important; transition:none !important; scroll-behavior:auto !important; }
 }
 
-/* ── narrow screens: bottom tab bar, compact top bar, stacked rows ── */
+/* ── connection bar: shown while the live stream is down ── */
+.connbar { position:sticky; top:var(--top); z-index:30; display:flex; align-items:center; gap:12px; padding:8px var(--pad); background:#2a2314; border-bottom:1px solid rgba(217,161,59,.45); color:var(--warn-text); font-size:13px; line-height:1.4; }
+.connbar i { flex:none; width:8px; height:8px; border-radius:50%; background:var(--warn); animation:pulse 1.2s ease-in-out infinite; }
+.connbar span { flex:1; min-width:0; }
+.connbar .btn { flex:none; color:var(--warn-text); border-color:rgba(217,161,59,.5); background:transparent; }
+.connbar .btn:hover { background:var(--warn-soft); border-color:var(--warn); }
+@keyframes pulse { 50% { opacity:.35; } }
+.live.down { color:var(--warn-text); } .live.down i { background:var(--warn); animation:pulse 1.2s ease-in-out infinite; }
+.nav-icons .nav .tab .t { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+.spin .ic { animation:spin .8s linear infinite; } @keyframes spin { to { transform:rotate(360deg); } }
+.kstate { margin-left:8px; vertical-align:baseline; }
+.wfield { display:grid; gap:6px; min-width:0; grid-template-columns:minmax(0,1fr); }
+.wfield > label { font-size:13px; font-weight:500; color:var(--text-2); }
+.inrow { display:flex; gap:8px; align-items:center; }
+.inrow input { flex:1; min-width:0; }
+.inrow .btn.icon { width:36px; height:36px; flex:none; }
+.dlg .dlg-acts { position:sticky; bottom:0; padding-top:12px; background:var(--surface); }
+
+/* ── anything narrower than the desktop layout (phones and tablets): bigger touch targets, one-column settings ── */
 @media (max-width:1099px) {
+  :root { --pad:24px; }
+  .sect { grid-template-columns:minmax(0,1fr); gap:12px; padding:20px 0; }
+  .box { padding:4px 16px; }
+  .jump { top:var(--top); margin-left:calc(var(--pad) * -1); margin-right:calc(var(--pad) * -1); padding:8px var(--pad) 0; }
+  .group { scroll-margin-top:calc(var(--top) + 64px); }
+
+  /* touch targets */
+  .btn, .btn.sm { height:auto; min-height:44px; padding:10px 16px; font-size:14px; line-height:1.25; } .btn.icon, .btn.sm.icon { width:44px; height:44px; padding:0; }
+  .tabs button, .jump button { height:44px; min-width:44px; }
+  input:not([type=checkbox]), select { min-height:44px; font-size:16px; } textarea { font-size:16px; }
+  .edrow .btn.icon { width:44px; height:44px; } .edrow .switch { min-height:44px; }
+  .toolbar .sbox { max-width:none; }
+  .inrow .btn.icon { width:44px; height:44px; }
+
+  .dlg .btn { white-space:normal; }
+  .danger-zone .acts { width:100%; } .danger-zone .acts .btn { flex:1; }
+  .dlg .group-a .btn { flex:1 1 calc(50% - 4px); } .dlg .group-a .btn.primary { flex-basis:100%; }
+  .card b { font-size:24px; line-height:30px; }
+  .card { padding:14px; }
+}
+@media (max-width:899px) {
+  .cards { grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+  .sk-cards { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+
+/* ── phones: compact top bar, bottom tab bar, bottom-sheet dialogs ── */
+@media (max-width:767px) {
   :root { --top:calc(56px + var(--sat)); --pad:16px; }
   .shell { display:block; }
   .side { position:fixed; z-index:40; top:0; left:0; right:0; height:var(--top); padding:var(--sat) 16px 0; flex-direction:row; align-items:center; justify-content:space-between; gap:8px; border-right:0; border-bottom:1px solid var(--line); }
   .brand { padding:0; } .brand .b-name small { display:none; }
   .side-foot { display:flex; align-items:center; gap:0; padding:0; border:0; }
-  .live { padding:0 4px 0 0; }
+  .live { padding:0 4px 0 0; } .live .ln { display:none; }
   .signout { width:44px; height:44px; padding:0; justify-content:center; } .signout .t { display:none; }
   .signout .ic { width:20px; height:20px; }
   .nav { position:fixed; z-index:40; left:0; right:0; bottom:0; height:calc(var(--nav-h) + var(--sab)); padding:0 4px var(--sab); flex-direction:row; gap:0; background:var(--surface); border-top:1px solid var(--line); }
-  .tab { flex:1; flex-direction:column; justify-content:center; gap:3px; height:auto; min-height:44px; padding:6px 2px; font-size:12px; text-align:center; border-radius:0; background:none !important; color:var(--muted); }
+  .tab { flex:1; min-width:0; flex-direction:column; justify-content:center; gap:3px; height:auto; min-height:44px; padding:6px 2px; font-size:12px; text-align:center; border-radius:0; background:none !important; color:var(--muted); }
   .tab .t { flex:none; line-height:1.2; }
   .tab .ic { width:20px; height:20px; }
   .tab.on { color:var(--text); } .tab.on::before { left:20%; right:20%; top:-1px; bottom:auto; width:auto; height:2px; border-radius:0 0 2px 2px; }
   .tab .count { position:absolute; top:3px; left:calc(50% + 4px); min-width:18px; padding:0 5px; font-size:12px; line-height:18px; }
   #view { padding:20px var(--pad) calc(var(--nav-h) + var(--sab) + 32px); padding-top:calc(var(--top) + 20px); max-width:760px; }
-  .phead { margin-bottom:20px; grid-template-areas:"h a" "p p"; row-gap:4px; }
+  .connbar { margin-top:var(--top); } .offline #view { padding-top:20px; }
+  .phead { margin-bottom:20px; }
   .pacts .btn.rf { width:44px; padding:0; } .pacts .btn .al { display:none; }
   .savebar { bottom:calc(var(--nav-h) + var(--sab)); margin-bottom:0; }
   .savebar .in { gap:8px; }
-  .savebar .txt { font-size:13px; }
-  .sect { grid-template-columns:minmax(0,1fr); gap:12px; padding:20px 0; }
-  .box { padding:4px 16px; }
-  .jump { top:var(--top); margin-left:calc(var(--pad) * -1); margin-right:calc(var(--pad) * -1); padding:8px var(--pad) 0; }
   #toasts { top:calc(var(--top) + 8px); right:16px; left:16px; width:auto; }
+  /* while a field is being typed in, the keyboard needs the room: the tab bar steps aside */
+  .typing .nav { display:none; } .typing .savebar { bottom:0; } .typing #view { padding-bottom:24px; }
 
-  /* touch targets */
-  .btn, .btn.sm { height:44px; padding:0 16px; font-size:14px; } .btn.icon { width:44px; }
-  .tabs button, .jump button { height:44px; }
-  input:not([type=checkbox]), select { min-height:44px; font-size:16px; } textarea { font-size:16px; }
-  .edrow .btn.icon { height:44px; } .edrow .switch { min-height:44px; }
-  .t .bl { display:inline; }
-  .toolbar .sbox { max-width:none; }
+  .dlg { max-width:none; }
+  .veil { align-items:flex-end; padding:0; }
+  .dlg { max-height:90dvh; border-radius:14px 14px 0 0; border-bottom:0; padding:12px 20px calc(20px + var(--sab)); animation:sheet .22s ease-out; }
+  .dlg::before { content:""; display:block; width:36px; height:4px; margin:0 auto 16px; border-radius:2px; background:var(--line-2); }
+  .dlg .dlg-acts { flex-direction:column-reverse; padding-bottom:var(--sab); }
+  .dlg .dlg-acts .btn { width:100%; }
+}
+@media (max-width:767px) and (max-height:520px) { .dlg .dlg-acts { flex-direction:row; } .dlg .dlg-acts .btn { width:auto; flex:1; } .dlg::before { margin-bottom:8px; } }
 
-  /* data tables become stacked rows */
-  .t thead { display:none; }
-  .t, .t tbody, .t tr, .t td { display:block; }
-  .t td { padding:0; border:0 !important; }
-  .t tr.row, .t tbody.row tr { padding:0; }
-  .t tr.row:hover > td, .t tbody.row:hover td { background:none; }
+/* ── tablets and phones turned sideways: a slim left rail instead of the bottom bar; real tables ── */
+@media (min-width:768px) and (max-width:1099px) {
+  :root { --side-w:84px; --top:0px; --pad:24px; }
+  .side { padding:12px 6px; gap:12px; overflow-y:auto; scrollbar-width:none; }
+  .side::-webkit-scrollbar { display:none; }
+  .brand { justify-content:center; padding:4px 0; } .brand .b-name { display:none; }
+  .nav { gap:4px; }
+  .tab { min-width:0; flex-direction:column; justify-content:center; gap:4px; height:auto; min-height:56px; padding:8px 2px; font-size:12px; text-align:center; }
+  .tab .t { flex:none; line-height:1.2; }
+  .tab .ic { width:20px; height:20px; }
+  .tab.on::before { left:-6px; }
+  .tab .count { position:absolute; top:3px; left:calc(50% + 6px); min-width:18px; padding:0 5px; font-size:12px; line-height:18px; }
+  .side-foot { align-items:stretch; }
+  .live { flex-direction:column; gap:4px; padding:6px 0; font-size:12px; text-align:center; } .live .ln { display:none; }
+  .signout { justify-content:center; min-height:44px; padding:0; } .signout .t { display:none; } .signout .ic { width:20px; height:20px; }
+  #view { padding:24px var(--pad) 96px; max-width:1100px; }
+  .phead .btn.rf { width:auto; }
+}
+@media (min-width:768px) and (max-width:1099px) and (max-height:520px) {
+  .side { padding:6px; gap:4px; }
+  .brand { display:none; }
+  .nav { gap:2px; }
+  .tab { min-height:44px; padding:2px; gap:1px; }
+  .live { padding:0; flex-direction:row; justify-content:center; }
+  .signout { min-height:44px; }
+  #view { padding-top:16px; }
+}
+
+/* ── tables that become stacked rows when their card is narrow (phones) ── */
+@container card (max-width:599px) {
+  .t.usr thead, .t.act thead { display:none; }
+  .t.usr, .t.usr tbody, .t.usr tr, .t.usr td, .t.act, .t.act tbody, .t.act tr, .t.act td { display:block; }
+  .t.usr td, .t.act td { padding:0; border:0 !important; }
+  .t.usr tr.row, .t.act tr.row { padding:16px; border-top:1px solid var(--line); }
+  .t.usr tr.row:first-child, .t.act tr.row:first-child { border-top:0; }
+  .t.usr tr.row:hover > td, .t.act tr.row:hover > td { background:none; }
   .t .ml { display:inline; color:var(--muted); }
-  .t tbody.row, .t tr.row { border-top:1px solid var(--line); padding:16px; }
-  .t tbody:first-of-type.row, .t tr.row:first-child { border-top:0; }
-  .t tbody.row tr + tr td, .t tbody.row tr:has(+ tr) td { padding:0; }
-  .t tbody.row.review { box-shadow:inset 2px 0 0 var(--warn); }
-  .t tbody.row.review tr:first-child td:first-child { box-shadow:none; }
-
-  .t.pay tbody.row { display:grid; grid-template-columns:minmax(0,1fr) auto; grid-template-areas:"who amt" "who st" "tx tx" "note note" "acts acts"; gap:4px 12px; }
-  .t.pay tr.pr-main, .t.pay tr.pr-note { display:contents; }
-  .t.pay .c-who { grid-area:who; } .t.pay .c-amt { grid-area:amt; text-align:right; font-size:16px; } .t.pay .c-st { grid-area:st; justify-self:end; } .t.pay .c-tx { grid-area:tx; margin-top:8px; } .t.pay .c-tx.none { display:none; }
-  .t.pay tr.pr-note td { grid-area:note; display:grid; gap:8px; margin-top:8px; }
-  .t.pay .c-acts { grid-area:acts; margin-top:12px; }
-  .t.pay .c-acts .acts { justify-content:stretch; } .t.pay .c-acts .btn { flex:1 1 calc(50% - 6px); order:0 !important; }
-  .t.pay .c-acts .btn[data-act=recheck] { flex-basis:100%; } .t.pay .c-acts .btn:only-child { flex-basis:100%; }
-  .t.pay .tx { justify-content:space-between; padding:6px 6px 6px 12px; border-radius:var(--r); background:var(--sunken); border:1px solid var(--line); }
-  .t.pay .tx .btn { flex:none !important; width:auto; padding:0 12px; }
 
   .t.usr tr.row { display:grid; grid-template-columns:minmax(0,1fr) auto auto; grid-template-areas:"who st open" "joined joined open" "plan plan open"; gap:2px 8px; align-items:center; }
   .t.usr .c-plan.none { display:none; }
@@ -394,22 +521,8 @@ input[type=checkbox]:disabled { opacity:.5; cursor:default; }
 
   .t.act tr.row { display:grid; grid-template-columns:minmax(0,1fr) auto; grid-template-areas:"what when" "detail detail"; gap:6px 12px; }
   .t.act .c-what { grid-area:what; font-weight:500; overflow-wrap:anywhere; } .t.act .c-when { grid-area:when; font-size:13px; color:var(--muted); } .t.act .c-detail { grid-area:detail; }
-
-  .dlg { max-width:none; }
-  .veil { align-items:flex-end; padding:0; }
-  .dlg { max-height:90dvh; border-radius:14px 14px 0 0; border-bottom:0; padding:12px 20px calc(20px + var(--sab)); animation:sheet .22s ease-out; }
-  .dlg::before { content:""; display:block; width:36px; height:4px; margin:0 auto 16px; border-radius:2px; background:var(--line-2); }
-  .dlg .dlg-acts { flex-direction:column-reverse; }
-  .dlg .dlg-acts .btn { width:100%; }
-  .dlg .group-a .btn { flex:1 1 calc(50% - 4px); } .dlg .group-a .btn.primary { flex-basis:100%; }
-  .danger-zone .acts { width:100%; } .danger-zone .acts .btn { flex:1; }
-  .card b { font-size:24px; line-height:30px; }
-  .cards { grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
-  .sk-cards { grid-template-columns:repeat(2,minmax(0,1fr)); }
-  .card { padding:14px; }
 }
 @media (max-width:420px) { .fgrid.three { grid-template-columns:1fr; } }
-@media (max-width:480px) { .t.pay .tx .bl { display:none; } .t.pay .tx .btn { width:44px; padding:0; } }
 </style>
 </head>
 <body>
@@ -435,20 +548,20 @@ input[type=checkbox]:disabled { opacity:.5; cursor:default; }
     <div class="brand"><svg width="28" height="28" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#171B21" stroke="#2F3640" stroke-width="2"/><rect x="15" y="22" width="9" height="22" rx="2" fill="#3DA9C9"/><rect x="27.5" y="14" width="9" height="26" rx="2" fill="#58B9D6"/><rect x="40" y="24" width="9" height="16" rx="2" fill="#3DA9C9"/></svg><span class="b-name">Pip Pilot<small>Admin</small></span></div>
     <nav class="nav" aria-label="Sections">
       <button class="tab on" data-tab="dash" aria-current="page"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg><span class="t">Dashboard</span></button>
-      <button class="tab" data-tab="pay"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/></svg><span class="t">Payments</span><span class="count hide" id="payBadge">0</span></button>
+      <button class="tab" data-tab="pay"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/></svg><span class="t">Payments</span><span class="count hide" id="payBadge" title="Payments that need a look">0</span></button>
       <button class="tab" data-tab="users"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.3c2.2.7 3.5 2.6 3.5 5.7"/></svg><span class="t">Users</span></button>
       <button class="tab" data-tab="settings"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg><span class="t">Settings</span></button>
       <button class="tab" data-tab="activity"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg><span class="t">Activity</span></button>
     </nav>
     <div class="side-foot">
-      <div class="live" id="liveBox" title="Updates arrive the moment they happen"><i id="liveDot"></i><span id="liveTxt">Connecting…</span></div>
+      <div class="live" id="liveBox" title="Updates arrive the moment they happen"><i id="liveDot"></i><span id="liveTxt">Connecting…</span><span class="ln" id="liveOn"></span></div>
       <button class="tab signout" id="logout" aria-label="Sign out"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg><span class="t">Sign out</span></button>
     </div>
   </aside>
-  <div class="content"><main id="view" aria-live="polite"></main></div>
+  <div class="content"><div class="connbar hide" id="connBar" role="status"><i aria-hidden="true"></i><span id="connTxt">Connection to the server lost. Retrying…</span><button class="btn sm" type="button" id="connNow">Try now</button></div><main id="view" tabindex="-1"></main></div>
 </div>
 <div id="layer"></div>
-<div id="toasts" role="status" aria-live="polite"></div>
+<div id="toasts" role="status" aria-live="polite" aria-atomic="false"></div>
 
 <script>
 'use strict';
@@ -457,7 +570,10 @@ const API = (
 ).replace(/\/+$/, '');
 let token = null; try { token = sessionStorage.getItem('tb_admin'); } catch (e) { /* private mode */ }
 const $ = (s, r = document) => r.querySelector(s);
-const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// Text that comes from users is shown as plain text only. Invisible "flip the text direction" characters are dropped, so a name can never reorder what is around it.
+const clean = (v) => String(v == null ? '' : v).replace(/[\u202A-\u202E\u2066-\u2069]/g, '');
+const esc = (v) => clean(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const bdi = (v) => '<bdi>' + esc(v) + '</bdi>';   // a name written right-to-left stays inside its own box
 const money = (n, cur) => (cur === 'USD' ? '$' + Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : 'UGX ' + Number(n || 0).toLocaleString('en-US'));
 const when = (iso) => (iso ? new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '–');
 const day = (iso) => (iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '–');
@@ -473,6 +589,7 @@ const PATH = {
   x: '<path d="M6 6l12 12M18 6L6 18"/>',
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   chev: '<path d="M9 6l6 6-6 6"/>',
+  down: '<path d="M6 9l6 6 6-6"/>',
   alert: '<path d="M12 4 2.5 20h19L12 4z"/><path d="M12 10v4.5M12 17.5v.01"/>',
   inbox: '<path d="M3 13l3-8h12l3 8v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-6z"/><path d="M3 13h5l1 3h6l1-3h5"/>',
   users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/>',
@@ -480,20 +597,55 @@ const PATH = {
 };
 const ic = (n) => '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">' + PATH[n] + '</svg>';
 
+const NET_MSG = 'Cannot reach the server. Check your internet connection and try again.';
 async function call(path, body) {
-  const res = await fetch(API + path, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) }, body: JSON.stringify(body || {}) });
-  let data = null; try { data = await res.json(); } catch (e) { /* not json */ }
-  if (res.status === 401 && path !== '/admin/login') { signedOut('Please sign in again.'); throw new Error('Signed out'); }
-  if (!res.ok || (data && data.status === 'error')) { const err = new Error((data && data.message) || 'Something went wrong'); err.data = data; throw err; }
+  const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), 30000);
+  let res, data = null;
+  try {
+    res = await fetch(API + path, { method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) }, body: JSON.stringify(body || {}) });
+    try { data = await res.json(); } catch (e) { /* not json */ }
+  } catch (e) {
+    const err = new Error(ctl.signal.aborted ? 'The server took too long to answer. Refresh the page to see whether your last action went through.' : NET_MSG); err.network = true; throw err;
+  } finally { clearTimeout(timer); }
+  if (res.status === 401 && path !== '/admin/login') { signedOut('Your session ended. Please sign in again.'); throw new Error('Signed out'); }
+  if (!res.ok || (data && data.status === 'error')) {
+    const err = new Error((data && data.message) || (res.status === 429 ? 'Too many tries. Wait a minute and try again.' : res.status >= 500 ? 'The server had a problem (error ' + res.status + '). Try again in a moment.' : 'Something went wrong')); err.data = data; throw err;
+  }
   return data;
 }
-function toast(msg, bad) { const t = document.createElement('div'); t.className = 'toast' + (bad ? ' bad' : ''); t.textContent = msg; const box = $('#toasts'); while (box.children.length >= 2) box.firstChild.remove(); box.appendChild(t); setTimeout(() => t.remove(), bad ? 4000 : 2600); }
+function toast(msg, bad) {
+  const text = clean(msg); const box = $('#toasts');
+  const same = [...box.children].find((t) => t.textContent === text);   // the same message twice: keep one, restart its timer
+  if (same) { clearTimeout(same._t); same._t = setTimeout(() => same.remove(), 3000); return; }
+  const t = document.createElement('div'); t.className = 'toast' + (bad ? ' bad' : ''); t.textContent = text; if (bad) t.setAttribute('role', 'alert');
+  t.onclick = () => t.remove();
+  while (box.children.length >= 3) box.firstChild.remove();
+  box.appendChild(t); t._t = setTimeout(() => t.remove(), Math.min(9000, (bad ? 4000 : 2600) + text.length * 30));
+}
 const toastErr = (e) => { if (e.message !== 'Signed out') toast(e.message, true); };
+
+// Runs a job once at a time per key, so a second tap (or double-click) on the same button cannot send the same request twice.
+const busy = new Set();
+async function once(key, job) { if (busy.has(key)) return; busy.add(key); try { return await job(); } finally { busy.delete(key); } }
+
+let modalSeq = 0;
+function syncLayer() {
+  const open = $('#layer').children.length > 0;
+  document.documentElement.classList.toggle('modal-open', open);
+  const app = $('#app'); if (open) app.setAttribute('inert', ''); else app.removeAttribute('inert');
+  if (!open) flushSoft();
+}
 function modal(html, onMount, onDismiss) {
-  const v = document.createElement('div'); v.className = 'veil'; v.innerHTML = '<div class="dlg" role="dialog" aria-modal="true">' + html + '</div>';
+  const prev = document.activeElement; const id = 'dlgT' + (++modalSeq);
+  const v = document.createElement('div'); v.className = 'veil'; v.innerHTML = '<div class="dlg" role="dialog" aria-modal="true" aria-labelledby="' + id + '" tabindex="-1">' + html + '</div>';
+  const h = $('h3', v); if (h) h.id = id;
+  const rm = v.remove.bind(v);
+  v.remove = () => { rm(); syncLayer(); if (prev && prev.isConnected && prev.focus && !$('#layer').children.length) prev.focus({ preventScroll: true }); };
   v._dismiss = () => { v.remove(); if (onDismiss) onDismiss(); };
   v.addEventListener('click', (e) => { if (e.target === v) v._dismiss(); });
-  $('#layer').appendChild(v); if (onMount) onMount(v); return v;
+  $('#layer').appendChild(v); syncLayer();
+  $('.dlg', v).focus({ preventScroll: true });
+  if (onMount) onMount(v); return v;
 }
 document.addEventListener('keydown', (e) => {
   const top = $('#layer').lastElementChild; if (!top) return;
@@ -501,7 +653,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Tab') {   // keep keyboard focus inside the open dialog
     const f = [...top.querySelectorAll('button, input, select, textarea, a[href]')].filter((x) => !x.disabled && x.offsetParent !== null); if (!f.length) return;
     const first = f[0], last = f[f.length - 1];
-    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); } else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); } else if (!top.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
+    if (e.shiftKey && (document.activeElement === first || document.activeElement === $('.dlg', top))) { e.preventDefault(); last.focus(); } else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); } else if (!top.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
   }
 });
 function confirmBox(title, text, yes, danger) {
@@ -511,13 +663,16 @@ function confirmBox(title, text, yes, danger) {
     $(danger ? '[data-n]' : '[data-y]', v).focus();
   });
 }
-async function copyText(t) { try { await navigator.clipboard.writeText(t); toast('Copied'); } catch (e) { toast('Could not copy', true); } }
+async function copyText(t) {
+  try { await navigator.clipboard.writeText(t); toast('Copied'); return; } catch (e) { /* older phones, or a page that is not https: use the old way */ }
+  try { const ta = document.createElement('textarea'); ta.value = t; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0'; document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0, t.length); const ok = document.execCommand('copy'); ta.remove(); toast(ok ? 'Copied' : 'Could not copy', !ok); } catch (e) { toast('Could not copy', true); }
+}
 
 /* small view helpers */
 const head = (title, desc, acts) => '<header class="phead"><h1>' + esc(title) + '</h1>' + (acts ? '<div class="pacts">' + acts + '</div>' : '') + (desc ? '<p>' + esc(desc) + '</p>' : '') + '</header>';
 const REFRESH = '<button class="btn rf" id="refresh" aria-label="Refresh">' + ic('refresh') + '<span class="al">Refresh</span></button>';
 const badge = (tone, text) => '<span class="st ' + tone + '"><i></i>' + esc(text) + '</span>';
-const empty = (icon, title, text) => '<div class="empty"><span class="eico">' + ic(icon) + '</span><b>' + esc(title) + '</b>' + (text ? '<p>' + esc(text) + '</p>' : '') + '</div>';
+const empty = (icon, title, text, action) => '<div class="empty"><span class="eico">' + ic(icon) + '</span><b>' + esc(title) + '</b>' + (text ? '<p>' + esc(text) + '</p>' : '') + (action || '') + '</div>';
 const PAY_TONE = { paid: 'ok', pending: 'warn', confirming: 'warn', review: 'warn', failed: 'bad', expired: 'bad' };
 const PAY_TEXT = { paid: 'Paid', pending: 'Waiting', confirming: 'Confirming', review: 'Needs a look', failed: 'Failed', expired: 'Expired' };
 const payBadge = (k) => badge(PAY_TONE[k] || '', PAY_TEXT[k] || k);
@@ -526,75 +681,154 @@ function skeleton(kind) {
   const cards = '<div class="sk-cards">' + Array.from({ length: 4 }, () => '<div class="sk-card"><span class="sk"></span><span class="sk"></span></div>').join('') + '</div>';
   return '<div class="phead"><div><div class="sk sk-t"></div><div class="sk sk-d"></div></div></div>' + (kind === 'dash' ? cards + rows(4) : kind === 'settings' ? rows(3) + '<div style="height:16px"></div>' + rows(3) : rows(6));
 }
+function errorBox(v, e) {
+  v.innerHTML = '<div class="empty"><span class="eico">' + ic('alert') + '</span><b>' + esc(e.network ? 'No connection' : 'This page could not load') + '</b><p>' + esc(e.message) + '</p><button class="btn primary" id="retry" type="button">Try again</button></div>';
+  $('#retry', v).onclick = () => render();
+}
 
 /* ── sign in / out ── */
 function showLogin(msg) { $('#app').classList.add('hide'); $('#login').classList.remove('hide'); $('#loginErr').textContent = msg || ''; }
-function signedOut(msg) { stopLive(); token = null; dirty = false; try { sessionStorage.removeItem('tb_admin'); } catch (e) { /* */ } showLogin(msg); }
+function signedOut(msg) {
+  stopLive(); token = null; dirty = false; busy.clear(); clearTimeout(softTimer); clearTimeout(badgeTimer); viewSeq += 1;
+  try { sessionStorage.removeItem('tb_admin'); } catch (e) { /* */ }
+  $('#layer').innerHTML = ''; $('#toasts').innerHTML = ''; $('#view').innerHTML = ''; syncLayer();   // nothing from the panel stays on screen behind the sign-in
+  $('#connBar').classList.add('hide'); $('#app').classList.remove('offline'); setBadge(0);
+  showLogin(msg);
+}
 $('#loginForm').addEventListener('submit', async (e) => {
   e.preventDefault(); $('#loginErr').textContent = ''; $('#loginBtn').disabled = true;
   try {
     const r = await call('/admin/login', { key: $('#key').value, code: $('#code').value });
     token = r.token; try { sessionStorage.setItem('tb_admin', token); } catch (e2) { /* */ }
-    $('#key').value = ''; start();
-  } catch (err) { if (err.data && err.data.needCode) $('#codeRow').classList.remove('hide'); $('#loginErr').textContent = err.message; } finally { $('#loginBtn').disabled = false; }
+    $('#key').value = ''; $('#code').value = ''; start();
+  } catch (err) { if (err.data && err.data.needCode) { $('#codeRow').classList.remove('hide'); $('#code').focus(); } $('#loginErr').textContent = err.message; } finally { $('#loginBtn').disabled = false; }
 });
-$('#logout').onclick = async () => { try { await call('/admin/logout'); } catch (e) { /* */ } signedOut(''); };
+$('#logout').onclick = async () => {
+  if (dirty && tab === 'settings' && !(await confirmBox('Sign out without saving?', 'You have unsaved changes in Settings. They will be lost.', 'Sign out', true))) return;
+  try { await call('/admin/logout'); } catch (e) { /* */ } signedOut('');
+};
+window.addEventListener('beforeunload', (e) => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
 
 /* ── tabs ── */
 let tab = 'dash', dirty = false;
+const VIEWS = {};   // filled in below: dash, pay, users, settings, activity
+function goTab(name) { const b = document.querySelector('.side .tab[data-tab=' + name + ']'); if (b) b.click(); }
 document.querySelectorAll('.side .tab[data-tab]').forEach((b) => { b.onclick = async () => {
-  if (dirty && tab === 'settings' && !(await confirmBox('Leave without saving?', 'You have unsaved changes in Settings. They will be lost.', 'Leave', true))) return;
+  if (dirty && tab === 'settings' && b.dataset.tab !== 'settings' && !(await confirmBox('Leave without saving?', 'You have unsaved changes in Settings. They will be lost.', 'Leave', true))) return;
   dirty = false; tab = b.dataset.tab;
   document.querySelectorAll('.side .tab[data-tab]').forEach((x) => { x.classList.toggle('on', x === b); if (x === b) x.setAttribute('aria-current', 'page'); else x.removeAttribute('aria-current'); });
   window.scrollTo(0, 0); render();
 }; });
 async function start() {
-  try { await call('/admin/check-key'); } catch (e) { return showLogin(''); }
-  $('#login').classList.add('hide'); $('#app').classList.remove('hide'); render(); refreshBadge(); startLive();
+  try { await call('/admin/check-key'); } catch (e) { return showLogin(e.network ? e.message : ''); }
+  $('#login').classList.add('hide'); $('#app').classList.remove('hide'); render(); syncBadge(); startLive(); fitNav();
 }
-async function refreshBadge() {
-  try { const r = await call('/admin/payments/list', { status: 'pending', pageSize: 100 }); const n = r.payments.filter((p) => p.method === 'crypto' && (p.verifyNote || p.txid)).length + 0; const b = $('#payBadge'); b.textContent = n; b.classList.toggle('hide', !n); } catch (e) { /* */ }
+
+/* the number on the Payments tab: payments that wait for a person. The server cannot filter on it, so we read the waiting ones and count here. */
+const isReview = (p) => p.method === 'crypto' && p.needsReview === true && (p.status === 'pending' || p.status === 'confirming');
+async function loadReview(q) {
+  const out = []; let capped = false;
+  for (const [status, maxPages] of [['pending', 4], ['confirming', 2]]) {
+    for (let page = 1; page <= maxPages; page += 1) {
+      const r = await call('/admin/payments/list', { status, pageSize: 100, page, q: q || '' });
+      out.push(...r.payments);
+      if (r.page * r.pageSize >= r.total) break;
+      if (page === maxPages) capped = true;
+    }
+  }
+  return { rows: out.filter(isReview).sort((x, y) => new Date(y.createdAt) - new Date(x.createdAt)), capped };
 }
-function render() { const v = $('#view'); v.innerHTML = skeleton(tab); ({ dash, pay, users, settings, activity }[tab])(v).catch((e) => { if (e.message !== 'Signed out') v.innerHTML = '<div class="note bad">' + esc(e.message) + '</div>'; }); }
+let reviewN = 0, badgeSeq = 0, badgeTimer = null;
+function setBadge(n, capped) {
+  reviewN = n; const b = $('#payBadge'); b.innerHTML = esc(capped ? n + '+' : n > 99 ? '99+' : n) + '<span class="sr"> payments need a look</span>'; b.classList.toggle('hide', !n);
+  const f = document.querySelector('[data-f=review] .cnt'); if (f) f.textContent = n ? ' ' + n : '';
+}
+async function syncBadge() {
+  const seq = (badgeSeq += 1);
+  try { const r = await loadReview(''); if (seq === badgeSeq && token) setBadge(r.rows.length, r.capped); return r.rows.length; } catch (e) { return reviewN; }
+}
+function refreshBadge() { clearTimeout(badgeTimer); badgeTimer = setTimeout(syncBadge, 250); }   // many live events in a row = one read
+
+/* ── drawing the open tab ──
+   render() = first time on a tab (skeleton). redraw() = same tab again, in place (keeps scroll position and the focused button).
+   Every draw gets a number; an answer that arrives after a newer draw started (you switched tab while it loaded) is dropped. */
+let viewSeq = 0;
+const fresh = () => { const n = viewSeq; return () => n === viewSeq; };
+function render() {
+  viewSeq += 1; softWanted = false; const v = $('#view'); const seq = viewSeq; v.innerHTML = skeleton(tab);
+  VIEWS[tab](v).catch((e) => { if (seq === viewSeq && e.message !== 'Signed out') errorBox(v, e); });
+}
+function focusKey() {
+  const a = document.activeElement; if (!a || a === document.body || !$('#view').contains(a)) return null;
+  if (a.id) return '#' + a.id;
+  for (const k of ['data-f', 'data-more', 'data-u']) if (a.hasAttribute(k)) return '[' + k + '="' + a.getAttribute(k) + '"]';
+  if (a.dataset.pay) return '[data-pay="' + a.dataset.pay + '"][data-act="' + a.dataset.act + '"]';
+  return null;
+}
+function restoreFocus(k) { if (!k) return; const el = $('#view').querySelector(k); if (el && !el.disabled) el.focus({ preventScroll: true }); }
+function redraw(report) {
+  if (tab === 'settings') return Promise.resolve();
+  const v = $('#view'); const top = window.scrollY; const keep = focusKey(); viewSeq += 1; const seq = viewSeq;
+  return VIEWS[tab](v).then(() => { if (seq === viewSeq) { window.scrollTo(0, top); restoreFocus(keep); } }).catch((e) => { if (seq === viewSeq && report) toastErr(e); });
+}
+function refreshNow() { const b = $('#refresh'); if (b) { b.classList.add('spin'); b.disabled = true; } redraw(true).finally(() => { const x = $('#refresh'); if (x) { x.classList.remove('spin'); x.disabled = false; } }); syncBadge(); }
+
+/* live events re-draw the open tab quietly: never while a dialog is open or a field is being typed in; they wait and draw as soon as that ends */
+let softTimer = null, softWanted = false;
+const softBlocked = () => $('#layer').children.length > 0 || (document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName) && $('#view').contains(document.activeElement));
+function softRender(now) {
+  clearTimeout(softTimer);
+  softTimer = setTimeout(() => {
+    if (!['dash', 'pay', 'users', 'activity'].includes(tab)) return;
+    if (softBlocked()) { softWanted = true; return; }
+    softWanted = false; redraw(false);
+  }, now ? 0 : 350);
+}
+function flushSoft() { if (softWanted) softRender(false); }
+document.addEventListener('focusout', () => setTimeout(flushSoft, 60));
 
 /* ── real time: the server pushes every change the moment it happens (no reload, no polling) ── */
-let liveCtl = null, softTimer = null, online = null;
-function setLive(on, text) { $('#liveBox').classList.toggle('on', on); $('#liveTxt').textContent = text || (on ? 'Live' + (online != null ? ' · ' + online + ' online' : '') : 'Reconnecting…'); }
-function stopLive() { if (liveCtl) liveCtl.abort(); liveCtl = null; }
+let liveCtl = null, online = null, wakeLive = null, lastBeat = 0, curConn = null;
+function setLive(on, text) {
+  const box = $('#liveBox'); box.classList.toggle('on', on); box.classList.toggle('down', !on && !!token);
+  $('#liveTxt').textContent = text || (on ? 'Live' : 'Reconnecting…'); $('#liveOn').textContent = on && online != null ? ' · ' + online + ' online' : '';
+  const lost = !on && !!token; $('#connBar').classList.toggle('hide', !lost); $('#app').classList.toggle('offline', lost);
+  if (lost) $('#connTxt').textContent = 'Connection to the server lost. Retrying…';
+}
+function stopLive() { if (liveCtl) liveCtl.abort(); liveCtl = null; curConn = null; }
 async function startLive() {
   stopLive(); const ctl = new AbortController(); liveCtl = ctl; let delay = 1000;
   while (!ctl.signal.aborted && token) {
+    const conn = new AbortController(); curConn = conn; const link = () => conn.abort(); ctl.signal.addEventListener('abort', link, { once: true });
+    lastBeat = Date.now(); const dog = setInterval(() => { if (Date.now() - lastBeat > 70000) conn.abort(); }, 10000);   // the server pings every 25 s: silence for 70 s means the line is dead
     try {
-      const res = await fetch(API + '/admin/live', { headers: { Authorization: 'Bearer ' + token }, signal: ctl.signal });
-      if (res.status === 401) return signedOut('Please sign in again.');
+      const res = await fetch(API + '/admin/live', { headers: { Authorization: 'Bearer ' + token }, signal: conn.signal });
+      if (res.status === 401) { clearInterval(dog); return signedOut('Your session ended. Please sign in again.'); }
       if (!res.ok || !res.body) throw new Error('no stream');
-      delay = 1000; setLive(true); softRender(true);   // after a gap, catch up on anything missed
+      delay = 1000; setLive(true); softRender(true); refreshBadge();   // after a gap, catch up on anything missed
       const reader = res.body.getReader(); const dec = new TextDecoder(); let buf = '';
       for (;;) {
-        const { value, done } = await reader.read(); if (done) break;
+        const { value, done } = await reader.read(); if (done) break; lastBeat = Date.now();
         buf += dec.decode(value, { stream: true }); let i;
         while ((i = buf.indexOf('\n\n')) >= 0) { const block = buf.slice(0, i); buf = buf.slice(i + 2); handleBlock(block); }
       }
-    } catch (e) { if (ctl.signal.aborted) return; }
-    setLive(false); await new Promise((r) => setTimeout(r, delay)); delay = Math.min(delay * 2, 15000);
+    } catch (e) { if (ctl.signal.aborted) { clearInterval(dog); return; } }
+    clearInterval(dog); ctl.signal.removeEventListener('abort', link);
+    if (!token || ctl.signal.aborted) return;
+    setLive(false);
+    await new Promise((r) => { const t = setTimeout(r, delay); wakeLive = () => { clearTimeout(t); r(); }; }); wakeLive = null; delay = Math.min(delay * 2, 15000);
   }
 }
+$('#connNow').onclick = () => { $('#connTxt').textContent = 'Trying again…'; if (wakeLive) wakeLive(); };
+window.addEventListener('online', () => { if (wakeLive) wakeLive(); else if (curConn) curConn.abort(); });   // back on the network: do not trust the old line, open a new one
+window.addEventListener('offline', () => { if (token) setLive(false); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && token && curConn && Date.now() - lastBeat > 45000) curConn.abort(); });   // a phone that slept: do not trust the old line
 function handleBlock(block) {
   let ev = 'message', data = '';
   for (const line of block.split('\n')) { if (line.startsWith('event:')) ev = line.slice(6).trim(); else if (line.startsWith('data:')) data += line.slice(5).trim(); }
   if (ev === 'message' && !data) return;
   let o = {}; try { o = JSON.parse(data || '{}'); } catch (e) { /* ignore */ }
   onLive(ev, o);
-}
-// Re-draws the open tab quietly (never while you are typing or a dialog is open, and never the settings form).
-function softRender(now) {
-  clearTimeout(softTimer);
-  softTimer = setTimeout(() => {
-    if (!['dash', 'pay', 'users', 'activity'].includes(tab)) return;
-    if ($('#layer').children.length || (document.activeElement && document.activeElement.tagName === 'INPUT')) return;
-    const v = $('#view'); const top = window.scrollY;
-    ({ dash, pay, users, activity }[tab])(v).then(() => window.scrollTo(0, top)).catch(() => {});
-  }, now ? 0 : 350);
 }
 function onLive(ev, o) {
   if (ev === 'presence') { online = o.online; setLive(true); if (tab === 'dash') softRender(); return; }
@@ -607,132 +841,214 @@ function onLive(ev, o) {
   if (ev === 'signin') { if (tab === 'users') softRender(); }
 }
 
+/* the bottom bar / side rail: if the labels do not fit (larger system text on a small phone) show icons only; names stay for screen readers */
+function fitNav() {
+  const h = document.documentElement; h.classList.remove('nav-icons');
+  if (!matchMedia('(max-width:1099px)').matches || $('#app').classList.contains('hide')) return;
+  const textWidth = (el) => { const r = document.createRange(); r.selectNodeContents(el); return r.getBoundingClientRect().width; };
+  if ([...document.querySelectorAll('.nav .tab')].some((b) => { const t = $('.t', b); return t && textWidth(t) > b.getBoundingClientRect().width - 6; })) h.classList.add('nav-icons');
+}
+window.addEventListener('resize', fitNav);
+// while a field is being typed in on a phone the keyboard needs the room: the bottom bar steps aside (CSS, class "typing")
+document.addEventListener('focusin', (e) => { if (e.target.matches('input:not([type=checkbox]), textarea, select') && matchMedia('(max-width:767px)').matches) document.documentElement.classList.add('typing'); });
+document.addEventListener('focusout', () => setTimeout(() => { if (!document.activeElement || !document.activeElement.matches('input:not([type=checkbox]), textarea, select')) document.documentElement.classList.remove('typing'); }, 80));
+
+/* ── plain words for the details of an activity entry (the server stores short field names) ── */
+const FIELD_WORDS = { brandName: 'brand name', supportPhone: 'support phone', supportWhatsapp: 'WhatsApp number', supportEmail: 'support email', supportHours: 'support hours', signupsOpen: 'sign-ups', singleDevice: 'one device per user', cryptoEnabled: 'crypto payments', paymentsEnabled: 'mobile money payments', wallets: 'wallet addresses', confirmations: 'confirmations', news: 'news filter', metaApiRegion: 'MetaApi region', metaApiReliability: 'MetaApi reliability', metaApiToken: 'MetaApi token', tronApiKey: 'TronGrid key', bscRpcUrl: 'BNB node address', marzpayKey: 'MarzPay key', runnerEnabled: 'trading engine switch', runnerAllowReal: 'real accounts switch', engineMode: 'strategy mode', riskMaxPercent: 'risk cap', storeBrokerPassword: 'keeping MT5 passwords', riskWarning: 'risk warning text', plans: 'plans', symbols: 'pairs', riskDefaults: 'starting risk' };
+const words = (k) => String(k).replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').toLowerCase();
+const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+const yesNo = (x) => (x === true || x === 'true' || x === 'yes' ? true : x === false || x === 'false' || x === 'no' ? false : null);
+function detailPairs(d) {
+  const out = [];
+  for (const [k, raw] of Object.entries(d || {})) {
+    if (raw == null || String(raw).trim() === '' || k === 'id') continue;   // empty ones and internal ids say nothing to a person
+    const v = String(raw); const yn = yesNo(raw);
+    if (k === 'student') out.push(['User', v]);
+    else if (k === 'name') out.push(['Name', v]);
+    else if (k === 'planId') out.push(['Plan', v]);
+    else if (k === 'days') out.push(['Days', v + (v === '1' ? ' day' : ' days')]);
+    else if (k === 'trialDays') out.push(['Trial', v + ' days']);
+    else if (k === 'status') out.push(['New status', v === 'banned' ? 'Suspended' : v === 'active' ? 'Active' : cap(v)]);
+    else if (k === 'twoStep') out.push(['Two-step sign-in', yn ? 'On' : 'Off']);
+    else if (k === 'reason') out.push(['Reason', v]);
+    else if (k === 'symbol') out.push(['Pair', v]);
+    else if (k === 'fields') out.push(['Changed', v.split(',').map((x) => x.trim()).filter(Boolean).map((x) => FIELD_WORDS[x] || words(x)).join(', ')]);
+    else if (k === 'wallet tron') out.push(['TRON address', v, true]);
+    else if (k === 'wallet bsc') out.push(['BNB address', v, true]);
+    else if (k === 'wallet btc') out.push(['Bitcoin address', v, true]);
+    else if (k === 'cryptoEnabled') out.push(['Crypto payments', yn ? 'Open' : 'Closed']);
+    else if (k === 'paymentsEnabled') out.push(['Mobile money payments', yn ? 'Open' : 'Closed']);
+    else if (k === 'signupsOpen') out.push(['Sign-ups', yn ? 'Open' : 'Closed']);
+    else if (k === 'active') out.push(['Switched', yn ? 'On' : 'Off']);
+    else out.push([cap(words(k)), yn === null ? v : yn ? 'Yes' : 'No']);
+  }
+  return out;
+}
+const detailChips = (d) => detailPairs(d).map(([k, x, mono]) => '<span class="chip' + (mono ? ' mono' : '') + '"><span class="k">' + esc(k) + '</span>' + esc(x) + '</span>').join('');
+
 /* ── dashboard ── */
-const detailChips = (d) => Object.entries(d || {}).map(([k, x]) => '<span class="chip"><span class="k">' + esc(k) + '</span>' + esc(x) + '</span>').join('');
 async function dash(v) {
+  const ok = fresh();
   const s = await call('/admin/stats');
   const p = s.payments;
   let recent = [];
   try { recent = (await call('/admin/activity', { pageSize: 6 })).events || []; } catch (e) { if (e.message === 'Signed out') throw e; }
+  const n = await syncBadge();   // the same number as the Payments tab
+  if (!ok()) return;
   const card = (t, b, sub, tone) => '<div class="card"><span class="lab">' + esc(t) + '</span><b>' + esc(b) + '</b>' + (sub || []).map((x, i) => '<span class="sub' + (i === 0 && tone ? ' ' + tone : '') + '">' + esc(x) + '</span>').join('') + '</div>';
   const cash = (t, k, extra) => card(t, money(p.USD[k], 'USD'), [money(p.UGX[k]) + ' mobile money'].concat(extra || []));
-  v.innerHTML = head('Dashboard', 'Who is using Pip Pilot and what has been paid.', '<button class="btn" id="goPay">Review payments' + (p.attention ? ' (' + esc(p.attention) + ')' : '') + '</button>') +
+  const waitSub = [n ? n + (n === 1 ? ' needs a look' : ' need a look') : 'None need a look'].concat(p.attention ? [p.attention + ' paid, access not given'] : []);
+  v.innerHTML = head('Dashboard', 'Who is using Pip Pilot and what has been paid.', '<button class="btn" id="goPay">Review payments' + (n ? ' (' + esc(n) + ')' : '') + '</button>') +
     '<div class="cards">' +
     card('Users', s.users, ['+' + s.joinedThisWeek + ' this week'], s.joinedThisWeek ? 'ok' : '') + card('Active subscribers', s.subscribers, [s.banned + ' suspended']) + card('Online now', s.online, ['signed in and watching']) +
-    card('Waiting payments', p.pending, [p.attention ? p.attention + ' need attention' : 'nothing stuck'], p.attention ? 'warn' : '') + '</div>' +
+    card('Waiting payments', p.pending, waitSub, n || p.attention ? 'warn' : '') + '</div>' +
     '<div class="sec-t"><h2>Money received</h2><span>Paid payments only</span></div><div class="cards">' +
     cash('Today', 'today') + cash('Last 7 days', 'week') + cash('Last 30 days', 'month') + cash('All time', 'all', [p.paidCount + ' paid payments']) + '</div>' +
     '<div class="sec-t"><h2>Recent activity</h2><button class="btn ghost sm" id="goAct">View all</button></div><div class="tcard">' +
     (recent.length ? '<ul class="feed">' + recent.map((e) => '<li><span class="a">' + esc(e.action) + '</span><time>' + esc(when(e.at)) + '</time><span class="d chips">' + detailChips(e.detail) + '</span></li>').join('') + '</ul>' : empty('pulse', 'Nothing yet', 'Sign-ups, payments and admin actions will be listed here.')) + '</div>';
-  const go = (t) => { const b = document.querySelector('.side .tab[data-tab=' + t + ']'); if (b) b.click(); };
-  $('#goPay', v).onclick = () => go('pay'); $('#goAct', v).onclick = () => go('activity');
+  $('#goPay', v).onclick = () => goTab('pay'); $('#goAct', v).onclick = () => goTab('activity');
 }
 
 /* ── payments ── */
 let payFilter = 'review', payPage = 1, payQ = '';
+const openPay = new Set();   // payments whose details are open on a phone: stays open when the list is drawn again
 const EXPLORER = { tron: (t) => 'https://tronscan.org/#/transaction/' + t, bsc: (t) => 'https://bscscan.com/tx/' + t, btc: (t) => 'https://mempool.space/tx/' + t };
 function explorerLink(p) { if (!p.txid) return ''; const f = /TRC20/.test(p.asset) ? EXPLORER.tron : /BEP20/.test(p.asset) ? EXPLORER.bsc : EXPLORER.btc; return f(p.txid); }
-// the filter strip scrolls sideways on phones: after a redraw, bring the chosen filter back into view
-const keepTabVisible = (v) => { const on = $('.tabs button.on', v); if (on && on.scrollIntoView) on.scrollIntoView({ inline: 'center', block: 'nearest' }); };
+// a strip that scrolls sideways: bring the chosen tab into view (without moving the page) and fade the side that has more
+function wireStrip(strip) {
+  if (!strip) return;
+  const fade = () => { strip.classList.toggle('fade-l', strip.scrollLeft > 4); strip.classList.toggle('fade-r', strip.scrollLeft + strip.clientWidth < strip.scrollWidth - 4); };
+  const on = $('button.on', strip);
+  if (on) { const r = on.getBoundingClientRect(), sr = strip.getBoundingClientRect(); strip.scrollLeft += (r.left + r.width / 2) - (sr.left + sr.width / 2); if (strip.scrollLeft < 24) strip.scrollLeft = 0; }
+  strip.addEventListener('scroll', fade, { passive: true }); fade();
+}
+const keepTabVisible = (v) => wireStrip($('.tabs', v));
 const shortId = (t) => (t.length > 22 ? t.slice(0, 10) + '…' + t.slice(-8) : t);
+const PAY_EMPTY = { review: ['check', 'Nothing needs your attention', 'Payments with a wrong amount or a transaction we could not confirm show up here.'], confirming: ['inbox', 'Nothing is confirming', 'Payments that are waiting for network confirmations show up here.'], pending: ['inbox', 'No payments are waiting', 'Payments that customers have started and not finished show up here.'], paid: ['inbox', 'No paid payments yet', 'Payments that went through will be listed here.'], failed: ['inbox', 'No failed payments', 'Rejected or failed payments will be listed here.'], expired: ['inbox', 'No expired payments', 'Payments that ran out of time will be listed here.'], all: ['inbox', 'No payments yet', 'When a customer starts to activate, the payment shows up here.'] };
 async function pay(v) {
-  const body = { page: payPage, pageSize: 20, q: payQ };
-  if (['pending', 'confirming', 'paid', 'failed', 'expired'].includes(payFilter)) body.status = payFilter;
-  if (payFilter === 'review') body.status = 'pending';
-  const r = await call('/admin/payments/list', body);
-  let rows = r.payments;
-  if (payFilter === 'review') rows = rows.filter((p) => p.method === 'crypto' && (p.verifyNote || p.txid));
+  const ok = fresh();
+  let rows, page, total, size = 20, capped = false;
+  if (payFilter === 'review') {
+    const r = await loadReview(payQ); capped = r.capped; total = r.rows.length;
+    payPage = Math.min(payPage, Math.max(1, Math.ceil(total / size))); page = payPage; rows = r.rows.slice((page - 1) * size, page * size);
+    if (!payQ && ok()) setBadge(total, capped);
+  } else {
+    const body = { page: payPage, pageSize: size, q: payQ }; if (['pending', 'confirming', 'paid', 'failed', 'expired'].includes(payFilter)) body.status = payFilter;
+    const r = await call('/admin/payments/list', body); rows = r.payments; page = r.page; total = r.total; size = r.pageSize;
+  }
+  if (!ok()) return;
   const filt = [['review', 'Needs a look'], ['confirming', 'Confirming'], ['pending', 'Waiting'], ['paid', 'Paid'], ['failed', 'Failed'], ['expired', 'Expired'], ['all', 'All']];
-  const emptyMsg = payFilter === 'review' ? empty('check', 'Nothing needs your attention', 'Payments with a wrong amount or a transaction we could not confirm show up here.') : empty('inbox', 'No payments here', payQ ? 'Nothing matches that search.' : 'Payments with this status will appear here.');
+  const [eIcon, eTitle, eText] = payQ ? ['search', 'No payments match “' + clean(payQ).slice(0, 40) + '”', 'Check the spelling, or search by the phone number.'] : PAY_EMPTY[payFilter] || PAY_EMPTY.all;
+  const lastPage = Math.max(1, Math.ceil(total / size));
   v.innerHTML = head('Payments', 'Crypto and mobile money activations. Approve by hand only after you have checked the transaction in the explorer.', REFRESH) +
-    '<div class="tabs" role="group" aria-label="Filter payments">' + filt.map(([k, l]) => '<button data-f="' + k + '" class="' + (payFilter === k ? 'on' : '') + '"' + (payFilter === k ? ' aria-pressed="true"' : ' aria-pressed="false"') + '>' + l + '</button>').join('') + '</div>' +
-    '<form class="toolbar" id="pq" role="search"><div class="sbox">' + ic('search') + '<input type="search" aria-label="Search name or phone" placeholder="Search name or phone" value="' + esc(payQ) + '"></div><button class="btn">Search</button></form><div class="tcard">' +
-    (rows.length ? '<table class="t pay"><thead><tr><th>Customer</th><th>Transaction</th><th class="num">Amount</th><th>Status</th><th><span class="sr">Actions</span></th></tr></thead>' + rows.map(payRow).join('') + '</table>' : emptyMsg) +
-    (rows.length || payPage > 1 ? '<div class="tfoot"><span>Page ' + r.page + ' of ' + Math.max(1, Math.ceil(r.total / r.pageSize)) + '</span><div class="pg"><button class="btn sm" id="pp" ' + (payPage <= 1 ? 'disabled' : '') + '>Previous</button><button class="btn sm" id="pn" ' + (r.page * r.pageSize >= r.total ? 'disabled' : '') + '>Next</button></div></div>' : '') + '</div>';
-  $('#refresh', v).onclick = () => render();
+    '<div class="tabs" role="group" aria-label="Filter payments">' + filt.map(([k, l]) => '<button data-f="' + k + '" class="' + (payFilter === k ? 'on' : '') + '" aria-pressed="' + (payFilter === k) + '">' + l + (k === 'review' ? '<span class="cnt">' + (reviewN ? ' ' + reviewN : '') + '</span>' : '') + '</button>').join('') + '</div>' +
+    '<form class="toolbar" id="pq" role="search"><div class="sbox">' + ic('search') + '<input type="search" aria-label="Search name or phone" placeholder="Name or phone" value="' + esc(payQ) + '" maxlength="40"></div><button class="btn">Search</button>' + (payQ ? '<button class="btn ghost" type="button" id="pqx">Clear</button>' : '') + '</form><div class="tcard">' +
+    (rows.length ? '<table class="t pay"><thead><tr><th>Customer</th><th>Transaction</th><th class="num">Amount</th><th>Status</th><th><span class="sr">Actions</span></th></tr></thead>' + rows.map(payRow).join('') + '</table>' : empty(eIcon, eTitle, eText, payQ ? '<button class="btn" type="button" id="pqx2">Clear search</button>' : '')) +
+    (rows.length || payPage > 1 ? '<div class="tfoot"><span>' + (capped ? 'Showing the newest ' + total : 'Page ' + page + ' of ' + lastPage) + '</span><div class="pg"><button class="btn sm" id="pp" ' + (payPage <= 1 ? 'disabled' : '') + '>Previous</button><button class="btn sm" id="pn" ' + (page >= lastPage ? 'disabled' : '') + '>Next</button></div></div>' : '') + '</div>';
+  $('#refresh', v).onclick = refreshNow;
   v.querySelectorAll('[data-f]').forEach((b) => { b.onclick = () => { payFilter = b.dataset.f; payPage = 1; render(); }; });
-  $('#pq', v).onsubmit = (e) => { e.preventDefault(); payQ = $('input', e.target).value; payPage = 1; render(); };
-  if ($('#pp', v)) { $('#pp', v).onclick = () => { payPage -= 1; render(); }; $('#pn', v).onclick = () => { payPage += 1; render(); }; }
+  $('#pq', v).onsubmit = (e) => { e.preventDefault(); payQ = $('input', e.target).value.trim(); payPage = 1; render(); };
+  v.querySelectorAll('#pqx, #pqx2').forEach((b) => { b.onclick = () => { payQ = ''; payPage = 1; render(); }; });
+  if ($('#pp', v)) { $('#pp', v).onclick = () => { payPage -= 1; redraw(true); window.scrollTo(0, 0); }; $('#pn', v).onclick = () => { payPage += 1; redraw(true); window.scrollTo(0, 0); }; }
   keepTabVisible(v);
   v.querySelectorAll('[data-pay]').forEach((b) => { b.onclick = () => payAction(b.dataset.act, b.dataset.pay, rows.find((x) => x.id === b.dataset.pay)); });
   v.querySelectorAll('[data-copy]').forEach((b) => { b.onclick = () => copyText(b.dataset.copy); });
+  v.querySelectorAll('[data-more]').forEach((b) => { b.onclick = () => { const row = b.closest('tbody.row'); const open = row.classList.toggle('open'); b.setAttribute('aria-expanded', open); $('.mt', b).textContent = open ? 'Hide' : 'Details'; if (open) openPay.add(b.dataset.more); else openPay.delete(b.dataset.more); }; });
 }
 function payRow(p) {
   const crypto = p.method === 'crypto';
-  const review = p.status === 'pending' && crypto && p.verifyNote;
+  const review = isReview(p);
   const what = crypto ? esc(p.asset) : p.method === 'manual' ? 'Given by admin' : 'Mobile money ' + esc(p.phone);
   const link = explorerLink(p);
   const open = p.status !== 'paid' && p.status !== 'failed';
   const notes = (p.verifyNote ? '<div class="callout ' + (open ? 'warn' : 'plain') + '">' + (open ? ic('alert') : '') + '<small>' + esc(p.verifyNote) + '</small></div>' : '') + (p.failureReason ? '<div class="callout bad">' + ic('alert') + '<small>' + esc(p.failureReason) + '</small></div>' : '') +
     (p.subscriptionUntil ? '<small class="muted">Gave access until ' + esc(day(p.subscriptionUntil)) + '</small>' : '');
-  return '<tbody class="row' + (review ? ' review' : '') + '"><tr class="pr-main">' +
-    '<td class="c-who"><div class="who"><b>' + esc(p.user) + '</b><span class="sub">' + esc(p.planName) + '</span><span class="sub">' + what + ' · ' + esc(when(p.createdAt)) + '</span></div></td>' +
-    '<td class="c-tx' + (p.txid ? '' : ' none') + '">' + (p.txid ? '<div class="tx"><code title="' + esc(p.txid) + '">' + esc(shortId(p.txid)) + '</code><button class="btn sm icon" data-copy="' + esc(p.txid) + '" aria-label="Copy transaction ID" title="Copy transaction ID">' + ic('copy') + '<span class="bl">Copy ID</span></button>' +
-      (link ? '<a class="btn sm icon" href="' + esc(link) + '" target="_blank" rel="noreferrer noopener" aria-label="Open in block explorer" title="Open in block explorer">' + ic('ext') + '<span class="bl">Open explorer</span></a>' : '') + '</div>' : '<span class="muted">–</span>') + '</td>' +
+  const isOpen = openPay.has(p.id); const hasMore = !!(p.txid || notes); const peek = open && p.verifyNote;
+  const id = esc(p.id);
+  return '<tbody class="row' + (review ? ' review' : '') + (isOpen ? ' open' : '') + '"><tr class="pr-main">' +
+    '<td class="c-who"><div class="who"><b>' + bdi(p.user) + '</b><span class="sub">' + esc(p.planName) + ' · ' + what + '</span><span class="sub">' + esc(when(p.createdAt)) + '</span>' + (peek ? '<span class="sub peek">' + esc(p.verifyNote) + '</span>' : '') + '</div></td>' +
+    (p.txid ? '<td class="c-tx"><div class="tx"><code title="' + esc(p.txid) + '"><span class="tx-s">' + esc(shortId(p.txid)) + '</span><span class="tx-f">' + esc(p.txid) + '</span></code><span class="tx-b"><button class="btn sm icon" data-copy="' + esc(p.txid) + '" aria-label="Copy transaction ID" title="Copy transaction ID">' + ic('copy') + '<span class="bl">Copy ID</span></button>' +
+      (link ? '<a class="btn sm icon" href="' + esc(link) + '" target="_blank" rel="noreferrer noopener" aria-label="Open in block explorer" title="Open in block explorer">' + ic('ext') + '<span class="bl">Open explorer</span></a>' : '') + '</span></div></td>' : '') +
     '<td class="c-amt num">' + esc(money(p.amount, p.currency)) + '</td><td class="c-st">' + payBadge(review ? 'review' : p.status) + '</td><td class="c-acts"><div class="acts">' +
-    (p.status !== 'paid' && p.status !== 'failed' ? '<button class="btn primary sm" data-pay="' + esc(p.id) + '" data-act="approve">Approve</button><button class="btn danger sm" data-pay="' + esc(p.id) + '" data-act="reject">Reject</button>' : '') +
-    (crypto && p.status !== 'paid' && p.txid ? '<button class="btn sm" data-pay="' + esc(p.id) + '" data-act="recheck">Check again</button>' : '') +
-    (p.status === 'paid' && p.needsAttention ? '<button class="btn sm" data-pay="' + esc(p.id) + '" data-act="recheck">Fix access</button>' : '') + '</div></td></tr>' +
-    (notes ? '<tr class="pr-note"><td colspan="5"><div style="display:grid;gap:8px">' + notes + '</div></td></tr>' : '') + '</tbody>';
+    (open ? '<button class="btn primary sm" data-pay="' + id + '" data-act="approve">Approve</button><button class="btn danger sm" data-pay="' + id + '" data-act="reject">Reject</button>' : '') +
+    (crypto && p.status !== 'paid' && p.txid ? '<button class="btn sm icon soft" data-pay="' + id + '" data-act="recheck" aria-label="Check again" title="Check again">' + ic('refresh') + '<span class="bl">Check again</span></button>' : '') +
+    (p.status === 'paid' && p.needsAttention ? '<button class="btn sm" data-pay="' + id + '" data-act="recheck">Fix access</button>' : '') +
+    (hasMore ? '<button class="btn sm more" data-more="' + id + '" aria-expanded="' + isOpen + '"><span class="mt">' + (isOpen ? 'Hide' : 'Details') + '</span>' + ic('down') + '</button>' : '') + '</div></td></tr>' +
+    (notes ? '<tr class="pr-note"><td class="c-note">' + notes + '</td></tr>' : '') + '</tbody>';
 }
 async function payAction(act, id, p) {
-  try {
-    if (act === 'recheck') { await call('/admin/payments/recheck', { id }); toast('Checked'); }
-    if (act === 'approve') {
-      if (!(await confirmBox('Approve this payment?', 'Only approve after you have looked at the transaction in the explorer and the money really reached your wallet. This gives ' + (p ? p.planName : 'the plan') + ' to ' + (p ? p.user : 'the user') + ' now.', 'Approve and give access'))) return;
-      await call('/admin/payments/approve', { id }); toast('Approved');
-    }
-    if (act === 'reject') { if (!(await confirmBox('Reject this payment?', 'The user will see it as failed and has to start a new one.', 'Reject', true))) return; await call('/admin/payments/reject', { id }); toast('Rejected'); }
-    render(); refreshBadge();
-  } catch (e) { toastErr(e); }
+  await once('pay:' + id, async () => {
+    try {
+      if (act === 'recheck') { await call('/admin/payments/recheck', { id }); toast('Checked'); }
+      if (act === 'approve') {
+        if (!(await confirmBox('Approve this payment?', 'Only approve after you have looked at the transaction in the explorer and the money really reached your wallet. This gives ' + (p ? p.planName : 'the plan') + ' to ' + (p ? p.user : 'the user') + ' now.', 'Approve and give access'))) return;
+        await call('/admin/payments/approve', { id }); toast('Approved');
+      }
+      if (act === 'reject') { if (!(await confirmBox('Reject this payment?', 'The user will see it as failed and has to start a new one.', 'Reject', true))) return; await call('/admin/payments/reject', { id }); toast('Rejected'); }
+      redraw(true); syncBadge();
+    } catch (e) { toastErr(e); }
+  });
 }
 
 /* ── users ── */
 let userQ = '', userPage = 1, userFilter = 'all';
 const userTone = (u) => (u.status === 'banned' ? ['bad', 'Suspended'] : u.subscribed ? ['ok', 'Active'] : ['', 'No plan']);
+const USER_EMPTY = { all: ['users', 'No one has signed up yet', 'People who sign up will be listed here.'], subscribed: ['users', 'No active subscribers', 'People with a running plan will be listed here.'], banned: ['check', 'Nobody is suspended', 'People you suspend will be listed here.'] };
 async function users(v) {
+  const ok = fresh();
   const body = { page: userPage, pageSize: 20, q: userQ }; if (userFilter === 'banned') body.status = 'banned'; if (userFilter === 'subscribed') body.subscribed = true;
   const r = await call('/admin/users/list', body);
-  v.innerHTML = head('Users', r.total + (r.total === 1 ? ' person' : ' people') + ' found', REFRESH) +
+  if (!ok()) return;
+  const [eIcon, eTitle, eText] = userQ ? ['search', 'No one matches “' + clean(userQ).slice(0, 40) + '”', 'Check the spelling, or search by the phone number.'] : USER_EMPTY[userFilter] || USER_EMPTY.all;
+  v.innerHTML = head('Users', r.total + (r.total === 1 ? ' person' : ' people') + (userQ || userFilter !== 'all' ? ' found' : ' in total'), REFRESH) +
     '<div class="tabs" role="group" aria-label="Filter users">' + [['all', 'Everyone'], ['subscribed', 'Active'], ['banned', 'Suspended']].map(([k, l]) => '<button data-f="' + k + '" class="' + (userFilter === k ? 'on' : '') + '" aria-pressed="' + (userFilter === k) + '">' + l + '</button>').join('') + '</div>' +
-    '<form class="toolbar" id="uq" role="search"><div class="sbox">' + ic('search') + '<input type="search" aria-label="Search name or phone" placeholder="Search name or phone" value="' + esc(userQ) + '"></div><button class="btn">Search</button></form><div class="tcard">' +
+    '<form class="toolbar" id="uq" role="search"><div class="sbox">' + ic('search') + '<input type="search" aria-label="Search name or phone" placeholder="Name or phone" value="' + esc(userQ) + '" maxlength="40"></div><button class="btn">Search</button>' + (userQ ? '<button class="btn ghost" type="button" id="uqx">Clear</button>' : '') + '</form><div class="tcard">' +
     (r.users.length ? '<table class="t usr"><thead><tr><th>User</th><th>Status</th><th>Plan ends</th><th>Joined</th><th><span class="sr">Open</span></th></tr></thead><tbody>' +
-      r.users.map((u) => { const [tone, label] = userTone(u); return '<tr class="row clickable"><td class="c-who"><div class="who"><b>' + esc(u.name) + '</b><span class="sub mono">' + esc(u.phone) + '</span></div></td><td class="c-st">' + badge(tone, label) + '</td><td class="c-plan' + (u.subscribed ? '' : ' none') + '">' + (u.subscribed ? '<span class="ml">Plan ends </span>' + esc(day(u.subscriptionUntil)) : '<span class="muted">–</span>') + '</td><td class="c-joined muted"><span class="ml">Joined </span>' + esc(day(u.createdAt)) + '</td><td class="c-open"><button class="btn sm ghost" data-u="' + esc(u.id) + '" aria-label="Open ' + esc(u.name) + '"><span class="bl">Open</span>' + ic('chev') + '</button></td></tr>'; }).join('') + '</tbody></table>'
-      : empty('users', 'No one found', userQ ? 'Nothing matches that search.' : 'People who sign up will be listed here.')) +
+      r.users.map((u) => { const [tone, label] = userTone(u); return '<tr class="row clickable"><td class="c-who"><div class="who"><b>' + bdi(u.name) + '</b><span class="sub mono">' + esc(u.phone) + '</span></div></td><td class="c-st">' + badge(tone, label) + '</td><td class="c-plan' + (u.subscribed ? '' : ' none') + '">' + (u.subscribed ? '<span class="ml">Plan ends </span>' + esc(day(u.subscriptionUntil)) : '<span class="muted">–</span>') + '</td><td class="c-joined muted"><span class="ml">Joined </span>' + esc(day(u.createdAt)) + '</td><td class="c-open"><button class="btn sm ghost" data-u="' + esc(u.id) + '" aria-label="Open ' + esc(u.name) + '"><span class="bl">Open</span>' + ic('chev') + '</button></td></tr>'; }).join('') + '</tbody></table>'
+      : empty(eIcon, eTitle, eText, userQ ? '<button class="btn" type="button" id="uqx2">Clear search</button>' : '')) +
     (r.users.length || userPage > 1 ? '<div class="tfoot"><span>Page ' + r.page + ' of ' + Math.max(1, Math.ceil(r.total / r.pageSize)) + '</span><div class="pg"><button class="btn sm" id="up" ' + (userPage <= 1 ? 'disabled' : '') + '>Previous</button><button class="btn sm" id="un" ' + (r.page * r.pageSize >= r.total ? 'disabled' : '') + '>Next</button></div></div>' : '') + '</div>';
-  $('#refresh', v).onclick = () => render();
+  $('#refresh', v).onclick = refreshNow;
   v.querySelectorAll('[data-f]').forEach((b) => { b.onclick = () => { userFilter = b.dataset.f; userPage = 1; render(); }; });
-  $('#uq', v).onsubmit = (e) => { e.preventDefault(); userQ = $('input', e.target).value; userPage = 1; render(); };
-  if ($('#up', v)) { $('#up', v).onclick = () => { userPage -= 1; render(); }; $('#un', v).onclick = () => { userPage += 1; render(); }; }
+  $('#uq', v).onsubmit = (e) => { e.preventDefault(); userQ = $('input', e.target).value.trim(); userPage = 1; render(); };
+  v.querySelectorAll('#uqx, #uqx2').forEach((b) => { b.onclick = () => { userQ = ''; userPage = 1; render(); }; });
+  if ($('#up', v)) { $('#up', v).onclick = () => { userPage -= 1; redraw(true); window.scrollTo(0, 0); }; $('#un', v).onclick = () => { userPage += 1; redraw(true); window.scrollTo(0, 0); }; }
   keepTabVisible(v);
   v.querySelectorAll('[data-u]').forEach((b) => { b.onclick = () => userDetail(b.dataset.u); });
   v.querySelectorAll('tr.clickable').forEach((tr) => { tr.onclick = (e) => { if (!e.target.closest('button, a')) tr.querySelector('[data-u]').click(); }; });
 }
 async function userDetail(id) {
-  const r = await call('/admin/users/detail', { id }); const u = r.user; const [tone, label] = userTone(u);
-  const m = modal('<div class="dlg-h"><div><h3>' + esc(u.name) + '</h3><div class="sub mono">' + esc(u.phone) + '</div></div><button class="btn ghost icon" data-a="close" aria-label="Close">' + ic('x') + '</button></div>' +
-    '<dl class="kv"><dt>Status</dt><dd>' + badge(tone, label) + '</dd><dt>Joined</dt><dd>' + esc(when(u.createdAt)) + '</dd><dt>Last sign-in</dt><dd>' + esc(when(u.lastLoginAt)) + '</dd><dt>Plan</dt><dd>' + (u.subscribed ? 'Active until ' + esc(day(u.subscriptionUntil)) : 'None') + '</dd></dl>' +
-    '<h4>Payments</h4><div>' + (r.payments.length ? r.payments.map((p) => '<div class="mini"><div><b>' + esc(p.planName) + '</b><div class="sub muted small">' + esc(when(p.createdAt)) + '</div></div><div class="r"><span>' + esc(p.gift ? 'Free' : money(p.amount, p.currency)) + '</span>' + (p.gift ? badge('', 'Gift') : payBadge(p.status)) + '</div></div>').join('') : '<p class="muted small" style="padding:8px 0">No payments yet.</p>') + '</div>' +
-    '<div class="group-a"><button class="btn primary" data-a="give">Give days</button><button class="btn" data-a="reset">Reset password</button><button class="btn" data-a="remove">Remove plan</button></div>' +
-    '<div class="danger-zone"><div><b>Danger zone</b><small>These change what this person can do.</small></div><div class="acts"><button class="btn danger" data-a="ban">' + (u.status === 'banned' ? 'Reinstate' : 'Suspend') + '</button><button class="btn danger" data-a="del">Delete</button></div></div>');
-  m.querySelectorAll('[data-a]').forEach((b) => { b.onclick = async () => {
-    const a = b.dataset.a;
-    try {
-      if (a === 'close') return m.remove();
-      if (a === 'give') { m.remove(); return giveDays(u); }
-      if (a === 'remove') { if (!(await confirmBox('Remove the plan?', u.name + ' loses access now.', 'Remove', true))) return; await call('/admin/users/remove-sub', { id }); }
-      if (a === 'reset') { if (!(await confirmBox('Reset the password?', 'A new password is made and every device is signed out.', 'Reset'))) return; const rr = await call('/admin/users/reset-password', { id }); m.remove(); return modal('<h3>New password</h3><p>Shown once. Pass it to ' + esc(u.name) + ' safely.</p><div class="pw">' + esc(rr.password) + '</div><div class="dlg-acts"><button class="btn" id="cl">Close</button><button class="btn primary" id="cp">' + 'Copy password</button></div>', (d) => { $('#cp', d).onclick = () => copyText(rr.password); $('#cl', d).onclick = () => d.remove(); $('#cp', d).focus(); }); }
-      if (a === 'ban') { const ban = u.status !== 'banned'; if (!(await confirmBox(ban ? 'Suspend this user?' : 'Reinstate this user?', ban ? 'They are signed out and cannot sign in.' : 'They can sign in again.', ban ? 'Suspend' : 'Reinstate', ban))) return; await call('/admin/users/status', { id, status: ban ? 'banned' : 'active' }); }
-      if (a === 'del') { if (!(await confirmBox('Delete this user?', 'The account is removed for good. Payment records are kept.', 'Delete', true))) return; await call('/admin/users/delete', { id }); }
-      m.remove(); toast('Done'); render();
-    } catch (e) { toastErr(e); }
-  }; });
+  await once('ud:' + id, async () => {
+    let r; try { r = await call('/admin/users/detail', { id }); } catch (e) { return toastErr(e); }
+    const u = r.user; const [tone, label] = userTone(u);
+    const m = modal('<div class="dlg-h"><div><h3>' + bdi(u.name) + '</h3><div class="sub mono">' + esc(u.phone) + '</div></div><button class="btn ghost icon" data-a="close" aria-label="Close">' + ic('x') + '</button></div>' +
+      '<dl class="kv"><dt>Status</dt><dd>' + badge(tone, label) + '</dd><dt>Joined</dt><dd>' + esc(when(u.createdAt)) + '</dd><dt>Last sign-in</dt><dd>' + esc(when(u.lastLoginAt)) + '</dd><dt>Plan</dt><dd>' + (u.subscribed ? 'Active until ' + esc(day(u.subscriptionUntil)) : 'None') + '</dd></dl>' +
+      '<h4>Payments</h4><div>' + (r.payments.length ? r.payments.map((p) => '<div class="mini"><div><b>' + esc(p.planName) + '</b><div class="sub muted small">' + esc(when(p.createdAt)) + '</div></div><div class="r"><span>' + esc(p.gift ? 'Free' : money(p.amount, p.currency)) + '</span>' + (p.gift ? badge('', 'Gift') : payBadge(p.status)) + '</div></div>').join('') : '<p class="muted small" style="padding:8px 0">No payments yet.</p>') + '</div>' +
+      '<div class="group-a"><button class="btn primary" data-a="give">Give days</button><button class="btn" data-a="reset">Reset password</button><button class="btn" data-a="remove">Remove plan</button></div>' +
+      '<div class="danger-zone"><div><b>Danger zone</b><small>These change what this person can do.</small></div><div class="acts"><button class="btn danger" data-a="ban">' + (u.status === 'banned' ? 'Reinstate' : 'Suspend') + '</button><button class="btn danger" data-a="del">Delete</button></div></div>');
+    m.querySelectorAll('[data-a]').forEach((b) => { b.onclick = () => once('ua:' + id, async () => {
+      const a = b.dataset.a;
+      try {
+        if (a === 'close') return m.remove();
+        if (a === 'give') { m.remove(); return giveDays(u); }
+        if (a === 'remove') { if (!(await confirmBox('Remove the plan?', u.name + ' loses access now.', 'Remove', true))) return; await call('/admin/users/remove-sub', { id }); }
+        if (a === 'reset') { if (!(await confirmBox('Reset the password?', 'A new password is made and every device is signed out.', 'Reset'))) return; const rr = await call('/admin/users/reset-password', { id }); m.remove(); return modal('<h3>New password</h3><p>Shown once. Pass it to ' + esc(u.name) + ' safely.</p><div class="pw">' + esc(rr.password) + '</div><div class="dlg-acts"><button class="btn" id="cl">Close</button><button class="btn primary" id="cp">' + 'Copy password</button></div>', (d) => { $('#cp', d).onclick = () => copyText(rr.password); $('#cl', d).onclick = () => d.remove(); $('#cp', d).focus(); }); }
+        if (a === 'ban') { const ban = u.status !== 'banned'; if (!(await confirmBox(ban ? 'Suspend this user?' : 'Reinstate this user?', ban ? 'They are signed out and cannot sign in.' : 'They can sign in again.', ban ? 'Suspend' : 'Reinstate', ban))) return; await call('/admin/users/status', { id, status: ban ? 'banned' : 'active' }); }
+        if (a === 'del') { if (!(await confirmBox('Delete this user?', 'The account is removed for good. Payment records are kept.', 'Delete', true))) return; await call('/admin/users/delete', { id }); }
+        m.remove(); toast('Done'); redraw(true); syncBadge();
+      } catch (e) { toastErr(e); }
+    }); });
+  });
 }
 function giveDays(u) {
-  modal('<h3>Give days to ' + esc(u.name) + '</h3><p>The days are added on top of any plan they already have.</p><div style="display:grid;gap:12px;margin-top:16px"><label>How many days<input id="gd" type="number" min="1" max="730" value="30"></label><div class="chips-r">' + [7, 30, 90, 365].map((n) => '<button type="button" class="btn sm" data-d="' + n + '">' + n + ' days</button>').join('') + '</div></div><div class="dlg-acts"><button class="btn" id="no">Cancel</button><button class="btn primary" id="go">Give days</button></div>', (d) => {
+  modal('<h3>Give days to ' + bdi(u.name) + '</h3><p>The days are added on top of any plan they already have.</p><div style="display:grid;gap:12px;margin-top:16px"><label>How many days<input id="gd" type="number" min="1" max="730" value="30" inputmode="numeric"></label><div class="chips-r">' + [7, 30, 90, 365].map((n) => '<button type="button" class="btn sm" data-d="' + n + '">' + n + ' days</button>').join('') + '</div></div><div class="dlg-acts"><button class="btn" id="no">Cancel</button><button class="btn primary" id="go">Give days</button></div>', (d) => {
     $('#no', d).onclick = () => d.remove();
     d.querySelectorAll('[data-d]').forEach((b) => { b.onclick = () => { $('#gd', d).value = b.dataset.d; }; });
-    $('#go', d).onclick = async () => { try { await call('/admin/users/give-days', { id: u.id, days: Number($('#gd', d).value) }); d.remove(); toast('Days added'); render(); } catch (e) { toastErr(e); } };
+    $('#go', d).onclick = () => once('give:' + u.id, async () => {
+      const go = $('#go', d); go.disabled = true;
+      try { await call('/admin/users/give-days', { id: u.id, days: Number($('#gd', d).value) }); d.remove(); toast('Days added'); redraw(true); }
+      catch (e) { go.disabled = false; toastErr(e); }
+    });
+    $('#gd', d).addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('#go', d).click(); } });
     $('#gd', d).select();
   });
 }
@@ -743,12 +1059,15 @@ function setDirty(d) {
   b.disabled = !d; $('#savebar').classList.toggle('dirty', d); $('#dirtyTxt').textContent = d ? 'Unsaved changes' : 'No unsaved changes'; $('#discard').classList.toggle('hide', !d);
 }
 async function settings(v) {
-  const r = await call('/admin/settings/get'); const s = r.settings;
+  const ok = fresh();
+  const r = await call('/admin/settings/get'); const s = r.settings; if (!ok()) return;
   const kinds = ['forex', 'metal', 'index', 'crypto', 'other'];
   const sect = (title, help, body) => '<section class="sect"><div class="sect-h"><h3>' + title + '</h3>' + (help ? '<p>' + help + '</p>' : '') + '</div><div class="box">' + body + '</div></section>';
   const sw = (id, title, desc, on, cls) => '<label class="switch ' + (cls || '') + '"><span class="sw-copy"><b>' + title + '</b>' + (desc ? '<small>' + desc + '</small>' : '') + '</span><input type="checkbox" id="' + id + '" ' + (on ? 'checked' : '') + '></label>';
-  const fld = (label, inner, hint) => '<label>' + label + inner + (hint ? '<small class="hint">' + hint + '</small>' : '') + '</label>';
+  const fld = (label, inner, hint) => '<label><span>' + label + '</span>' + inner + (hint ? '<small class="hint">' + hint + '</small>' : '') + '</label>';
   const nw = s.news || {}; const t1 = nw.tier1 || {}; const rd = s.riskDefaults || {}; const w = s.wallets || {}; const cf = s.confirmations || {};
+  const wal = (id, label, val, ph, what) => '<div class="wfield"><label for="' + id + '">' + label + '</label><div class="inrow"><input id="' + id + '" class="mono" value="' + esc(val || '') + '" placeholder="' + ph + '" autocomplete="off" spellcheck="false"><button type="button" class="btn icon" data-copyfield="' + id + '" aria-label="Copy ' + what + '" title="Copy ' + what + '">' + ic('copy') + '</button></div><small class="hint" data-count="' + id + '"></small></div>';
+  const keyState = (isSet) => '<span class="kstate st ' + (isSet ? 'ok' : '') + '"><i></i>' + (isSet ? 'Set' : 'Not set') + '</span>';
   const grp = (id, title, body) => '<div class="group" id="' + id + '"><div class="group-t">' + title + '</div>' + body + '</div>';
 
   v.innerHTML = head('Settings', 'Everything the platform runs on. Changes apply to the whole product once you save.') +
@@ -761,15 +1080,15 @@ async function settings(v) {
     grp('g-pay', 'Payments',
       sect('Pay with crypto', 'Your receiving addresses. USDT and USDC on TRC-20 use the TRON address; on BEP-20 they use the BNB address. Leave a box empty to switch that network off.',
         sw('cryptoEnabled', 'Crypto payments are open', 'Customers can start a payment on any network with an address below.', s.cryptoEnabled) +
-        '<div class="fgrid one">' + fld('TRON address (starts with T)', '<input id="w_tron" class="mono" value="' + esc(w.tron || '') + '" placeholder="T…" autocomplete="off" spellcheck="false">') + fld('BNB Smart Chain address (starts with 0x)', '<input id="w_bsc" class="mono" value="' + esc(w.bsc || '') + '" placeholder="0x…" autocomplete="off" spellcheck="false">') + fld('Bitcoin address', '<input id="w_btc" class="mono" value="' + esc(w.btc || '') + '" placeholder="bc1…" autocomplete="off" spellcheck="false">') + '</div>' +
+        '<div class="fgrid one">' + wal('w_tron', 'TRON address (starts with T)', w.tron, 'T…', 'TRON address') + wal('w_bsc', 'BNB Smart Chain address (starts with 0x)', w.bsc, '0x…', 'BNB Smart Chain address') + wal('w_btc', 'Bitcoin address', w.btc, 'bc1…', 'Bitcoin address') + '</div>' +
         '<div class="note warn">Double-check each address character by character. Money sent to a wrong address is lost.</div>') +
       sect('How we read the networks', 'Used to confirm payments on the blockchain. Keys are saved on the server and never shown again.',
-        '<div class="fgrid">' + fld('TronGrid key ' + (s.tronApiKeySet ? '(saved; type to replace)' : '(optional)'), '<input id="tronApiKey" type="password" autocomplete="off" placeholder="' + (s.tronApiKeySet ? '••••••••' : 'paste key') + '">') + fld('BNB node address ' + (s.bscRpcUrlSet ? '(saved; type to replace)' : '(optional, https://…)'), '<input id="bscRpcUrl" type="password" autocomplete="off" placeholder="' + (s.bscRpcUrlSet ? '••••••••' : 'https://…') + '">') + '</div>' +
+        '<div class="fgrid">' + fld('TronGrid key' + keyState(s.tronApiKeySet), '<input id="tronApiKey" type="password" autocomplete="off" placeholder="' + (s.tronApiKeySet ? 'Type a new key to replace it' : 'paste key (optional)') + '">', s.tronApiKeySet ? 'A key is saved. It is never shown again.' : 'Optional. Helps when many payments are checked.') + fld('BNB node address' + keyState(s.bscRpcUrlSet), '<input id="bscRpcUrl" type="password" autocomplete="off" placeholder="' + (s.bscRpcUrlSet ? 'Type a new address to replace it' : 'https://… (optional)') + '">', s.bscRpcUrlSet ? 'An address is saved. It is never shown again.' : 'Optional. Starts with https://') + '</div>' +
         '<div class="fgrid three">' + fld('Confirmations: TRON', '<input id="c_tron" type="number" min="1" max="100" value="' + esc(cf.tron || 19) + '">') + fld('Confirmations: BNB', '<input id="c_bsc" type="number" min="1" max="100" value="' + esc(cf.bsc || 15) + '">') + fld('Confirmations: Bitcoin', '<input id="c_btc" type="number" min="1" max="12" value="' + esc(cf.btc || 2) + '">') + '</div>' +
         '<div class="note">Before opening to everyone, make a small test plan (for example $1), pay it yourself on every network, and check that it confirms.</div>') +
       sect('Plans', 'The activation is annual. Price in dollars is for crypto (0 = not sold with crypto). Price in shillings is for mobile money (0 = not sold that way).',
         '<div><div class="ed-head plan"><span>Code</span><span>Name</span><span>Days</span><span>Dollars</span><span>Shillings</span><span>On</span><span></span></div><div class="ed-list" id="plans"></div><div class="ed-foot"><button class="btn sm" type="button" id="addPlan">' + ic('plus') + 'Add a plan</button></div></div>') +
-      sect('Mobile money (MarzPay)', 'Optional. Lets customers pay with MTN or Airtel mobile money.', sw('paymentsEnabled', 'Mobile money payments are open', '', s.paymentsEnabled) + '<div class="fgrid one">' + fld('MarzPay key ' + (s.marzpayKeySet ? '(saved; type to replace)' : ''), '<input id="marzpayKey" type="password" autocomplete="off" placeholder="' + (s.marzpayKeySet ? '••••••••' : 'user:key') + '">') + '</div>')) +
+      sect('Mobile money (MarzPay)', 'Optional. Lets customers pay with MTN or Airtel mobile money.', sw('paymentsEnabled', 'Mobile money payments are open', '', s.paymentsEnabled) + '<div class="fgrid one">' + fld('MarzPay key' + keyState(s.marzpayKeySet), '<input id="marzpayKey" type="password" autocomplete="off" placeholder="' + (s.marzpayKeySet ? 'Type a new key to replace it' : 'user:key') + '">', s.marzpayKeySet ? 'A key is saved. It is never shown again.' : '') + '</div>')) +
 
     grp('g-trade', 'Trading',
       sect('Trading engine', 'The part that trades for users whose bot is ON. <b>It is OFF until you switch it on here.</b> Start with demo accounts only.',
@@ -779,7 +1098,7 @@ async function settings(v) {
         '<div id="runnerStatus" class="status-line" data-state="">Loading status…</div>' +
         '<div class="note warn">No real-market results exist yet. The numbers in the engine are conventional starting values, not proven ones. No profit is promised to anyone.</div>') +
       sect('MT5 link (MetaApi)', 'The cloud service that logs into each user\'s MT5 account for the bot. It is saved on the server and never shown again. Each linked user is one cloud account on your MetaApi plan, billed by MetaApi.',
-        '<div class="fgrid">' + fld('MetaApi API token ' + (s.metaApiTokenSet ? '(saved; type to replace)' : ''), '<input id="metaApiToken" type="password" autocomplete="off" placeholder="' + (s.metaApiTokenSet ? '••••••••' : 'paste token') + '">') +
+        '<div class="fgrid">' + fld('MetaApi API token' + keyState(s.metaApiTokenSet), '<input id="metaApiToken" type="password" autocomplete="off" placeholder="' + (s.metaApiTokenSet ? 'Type a new token to replace it' : 'paste token') + '">', s.metaApiTokenSet ? 'A token is saved. It is never shown again.' : '') +
         fld('Region', '<input id="metaApiRegion" value="' + esc(s.metaApiRegion || 'new-york') + '" placeholder="new-york">') + fld('Reliability', '<select id="metaApiReliability"><option value="regular" ' + (s.metaApiReliability !== 'high' ? 'selected' : '') + '>Regular</option><option value="high" ' + (s.metaApiReliability === 'high' ? 'selected' : '') + '>High (about double the cost)</option></select>') + '</div>' +
         '<div class="inline"><button class="btn" type="button" id="connTest">Test the connector</button><span id="connOut" class="test-out" role="status"></span></div>' +
         '<div class="note">After saving a token, press Test. Then link ONE demo account yourself before opening linking to users.</div>') +
@@ -801,7 +1120,11 @@ async function settings(v) {
     '</div><div class="savebar" id="savebar"><div class="in"><span class="txt" id="dirtyTxt">No unsaved changes</span><button class="btn ghost hide" type="button" id="discard">Discard</button><button class="btn primary" id="save" disabled>Save changes</button></div></div>';
   setDirty(false);
   const form = $('#setform', v); form.addEventListener('input', () => setDirty(true)); form.addEventListener('change', () => setDirty(true));
-  v.querySelectorAll('[data-j]').forEach((b) => { b.onclick = () => { const el = document.getElementById(b.dataset.j); if (el) el.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); }; });
+  // jump to a section so that its title lands just below the sticky bars (measured, so it stays right with larger text)
+  v.querySelectorAll('[data-j]').forEach((b) => { b.onclick = () => { const el = document.getElementById(b.dataset.j); if (!el) return; const bars = ($('.side').getBoundingClientRect().height && matchMedia('(max-width:767px)').matches ? $('.side').getBoundingClientRect().height : 0) + $('.jump', v).getBoundingClientRect().height + ($('#connBar').classList.contains('hide') ? 0 : $('#connBar').getBoundingClientRect().height); window.scrollTo({ top: Math.max(0, el.getBoundingClientRect().top + window.scrollY - bars - 12), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }; });
+  const syncCopy = () => { v.querySelectorAll('[data-copyfield]').forEach((b) => { b.disabled = !$('#' + b.dataset.copyfield).value.trim(); }); v.querySelectorAll('[data-count]').forEach((c) => { const n = $('#' + c.dataset.count).value.trim().length; c.textContent = n ? n + ' characters. Compare the start and the end with your wallet.' : 'Empty: this network is switched off.'; }); };
+  v.querySelectorAll('[data-copyfield]').forEach((b) => { b.onclick = () => copyText($('#' + b.dataset.copyfield).value.trim()); });
+  syncCopy(); $('#setform', v).addEventListener('input', syncCopy);
   $('#discard', v).onclick = () => { setDirty(false); render(); };
 
   async function loadNews(refresh) {
@@ -813,13 +1136,14 @@ async function settings(v) {
         (n.upcoming.length ? '<div class="evlist">' + n.upcoming.slice(0, 12).map((e) => '<div class="ev"><span><span class="cur">' + esc(e.currency) + '</span><b>' + esc(e.title) + '</b></span><time>' + esc(evTime(e.time)) + (e.forecast ? ' · forecast ' + esc(e.forecast) : '') + '</time></div>').join('') + '</div>' : '<div>No High-impact events in the loaded week.</div>');
     } catch (e) { if (e.message !== 'Signed out' && $('#newsBox')) $('#newsBox').textContent = e.message; }
   }
-  loadNews(false); $('#newsRefresh', v).onclick = () => loadNews(true);
+  loadNews(false); $('#newsRefresh', v).onclick = () => once('news', async () => { const b = $('#newsRefresh'); b.disabled = true; await loadNews(true); b.disabled = false; });
   (async () => { try { const r2 = await call('/admin/runner'); const q = r2.runner; const el = $('#runnerStatus'); if (el) { el.dataset.state = q.switchedOn ? 'on' : 'off'; el.textContent = (q.switchedOn ? 'Engine is ON. ' : 'Engine is OFF. ') + q.botsRunning + ' bot(s) running, ' + q.accountsConnected + ' account(s) connected' + (q.lastTickAt ? ', last pass ' + new Date(q.lastTickAt).toLocaleTimeString() + ' (' + q.lastTickMs + ' ms)' : '') + ', ' + q.ordersTotal + ' order(s) sent since the server started' + (q.errorsTotal ? ', ' + q.errorsTotal + ' problem(s) so far' : '') + '.'; } } catch (e) { const el = $('#runnerStatus'); if (el && e.message !== 'Signed out') { el.dataset.state = ''; el.textContent = ''; } } })();
-  $('#connTest', v).onclick = async () => {
-    const out = $('#connOut'); out.className = 'test-out'; out.textContent = 'Testing…';
+  $('#connTest', v).onclick = () => once('conntest', async () => {
+    const out = $('#connOut'), btn = $('#connTest'); out.className = 'test-out'; out.textContent = 'Testing…'; btn.disabled = true;
     try { const r3 = await call('/admin/connector/test'); out.className = 'test-out ' + (r3.result.ok ? 'ok' : 'bad'); out.textContent = r3.result.message; }
     catch (e) { if (e.message !== 'Signed out') { out.className = 'test-out bad'; out.textContent = e.message; } }
-  };
+    finally { btn.disabled = false; }
+  });
   const plansBox = $('#plans', v), symsBox = $('#syms', v);
   const rm = '<button class="btn danger icon" type="button" aria-label="Remove" title="Remove">' + ic('trash') + '<span class="lbl-btn">Remove</span></button>';
   const planRow = (p) => { const d = document.createElement('div'); d.className = 'edrow plan'; d.innerHTML = '<label><span class="lbl">Code</span><input data-k="id" value="' + esc(p.id) + '"></label><label><span class="lbl">Name</span><input data-k="name" value="' + esc(p.name) + '"></label><label><span class="lbl">Days</span><input data-k="days" type="number" value="' + esc(p.days) + '"></label><label><span class="lbl">Dollars</span><input data-k="usd" type="number" step="0.01" value="' + esc(p.usd || 0) + '"></label><label><span class="lbl">Shillings</span><input data-k="price" type="number" value="' + esc(p.price || 0) + '"></label><label class="switch"><span class="lbl">On</span><input data-k="active" type="checkbox" aria-label="On" ' + (p.active !== false ? 'checked' : '') + '></label>' + rm; $('button', d).onclick = () => { d.remove(); setDirty(true); }; return d; };
@@ -840,18 +1164,25 @@ async function settings(v) {
       plans: read(plansBox), symbols: read(symsBox), riskDefaults: { riskPercent: Number($('#r_risk').value), maxDailyLossPercent: Number($('#r_day').value), maxOpenTrades: Number($('#r_open').value) },
     };
     for (const k of ['tronApiKey', 'bscRpcUrl', 'marzpayKey', 'metaApiToken']) if ($('#' + k).value.trim()) body[k] = $('#' + k).value.trim();
-    try { await call('/admin/settings/save', body); setDirty(false); toast('Saved'); render(); } catch (e) { toastErr(e); }
+    await once('save', async () => {
+      const btn = $('#save'); btn.disabled = true; btn.textContent = 'Saving…';
+      try { await call('/admin/settings/save', body); setDirty(false); toast('Saved'); render(); }
+      catch (e) { btn.disabled = !dirty; btn.textContent = 'Save changes'; toastErr(e); }
+    });
   };
 }
 
 /* ── activity ── */
 async function activity(v) {
+  const ok = fresh();
   const r = await call('/admin/activity', { pageSize: 60 });
+  if (!ok()) return;
   v.innerHTML = head('Activity', 'Sign-ups, payments and admin actions, newest first.', REFRESH) + '<div class="tcard">' +
-    (r.events.length ? '<table class="t act"><thead><tr><th>When</th><th>Action</th><th>Details</th></tr></thead><tbody>' + r.events.map((e) => '<tr class="row"><td class="c-when muted num" style="white-space:nowrap">' + esc(when(e.at)) + '</td><td class="c-what"><b style="font-weight:500">' + esc(e.action) + '</b></td><td class="c-detail"><div class="chips">' + detailChips(e.detail) + '</div></td></tr>').join('') + '</tbody></table>' : empty('pulse', 'Nothing yet', 'Sign-ups, payments and admin actions will be listed here.')) + '</div>';
-  $('#refresh', v).onclick = () => render();
+    (r.events.length ? '<table class="t act"><thead><tr><th>When</th><th>What happened</th><th>Details</th></tr></thead><tbody>' + r.events.map((e) => '<tr class="row"><td class="c-when muted num" style="white-space:nowrap">' + esc(when(e.at)) + '</td><td class="c-what"><b style="font-weight:500">' + esc(e.action) + '</b></td><td class="c-detail"><div class="chips">' + detailChips(e.detail) + '</div></td></tr>').join('') + '</tbody></table>' : empty('pulse', 'Nothing yet', 'Sign-ups, payments and admin actions will be listed here.')) + '</div>';
+  $('#refresh', v).onclick = refreshNow;
 }
 
+Object.assign(VIEWS, { dash, pay, users, settings, activity });
 start();
 </script>
 </body>
