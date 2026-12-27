@@ -60,12 +60,14 @@ if [ ! -f /etc/trading-bot/.env ] || ! grep -q '^MONGODB_URI=' /etc/trading-bot/
     echo "ADMIN_KEY=$(openssl rand -hex 24)"
     echo "CREDENTIAL_KEY=$(openssl rand -hex 32)"   # encrypts saved MT5 passwords (AES-256). BACK THIS UP: without it saved passwords cannot be read.
     echo "PORT=$PORT"; echo "HOST=127.0.0.1"; echo "TRUST_PROXY=1"
-    echo "ALLOWED_ORIGINS=https://$WEB"; echo "PUBLIC_URL=https://$API"
+    echo "ALLOWED_ORIGINS=https://$WEB,https://$ADMIN"; echo "PUBLIC_URL=https://$API"
   } > /etc/trading-bot/.env
   FRESH_KEY=1
 fi
 # An older install made before encryption existed: add the key once (never replaced, because a new key makes saved passwords unreadable).
 grep -q '^CREDENTIAL_KEY=' /etc/trading-bot/.env || echo "CREDENTIAL_KEY=$(openssl rand -hex 32)" >> /etc/trading-bot/.env
+# The admin panel is a different address from the website, so the server must accept requests from BOTH (otherwise the admin sign-in says "Failed to fetch"). Fixes older installs too.
+if grep -q '^ALLOWED_ORIGINS=' /etc/trading-bot/.env; then sed -i "s|^ALLOWED_ORIGINS=.*|ALLOWED_ORIGINS=https://$WEB,https://$ADMIN|" /etc/trading-bot/.env; else echo "ALLOWED_ORIGINS=https://$WEB,https://$ADMIN" >> /etc/trading-bot/.env; fi
 chmod 640 /etc/trading-bot/.env; chgrp tradingbot /etc/trading-bot/.env
 cat > /etc/trading-bot/deploy.conf <<CONF
 REPO_URL='$REPO_URL'
