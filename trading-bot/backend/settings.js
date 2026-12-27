@@ -98,15 +98,24 @@ async function saveSettings(input) {
   }
   if (input.confirmations && typeof input.confirmations === 'object') {
     const c = cur.confirmations || DEFAULTS.confirmations;
-    next.confirmations = { tron: Math.round(num(input.confirmations.tron, 1, 100, c.tron)), bsc: Math.round(num(input.confirmations.bsc, 1, 100, c.bsc)), btc: Math.round(num(input.confirmations.btc, 1, 12, c.btc)) };
+    // Never below the safe minimum for each network (crypto-pay.js MIN_CONFIRMATIONS): a payment that can still be reversed must not count.
+    const M = crypto.MIN_CONFIRMATIONS;
+    next.confirmations = { tron: Math.round(num(input.confirmations.tron, M.tron, 100, c.tron)), bsc: Math.round(num(input.confirmations.bsc, M.bsc, 100, c.bsc)), btc: Math.round(num(input.confirmations.btc, M.btc, 12, c.btc)) };
   }
   if (input.cryptoEnabled !== undefined) next.cryptoEnabled = input.cryptoEnabled === true || input.cryptoEnabled === 'true';
   if (typeof input.tronApiKey === 'string' && input.tronApiKey.trim()) next.tronApiKey = input.tronApiKey.trim().slice(0, 200);
   if (typeof input.bscRpcUrl === 'string' && input.bscRpcUrl.trim()) {
-    if (!/^https:\/\//i.test(input.bscRpcUrl.trim())) return { ok: false, message: 'The BNB node address must start with https://' };
-    next.bscRpcUrl = input.bscRpcUrl.trim().slice(0, 300);
+    const url = input.bscRpcUrl.trim();
+    let host = '';
+    try { host = new URL(url).hostname; } catch (_) { /* refused below */ }
+    // https only, and never this machine or a private network (the server would otherwise be talking to its own insides).
+    if (!/^https:\/\//i.test(url) || !host || /^(localhost|127\.|10\.|0\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|\[)/i.test(host) || !host.includes('.')) return { ok: false, message: 'The BNB node address must be a public https:// address' };
+    next.bscRpcUrl = url.slice(0, 300);
   }
   if (typeof input.marzpayKey === 'string' && input.marzpayKey.trim()) next.marzpayKey = input.marzpayKey.trim().slice(0, 400);
+  // A saved key or node address can be taken OFF again (a blank field only means "keep it"): { clear: ['tronApiKey', 'bscRpcUrl', 'marzpayKey'] }.
+  const cleared = (Array.isArray(input.clear) ? input.clear : []).filter((k) => ['tronApiKey', 'bscRpcUrl', 'marzpayKey'].includes(k));
+  for (const k of cleared) next[k] = '';
   if (next.paymentsEnabled === true && !(next.marzpayKey || cur.marzpayKey)) return { ok: false, message: 'Paste the MarzPay key before switching payments on' };
   const wallets = next.wallets || cur.wallets || {};
   if (next.cryptoEnabled === true && !(wallets.tron || wallets.bsc || wallets.btc)) return { ok: false, message: 'Add at least one receiving address before switching crypto payments on' };

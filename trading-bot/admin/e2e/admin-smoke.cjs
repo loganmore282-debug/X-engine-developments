@@ -37,6 +37,13 @@ const tronAddr = (hex) => { const p = Buffer.concat([Buffer.from([0x41]), Buffer
   await page.fill('#key', 'wrong-key'); await page.click('#loginBtn'); await page.waitForFunction(() => document.querySelector('#loginErr').textContent.length > 0); await shot('02-wrong-key');
   await page.fill('#key', process.env.ADMIN_KEY); await page.click('#loginBtn'); await page.waitForSelector('#app:not(.hide)'); await page.waitForSelector('.cards'); await shot('03-dashboard');
 
+  // Real time: the panel goes "Live", and a sign-up that happens elsewhere pops up by itself and updates the open page.
+  await page.waitForSelector('#liveBox.on', { timeout: 8000 });
+  await post('/auth/register', { name: 'Zed Live', phone: '0709999999', password: 'secret1' });
+  await page.waitForSelector('.toast:has-text("New sign-up: Zed Live")', { timeout: 8000 });
+  await page.waitForFunction(() => /1/.test(document.querySelector('.cards .card b')?.textContent || ''), { timeout: 8000 }); // the Users card went from 0 to 1 without a reload
+  await page.waitForTimeout(2800);
+
   // Settings: wallets, a test plan, a symbol
   await page.click('.tab[data-tab=settings]'); await page.waitForSelector('#save');
   await page.fill('#brandName', 'Pip Pilot'); await page.check('#cryptoEnabled');

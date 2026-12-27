@@ -40,14 +40,14 @@ const contractHexTron = (asset) => crypto.tronAddressHex(crypto.ASSETS[asset].co
 
 function addTronTx(txid, { asset = 'USDT-TRC20', to = OUR_TRON_HEX, units, block = 990, result = 'SUCCESS', contractOverride }) {
   const a = crypto.ASSETS[asset];
-  chain.tron.txs[txid] = { id: txid, blockNumber: block, receipt: { result }, log: [{ address: contractOverride || contractHexTron(asset), topics: [crypto.TRANSFER_TOPIC, pad('cc'.repeat(20)), pad(to)], data: pad(BigInt(Math.round(units * 10 ** a.decimals)).toString(16)) }] };
+  chain.tron.txs[txid] = { id: txid, blockNumber: block, blockTimeStamp: Date.now(), receipt: { result }, log: [{ address: contractOverride || contractHexTron(asset), topics: [crypto.TRANSFER_TOPIC, pad('cc'.repeat(20)), pad(to)], data: pad(BigInt(Math.round(units * 10 ** a.decimals)).toString(16)) }] };
 }
 function addBscTx(txid, { asset = 'USDT-BEP20', to = OUR_BSC, units, block = 4990, status = '0x1', contractOverride }) {
   const a = crypto.ASSETS[asset];
-  chain.bsc.txs['0x' + txid] = { status, blockNumber: '0x' + block.toString(16), logs: [{ address: contractOverride || a.contract, topics: ['0x' + crypto.TRANSFER_TOPIC, '0x' + pad('cc'.repeat(20)), '0x' + pad(to.toLowerCase().replace(/^0x/, ''))], data: '0x' + pad((BigInt(Math.round(units * 100)) * 10n ** 16n).toString(16)) }] };
+  chain.bsc.txs['0x' + txid] = { status, transactionHash: '0x' + txid, blockNumber: '0x' + block.toString(16), logs: [{ address: contractOverride || a.contract, topics: ['0x' + crypto.TRANSFER_TOPIC, '0x' + pad('cc'.repeat(20)), '0x' + pad(to.toLowerCase().replace(/^0x/, ''))], data: '0x' + pad((BigInt(Math.round(units * 100)) * 10n ** 16n).toString(16)) }] };
 }
 function addBtcTx(txid, { to = OUR_BTC, sats, block = 799990 }) {
-  chain.btc.txs[txid] = { vout: [{ scriptpubkey_address: 'bc1qother', value: 1000 }, { scriptpubkey_address: to, value: sats }], status: block ? { confirmed: true, block_height: block } : { confirmed: false } };
+  chain.btc.txs[txid] = { txid, vout: [{ scriptpubkey_address: 'bc1qother', value: 1000 }, { scriptpubkey_address: to, value: sats }], status: block ? { confirmed: true, block_height: block, block_time: Math.floor(Date.now() / 1000) } : { confirmed: false } };
 }
 const json = (o, status = 200) => ({ status, json: async () => o, text: async () => String(o) });
 async function fakeFetch(url, opts = {}) {
@@ -57,6 +57,7 @@ async function fakeFetch(url, opts = {}) {
   if (u.includes('bsc-dataseed')) {
     const body = JSON.parse(opts.body);
     if (body.method === 'eth_getTransactionReceipt') return json({ result: chain.bsc.txs[body.params[0]] || null });
+    if (body.method === 'eth_getBlockByNumber') return json({ result: { timestamp: '0x' + Math.floor(Date.now() / 1000).toString(16) } });
     if (body.method === 'eth_blockNumber') return json({ result: '0x' + chain.bsc.head.toString(16) });
   }
   if (u.endsWith('/v1/prices')) return json({ USD: chain.btc.price });

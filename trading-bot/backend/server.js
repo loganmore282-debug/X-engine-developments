@@ -11,7 +11,8 @@ const mongoSanitize = require('express-mongo-sanitize');
 const { ObjectId } = require('mongodb');
 const { connect, getDb } = require('./db');
 const { normalizePhone, isValidPhone } = require('./phone');
-const { hashPassword, verifyPassword, needsRehash, dummyHash, tooLong, createSession, destroySession, forgetUser, bearerToken, requireAuth } = require('./auth');
+const authLib = require('./auth');
+const { hashPassword, verifyPassword, needsRehash, dummyHash, tooLong, createSession, destroySession, forgetUser, bearerToken } = authLib;
 const loginGuard = require('./login-guard');
 const adminSession = require('./admin-session');
 const audit = require('./audit');
@@ -40,7 +41,9 @@ const ah = (fn) => (req, res) => Promise.resolve(fn(req, res)).catch((e) => {
 });
 const fail = (res, status, message) => res.status(status).json({ status: 'error', message });
 const toId = (id) => { try { return new ObjectId(String(id)); } catch (_) { return null; } };
-const cleanName = (v) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+const cleanName = (v) => String(v || '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
+// requireAuth is async: if the database hiccups while it looks a session up, the error must reach the error handler, not crash the process.
+const requireAuth = (req, res, next) => Promise.resolve(authLib.requireAuth(req, res, next)).catch(next);
 
 // Payments talk to MarzPay with the key the owner pasted in the admin panel (read fresh from settings every time).
 let marz = billing.makeMarz({ getKey: async () => (await settingsLib.getSettings()).marzpayKey });
@@ -110,6 +113,7 @@ app.post('/auth/login', authLimiter, ah(async (req, res) => {
   loginGuard.clear(phone);
   if (user.status === 'banned') return fail(res, 403, 'This account has been suspended');
   await db.collection('users').updateOne({ _id: user._id }, { $set: { lastLoginAt: new Date() } });
+  live.publish('admin', 'signin', { id: String(user._id), name: user.name || '', phone: user.phone || '', at: new Date() });
   if (needsRehash(user.passwordHash)) hashPassword(password).then((h) => db.collection('users').updateOne({ _id: user._id }, { $set: { passwordHash: h } })).catch(() => {});
   const { token } = await createSession(String(user._id), { single: (await settingsLib.getSettings()).singleDevice !== false, device: req.headers['user-agent'] });
   res.json({ status: 'success', token, user: publicUser(user) });
@@ -124,7 +128,13 @@ app.get('/me', requireAuth, ah(async (req, res) => {
 }));
 
 // ── PAYMENTS ────────────────────────────────────────────────────────────────
-const payLimiter = rateLimit({ windowMs: 10 * 60 * 1000, max: Number(process.env.PAY_RATE_MAX) || 12, standardHeaders: true, legacyHeaders: false });
+// Counted PER SIGNED-IN USER (many customers share one mobile-network address, so an address-wide limit would block honest people),
+// with a roomier limit per address on top for the many-accounts-one-computer case.
+const payLimiter = [
+  rateLimit({ windowMs: 10 * 60 * 1000, max: (Number(process.env.PAY_RATE_MAX) || 12) * 5, standardHeaders: true, legacyHeaders: false }),
+  rateLimit({ windowMs: 10 * 60 * 1000, max: Number(process.env.PAY_RATE_MAX) || 12, standardHeaders: true, legacyHeaders: false, keyGenerator: (req) => 'u:' + (req.userId || req.ip) }),
+];
+const callbackLimiter = rateLimit({ windowMs: 60 * 1000, max: 60, standardHeaders: true, legacyHeaders: false });
 app.post('/payments/start', requireAuth, payLimiter, ah(async (req, res) => {
   const user = await getDb().collection('users').findOne({ _id: toId(req.userId) });
   if (!user) return fail(res, 401, 'Please sign in again');
@@ -144,6 +154,9 @@ app.post('/crypto/start', requireAuth, payLimiter, ah(async (req, res) => {
   res.json({ status: 'success', payment: billing.publicPayment(r.payment) });
 }));
 app.post('/crypto/:id/txid', requireAuth, payLimiter, ah(async (req, res) => {
+  const who = await getDb().collection('users').findOne({ _id: toId(req.userId) });
+  if (!who) return fail(res, 401, 'Please sign in again');
+  if (who.status === 'banned') return fail(res, 403, 'This account is suspended.');
   const r = await cryptoBilling.submitTxid({ settings: await settingsLib.getSettings(), userId: req.userId, paymentId: req.params.id, txid: req.body.txid, readers: testReaders });
   if (!r.ok) return fail(res, r.status || 400, r.message);
   const user = await getDb().collection('users').findOne({ _id: toId(req.userId) });
@@ -160,7 +173,7 @@ app.get('/payments/:id/status', requireAuth, ah(async (req, res) => {
   res.json({ status: 'success', payment: billing.publicPayment(fresh), user: user ? publicUser(user) : null });
 }));
 // MarzPay's webhook: a nudge only (billing.handleCallback asks MarzPay for the truth before granting anything).
-app.post('/payments/callback', ah(async (req, res) => { await billing.handleCallback(req.body, marz); res.json({ status: 'success' }); }));
+app.post('/payments/callback', callbackLimiter, ah(async (req, res) => { await billing.handleCallback(req.body, marz); res.json({ status: 'success' }); }));
 
 // ── LIVE (Server-Sent Events) ───────────────────────────────────────────────
 app.get('/live', requireAuth, (req, res) => {
@@ -196,6 +209,9 @@ app.post('/admin/check-key', (req, res) => (req.isAdmin ? res.json({ status: 'su
 app.post('/admin/logout', ah(async (req, res) => { await adminSession.logout(req); res.json({ status: 'success' }); }));
 
 const adminUser = (u) => ({ id: String(u._id), name: u.name || '', phone: u.phone || '', status: u.status === 'banned' ? 'banned' : 'active', createdAt: u.createdAt || null, lastLoginAt: u.lastLoginAt || null, subscriptionUntil: u.subscriptionUntil || null, subscribed: billing.hasSubscription(u) });
+
+// Live stream for the admin panel (fetch + Authorization header). The gate above has already refused anyone who is not signed in.
+app.get('/admin/live', (req, res) => { if (!req.isAdmin) return fail(res, 401, 'Unauthorized'); live.subscribe(req, res, ['admin'], {}); });
 
 app.post('/admin/stats', ah(async (req, res) => {
   const users = getDb().collection('users');
@@ -270,6 +286,7 @@ app.post('/admin/payments/reject', ah(async (req, res) => { const r = await cryp
 app.post('/admin/payments/recheck', ah(async (req, res) => {
   const id = toId(req.body.id);
   const p = id ? await getDb().collection('payments').findOne({ _id: id }) : null;
+  if (p && p.method === 'crypto' && p.status === 'paid') { await billing.ensureGranted(p._id).catch(() => {}); return res.json({ status: 'success' }); } // a paid one only needs its days finished
   if (p && p.method === 'crypto') { await cryptoBilling.recheck({ settings: await settingsLib.getSettings(), paymentId: p._id, readers: testReaders, force: true }); return res.json({ status: 'success' }); }
   const r = await billing.adminRecheck(req.body.id, marz); r.ok ? res.json({ status: 'success' }) : fail(res, r.status, r.message);
 }));
@@ -281,14 +298,25 @@ app.post('/admin/settings/get', ah(async (req, res) => {
 app.post('/admin/settings/save', ah(async (req, res) => { const r = await settingsLib.saveSettings(req.body || {}); r.ok ? res.json({ status: 'success' }) : fail(res, 400, r.message); }));
 app.post('/admin/activity', ah(async (req, res) => res.json({ status: 'success', ...(await audit.list(req.body || {})) })));
 
+// Anything that slipped through: a clean JSON answer, never a stack trace or an HTML page.
+app.use((req, res) => fail(res, 404, 'Not found'));
+app.use((err, req, res, next) => { // eslint-disable-line no-unused-vars
+  if (res.headersSent) return res.destroy();
+  if (err && (err.type === 'entity.too.large' || err.status === 413)) return fail(res, 413, 'That request is too large');
+  if (err && (err.type === 'entity.parse.failed' || err.status === 400)) return fail(res, 400, 'That request could not be read');
+  console.error(req.method, req.path, 'failed:', err && err.message);
+  fail(res, 500, 'Something went wrong on the server');
+});
+process.on('unhandledRejection', (e) => console.error('unhandled rejection:', e && e.message));
+
 async function start() {
   await connect();
   if ((process.env.ADMIN_KEY || '').length < 20) console.warn('WARNING: ADMIN_KEY is shorter than 20 characters. Put a long random key in the server .env.');
   const server = app.listen(PORT, HOST, () => console.log(`Trading bot platform listening on ${HOST}:${PORT}`));
   server.keepAliveTimeout = 65 * 1000;
   server.headersTimeout = 66 * 1000;
-  // Every minute: finish crypto payments that are waiting for confirmations, and let unpaid requests lapse.
-  setInterval(async () => { try { await cryptoBilling.sweep({ settings: await settingsLib.getSettings(), readers: testReaders }); } catch (e) { console.error('crypto sweep failed:', e.message); } }, 60 * 1000).unref();
+  // Every 15 seconds (so confirmations count up on the screen as they happen): finish crypto payments that are waiting for confirmations, and let unpaid requests lapse.
+  setInterval(async () => { try { await cryptoBilling.sweep({ settings: await settingsLib.getSettings(), readers: testReaders, minGapMs: 10000 }); } catch (e) { console.error('crypto sweep failed:', e.message); } }, 15 * 1000).unref();
   let stopping = false;
   const stop = (signal) => {
     if (stopping) return;

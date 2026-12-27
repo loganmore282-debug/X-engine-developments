@@ -69,7 +69,7 @@ function grantDays(userId, days, now = new Date()) {
     const from = Math.max(now.getTime(), ms(user.subscriptionUntil));
     const until = new Date(from + days * DAY);
     await users.updateOne({ _id: id }, { $set: { subscriptionUntil: until } });
-    require('./live').publish('user:' + key, 'subscription', { until });
+    require('./live').publish('user:' + key, 'subscription', { until: until.toISOString(), subscribed: until.getTime() > Date.now() });
     return { until };
   };
   const next = (chains.get(key) || Promise.resolve()).catch(() => {}).then(run);
@@ -167,11 +167,17 @@ async function failPayment(paymentId, reason) {
   const r = await getDb().collection('payments').updateOne({ _id: paymentId, status: { $in: ['pending', 'expired', 'confirming'] } }, { $set: { status: 'failed', failedAt: new Date(), failureReason: String(reason || 'Payment was not completed').slice(0, 200) } });
   if (r.matchedCount) { const p = await getDb().collection('payments').findOne({ _id: paymentId }); if (p) announcePayment(p); }
 }
+// Tells the screens about a payment that just changed. The USER hears about their own payment only (their own channel);
+// the ADMIN panel hears about every one, with `review: true` when a human has to look at it.
+//   user  'payment': { id, status, confirmations, note, txid }
+//   admin 'payment': { id, status, user (name), amount, currency, planName, confirmations, review }
 function announcePayment(p) {
   const live = require('./live');
-  live.publish('user:' + p.userId, 'payment', { id: String(p._id), status: p.status });
+  const note = String(p.failureReason || p.verifyNote || '').slice(0, 300);
+  live.publish('user:' + p.userId, 'payment', { id: String(p._id), status: p.status, confirmations: p.confirmations || 0, note, txid: p.txid || null });
+  const review = p.needsReview === true && (p.status === 'pending' || p.status === 'confirming');
   getDb().collection('users').findOne({ _id: ObjectId.isValid(p.userId) ? new ObjectId(p.userId) : null }).then((u) => {
-    live.publish('admin', 'payment', { id: String(p._id), status: p.status, amount: p.amount || 0, planName: p.planName || '', user: (u && u.name) || 'A user' });
+    live.publish('admin', 'payment', { id: String(p._id), status: p.status, user: (u && u.name) || 'A user', amount: p.amount || 0, currency: p.currency || 'UGX', planName: p.planName || '', confirmations: p.confirmations || 0, review });
   }).catch(() => {});
 }
 // Ask MarzPay what happened to one pending payment, and act on a final answer.
@@ -275,6 +281,7 @@ async function listPayments({ status, q, page, pageSize } = {}) {
       planName: r.planName, amount: r.amount, currency: r.currency || 'UGX', method: r.method || 'mobile', asset: r.asset || '', txid: r.txid || '', verifyNote: r.verifyNote || '', phone: r.phone, status: r.status, manual: !!r.manual,
       createdAt: r.createdAt, paidAt: r.paidAt || null, subscriptionUntil: r.grantedUntil || null, needsAttention: r.status === 'paid' && r.granted === false,
       failureReason: r.failureReason || '', reference: r.reference || '',
+      needsReview: r.needsReview === true, confirmations: r.confirmations || 0, network: r.network || '', cryptoAmount: r.cryptoAmountText || '', expiresAt: r.expiresAt || null,
     })),
   };
 }
@@ -304,7 +311,7 @@ async function adminRemoveSubscription(userId) {
   const user = id ? await getDb().collection('users').findOne({ _id: id }) : null;
   if (!user) return { ok: false, status: 404, message: 'User not found' };
   await getDb().collection('users').updateOne({ _id: id }, { $set: { subscriptionUntil: null } });
-  require('./live').publish('user:' + String(id), 'subscription', { removed: true });
+  require('./live').publish('user:' + String(id), 'subscription', { until: null, subscribed: false, removed: true });
   return { ok: true };
 }
 async function adminRecheck(paymentId, marz) {
@@ -317,7 +324,7 @@ async function adminRecheck(paymentId, marz) {
 }
 
 module.exports = {
-  failPayment, ensureGranted, DAY,
+  failPayment, ensureGranted, announcePayment, DAY,
   DEFAULT_PLANS, planList, activePlans, cleanPlans, hasSubscription, subscriptionUntil, grantDays,
   makeMarz, normalizeStatus, credentialsFor, mobileMoneyPhone,
   startPayment, refreshPayment, handleCallback, completePayment, publicPayment, userHistory,

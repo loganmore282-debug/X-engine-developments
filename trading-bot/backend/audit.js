@@ -10,6 +10,7 @@ const LABELS = {
   '/admin/users/give-days': 'Gave subscription days', '/admin/users/remove-sub': 'Removed a subscription', '/admin/users/status': 'Changed a user\'s status',
   '/admin/users/reset-password': 'Reset a password', '/admin/users/delete': 'Deleted a user', '/admin/settings/save': 'Changed settings',
   '/admin/symbols/save': 'Changed the symbol list', '/admin/payments/recheck': 'Checked a payment again',
+  '/admin/payments/approve': 'Approved a payment by hand', '/admin/payments/reject': 'Rejected a payment',
 };
 
 function middleware() {
@@ -20,6 +21,12 @@ function middleware() {
       const body = req.body && typeof req.body === 'object' ? req.body : {};
       const detail = {};
       for (const k of SAFE_KEYS) if (body[k] !== undefined && typeof body[k] !== 'object') detail[k] = String(body[k]).slice(0, 80);
+      if (full === '/admin/settings/save') {
+        // Which settings were touched (names only, never values), and the receiving addresses (they are public): moving where the money goes must always leave a trace.
+        detail.fields = Object.keys(body).slice(0, 20).join(', ').slice(0, 200);
+        if (body.wallets && typeof body.wallets === 'object') for (const c of ['tron', 'bsc', 'btc']) if (typeof body.wallets[c] === 'string') detail['wallet ' + c] = body.wallets[c].slice(0, 80);
+        if (body.cryptoEnabled !== undefined) detail.cryptoEnabled = String(body.cryptoEnabled);
+      }
       (async () => {
         // Say WHO it was done to, by name (not just an id).
         if (detail.id && /\/admin\/users\//.test(full)) {
