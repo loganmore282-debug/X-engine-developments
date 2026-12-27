@@ -1239,27 +1239,17 @@ function eatNextMidnight(ts) {
   const dayStart = Math.floor((ts + tzOffMs()) / 86400000) * 86400000;
   return dayStart + 86400000 - tzOffMs();
 }
-// ── Cashback timing: Uganda MIDNIGHT (00:00), not 24 hours after purchase ──
-// The k-th payment (k = 1..total) is due at the first local midnight AFTER the purchase, plus (k-1) days. A product bought
-// at 15:00 therefore pays at 00:00 the next night, then every night at 00:00, `total` payments in all; the last one
-// is the maturity payment. Uganda has no daylight saving, so the day length is a constant 86,400,000 ms.
-// Every midnight pays: there is no weekend rest.
-function payoutDueAtMs(createdMs, k) {
-  return eatNextMidnight(createdMs) + (Math.max(1, k) - 1) * 86400000;
-}
-// Locked cashback: a product closes exactly `total` x 24 hours after it was bought (the very time of day it was bought).
-function investmentMaturityMs(createdMs, total) { return createdMs + total * 86400000; }
-function payoutsDueCount(createdMs, now, total) {
-  const first = eatNextMidnight(createdMs);
-  if (now < first) return 0;
-  return Math.min(total, Math.floor((now - first) / 86400000) + 1);
-}
-// The instants of the first `total` payments, in one pass (analytics asks for every contract).
-function payoutInstants(createdMs, total) {
-  const first = eatNextMidnight(createdMs), out = [];
-  for (let i = 0; i < total; i++) out.push(first + i * 86400000);
-  return out;
-}
+// ── Cashback timing: every 24 hours from the moment of purchase (owner, 2026-12-27) ──
+// The k-th payment (k = 1..total) is due exactly k x 24 hours after the purchase: a product bought at 14:35 pays at 14:35 the next day and at
+// 14:35 every day after that, `total` payments in all; the last one is the maturity payment (the product becomes `matured`). Uganda has no
+// daylight saving, so a day is a constant 86,400,000 ms. Every day pays: there is no weekend rest and nothing waits for maturity.
+function payoutDueAtMs(createdMs, k) { return createdMs + Math.max(1, k) * 86400000; }
+// A product closes (its last payment) exactly `total` x 24 hours after it was bought.
+function investmentMaturityMs(createdMs, total) { return payoutDueAtMs(createdMs, total); }
+function payoutsDueCount(createdMs, now, total) { return Math.min(total, Math.max(0, Math.floor((now - createdMs) / 86400000))); }
+function payoutInstants(createdMs, total) { return Array.from({ length: total }, (_, i) => payoutDueAtMs(createdMs, i + 1)); }
+// What the member has been paid in all after k payments: whole shillings, and the last payment is the exact remainder, so the payments add up to expectedReturn.
+function cashbackTarget(expected, total, k) { return k >= total ? expected : Math.round(expected * k / total); }
 function eatParts(ts) {
   const ms = tsMillis(ts) || Date.now();
   const d = new Date(ms + tzOffMs());
@@ -3233,13 +3223,12 @@ async function tavupayWebhookOpen(body) {
   return !!doc && ['pending', 'initiating'].includes(doc.data().status);
 }
 
-// ── LOCKED CASHBACK (settle-on-read + a 1s background sweep) ──
-// Owner: "let it be locked cashback so cashback is credited at maturity", "not at midnight: at the closing time, the very time he bought
-// it". A product pays NOTHING while it runs; when its closing time arrives (the purchase instant plus `payoutsTotal` x 24 hours, so a
-// product bought at 14:35 closes at 14:35 on its last day) the whole cashback, expectedReturn minus anything an older (daily-paying) version of
-// the app already paid out, is credited in ONE payment under the deterministic token `<investmentId>:<payoutsTotal>`, and the
-// product becomes `matured`. Products that were already running when this rule began are carried over: they simply stop paying
-// daily and receive the remainder at maturity. The sweep is aimed at the closing instant (`nextPayoutAt`), not at every midnight.
+// ── CASHBACK EVERY 24 HOURS (settle-on-read + a 1s background sweep) ──
+// Owner (2026-12-27): "make cashback be 24hrs, not maturity", and "those who existed should pay after the update". A running product pays one
+// instalment every 24 hours counted from the purchase instant (payment k is due at purchase + k x 24 h, see payoutDueAtMs), each under the
+// deterministic token `<investmentId>:<k>`; the last one (k = payoutsTotal) pays the exact remainder and the product becomes `matured`. Products
+// that were running under the earlier "everything at maturity" rule are carried over: the first sweep after the update pays every 24 hours they
+// have already completed, one instalment per pass, then the daily schedule continues. The sweep is aimed at the next instalment (`nextPayoutAt`).
 const _creditingPayouts = new Set();
 // Maturity payouts run from the reconciler, outside any request, so they
 // have no region of their own -- and the description they stamp on the
@@ -3266,14 +3255,11 @@ async function _settleDueInvestmentNow(doc) {
   const made  = Number(inv.payoutsMade) || 0;
   if (!total || made >= total) return false;
   const createdMs = tsMillis(inv.createdAt) || Date.now();
-  // Locked cashback: nothing is due until the closing time (purchase time + the cycle's days) has arrived.
-  if (Date.now() < investmentMaturityMs(createdMs, total)) {
-    // Put the sweep's hint at the closing instant (a row bought before this rule, or one with no hint, still points at a daily payment):
-    // otherwise it is re-read every 0.5 s until then.
-    const matures = investmentMaturityMs(createdMs, total);
-    if (tsMillis(inv.createdAt) && !(tsMillis(inv.nextPayoutAt) >= matures)) {
-      doc.ref.update({ nextPayoutAt: new Date(matures) }).catch(() => {});
-    }
+  // The next instalment is number made + 1, due (made + 1) x 24 hours after the purchase.
+  const dueAt = payoutDueAtMs(createdMs, made + 1);
+  if (Date.now() < dueAt) {
+    // Keep the sweep's hint at that instant (a row from an older schedule still points at the closing time or a midnight): otherwise it is re-read every 0.5 s until then.
+    if (tsMillis(inv.createdAt) && tsMillis(inv.nextPayoutAt) !== dueAt) doc.ref.update({ nextPayoutAt: new Date(dueAt) }).catch(() => {});
     return false;
   }
   if (_creditingPayouts.has(doc.id)) return false;
@@ -3304,13 +3290,13 @@ async function _settleDueInvestmentNow(doc) {
       }
       const fMade = Number(f.payoutsMade) || 0;
       const fTotal = Number(f.payoutsTotal) || 0;
-      if (Date.now() < investmentMaturityMs(tsMillis(f.createdAt) || Date.now(), fTotal) || fMade >= fTotal) return;   // not closed yet
-      const newMade = fTotal;                       // locked cashback: the one payment is the last one
-      const willComplete = true;
+      if (fMade >= fTotal || Date.now() < payoutDueAtMs(tsMillis(f.createdAt) || Date.now(), fMade + 1)) return;   // this instalment is not due yet
+      const newMade = fMade + 1;                    // one instalment per pass; a member several days behind is caught up by repeating the pass
+      const willComplete = newMade >= fTotal;       // the last instalment closes the product
       const fExpected = Number(f.expectedReturn) || 0;
       const fPaidOut = Number(f.paidOut) || 0;
-      const amount = Math.max(0, Math.round((fExpected - fPaidOut) * 100) / 100);
-      // (amount can be 0 if an older daily-paying version already paid everything: the product still becomes matured below.)
+      const amount = Math.max(0, Math.round((cashbackTarget(fExpected, fTotal, newMade) - fPaidOut) * 100) / 100);
+      // (amount can be 0 if an older version already paid ahead: the product still moves on below.)
       // Credit first with a deterministic per-investment payout token in the
       // same atomic user-document update. If the process stops after the
       // wallet write but before the investment cursor advances, the active
@@ -4964,7 +4950,7 @@ app.post('/invest/create', async (req, res) => {
       try {
         await invRef.set({
           userId, tierKey: liveTier.key, tierLabel: liveTier.name, amount: liveTier.price, cycle, expectedReturn,
-          status: 'active', nextPayoutAt: new Date(investmentMaturityMs(Date.now(), cycle)), dailyPayout, payoutsTotal: cycle, payoutsMade: 0, paidOut: 0,
+          status: 'active', nextPayoutAt: new Date(payoutDueAtMs(Date.now(), 1)), dailyPayout, payoutsTotal: cycle, payoutsMade: 0, paidOut: 0,
           isFirstInvestment, commissionBasis: 'investment', commissionPaidLevels: [], commissionPending: isFirstInvestment,
           date, time, createdAt: FieldValue.serverTimestamp()
         });
@@ -8599,7 +8585,7 @@ app.post('/admin/user/grant-asset', async (req, res) => {
       const { date, time } = nowStr();
       const created = await invRef.createIfAbsent({
         userId, tierKey: tier.key, tierLabel: tier.name, amount: price, cycle, expectedReturn,
-        status: 'active', nextPayoutAt: new Date(investmentMaturityMs(Date.now(), cycle)), dailyPayout: Math.round(expectedReturn / cycle), payoutsTotal: cycle, payoutsMade: 0, paidOut: 0,
+        status: 'active', nextPayoutAt: new Date(payoutDueAtMs(Date.now(), 1)), dailyPayout: Math.round(expectedReturn / cycle), payoutsTotal: cycle, payoutsMade: 0, paidOut: 0,
         isFirstInvestment: false, commissionBasis: 'deposit', commissionPaidLevels: [], commissionPending: false,
         granted: true, grantedBy: (req.adminUser && req.adminUser.username) || 'owner', requestId,
         date, time, createdAt: FieldValue.serverTimestamp()
@@ -9685,9 +9671,8 @@ function bandOf(h) {
   if (h >= 17 && h < 21) return 'evening';
   return 'night';
 }
-// Read-only schedule math mirrors settlement's cumulative rounding. Each instalment falls at Uganda midnight (00:00),
-// the first one at the first midnight after purchase (see payoutDueAtMs). `created` below is the anchor that makes
-// "created + k days" equal the k-th payment's instant, so the rest of the maths reads the same as before.
+// Read-only schedule math mirrors settlement's cumulative rounding (cashbackTarget). Instalment k falls exactly k x 24 hours after the purchase
+// (see payoutDueAtMs); the last one is the maturity payment.
 function analyticsContractDay(inv, start, end, now) {
   const created0 = tsMillis(inv.createdAt);
   const total = Number(inv.payoutsTotal);
@@ -9697,13 +9682,21 @@ function analyticsContractDay(inv, start, end, now) {
   if (!created0 || !Number.isInteger(total) || total <= 0 ||
       !Number.isFinite(expected) || expected < 0 || !Number.isInteger(made) ||
       made < 0 || made > total || !Number.isFinite(paid) || paid < 0) return null;
-  // Locked cashback: one payment of the whole cashback at the closing time (purchase time + the cycle's days).
-  const maturity = investmentMaturityMs(created0, total);
-  const matures = maturity >= start && maturity < end;
-  const scheduled = matures ? expected : 0;
-  const unpaid = inv.status === 'active' && matures ? Math.max(0, expected - paid) : 0;
-  const overdue = inv.status === 'active' && maturity <= now ? Math.max(0, expected - paid) : 0;
-  return { scheduled, unpaid, overdue, matures };
+  const target = k => cashbackTarget(expected, total, k);
+  // t[k-1] is the k-th instalment's instant (the last one is the maturity).
+  const t = payoutInstants(created0, total);
+  let first = 1, last = 0, due = 0;
+  while (first <= total && t[first - 1] < start) first++;      // first payment at or after `start`
+  last = first - 1;
+  while (last < total && t[last] < end) last++;                // last payment before `end`
+  while (due < total && t[due] <= now) due++;                  // payments already due
+  const scheduled = last >= first ? target(last) - target(first - 1) : 0;
+  const unpaidFirst = Math.max(first, made + 1);
+  const unpaid = inv.status === 'active' && last >= unpaidFirst
+    ? Math.max(0, target(last) - Math.max(paid, target(unpaidFirst - 1))) : 0;
+  const overdue = inv.status === 'active' && due > made ? Math.max(0, target(due) - paid) : 0;
+  const maturity = t[total - 1];
+  return { scheduled, unpaid, overdue, matures: maturity >= start && maturity < end };
 }
 app.post('/admin/analytics', async (req, res) => {
   if (!verifyAdmin(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
@@ -10849,22 +10842,23 @@ async function backfillNextPayoutAt() {
   for (const d of snap.docs) {
     const x = d.data(), createdMs = tsMillis(x.createdAt);
     if (!createdMs) continue;
-    await d.ref.update({ nextPayoutAt: new Date(investmentMaturityMs(createdMs, Number(x.payoutsTotal) || 1)) }); n++;
+    await d.ref.update({ nextPayoutAt: new Date(payoutDueAtMs(createdMs, (Number(x.payoutsMade) || 0) + 1)) }); n++;
   }
   return n;
 }
-// One-time move to the locked-cashback schedule: running investments carry a `nextPayoutAt` computed for a daily payment; it is
-// recomputed to the closing time (purchase time + the cycle's days) so the 0.5 s sweep picks each one up exactly then. Settlement itself
-// never depended on it (it re-derives what is due from the purchase time), so this only keeps payments on time.
-async function migratePayoutsToMidnightOnce() {
-  const marker = db.collection('meta').doc('payoutAtClosingTime');
+// One-time move to the 24-hour schedule: running investments carry a `nextPayoutAt` set for the closing time (the "everything at maturity" rule); it is
+// recomputed to the next instalment (purchase time + (payoutsMade + 1) x 24 hours). Products whose instalments are already overdue get a hint in the past,
+// so the very next sweep pays them every 24 hours they have completed. Settlement itself never depended on the hint (it re-derives what is due from the
+// purchase time), so this only keeps payments prompt: the full pass every 5 minutes would find them anyway.
+async function migratePayoutsTo24hOnce() {
+  const marker = db.collection('meta').doc('payoutEvery24h');
   if ((await marker.get()).exists) return 0;
   const snap = await db.collection('investments').where('status', '==', 'active').limit(20000).get();
   let n = 0;
   for (const d of snap.docs) {
     const x = d.data(), createdMs = tsMillis(x.createdAt), made = Number(x.payoutsMade) || 0, total = Number(x.payoutsTotal) || 0;
     if (!createdMs || !total || made >= total) continue;
-    await d.ref.update({ nextPayoutAt: new Date(investmentMaturityMs(createdMs, total)) }); n++;
+    await d.ref.update({ nextPayoutAt: new Date(payoutDueAtMs(createdMs, made + 1)) }); n++;
   }
   await marker.set({ at: new Date(), moved: n });
   return n;
@@ -11019,7 +11013,7 @@ connectMongo(MONGODB_URI)
     // (still a single lightweight query -- .where('status','==','active'),
     // not a full-ledger scan) -- worth knowing on the M0 free tier, not
     // expected to be a real problem at Snow's current scale.
-    migratePayoutsToMidnightOnce().then(n => { if (n) console.log(`Moved ${n} running investments to the midnight payout schedule`); }).catch(e => console.error('Midnight schedule migration:', e.message)).then(() => backfillNextPayoutAt()).then(n => { if (n) console.log(`Set the next payout time on ${n} running investments`); }).catch(e => console.error('Backfill nextPayoutAt:', e.message)).then(() => { setInterval(reconcileCashback, 500); setTimeout(reconcileCashback, 500); armMidnightSweep(); });
+    migratePayoutsTo24hOnce().then(n => { if (n) console.log(`Moved ${n} running investments to the 24-hour payout schedule`); }).catch(e => console.error('Midnight schedule migration:', e.message)).then(() => backfillNextPayoutAt()).then(n => { if (n) console.log(`Set the next payout time on ${n} running investments`); }).catch(e => console.error('Backfill nextPayoutAt:', e.message)).then(() => { setInterval(reconcileCashback, 500); setTimeout(reconcileCashback, 500); armMidnightSweep(); });
     setInterval(autoApproveWithdrawalsTick, 1000);
     setInterval(sweepEphemeralState, 5 * 60 * 1000);
     setInterval(reconcileBlockedCommissions, 5 * 60 * 1000);

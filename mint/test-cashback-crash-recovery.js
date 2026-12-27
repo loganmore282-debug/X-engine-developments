@@ -83,44 +83,61 @@ function harness() {
     nowStr: () => ({ date: '2026-10-06', time: '13:00' }), newStatementId: () => 'statement',
     tzOffMs: () => 10800000, CASHBACK_PARALLEL: 8, setImmediate, withLock: async (_key, work) => work(), _creditingPayouts: new Set(), _sweepingCashback: false, _lastFullCashbackSweep: 0,
   });
-  vm.runInContext([fn('eatNextMidnight'), fn('payoutDueAtMs'), fn('payoutsDueCount'), fn('investmentMaturityMs'), fn('settleInvestmentIfDue'), fn('_settleDueInvestmentNow'), fn('settleMany'), fn('reconcileCashback')].join('\n'), c);
+  vm.runInContext([fn('eatNextMidnight'), fn('payoutDueAtMs'), fn('payoutsDueCount'), fn('investmentMaturityMs'), fn('cashbackTarget'), fn('settleInvestmentIfDue'), fn('_settleDueInvestmentNow'), fn('settleMany'), fn('reconcileCashback')].join('\n'), c);
   return { state, c };
 }
 
+const DAY = 86400000;
+const one = async h => h.c.settleInvestmentIfDue(await h.c.db.collection('investments').doc('inv1').get());
+const fresh = (mut) => { const h = harness(); h.state.crashAfterWalletWrite = false; mut(h.state.investments.inv1, h.state); return h; };
 async function main() {
-  // Locked cashback: the whole cashback is ONE payment at maturity (here: both days have passed). A crash right after the wallet write is retried
-  // under the same token and never pays twice.
+  // Cashback every 24 hours (owner, 2026-12-27): instalment k is due k x 24 hours after the purchase and pays cashbackTarget(k) - what was paid; the last one is the remainder.
+  // 1. A crash right after the wallet write is retried under the same token and never pays an instalment twice (a 2-day product bought 3 days ago: both are due).
   const { state, c } = harness();
   await assert.rejects(c.settleInvestmentIfDue(await c.db.collection('investments').doc('inv1').get()), /SIMULATED_PROCESS_CRASH_AFTER_WALLET_WRITE/);
   assert.equal(state.investments.inv1.status, 'active', 'the investment is still retryable after the crash');
-  assert.equal(state.users.member.walletBalance, 2000, 'the atomic credit of the WHOLE cashback landed before the process stopped');
+  assert.equal(state.investments.inv1.payoutsMade, 0, 'the cursor had not moved when the process stopped');
+  assert.equal(state.users.member.walletBalance, 1000, 'the atomic credit of the FIRST instalment landed before the process stopped');
   await c.reconcileCashback();
   assert.equal(state.investments.inv1.status, 'matured', 'the reconciler finishes the product on retry');
-  assert.equal(state.users.member.walletBalance, 2000, 'the retry does not double-credit');
-  assert.equal(Object.keys(state.transactions).length, 1, 'one durable cashback ledger row, at maturity');
+  assert.equal(state.users.member.walletBalance, 2000, 'the retry does not double-credit the first instalment, and pays the second');
+  assert.equal(Object.keys(state.transactions).length, 2, 'one durable cashback ledger row per instalment');
   assert.equal(state.investments.inv1.paidOut, 2000, 'the product records the full payout');
-  // Before maturity nothing is paid, however many days have passed.
-  const h2 = harness(); h2.state.crashAfterWalletWrite = false;
-  h2.state.investments.inv1.payoutsTotal = 5; h2.state.investments.inv1.createdAt = new Date(Date.now() - 2 * 86400000);   // 5-day product, 2 days in
-  await h2.c.reconcileCashback(); await h2.c.settleInvestmentIfDue(await h2.c.db.collection('investments').doc('inv1').get());
-  assert.equal(h2.state.users.member.walletBalance, 0, 'a running product pays nothing before its last day');
+  // 2. Nothing before 24 hours; one instalment after; the next one is aimed at the following 24 hours.
+  const h2 = fresh(r => { r.payoutsTotal = 5; r.expectedReturn = 5000; r.createdAt = new Date(Date.now() - (DAY - 60000)); });
+  await one(h2);
+  assert.equal(h2.state.users.member.walletBalance, 0, '1 minute before its first 24 hours nothing is paid, even if a midnight has passed');
   assert.equal(h2.state.investments.inv1.status, 'active');
   assert.equal(Object.keys(h2.state.transactions).length, 0, 'and writes no cashback row');
-  // A product that an older daily-paying version had already paid 750 of gets only the remainder at maturity.
-  const h3 = harness(); h3.state.crashAfterWalletWrite = false;
-  h3.state.investments.inv1.paidOut = 750; h3.state.investments.inv1.payoutsMade = 1; h3.state.users.member.walletBalance = 750;
-  await h3.c.settleInvestmentIfDue(await h3.c.db.collection('investments').doc('inv1').get());
-  assert.equal(h3.state.users.member.walletBalance, 2000, 'the carried-over product receives expectedReturn minus what was already paid');
-  assert.equal(h3.state.investments.inv1.status, 'matured');
-  // The closing time is the purchase time plus the cycle's days, NOT midnight: a product bought 2 days minus 1 minute ago (5-day product bought
-  // at 14:35, now 2 d 13 h later...) -- here a 2-day product bought 47 h 59 min ago is not paid, one bought 48 h 1 min ago is.
-  const h4 = harness(); h4.state.crashAfterWalletWrite = false;
-  h4.state.investments.inv1.createdAt = new Date(Date.now() - (2 * 86400000 - 60000));
-  await h4.c.settleInvestmentIfDue(await h4.c.db.collection('investments').doc('inv1').get());
-  assert.equal(h4.state.users.member.walletBalance, 0, '1 minute before its closing time nothing is paid, even if a midnight has passed');
-  h4.state.investments.inv1.createdAt = new Date(Date.now() - (2 * 86400000 + 60000));
-  await h4.c.settleInvestmentIfDue(await h4.c.db.collection('investments').doc('inv1').get());
-  assert.equal(h4.state.users.member.walletBalance, 2000, '1 minute after its closing time the whole cashback is paid');
-  console.log('PASS: locked cashback is paid once at maturity, never before; crash retry does not double-credit; carried-over daily products get the remainder');
+  const created2 = Date.now() - (DAY + 60000); h2.state.investments.inv1.createdAt = new Date(created2);
+  await one(h2);
+  assert.equal(h2.state.users.member.walletBalance, 1000, '1 minute after its first 24 hours the first instalment is paid');
+  assert.equal(h2.state.investments.inv1.payoutsMade, 1); assert.equal(h2.state.investments.inv1.status, 'active', 'the product is still running');
+  assert.equal(new Date(h2.state.investments.inv1.nextPayoutAt).getTime(), created2 + 2 * DAY, 'the sweep is aimed at the second 24 hours');
+  await one(h2); assert.equal(h2.state.users.member.walletBalance, 1000, 'asking again pays nothing more until the next 24 hours');
+  // 3. Members several days behind (a restart, a deploy) are caught up one instalment per pass: a 5-day product, 3 days in, owes 3 instalments.
+  const h3 = fresh(r => { r.payoutsTotal = 5; r.expectedReturn = 5000; r.createdAt = new Date(Date.now() - (3 * DAY + 60000)); });
+  await one(h3);
+  assert.equal(h3.state.users.member.walletBalance, 3000, 'three completed 24-hour periods = three instalments');
+  assert.equal(h3.state.investments.inv1.payoutsMade, 3); assert.equal(h3.state.investments.inv1.status, 'active');
+  assert.equal(Object.keys(h3.state.transactions).length, 3);
+  // 4. The instalments add up to expectedReturn exactly (1000 over 3 days: 333 + 334 + 333) and the last one closes the product.
+  const h4 = fresh(r => { r.payoutsTotal = 3; r.expectedReturn = 1000; r.createdAt = new Date(Date.now() - (3 * DAY + 60000)); });
+  await one(h4);
+  assert.equal(h4.state.users.member.walletBalance, 1000, 'the member gets exactly expectedReturn in all');
+  assert.equal(h4.state.investments.inv1.status, 'matured'); assert.equal(h4.state.investments.inv1.paidOut, 1000);
+  assert.deepEqual(Object.values(h4.state.transactions).map(t => t.amount).sort(), [333, 333, 334], 'whole shillings, the remainder on the last instalment');
+  // 5. Products that were running under the earlier "everything at maturity" rule (nothing paid yet) are paid the days they have completed, right after the update.
+  const h5 = fresh(r => { r.payoutsTotal = 8; r.expectedReturn = 90000; r.createdAt = new Date(Date.now() - (5 * DAY + 3600000)); });
+  await one(h5);
+  assert.equal(h5.state.users.member.walletBalance, 56250, 'a product 5 days in is paid 5 of its 8 instalments at once (5 x 11,250)');
+  assert.equal(h5.state.investments.inv1.payoutsMade, 5); assert.equal(h5.state.investments.inv1.status, 'active');
+  // ... and one that an even older daily-paying version had already paid 750 of gets the remainder.
+  const h6 = fresh(r => { r.paidOut = 750; r.payoutsMade = 1; }, null);
+  h6.state.users.member.walletBalance = 750;
+  await one(h6);
+  assert.equal(h6.state.users.member.walletBalance, 2000, 'the carried-over product receives expectedReturn minus what was already paid');
+  assert.equal(h6.state.investments.inv1.status, 'matured');
+  console.log('PASS: cashback is paid every 24 hours after the purchase (never early), exactly expectedReturn in all; products already running are caught up; crash retry does not double-credit');
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });
