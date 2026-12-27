@@ -23,6 +23,8 @@ const DEFAULTS = {
   signupsOpen: true,
   singleDevice: true,
   riskDefaults: { riskPercent: 0.5, maxDailyLossPercent: 3, maxOpenTrades: 3 }, // what a user's bot starts with (later stages)
+  // High-impact news filter (news-calendar.js): no NEW trades 30 minutes before/after a High event for the symbol's currencies.
+  news: { enabled: true, minutesBefore: 30, minutesAfter: 30, failMode: 'block', tier1: { enabled: false, minutesBefore: 45, minutesAfter: 60 } },
 };
 
 const TTL_MS = 15 * 1000;
@@ -84,6 +86,16 @@ async function saveSettings(input) {
       riskPercent: num(input.riskDefaults.riskPercent, 0.05, 2, d.riskPercent),
       maxDailyLossPercent: num(input.riskDefaults.maxDailyLossPercent, 0.5, 10, d.maxDailyLossPercent),
       maxOpenTrades: Math.round(num(input.riskDefaults.maxOpenTrades, 1, 10, d.maxOpenTrades)),
+    };
+  }
+  if (input.news && typeof input.news === 'object') {
+    const d = cur.news || DEFAULTS.news; const n = input.news; const t = n.tier1 || {}; const dt = d.tier1 || DEFAULTS.news.tier1;
+    next.news = {
+      enabled: n.enabled === undefined ? d.enabled !== false : !!n.enabled,
+      minutesBefore: Math.round(num(n.minutesBefore, 5, 240, d.minutesBefore)),
+      minutesAfter: Math.round(num(n.minutesAfter, 5, 240, d.minutesAfter)),
+      failMode: n.failMode === 'allow' ? 'allow' : n.failMode === 'block' ? 'block' : d.failMode,
+      tier1: { enabled: t.enabled === undefined ? !!dt.enabled : !!t.enabled, minutesBefore: Math.round(num(t.minutesBefore, 5, 480, dt.minutesBefore)), minutesAfter: Math.round(num(t.minutesAfter, 5, 480, dt.minutesAfter)) },
     };
   }
   if (input.wallets && typeof input.wallets === 'object') {

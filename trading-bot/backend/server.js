@@ -19,6 +19,7 @@ const audit = require('./audit');
 const live = require('./live');
 const billing = require('./billing');
 const cryptoBilling = require('./crypto-billing');
+const newsCalendar = require('./news-calendar');
 const settingsLib = require('./settings');
 const { enabledSymbols, symbolList } = require('./symbols');
 
@@ -46,6 +47,7 @@ const cleanName = (v) => String(v || '').replace(/[\u0000-\u001f\u007f]/g, ' ').
 const requireAuth = (req, res, next) => Promise.resolve(authLib.requireAuth(req, res, next)).catch(next);
 
 // Payments talk to MarzPay with the key the owner pasted in the admin panel (read fresh from settings every time).
+const calendar = newsCalendar.createCalendar({ store: newsCalendar.mongoStore(getDb) });
 let marz = billing.makeMarz({ getKey: async () => (await settingsLib.getSettings()).marzpayKey });
 const setMarzForTests = (m) => { marz = m; };
 let testReaders = null; // chain readers the tests replace with pretend ones
@@ -296,6 +298,16 @@ app.post('/admin/settings/get', ah(async (req, res) => {
   res.json({ status: 'success', settings: settingsLib.adminView({ ...s, plans: billing.planList(s), symbols: symbolList(s) }) });
 }));
 app.post('/admin/settings/save', ah(async (req, res) => { const r = await settingsLib.saveSettings(req.body || {}); r.ok ? res.json({ status: 'success' }) : fail(res, 400, r.message); }));
+// High-impact news calendar: what is coming, whether the feed is healthy, and a manual refresh.
+app.post('/admin/news', ah(async (req, res) => {
+  const s = await settingsLib.getSettings(); const cfg = s.news;
+  if (req.body && req.body.refresh) { await calendar.refresh({ force: true }); }
+  const st = calendar.status(cfg);
+  const symbols = enabledSymbols(s).map((x) => x.name || x.symbol || x);
+  const now = Date.now();
+  res.json({ status: 'success', news: { ...st, config: cfg, upcoming: calendar.upcoming(168).map((e) => ({ id: e.id, title: e.title, currency: e.currency, time: e.time, forecast: e.forecast, previous: e.previous })),
+    paused: symbols.map((sym) => ({ symbol: sym, ...calendar.check(sym, now, cfg) })).filter((r) => r.blocked).map((r) => ({ symbol: r.symbol, reason: r.reason, event: r.event || null, resumesAt: r.resumesAt || null })) } });
+}));
 app.post('/admin/activity', ah(async (req, res) => res.json({ status: 'success', ...(await audit.list(req.body || {})) })));
 
 // Anything that slipped through: a clean JSON answer, never a stack trace or an HTML page.
@@ -315,6 +327,9 @@ async function start() {
   const server = app.listen(PORT, HOST, () => console.log(`Trading bot platform listening on ${HOST}:${PORT}`));
   server.keepAliveTimeout = 65 * 1000;
   server.headersTimeout = 66 * 1000;
+  // Economic calendar: load the saved copy, refresh when older than 6 hours (the module throttles itself and backs off on errors).
+  calendar.init().then(() => calendar.refresh()).catch((e) => console.error('news calendar start failed:', e.message));
+  calendar.startAutoRefresh(10 * 60 * 1000);
   // Every 15 seconds (so confirmations count up on the screen as they happen): finish crypto payments that are waiting for confirmations, and let unpaid requests lapse.
   setInterval(async () => { try { await cryptoBilling.sweep({ settings: await settingsLib.getSettings(), readers: testReaders, minGapMs: 10000 }); } catch (e) { console.error('crypto sweep failed:', e.message); } }, 15 * 1000).unref();
   let stopping = false;
@@ -330,4 +345,4 @@ async function start() {
   process.on('SIGINT', () => stop('SIGINT'));
 }
 if (require.main === module) start().catch((e) => { console.error('Could not start:', e); process.exit(1); });
-module.exports = { app, setMarzForTests, setReadersForTests };
+module.exports = { calendar, app, setMarzForTests, setReadersForTests };
