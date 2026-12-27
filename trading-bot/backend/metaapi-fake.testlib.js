@@ -31,6 +31,7 @@ function startFake(opts = {}) {
           if (!req.headers['transaction-id']) return json(res, 400, { message: 'transaction-id header is required' });
           if (st.slowCreate && !st.seenTx) { st.seenTx = req.headers['transaction-id']; return json(res, 202, { message: 'preparing', metadata: { recommendedRetryTime: 1 } }, { 'Retry-After': '1' }); }
           if (st.seenTx && st.seenTx !== req.headers['transaction-id'] && st.slowCreate) return json(res, 400, { message: 'transaction id changed between retries' });
+          if (st.blockCreate) return json(res, 429, { message: 'Validation for trading account ' + body.login + ' on server ' + body.server + ' has been rejected too many times recently. Please verify your trading account credentials and retry in 1 hour if account credentials are indeed valid (' + 'abc123' + ')' });
           if (body.password === 'BADPW') return json(res, 400, { message: 'Validation error', details: [{ parameter: 'password', message: 'E_AUTH Authorization failed. Please check login and password. (sent: ' + body.password + ')' }] });
           if (body.password === 'INVESTOR') { /* created fine; investorMode is reported by account-information */ }
           if (body.server === 'NoSuchServer') return json(res, 400, { message: 'Validation error', details: [{ parameter: 'server', message: 'E_SRV_NOT_FOUND Server file not found' }] });

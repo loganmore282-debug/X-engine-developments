@@ -42,6 +42,8 @@ function createMetaApiConnector({
 
   // ── HTTP ────────────────────────────────────────────────────────────────
   // Errors: HTTP-level problems that are OURS (token rejected, MetaApi down) get explicit codes so a user is never told "invalid MT5 password" for them.
+  // MetaApi's own wording when it has paused a login because the broker refused it too often (HTTP 429 but NOT a plain rate limit: retrying makes it worse).
+  const CREDENTIALS_BLOCKED = /rejected too many times|verify your trading account credentials/i;
   function httpError(status, body, where) {
     const msg = redact((body && (body.message || body.error)) || `HTTP ${status}`).slice(0, 300);
     const detailText = redact(body && body.details ? JSON.stringify(body.details) : '').slice(0, 400);
@@ -49,7 +51,7 @@ function createMetaApiConnector({
     e.status = status; e.stringCode = body && body.stringCode; e.numericCode = body && body.numericCode; e.details = body && body.details ? JSON.parse(redact(JSON.stringify(body.details)).slice(0, 2000) || 'null') : undefined; e.classifyText = `${msg} ${detailText}`;
     if (status === 401 || status === 403) { e.code = 'connector_unavailable'; log.error(`[metaapi] ${where}: the service refused our token (HTTP ${status}). Check the token in admin > Settings.`); }
     else if (status === 404) e.notFound = true;
-    else if (status === 429) e.code = 'too_many_requests';
+    else if (status === 429) e.code = CREDENTIALS_BLOCKED.test(msg) ? 'credentials_blocked' : 'too_many_requests';
     else if (status >= 500) e.code = 'connector_unavailable';
     return e;
   }
@@ -67,7 +69,7 @@ function createMetaApiConnector({
         if (now() - started + ra * 1000 > maxWaitMs) throw Object.assign(new Error(`${where}: still being prepared, try again`), { code: 'timeout' });
         await sleep(ra * 1000); continue;
       }
-      if (res.status === 429 && attempt <= 3) {
+      if (res.status === 429 && attempt <= 3 && !CREDENTIALS_BLOCKED.test(String((data && (data.message || data.error)) || ''))) {
         const t = data && data.metadata && data.metadata.recommendedRetryTime ? new Date(data.metadata.recommendedRetryTime).getTime() - now() : (Number(res.headers.get('retry-after')) || 2) * 1000;
         const wait = Math.min(Math.max(t, 500), 15000);
         coolUntil = Math.max(coolUntil, now() + Math.max(wait, 20000));   // after a 429, leave MetaApi alone for a while

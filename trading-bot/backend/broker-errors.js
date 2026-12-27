@@ -29,6 +29,7 @@ const STRING_CODES = {
 };
 
 const CATALOG = {
+  credentials_blocked: { title: 'Login paused for about an hour', message: 'Your broker login was rejected too many times, so the connection service has paused it. Check your MT5 login number, your main trading password and the server name, then try again after an hour. Please do not keep trying: that can lock your broker account.', retry: 'never', stopBot: true, fixBy: 'user' },
   invalid_credentials: { title: 'Invalid MT5 password', message: 'The broker did not accept that MT5 login or password. Check them (use the main trading password, not the investor password) and connect again.', retry: 'never', stopBot: true, fixBy: 'user' },
   investor_password: { title: 'Read-only password', message: 'That is the investor (view-only) password, which cannot place trades. Use your main MT5 trading password.', retry: 'never', stopBot: true, fixBy: 'user' },
   invalid_server: { title: 'Broker server not found', message: 'We could not find that MT5 server name. Copy it exactly as shown in your MT5 login (for example Exness-MT5Real8).', retry: 'never', stopBot: true, fixBy: 'user' },
@@ -71,6 +72,7 @@ const PHRASES = [
   [/auto ?trading.*(disabled|off)|algo trading.*(disabled|off)|expert advisors? (are|is) disabled/i, 'autotrading_off_client'],
   [/trade (is )?disabled|trading.*not allowed|no trading permission/i, 'no_trading_permission'],
   [/symbol.*(not found|unknown|does not exist)|unknown symbol/i, 'symbol_not_found'],
+  [/rejected too many times|verify your trading account credentials/i, 'credentials_blocked'],
   [/too many requests|rate.?limit|http 429|\b429\b/i, 'too_many_requests'],
   [/timed? ?out|timeout|etimedout/i, 'timeout'],
   [/disconnected|connection (lost|closed|reset)|econnreset|socket hang up|not connected|enotfound|econnrefused/i, 'connection_lost'],

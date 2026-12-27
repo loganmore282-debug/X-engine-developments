@@ -56,7 +56,9 @@ function createLink({ getDb, connector, vault, getSettings, symbolNames, now = (
     // The real reason goes to the server log (already stripped of the token; never the password), so a problem can be diagnosed with journalctl.
     try { (log.warn || log.log).call(log, `[broker] user ${userId} link problem #${attempts}: ${c.code} | http=${err && err.status || '-'} ${err && err.stringCode || ''} | ${String((err && err.message) || err).replace(/\s+/g, ' ').slice(0, 240)}`); } catch (_) { /* logging must never break a reconnect */ }
     const base = { error: { code: c.code, title: c.title, message: c.message, fixBy: c.fixBy, at: new Date(now()) }, attempts };
-    if (c.retry === 'never') return save(userId, { ...base, status: STATUS.ERROR, nextRetryAt: null, botRunning: c.stopBot ? false : a.botRunning, botStoppedReason: c.stopBot ? c.code : a.botStoppedReason });
+    // An account that was never created at the connector is retried only a few times by itself: every try logs in to the broker with the saved password.
+    const giveUp = c.retry === 'never' || (!a.connectorAccountId && attempts >= 3);
+    if (giveUp) return save(userId, { ...base, status: STATUS.ERROR, nextRetryAt: null, botRunning: c.stopBot ? false : a.botRunning, botStoppedReason: c.stopBot ? c.code : a.botStoppedReason });
     const wait = attempts >= MANY_FAILS ? SLOW_WAIT : WAITS[Math.min(attempts - 1, WAITS.length - 1)];
     return save(userId, { ...base, status: STATUS.RECONNECTING, nextRetryAt: new Date(now() + wait) });
   }

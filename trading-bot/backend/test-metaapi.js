@@ -117,6 +117,22 @@ const code = async (fn) => { try { await fn(); return null; } catch (e) { return
   const U = 'user-meta-1';
   const badpw = await link.connect(U, { login: '12345678', password: 'BADPW', server: 'Pretend-Server' });
   ck(!badpw.ok && /Invalid MT5 password/.test(badpw.message) && !badpw.message.includes('BADPW') && badpw.account.status === 'error', 'a wrong password through the whole chain shows "Invalid MT5 password" and the link waits for the user');
+  // MetaApi pausing a login for an hour (HTTP 429 with its own wording) is NOT "broker busy": say what it is, and never retry (every try counts against the broker account).
+  f.st.blockCreate = true; const postsBefore = f.st.requests.filter((x) => x.m === 'POST' && x.p === '/users/current/accounts').length;
+  const blocked = await link.connect('user-meta-blocked', { login: '223758143', password: 'Whatever#1', server: 'Exness-MT5Real30' });
+  const postsAfter = f.st.requests.filter((x) => x.m === 'POST' && x.p === '/users/current/accounts').length;
+  ck(!blocked.ok && /paused for about an hour/i.test(blocked.message) && blocked.account.status === 'error' && !/busy/i.test(blocked.message), 'a login MetaApi has paused for an hour says so plainly (not "broker is busy") and waits for the user');
+  ck(postsAfter - postsBefore === 1, 'and it is asked ONCE, not retried inside the same request');
+  clock.t += 3600000; await link.tick(); await link.tick();
+  ck(f.st.requests.filter((x) => x.m === 'POST' && x.p === '/users/current/accounts').length === postsAfter && (await link.status('user-meta-blocked')).status === 'error', 'and the link does not try again by itself (that would make the block worse)');
+  f.st.blockCreate = false;
+  // An account that was never created at the connector is retried only a few times by itself (each try logs in to the broker).
+  let tries = 0; const flaky = { connect: async () => { tries += 1; throw Object.assign(new Error('timed out'), { code: 'timeout' }); }, reconnect: async () => { tries += 1; throw Object.assign(new Error('timed out'), { code: 'timeout' }); }, isConnected: async () => false, remove: async () => {} };
+  const clk2 = { t: Date.UTC(2026, 3, 2, 10) };
+  const link2 = createLink({ getDb: () => db, connector: flaky, vault: createVault({ CREDENTIAL_KEY: generateKey() }), getSettings: async () => ({ storeBrokerPassword: true }), symbolNames: async () => NAMES, now: () => clk2.t, publish: () => {}, log: quiet });
+  await link2.connect('user-flaky', { login: '99887766', password: 'Pw#12345', server: 'Pretend-Server' });
+  for (let i = 0; i < 12; i++) { clk2.t += 400000; await link2.tick(); }
+  ck(tries === 3 && (await link2.status('user-flaky')).status === 'error', 'a never-created account is tried 3 times in all (the first one included), then waits for the user instead of trying forever');
   const good = await link.connect(U, { login: '12345678', password: 'RealPw#77', server: 'Pretend-Server' });
   ck(good.ok && good.account.status === 'connected' && good.account.account.balance === 1000 && good.account.mapping.XAUUSD.broker === 'XAUUSDm' && good.account.mapping.BTCUSD.status === 'missing', 'a right one connects, shows the real balance and maps XAUUSD to XAUUSDm (BTCUSDT is NOT taken for BTCUSD)');
   ck(good.account.mapping.EURUSD.status === 'ambiguous' && good.account.mapping.EURUSD.candidates.length === 2, 'EURUSD vs EURUSDm differ in contract size, so the account is asked to choose');
