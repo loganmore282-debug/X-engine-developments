@@ -1,0 +1,331 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; font-src 'none';
+  connect-src
+  http://localhost:4100
+  ; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#0a0b0f">
+<title>Pip Pilot · Admin</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%2312141A'/%3E%3Crect x='15' y='20' width='10' height='24' rx='3' fill='%23F2B84B'/%3E%3Crect x='27' y='14' width='10' height='24' rx='3' fill='%233DDC97'/%3E%3Crect x='39' y='22' width='10' height='18' rx='3' fill='%23F2B84B'/%3E%3C/svg%3E">
+<style>
+:root { --bg:#0a0b0f; --s1:#12141a; --s2:#181b23; --line:#252a35; --text:#edeff3; --muted:#8d95a6; --gold:#f2b84b; --mint:#3ddc97; --coral:#ff6b6b; --azure:#5aa9ff; --ease:cubic-bezier(.22,1,.36,1); color-scheme: dark; }
+* { box-sizing: border-box; }
+html, body { margin:0; background:var(--bg); color:var(--text); font:400 15px/1.5 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; -webkit-font-smoothing:antialiased; }
+button, input, select { font:inherit; color:inherit; }
+button { cursor:pointer; }
+h1,h2,h3,h4 { margin:0; font-weight:700; letter-spacing:-.01em; }
+.hide { display:none !important; } .muted { color:var(--muted); } .small { font-size:13px; } .mono { font-family:ui-monospace,Menlo,monospace; font-size:13px; word-break:break-all; }
+:focus-visible { outline:2px solid var(--gold); outline-offset:2px; }
+
+/* sign in */
+.login { min-height:100dvh; display:grid; place-items:center; padding:20px; }
+.login-card { width:100%; max-width:380px; background:var(--s1); border:1px solid var(--line); border-radius:22px; padding:26px; display:grid; gap:14px; }
+.login-card h1 { font-size:24px; } .brand { display:flex; align-items:center; gap:10px; font-weight:700; font-size:18px; }
+label { display:grid; gap:6px; font-size:13px; color:#c3c9d6; font-weight:500; }
+input, select { width:100%; height:46px; padding:0 12px; border-radius:12px; border:1px solid var(--line); background:#0d0f14; }
+input:focus, select:focus { outline:0; border-color:var(--gold); box-shadow:0 0 0 4px rgba(242,184,75,.13); }
+input[type=checkbox] { width:20px; height:20px; accent-color:var(--gold); }
+.btn { height:44px; padding:0 18px; border-radius:12px; border:1px solid var(--line); background:var(--s2); font-weight:600; transition:transform .15s var(--ease), opacity .2s; }
+.btn:hover { transform:translateY(-1px); } .btn:active { transform:scale(.98); } .btn:disabled { opacity:.5; cursor:default; }
+.btn.gold { background:linear-gradient(180deg,#f6c564,#e9a82f); color:#1a1203; border-color:transparent; }
+.btn.red { background:rgba(255,107,107,.12); color:#ff9b9b; border-color:rgba(255,107,107,.35); }
+.btn.green { background:rgba(61,220,151,.12); color:var(--mint); border-color:rgba(61,220,151,.35); }
+.btn.sm { height:36px; padding:0 12px; font-size:13px; border-radius:10px; }
+.err { color:#ff9b9b; font-size:13.5px; min-height:20px; }
+
+/* shell */
+.shell { display:grid; grid-template-columns:220px 1fr; min-height:100dvh; }
+.side { position:sticky; top:0; height:100dvh; padding:18px 12px; border-right:1px solid var(--line); display:flex; flex-direction:column; gap:6px; background:#0c0e13; }
+.side .brand { padding:6px 10px 14px; }
+.side button.tab { text-align:left; background:none; border:0; padding:11px 12px; border-radius:12px; color:var(--muted); font-weight:600; display:flex; justify-content:space-between; align-items:center; }
+.side button.tab.on { background:var(--s2); color:var(--text); }
+.badge { white-space:nowrap; background:var(--gold); color:#1a1203; border-radius:999px; font-size:11.5px; padding:1px 8px; font-weight:700; }
+.side .grow { flex:1; }
+main { padding:22px clamp(14px,3vw,34px) 60px; max-width:1100px; width:100%; }
+.bar { display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:18px; flex-wrap:wrap; } .bar h2 { font-size:24px; }
+@media (max-width:820px) {
+  .shell { grid-template-columns:1fr; grid-template-rows:auto 1fr; }
+  .side { position:sticky; top:0; z-index:30; height:auto; flex-direction:row; overflow-x:auto; padding:8px; border-right:0; border-bottom:1px solid var(--line); gap:4px; }
+  .side .brand, .side .grow { display:none; } .side button.tab { white-space:nowrap; padding:9px 12px; flex:none; align-self:center; gap:8px; }
+}
+
+/* cards and lists */
+.cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px; margin-bottom:18px; }
+.card { background:var(--s1); border:1px solid var(--line); border-radius:16px; padding:16px; }
+.card small { color:var(--muted); display:block; font-size:12.5px; } .card b { font-size:26px; display:block; margin-top:2px; font-variant-numeric:tabular-nums; } .card .sub { font-size:12.5px; color:var(--muted); }
+.panel { background:var(--s1); border:1px solid var(--line); border-radius:18px; padding:18px; margin-bottom:16px; }
+.panel h3 { font-size:17px; margin-bottom:12px; }
+.rows { display:grid; }
+.row { display:grid; grid-template-columns:1fr auto; gap:10px; align-items:center; padding:13px 0; border-top:1px solid var(--line); }
+.row:first-child { border-top:0; } .row b { display:block; } .row small { color:var(--muted); display:block; }
+.row .acts { display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end; }
+.pill { display:inline-block; font-size:12px; font-weight:700; padding:3px 10px; border-radius:999px; background:var(--s2); color:var(--muted); }
+.pill.paid, .pill.active { background:rgba(61,220,151,.12); color:var(--mint); } .pill.failed, .pill.expired, .pill.banned { background:rgba(255,107,107,.12); color:var(--coral); } .pill.pending, .pill.confirming, .pill.review { background:rgba(242,184,75,.12); color:var(--gold); }
+.filters { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px; }
+.filters button { height:36px; padding:0 14px; border-radius:999px; background:var(--s2); border:1px solid var(--line); font-weight:600; font-size:13px; }
+.filters button.on { border-color:var(--gold); color:var(--gold); }
+.search { display:flex; gap:8px; margin-bottom:12px; } .search input { flex:1; }
+.pager { display:flex; justify-content:center; gap:10px; align-items:center; margin-top:12px; }
+.note { padding:10px 12px; border-radius:12px; font-size:13.5px; background:rgba(242,184,75,.09); border:1px solid rgba(242,184,75,.28); color:#f3cd82; margin:8px 0; }
+.note.bad { background:rgba(255,107,107,.09); border-color:rgba(255,107,107,.3); color:#ff9b9b; }
+.kv { display:grid; grid-template-columns:130px 1fr; gap:6px 12px; font-size:14px; } .kv span:nth-child(odd) { color:var(--muted); }
+a { color:var(--gold); }
+
+/* settings forms */
+.fgrid { display:grid; grid-template-columns:repeat(auto-fit,minmax(230px,1fr)); gap:12px; }
+.switch { display:flex; align-items:center; gap:10px; padding:10px 0; font-size:14.5px; color:var(--text); }
+.edrow { display:grid; grid-template-columns:repeat(auto-fit,minmax(90px,1fr)); gap:8px; align-items:end; padding:10px; border:1px solid var(--line); border-radius:14px; margin-bottom:8px; background:#0e1015; }
+.edrow.sym { grid-template-columns:90px 1fr 100px auto auto; } .edrow.plan { grid-template-columns:70px 1fr 90px 100px 80px auto auto; }
+@media (max-width:640px) { .edrow.sym, .edrow.plan { grid-template-columns:1fr 1fr; } .kv { grid-template-columns:1fr; } .row { grid-template-columns:1fr; gap:8px; } .row .acts { justify-content:flex-start; } }
+
+/* modal + toast */
+.veil { position:fixed; inset:0; background:rgba(0,0,0,.6); backdrop-filter:blur(3px); display:flex; align-items:flex-end; justify-content:center; z-index:60; animation:fade .2s; }
+.dlg { width:100%; max-width:520px; max-height:90dvh; overflow:auto; background:var(--s1); border:1px solid var(--line); border-radius:22px 22px 0 0; padding:20px; animation:up .35s var(--ease); }
+@media (min-width:700px) { .veil { align-items:center; } .dlg { border-radius:22px; } }
+.dlg h3 { margin-bottom:10px; } .dlg .acts { display:flex; gap:8px; flex-wrap:wrap; margin-top:14px; }
+.toast { position:fixed; left:50%; bottom:22px; transform:translateX(-50%); background:#232734; border:1px solid var(--line); padding:11px 18px; border-radius:14px; z-index:80; animation:up .3s var(--ease); max-width:90vw; }
+@keyframes fade { from { opacity:0 } } @keyframes up { from { opacity:0; transform:translate(var(--tx,0),16px) } }
+.toast { --tx:-50%; }
+@media (prefers-reduced-motion:reduce) { * { animation-duration:.001ms !important; transition-duration:.001ms !important; } }
+</style>
+</head>
+<body>
+
+<div id="login" class="login hide">
+  <form class="login-card" id="loginForm">
+    <div class="brand"><svg width="30" height="30" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="16" fill="#12141A" stroke="#252a35"/><rect x="15" y="20" width="10" height="24" rx="3" fill="#F2B84B"/><rect x="27" y="14" width="10" height="24" rx="3" fill="#3DDC97"/><rect x="39" y="22" width="10" height="18" rx="3" fill="#F2B84B"/></svg><span>Pip Pilot · Admin</span></div>
+    <h1>Sign in</h1>
+    <label>Admin key<input id="key" type="password" autocomplete="current-password" required></label>
+    <label id="codeRow" class="hide">Two-step code<input id="code" inputmode="numeric" autocomplete="one-time-code"></label>
+    <div class="err" id="loginErr" role="alert"></div>
+    <button class="btn gold" id="loginBtn">Sign in</button>
+    <small class="muted">The key is used once to sign in and is never kept in this browser.</small>
+  </form>
+</div>
+
+<div id="app" class="shell hide">
+  <nav class="side" aria-label="Sections">
+    <div class="brand"><svg width="28" height="28" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="16" fill="#12141A" stroke="#252a35"/><rect x="15" y="20" width="10" height="24" rx="3" fill="#F2B84B"/><rect x="27" y="14" width="10" height="24" rx="3" fill="#3DDC97"/><rect x="39" y="22" width="10" height="18" rx="3" fill="#F2B84B"/></svg><span>Admin</span></div>
+    <button class="tab on" data-tab="dash">Dashboard</button>
+    <button class="tab" data-tab="pay">Payments <span class="badge hide" id="payBadge">0</span></button>
+    <button class="tab" data-tab="users">Users</button>
+    <button class="tab" data-tab="settings">Settings</button>
+    <button class="tab" data-tab="activity">Activity</button>
+    <span class="grow"></span>
+    <button class="tab" id="logout">Sign out</button>
+  </nav>
+  <main id="view" aria-live="polite"></main>
+</div>
+<div id="layer"></div>
+
+<script>
+'use strict';
+const API = (
+  'http://localhost:4100'
+).replace(/\/+$/, '');
+let token = null; try { token = sessionStorage.getItem('tb_admin'); } catch (e) { /* private mode */ }
+const $ = (s, r = document) => r.querySelector(s);
+const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const money = (n, cur) => (cur === 'USD' ? '$' + Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : 'UGX ' + Number(n || 0).toLocaleString('en-US'));
+const when = (iso) => (iso ? new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '–');
+const day = (iso) => (iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '–');
+
+async function call(path, body) {
+  const res = await fetch(API + path, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) }, body: JSON.stringify(body || {}) });
+  let data = null; try { data = await res.json(); } catch (e) { /* not json */ }
+  if (res.status === 401 && path !== '/admin/login') { signedOut('Please sign in again.'); throw new Error('Signed out'); }
+  if (!res.ok || (data && data.status === 'error')) { const err = new Error((data && data.message) || 'Something went wrong'); err.data = data; throw err; }
+  return data;
+}
+function toast(msg) { const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; document.body.appendChild(t); setTimeout(() => t.remove(), 2600); }
+function modal(html, onMount) {
+  const v = document.createElement('div'); v.className = 'veil'; v.innerHTML = '<div class="dlg" role="dialog" aria-modal="true">' + html + '</div>';
+  v.addEventListener('click', (e) => { if (e.target === v) v.remove(); });
+  $('#layer').appendChild(v); if (onMount) onMount(v); return v;
+}
+function confirmBox(title, text, yes, danger) {
+  return new Promise((resolve) => {
+    const v = modal('<h3>' + esc(title) + '</h3><p class="muted">' + esc(text) + '</p><div class="acts"><button class="btn ' + (danger ? 'red' : 'gold') + '" data-y>' + esc(yes) + '</button><button class="btn" data-n>Cancel</button></div>');
+    $('[data-y]', v).onclick = () => { v.remove(); resolve(true); }; $('[data-n]', v).onclick = () => { v.remove(); resolve(false); };
+  });
+}
+async function copyText(t) { try { await navigator.clipboard.writeText(t); toast('Copied'); } catch (e) { toast('Could not copy'); } }
+
+/* ── sign in / out ── */
+function showLogin(msg) { $('#app').classList.add('hide'); $('#login').classList.remove('hide'); $('#loginErr').textContent = msg || ''; }
+function signedOut(msg) { token = null; try { sessionStorage.removeItem('tb_admin'); } catch (e) { /* */ } showLogin(msg); }
+$('#loginForm').addEventListener('submit', async (e) => {
+  e.preventDefault(); $('#loginErr').textContent = ''; $('#loginBtn').disabled = true;
+  try {
+    const r = await call('/admin/login', { key: $('#key').value, code: $('#code').value });
+    token = r.token; try { sessionStorage.setItem('tb_admin', token); } catch (e2) { /* */ }
+    $('#key').value = ''; start();
+  } catch (err) { if (err.data && err.data.needCode) $('#codeRow').classList.remove('hide'); $('#loginErr').textContent = err.message; } finally { $('#loginBtn').disabled = false; }
+});
+$('#logout').onclick = async () => { try { await call('/admin/logout'); } catch (e) { /* */ } signedOut(''); };
+
+/* ── tabs ── */
+let tab = 'dash';
+document.querySelectorAll('.side .tab[data-tab]').forEach((b) => { b.onclick = () => { tab = b.dataset.tab; document.querySelectorAll('.side .tab').forEach((x) => x.classList.toggle('on', x === b)); render(); }; });
+async function start() {
+  try { await call('/admin/check-key'); } catch (e) { return showLogin(''); }
+  $('#login').classList.add('hide'); $('#app').classList.remove('hide'); render(); refreshBadge();
+}
+async function refreshBadge() {
+  try { const r = await call('/admin/payments/list', { status: 'pending', pageSize: 100 }); const n = r.payments.filter((p) => p.method === 'crypto' && (p.verifyNote || p.txid)).length + 0; const b = $('#payBadge'); b.textContent = n; b.classList.toggle('hide', !n); } catch (e) { /* */ }
+}
+function render() { const v = $('#view'); v.innerHTML = '<p class="muted">Loading…</p>'; ({ dash, pay, users, settings, activity }[tab])(v).catch((e) => { if (e.message !== 'Signed out') v.innerHTML = '<div class="note bad">' + esc(e.message) + '</div>'; }); }
+
+/* ── dashboard ── */
+async function dash(v) {
+  const s = await call('/admin/stats');
+  const p = s.payments;
+  const card = (t, b, sub) => '<div class="card"><small>' + esc(t) + '</small><b>' + esc(b) + '</b>' + (sub ? '<span class="sub">' + esc(sub) + '</span>' : '') + '</div>';
+  v.innerHTML = '<div class="bar"><h2>Dashboard</h2></div><div class="cards">' +
+    card('Users', s.users, s.joinedThisWeek + ' joined this week') + card('Active subscribers', s.subscribers, s.banned + ' suspended') + card('Online now', s.online, 'signed in and watching') +
+    card('Waiting payments', p.pending, p.attention ? p.attention + ' need attention' : 'nothing stuck') + '</div>' +
+    '<div class="panel"><h3>Money received</h3><div class="cards" style="margin:0">' +
+    card('Today', money(p.USD.today, 'USD') + (p.UGX.today ? ' + ' + money(p.UGX.today) : '')) + card('Last 7 days', money(p.USD.week, 'USD') + (p.UGX.week ? ' + ' + money(p.UGX.week) : '')) +
+    card('Last 30 days', money(p.USD.month, 'USD') + (p.UGX.month ? ' + ' + money(p.UGX.month) : '')) + card('All time', money(p.USD.all, 'USD') + (p.UGX.all ? ' + ' + money(p.UGX.all) : ''), p.paidCount + ' paid payments') + '</div></div>';
+}
+
+/* ── payments ── */
+let payFilter = 'review', payPage = 1, payQ = '';
+const EXPLORER = { tron: (t) => 'https://tronscan.org/#/transaction/' + t, bsc: (t) => 'https://bscscan.com/tx/' + t, btc: (t) => 'https://mempool.space/tx/' + t };
+function explorerLink(p) { if (!p.txid) return ''; const f = /TRC20/.test(p.asset) ? EXPLORER.tron : /BEP20/.test(p.asset) ? EXPLORER.bsc : EXPLORER.btc; return f(p.txid); }
+async function pay(v) {
+  const body = { page: payPage, pageSize: 20, q: payQ };
+  if (['pending', 'confirming', 'paid', 'failed', 'expired'].includes(payFilter)) body.status = payFilter;
+  if (payFilter === 'review') body.status = 'pending';
+  const r = await call('/admin/payments/list', body);
+  let rows = r.payments;
+  if (payFilter === 'review') rows = rows.filter((p) => p.method === 'crypto' && (p.verifyNote || p.txid));
+  const filt = [['review', 'Needs a look'], ['confirming', 'Confirming'], ['pending', 'Waiting'], ['paid', 'Paid'], ['failed', 'Failed'], ['expired', 'Expired'], ['all', 'All']];
+  v.innerHTML = '<div class="bar"><h2>Payments</h2></div><div class="filters">' + filt.map(([k, l]) => '<button data-f="' + k + '" class="' + (payFilter === k ? 'on' : '') + '">' + l + '</button>').join('') + '</div>' +
+    '<form class="search" id="pq"><input placeholder="Search name or phone" value="' + esc(payQ) + '"><button class="btn">Search</button></form><div class="panel"><div class="rows">' +
+    (rows.length ? rows.map(payRow).join('') : '<p class="muted">Nothing here.</p>') + '</div></div>' +
+    '<div class="pager"><button class="btn sm" id="pp" ' + (payPage <= 1 ? 'disabled' : '') + '>Previous</button><span class="muted small">Page ' + r.page + ' of ' + Math.max(1, Math.ceil(r.total / r.pageSize)) + '</span><button class="btn sm" id="pn" ' + (r.page * r.pageSize >= r.total ? 'disabled' : '') + '>Next</button></div>';
+  v.querySelectorAll('[data-f]').forEach((b) => { b.onclick = () => { payFilter = b.dataset.f; payPage = 1; render(); }; });
+  $('#pq', v).onsubmit = (e) => { e.preventDefault(); payQ = $('input', e.target).value; payPage = 1; render(); };
+  $('#pp', v).onclick = () => { payPage -= 1; render(); }; $('#pn', v).onclick = () => { payPage += 1; render(); };
+  v.querySelectorAll('[data-pay]').forEach((b) => { b.onclick = () => payAction(b.dataset.act, b.dataset.pay, rows.find((x) => x.id === b.dataset.pay)); });
+  v.querySelectorAll('[data-copy]').forEach((b) => { b.onclick = () => copyText(b.dataset.copy); });
+}
+function payRow(p) {
+  const crypto = p.method === 'crypto';
+  const review = p.status === 'pending' && crypto && p.verifyNote;
+  const what = crypto ? esc(p.asset) : p.method === 'manual' ? 'Given by admin' : 'Mobile money ' + esc(p.phone);
+  const link = explorerLink(p);
+  return '<div class="row"><div><b>' + esc(p.user) + ' · ' + esc(money(p.amount, p.currency)) + ' <span class="pill ' + (review ? 'review' : esc(p.status)) + '">' + (review ? 'needs a look' : esc(p.status)) + '</span></b>' +
+    '<small>' + esc(p.planName) + ' · ' + what + ' · ' + esc(when(p.createdAt)) + '</small>' +
+    (p.txid ? '<small class="mono">' + esc(p.txid) + '</small>' : '') + (p.verifyNote ? '<small style="color:#f3cd82">' + esc(p.verifyNote) + '</small>' : '') + (p.failureReason ? '<small style="color:#ff9b9b">' + esc(p.failureReason) + '</small>' : '') +
+    (p.subscriptionUntil ? '<small>Gave access until ' + esc(day(p.subscriptionUntil)) + '</small>' : '') + '</div><div class="acts">' +
+    (p.txid ? '<button class="btn sm" data-copy="' + esc(p.txid) + '">Copy ID</button>' : '') + (link ? '<a class="btn sm" style="display:inline-grid;place-items:center;text-decoration:none;color:inherit" href="' + esc(link) + '" target="_blank" rel="noreferrer noopener">Open explorer</a>' : '') +
+    (crypto && p.status !== 'paid' && p.txid ? '<button class="btn sm" data-pay="' + esc(p.id) + '" data-act="recheck">Check again</button>' : '') +
+    (p.status !== 'paid' && p.status !== 'failed' ? '<button class="btn green sm" data-pay="' + esc(p.id) + '" data-act="approve">Approve</button><button class="btn red sm" data-pay="' + esc(p.id) + '" data-act="reject">Reject</button>' : '') +
+    (p.status === 'paid' && p.needsAttention ? '<button class="btn sm" data-pay="' + esc(p.id) + '" data-act="recheck">Fix access</button>' : '') + '</div></div>';
+}
+async function payAction(act, id, p) {
+  try {
+    if (act === 'recheck') { await call('/admin/payments/recheck', { id }); toast('Checked'); }
+    if (act === 'approve') {
+      if (!(await confirmBox('Approve this payment?', 'Only approve after you have looked at the transaction in the explorer and the money really reached your wallet. This gives ' + (p ? p.planName : 'the plan') + ' to ' + (p ? p.user : 'the user') + ' now.', 'Approve and give access'))) return;
+      await call('/admin/payments/approve', { id }); toast('Approved');
+    }
+    if (act === 'reject') { if (!(await confirmBox('Reject this payment?', 'The user will see it as failed and has to start a new one.', 'Reject', true))) return; await call('/admin/payments/reject', { id }); toast('Rejected'); }
+    render(); refreshBadge();
+  } catch (e) { if (e.message !== 'Signed out') toast(e.message); }
+}
+
+/* ── users ── */
+let userQ = '', userPage = 1, userFilter = 'all';
+async function users(v) {
+  const body = { page: userPage, pageSize: 20, q: userQ }; if (userFilter === 'banned') body.status = 'banned'; if (userFilter === 'subscribed') body.subscribed = true;
+  const r = await call('/admin/users/list', body);
+  v.innerHTML = '<div class="bar"><h2>Users</h2><span class="muted">' + r.total + ' found</span></div><div class="filters">' + [['all', 'Everyone'], ['subscribed', 'Active'], ['banned', 'Suspended']].map(([k, l]) => '<button data-f="' + k + '" class="' + (userFilter === k ? 'on' : '') + '">' + l + '</button>').join('') + '</div>' +
+    '<form class="search" id="uq"><input placeholder="Search name or phone" value="' + esc(userQ) + '"><button class="btn">Search</button></form><div class="panel"><div class="rows">' +
+    (r.users.length ? r.users.map((u) => '<div class="row"><div><b>' + esc(u.name) + ' <span class="pill ' + (u.status === 'banned' ? 'banned' : u.subscribed ? 'active' : '') + '">' + (u.status === 'banned' ? 'suspended' : u.subscribed ? 'active' : 'no plan') + '</span></b><small>' + esc(u.phone) + ' · joined ' + esc(day(u.createdAt)) + (u.subscribed ? ' · until ' + esc(day(u.subscriptionUntil)) : '') + '</small></div><div class="acts"><button class="btn sm" data-u="' + esc(u.id) + '">Open</button></div></div>').join('') : '<p class="muted">No one found.</p>') +
+    '</div></div><div class="pager"><button class="btn sm" id="up" ' + (userPage <= 1 ? 'disabled' : '') + '>Previous</button><span class="muted small">Page ' + r.page + ' of ' + Math.max(1, Math.ceil(r.total / r.pageSize)) + '</span><button class="btn sm" id="un" ' + (r.page * r.pageSize >= r.total ? 'disabled' : '') + '>Next</button></div>';
+  v.querySelectorAll('[data-f]').forEach((b) => { b.onclick = () => { userFilter = b.dataset.f; userPage = 1; render(); }; });
+  $('#uq', v).onsubmit = (e) => { e.preventDefault(); userQ = $('input', e.target).value; userPage = 1; render(); };
+  $('#up', v).onclick = () => { userPage -= 1; render(); }; $('#un', v).onclick = () => { userPage += 1; render(); };
+  v.querySelectorAll('[data-u]').forEach((b) => { b.onclick = () => userDetail(b.dataset.u); });
+}
+async function userDetail(id) {
+  const r = await call('/admin/users/detail', { id }); const u = r.user;
+  const m = modal('<h3>' + esc(u.name) + '</h3><div class="kv"><span>Phone</span><span>' + esc(u.phone) + '</span><span>Status</span><span>' + esc(u.status) + '</span><span>Joined</span><span>' + esc(when(u.createdAt)) + '</span><span>Last sign-in</span><span>' + esc(when(u.lastLoginAt)) + '</span><span>Plan</span><span>' + (u.subscribed ? 'Active until ' + esc(day(u.subscriptionUntil)) : 'None') + '</span></div>' +
+    '<h4 style="margin-top:16px">Payments</h4><div class="rows">' + (r.payments.length ? r.payments.map((p) => '<div class="row"><div><b>' + esc(p.planName) + ' <span class="pill ' + esc(p.status) + '">' + esc(p.gift ? 'gift' : p.status) + '</span></b><small>' + esc(when(p.createdAt)) + '</small></div><div>' + esc(p.gift ? 'Free' : money(p.amount, p.currency)) + '</div></div>').join('') : '<p class="muted">None yet.</p>') + '</div>' +
+    '<div class="acts"><button class="btn green sm" data-a="give">Give days</button><button class="btn sm" data-a="remove">Remove plan</button><button class="btn sm" data-a="reset">Reset password</button><button class="btn ' + (u.status === 'banned' ? 'green' : 'red') + ' sm" data-a="ban">' + (u.status === 'banned' ? 'Reinstate' : 'Suspend') + '</button><button class="btn red sm" data-a="del">Delete</button><button class="btn sm" data-a="close">Close</button></div>');
+  m.querySelectorAll('[data-a]').forEach((b) => { b.onclick = async () => {
+    const a = b.dataset.a;
+    try {
+      if (a === 'close') return m.remove();
+      if (a === 'give') { m.remove(); return giveDays(u); }
+      if (a === 'remove') { if (!(await confirmBox('Remove the plan?', u.name + ' loses access now.', 'Remove', true))) return; await call('/admin/users/remove-sub', { id }); }
+      if (a === 'reset') { if (!(await confirmBox('Reset the password?', 'A new password is made and every device is signed out.', 'Reset'))) return; const rr = await call('/admin/users/reset-password', { id }); m.remove(); return modal('<h3>New password</h3><p class="muted">Shown once. Pass it to ' + esc(u.name) + ' safely.</p><p class="mono" style="font-size:20px;padding:12px;background:#0d0f14;border-radius:12px">' + esc(rr.password) + '</p><div class="acts"><button class="btn gold" id="cp">Copy</button><button class="btn" id="cl">Close</button></div>', (d) => { $('#cp', d).onclick = () => copyText(rr.password); $('#cl', d).onclick = () => d.remove(); }); }
+      if (a === 'ban') { const ban = u.status !== 'banned'; if (!(await confirmBox(ban ? 'Suspend this user?' : 'Reinstate this user?', ban ? 'They are signed out and cannot sign in.' : 'They can sign in again.', ban ? 'Suspend' : 'Reinstate', ban))) return; await call('/admin/users/status', { id, status: ban ? 'banned' : 'active' }); }
+      if (a === 'del') { if (!(await confirmBox('Delete this user?', 'The account is removed for good. Payment records are kept.', 'Delete', true))) return; await call('/admin/users/delete', { id }); }
+      m.remove(); toast('Done'); render();
+    } catch (e) { if (e.message !== 'Signed out') toast(e.message); }
+  }; });
+}
+function giveDays(u) {
+  modal('<h3>Give days to ' + esc(u.name) + '</h3><label>How many days<input id="gd" type="number" min="1" max="730" value="30"></label><div class="acts"><button class="btn gold" id="go">Give</button><button class="btn" id="no">Cancel</button></div>', (d) => {
+    $('#no', d).onclick = () => d.remove();
+    $('#go', d).onclick = async () => { try { await call('/admin/users/give-days', { id: u.id, days: Number($('#gd', d).value) }); d.remove(); toast('Days added'); render(); } catch (e) { toast(e.message); } };
+  });
+}
+
+/* ── settings ── */
+async function settings(v) {
+  const r = await call('/admin/settings/get'); const s = r.settings;
+  const kinds = ['forex', 'metal', 'index', 'crypto', 'other'];
+  v.innerHTML = '<div class="bar"><h2>Settings</h2><button class="btn gold" id="save">Save changes</button></div>' +
+    '<div class="panel"><h3>Brand and support</h3><div class="fgrid"><label>Name of the product<input id="brandName" value="' + esc(s.brandName) + '"></label><label>Support phone<input id="supportPhone" value="' + esc(s.supportPhone) + '"></label><label>Support WhatsApp (with country code)<input id="supportWhatsapp" value="' + esc(s.supportWhatsapp) + '"></label><label>Support email<input id="supportEmail" value="' + esc(s.supportEmail) + '"></label><label>Support hours<input id="supportHours" value="' + esc(s.supportHours) + '"></label></div>' +
+    '<label class="switch"><input type="checkbox" id="signupsOpen" ' + (s.signupsOpen !== false ? 'checked' : '') + '> New sign-ups are open</label><label class="switch"><input type="checkbox" id="singleDevice" ' + (s.singleDevice !== false ? 'checked' : '') + '> One device at a time per user</label></div>' +
+
+    '<div class="panel"><h3>Pay with crypto</h3><label class="switch"><input type="checkbox" id="cryptoEnabled" ' + (s.cryptoEnabled ? 'checked' : '') + '> Crypto payments are open</label>' +
+    '<p class="muted small">Your receiving addresses. USDT and USDC on TRC-20 use the TRON address; on BEP-20 they use the BNB address. Leave a box empty to switch that network off. Double-check each address character by character: money sent to a wrong address is lost.</p>' +
+    '<div class="fgrid"><label>TRON address (starts with T)<input id="w_tron" class="mono" value="' + esc((s.wallets || {}).tron || '') + '" placeholder="T…"></label><label>BNB Smart Chain address (starts with 0x)<input id="w_bsc" class="mono" value="' + esc((s.wallets || {}).bsc || '') + '" placeholder="0x…"></label><label>Bitcoin address<input id="w_btc" class="mono" value="' + esc((s.wallets || {}).btc || '') + '" placeholder="bc1…"></label></div>' +
+    '<h4 style="margin:14px 0 8px">How we read the networks</h4><div class="fgrid"><label>TronGrid key ' + (s.tronApiKeySet ? '(saved; type to replace)' : '(optional)') + '<input id="tronApiKey" type="password" autocomplete="off" placeholder="' + (s.tronApiKeySet ? '••••••••' : 'paste key') + '"></label><label>BNB node address ' + (s.bscRpcUrlSet ? '(saved; type to replace)' : '(optional, https://…)') + '<input id="bscRpcUrl" type="password" autocomplete="off" placeholder="' + (s.bscRpcUrlSet ? '••••••••' : 'https://…') + '"></label>' +
+    '<label>Confirmations: TRON<input id="c_tron" type="number" min="1" max="100" value="' + esc((s.confirmations || {}).tron || 19) + '"></label><label>Confirmations: BNB<input id="c_bsc" type="number" min="1" max="100" value="' + esc((s.confirmations || {}).bsc || 15) + '"></label><label>Confirmations: Bitcoin<input id="c_btc" type="number" min="1" max="12" value="' + esc((s.confirmations || {}).btc || 2) + '"></label></div>' +
+    '<div class="note">Keys are saved on the server and never shown again. Before opening to everyone, make a small test plan (for example $1), pay it yourself on every network, and check that it confirms.</div></div>' +
+
+    '<div class="panel"><h3>Plans</h3><p class="muted small">The activation is annual. Price in dollars is for crypto (0 = not sold with crypto). Price in shillings is for mobile money (0 = not sold that way).</p><div id="plans"></div><button class="btn sm" id="addPlan">Add a plan</button></div>' +
+    '<div class="panel"><h3>Mobile money (MarzPay), optional</h3><label class="switch"><input type="checkbox" id="paymentsEnabled" ' + (s.paymentsEnabled ? 'checked' : '') + '> Mobile money payments are open</label><label>MarzPay key ' + (s.marzpayKeySet ? '(saved; type to replace)' : '') + '<input id="marzpayKey" type="password" autocomplete="off" placeholder="' + (s.marzpayKeySet ? '••••••••' : 'user:key') + '"></label></div>' +
+    '<div class="panel"><h3>Pairs the bot may trade</h3><div id="syms"></div><button class="btn sm" id="addSym">Add a pair</button></div>' +
+    '<div class="panel"><h3>Starting risk for new bots</h3><p class="muted small">Used later, when the bot runs. Safe defaults are already filled in.</p><div class="fgrid"><label>Risk per trade (% of balance)<input id="r_risk" type="number" step="0.05" min="0.05" max="2" value="' + esc((s.riskDefaults || {}).riskPercent) + '"></label><label>Daily loss limit (%)<input id="r_day" type="number" step="0.5" min="0.5" max="10" value="' + esc((s.riskDefaults || {}).maxDailyLossPercent) + '"></label><label>Most open trades<input id="r_open" type="number" min="1" max="10" value="' + esc((s.riskDefaults || {}).maxOpenTrades) + '"></label></div></div>';
+  const plansBox = $('#plans', v), symsBox = $('#syms', v);
+  const planRow = (p) => { const d = document.createElement('div'); d.className = 'edrow plan'; d.innerHTML = '<label>Code<input data-k="id" value="' + esc(p.id) + '"></label><label>Name<input data-k="name" value="' + esc(p.name) + '"></label><label>Days<input data-k="days" type="number" value="' + esc(p.days) + '"></label><label>Dollars<input data-k="usd" type="number" step="0.01" value="' + esc(p.usd || 0) + '"></label><label>Shillings<input data-k="price" type="number" value="' + esc(p.price || 0) + '"></label><label class="switch"><input data-k="active" type="checkbox" ' + (p.active !== false ? 'checked' : '') + '> On</label><button class="btn red sm" type="button">Remove</button>'; $('button', d).onclick = () => d.remove(); return d; };
+  const symRow = (x) => { const d = document.createElement('div'); d.className = 'edrow sym'; d.innerHTML = '<label>Symbol<input data-k="name" value="' + esc(x.name) + '"></label><label>Label<input data-k="label" value="' + esc(x.label || '') + '"></label><label>Type<select data-k="kind">' + kinds.map((k) => '<option ' + (x.kind === k ? 'selected' : '') + '>' + k + '</option>').join('') + '</select></label><label class="switch"><input data-k="enabled" type="checkbox" ' + (x.enabled !== false ? 'checked' : '') + '> On</label><button class="btn red sm" type="button">Remove</button>'; $('button', d).onclick = () => d.remove(); return d; };
+  s.plans.forEach((p) => plansBox.appendChild(planRow(p))); s.symbols.forEach((x) => symsBox.appendChild(symRow(x)));
+  $('#addPlan', v).onclick = () => plansBox.appendChild(planRow({ id: '', name: '', days: 365, usd: 0, price: 0, active: true }));
+  $('#addSym', v).onclick = () => symsBox.appendChild(symRow({ name: '', label: '', kind: 'forex', enabled: true }));
+  const read = (box) => [...box.children].map((d) => { const o = {}; d.querySelectorAll('[data-k]').forEach((i) => { o[i.dataset.k] = i.type === 'checkbox' ? i.checked : i.type === 'number' ? Number(i.value) : i.value; }); return o; });
+  $('#save', v).onclick = async () => {
+    const body = {
+      brandName: $('#brandName').value, supportPhone: $('#supportPhone').value, supportWhatsapp: $('#supportWhatsapp').value, supportEmail: $('#supportEmail').value, supportHours: $('#supportHours').value,
+      signupsOpen: $('#signupsOpen').checked, singleDevice: $('#singleDevice').checked, cryptoEnabled: $('#cryptoEnabled').checked, paymentsEnabled: $('#paymentsEnabled').checked,
+      wallets: { tron: $('#w_tron').value, bsc: $('#w_bsc').value, btc: $('#w_btc').value }, confirmations: { tron: Number($('#c_tron').value), bsc: Number($('#c_bsc').value), btc: Number($('#c_btc').value) },
+      plans: read(plansBox), symbols: read(symsBox), riskDefaults: { riskPercent: Number($('#r_risk').value), maxDailyLossPercent: Number($('#r_day').value), maxOpenTrades: Number($('#r_open').value) },
+    };
+    for (const k of ['tronApiKey', 'bscRpcUrl', 'marzpayKey']) if ($('#' + k).value.trim()) body[k] = $('#' + k).value.trim();
+    try { await call('/admin/settings/save', body); toast('Saved'); render(); } catch (e) { if (e.message !== 'Signed out') toast(e.message); }
+  };
+}
+
+/* ── activity ── */
+async function activity(v) {
+  const r = await call('/admin/activity', { pageSize: 60 });
+  v.innerHTML = '<div class="bar"><h2>Activity</h2></div><div class="panel"><div class="rows">' + (r.events.length ? r.events.map((e) => '<div class="row"><div><b>' + esc(e.action) + '</b><small>' + esc(Object.entries(e.detail || {}).map(([k, x]) => k + ': ' + x).join(' · ')) + '</small></div><div class="muted small">' + esc(when(e.at)) + '</div></div>').join('') : '<p class="muted">Nothing yet.</p>') + '</div></div>';
+}
+
+start();
+</script>
+</body>
+</html>
