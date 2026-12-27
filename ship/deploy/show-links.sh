@@ -17,7 +17,7 @@ want=${1:-all}
 secret() { node -e 'try{process.stdout.write(String(require(process.argv[1])[process.argv[2]]||""))}catch(e){}' "${SHIP_SECRETS_FILE:-$SECRETS/secrets.local.js}" "$1"; }
 [ -n "$APP" ] || { echo "No domain is set up yet (run set-domain.sh first)."; exit 1; }
 
-app()   { echo "Member app  : https://$APP/"; }
+app()   { echo "Member app  : https://www.$APP/   (also https://$APP/)"; echo "Invite link : https://www.$APP/?ref=CODE   (also https://$APP/ref=CODE)"; }
 admin() { echo "Admin panel : https://${ADMIN:-$APP}/$ADMIN_PATH/     (keep private)"; }
 github() {
   local S; S=$(secret DEPLOY_WEBHOOK_SECRET)

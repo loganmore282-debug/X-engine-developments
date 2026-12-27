@@ -1216,7 +1216,7 @@ function captureReferralFromUrl(){
     // on purpose: links already sent to real people are out of our hands and
     // must not start failing.
     if (!ref) {
-      const m = /\/refCode=([^/?#]+)/.exec(location.pathname);
+      const m = /\/ref(?:Code)?=([^/?#]+)/.exec(location.pathname);   // <domain>/ref=FRE4G (the owner's short form) and the older <domain>/refCode=FRE4G
       if (m) { try { ref = decodeURIComponent(m[1]); } catch (_) { ref = m[1]; } }
     }
     // The CURRENT shared form (owner: "l wanted my link to look like
@@ -2615,25 +2615,17 @@ function paintAssetsOld(loading){
 // And a failure is silent by design: the link falls back to this origin,
 // which is always a working invite.
 function refreshShareHost(){ STATE.shareHost = ''; return Promise.resolve(); }
-// With a wildcard domain set up on the server (deploy/set-wildcard.sh), every invite link is made on a NEW random 4-character address of it, such as
-// https://tg9s.yourdomain.com/#/inviteRegister?invitecode=2K3CT : every time the Share page paints and every time Copy is tapped, so a link is never the
-// same twice and no one address carries all the sharing. Every such address serves the very same app. Without that setting, or when the app is open on
-// some other address (the IP preview), the link keeps the address the app is open on, which always works.
-var SHARE_LABEL_RESERVED = ['mail', 'smtp', 'imap', 'pop3', 'ftp1', 'cpan', 'whm1', 'host', 'test', 'demo'];
-function shareRand(n){
+// The invite link (owner, 2026-12-27: "no subdomains"): https://www.<domain>/?ref=CODE, the same address every time. <domain> is the one set up on the server
+// (deploy/set-domain.sh saves it as SHARE_DOMAIN). The bare address <domain>/ref=CODE works too (see captureReferralFromUrl). When the app is open on
+// some other address (the IP preview, http), the link keeps the address the app is open on, which always works.
+function shareRand(n){   // also used by the confetti on the win cards
   try { const a = new Uint32Array(1); window.crypto.getRandomValues(a); return a[0] % n; } catch (_) { return Math.floor(Math.random() * n); }
-}
-function shareLabel(){
-  const letters = 'abcdefghijklmnopqrstuvwxyz', all = letters + '0123456789';
-  let out = letters[shareRand(letters.length)];   // exactly 4 characters, like tg9s, mcqk or once
-  for (let i = 1; i < 4; i++) out += all[shareRand(all.length)];
-  return SHARE_LABEL_RESERVED.indexOf(out) >= 0 ? shareLabel() : out;
 }
 function shareOrigin(){
   const d = String((STATE.settings || {}).shareDomain || '').toLowerCase();
   const h = location.hostname.toLowerCase();
-  if (!d || location.protocol !== 'https:' || !(h === d || h.endsWith('.' + d))) return location.origin;
-  return 'https://' + shareLabel() + '.' + d;
+  if (!d || location.protocol !== 'https:' || !(h === d || h === 'www.' + d)) return location.origin;
+  return 'https://www.' + d;
 }
 // ── MY ASSETS investment helpers ──
 var _investmentsLoadFailed = false;
@@ -2888,7 +2880,7 @@ async function renderPromo(){
 function promoLink(){
   const t = STATE.teamStats || {};
   const code = (STATE.account || {}).referralCode || t.referralCode || '';
-  return code ? `${shareOrigin()}/#/inviteRegister?invitecode=${encodeURIComponent(String(code).toUpperCase())}` : '';
+  return code ? `${shareOrigin()}/?ref=${encodeURIComponent(String(code).toUpperCase())}` : '';
 }
 var _promoLink = '';
 function paintPromo(){
@@ -2909,7 +2901,7 @@ function paintPromo(){
 </div>`;
   $('pageHost').innerHTML = html;
 }
-// Every Copy and every share makes a NEW random address and shows it, so the link on the page is the one that was copied or sent.
+// Every Copy and every share re-makes the link and shows it, so the link on the page is the one that was copied or sent.
 function refreshPromoLink(){
   const fresh = promoLink();
   if (!fresh) return;

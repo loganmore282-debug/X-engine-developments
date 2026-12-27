@@ -423,7 +423,7 @@ const { connectMongo, db, FieldValue, pingDb, writeVersions, closeDb, backupNow,
 
 // ── CONFIG ──
 const ADMIN_KEY   = process.env.ADMIN_KEY   || '';
-// The domain whose random subdomains carry invite links (deploy/set-wildcard.sh saves it as SHARE_DOMAIN): https://tg9s.<domain>/#/inviteRegister?invitecode=CODE.
+// The domain that carries the invite links (deploy/set-domain.sh saves it as SHARE_DOMAIN): https://www.<domain>/?ref=CODE (no subdomains: owner, 2026-12-27).
 // Empty = invite links keep the address the app is open on.
 const SHARE_DOMAIN = (() => {
   const d = String(process.env.SHARE_DOMAIN || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^\*\./, '').replace(/\/.*$/, '');

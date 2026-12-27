@@ -162,7 +162,8 @@ ${hdr(ADMIN_CSP, ['add_header X-Robots-Tag "noindex, nofollow" always;', 'add_he
         default_type text/plain;
         return 200 "User-agent: *\\nDisallow:\\n";
     }
-    # Old-style referral links (<origin>/refCode=<code>) are a real path.
+    # Referral links as a path: <domain>/ref=<code> (the owner's short form) and the older <origin>/refCode=<code>. (<domain>/?ref=<code> is just the page "/".)
+    location ^~ /ref= { rewrite ^ /index.html break; }
     location ^~ /refCode= { rewrite ^ /index.html break; }
     location = / {
         if ($ship_tg_bot) { rewrite ^ /${API}/public/link-preview-page last; }

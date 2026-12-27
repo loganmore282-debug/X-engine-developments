@@ -1,6 +1,6 @@
 'use strict';
-// Random invite-link addresses: the invite link is https://<4 random characters>.<domain>/#/inviteRegister?invitecode=CODE, new every time; nginx serves every
-// such address; the app reads the code from that link; the VPS scripts are wired (Hostinger API for the DNS record and the wildcard certificate).
+// One domain, no subdomains (owner, 2026-12-27): the invite link is https://www.<domain>/?ref=CODE, the same every time; <domain>/ref=CODE works too; nginx serves the bare
+// domain and www as ONE site (admin panel under the secret path, no admin subdomain); the VPS scripts are wired.
 const fs = require('node:fs'), vm = require('node:vm'), assert = require('node:assert/strict'), cp = require('node:child_process');
 const acorn = require('acorn');
 const src = fs.readFileSync(__dirname + '/user-src/original_module.js', 'utf8'), server = fs.readFileSync(__dirname + '/server.js', 'utf8');
@@ -8,38 +8,42 @@ const tree = acorn.parse(src, { ecmaVersion: 'latest', sourceType: 'script', all
 const fnSrc = n => { const x = tree.body.find(t => t.type === 'FunctionDeclaration' && t.id.name === n); assert(x, 'missing ' + n); return src.slice(x.start, x.end); };
 const kit = (domain, host, protocol = 'https:') => {
   const copied = [], els = { '.pt-purl': { textContent: '' } };
-  const c = vm.createContext({ STATE: { settings: { shareDomain: domain }, account: { referralCode: '2k3ct' }, teamStats: {} }, location: { hostname: host, protocol, origin: protocol + '//' + host },
+  const c = vm.createContext({ STATE: { settings: { shareDomain: domain }, account: { referralCode: 'fre4g' }, teamStats: {} }, location: { hostname: host, protocol, origin: protocol + '//' + host },
     window: { crypto: globalThis.crypto }, Uint32Array, Math, String, encodeURIComponent, document: { querySelector: q => els[q] || null }, writeClipboard: t => copied.push(t),
     notify: () => {}, rapidTapGuardOk: () => true });
-  vm.runInContext('var SHARE_LABEL_RESERVED = ' + /var SHARE_LABEL_RESERVED = (\[.*?\]);/.exec(src)[1] + ';\nvar _promoLink = "x";\n' + ['shareRand', 'shareLabel', 'shareOrigin', 'promoLink', 'refreshPromoLink'].map(fnSrc).join('\n') +
-    '\n' + /window\.copyPromoLink = function[\s\S]*?\n\};/.exec(src)[0], c);
+  vm.runInContext('var _promoLink = "x";\n' + ['shareOrigin', 'promoLink', 'refreshPromoLink'].map(fnSrc).join('\n') + '\n' + /window\.copyPromoLink = function[\s\S]*?\n\};/.exec(src)[0], c);
   return { c, copied, els };
 };
-// each link is on a new random address of the domain, exactly 4 characters, the exact link shape the owner wants
-let { c, copied, els } = kit('mydomain.com', 'app.mydomain.com');
-const seen = new Set();
-for (let i = 0; i < 40; i++) {
-  const link = c.promoLink();
-  const m = /^https:\/\/([a-z][a-z0-9]{3})\.mydomain\.com\/#\/inviteRegister\?invitecode=2K3CT$/.exec(link);
-  assert.ok(m, 'link shape: ' + link); assert.ok(!['mail', 'smtp', 'host'].includes(m[1])); seen.add(m[1]);
+// the link: the www address of the domain, the code in capitals, the same every time, whichever of the two addresses the member is on
+for (const host of ['www.mydomain.vip', 'mydomain.vip']) {
+  const { c, copied, els } = kit('mydomain.vip', host);
+  for (let i = 0; i < 5; i++) assert.equal(c.promoLink(), 'https://www.mydomain.vip/?ref=FRE4G', 'link on ' + host);
+  c.window.copyPromoLink(null); c.window.copyPromoLink(null);
+  assert.equal(copied.length, 2); assert.equal(copied[0], 'https://www.mydomain.vip/?ref=FRE4G'); assert.equal(copied[1], copied[0], 'two copies, the same link'); assert.equal(els['.pt-purl'].textContent, copied[1], 'the page shows what was copied');
 }
-assert.ok(seen.size >= 36, 'the address changes every time (' + seen.size + ' different in 40)');
-// Copy makes a fresh one, shows it and copies the very same text
-c.window.copyPromoLink(null); c.window.copyPromoLink(null);
-assert.equal(copied.length, 2); assert.notEqual(copied[0], copied[1], 'two copies, two addresses'); assert.equal(els['.pt-purl'].textContent, copied[1], 'the page shows what was copied');
+assert.ok(!/shareLabel|SHARE_LABEL_RESERVED/.test(src), 'no random subdomain labels are left in the app');
 // without the setting, or on another address (the IP preview, http), the link keeps the address the app is open on
 assert.equal(kit('', 'app.mydomain.com').c.shareOrigin(), 'https://app.mydomain.com');
-assert.equal(kit('mydomain.com', '161.97.98.107', 'http:').c.shareOrigin(), 'http://161.97.98.107');
-assert.equal(kit('mydomain.com', 'other.org').c.shareOrigin(), 'https://other.org');
-assert.equal(kit('', '161.97.98.107', 'http:').c.promoLink(), 'http://161.97.98.107/#/inviteRegister?invitecode=2K3CT');
-// the app reads the code from that link (and from the older forms)
+assert.equal(kit('mydomain.vip', '161.97.98.107', 'http:').c.shareOrigin(), 'http://161.97.98.107');
+assert.equal(kit('mydomain.vip', 'other.org').c.shareOrigin(), 'https://other.org');
+assert.equal(kit('mydomain.vip', 'a1b2.mydomain.vip').c.shareOrigin(), 'https://a1b2.mydomain.vip', 'no subdomain is ever turned into the share address');
+assert.equal(kit('', '161.97.98.107', 'http:').c.promoLink(), 'http://161.97.98.107/?ref=FRE4G');
+// the app reads the code from the link: ?ref=, the short path /ref=, and every older form
 { const code = fnSrc('captureReferralFromUrl');
   const read = (search, hash, pathname = '/') => { const box = { v: '', tab: '' };
     const ctx = vm.createContext({ location: { search, hash, pathname }, URLSearchParams, STATE: {}, $: () => box, showAuthTab: t => { box.tab = t; }, decodeURIComponent, RegExp });
     vm.runInContext(code + '\ncaptureReferralFromUrl();', ctx); return { ref: ctx.STATE.refCode, tab: box.tab, field: box.value }; };
-  assert.equal(read('', '#/inviteRegister?invitecode=2K3CT').ref, '2K3CT'); assert.equal(read('', '#/inviteRegister?invitecode=2K3CT').tab, 'register');
-  assert.equal(read('', '#/inviteRegister?inviteCode=2K3CT').ref, '2K3CT');
-  assert.equal(read('?ref=ABCDE', '').ref, 'ABCDE'); assert.equal(read('?v=1&code=ABCDE', '').ref, 'ABCDE'); assert.equal(read('', '').ref, undefined); }
+  assert.equal(read('?ref=FRE4G', '').ref, 'FRE4G'); assert.equal(read('?ref=FRE4G', '').tab, 'register'); assert.equal(read('?ref=FRE4G', '').field, 'FRE4G', 'the invitation box is filled');
+  assert.equal(read('', '', '/ref=FRE4G').ref, 'FRE4G', 'mydomain.vip/ref=FRE4G'); assert.equal(read('', '', '/ref=FRE4G').tab, 'register');
+  assert.equal(read('', '', '/refCode=FRE4G').ref, 'FRE4G');
+  assert.equal(read('', '#/inviteRegister?invitecode=2K3CT').ref, '2K3CT'); assert.equal(read('', '#/inviteRegister?inviteCode=2K3CT').ref, '2K3CT');
+  assert.equal(read('?v=1&code=ABCDE', '').ref, 'ABCDE'); assert.equal(read('', '').ref, undefined); assert.equal(read('', '', '/').ref, undefined); }
+// nginx: ONE host for the bare domain and www; the admin panel under the secret path on it; /ref=CODE serves the app
+const gen1 = args => cp.execFileSync('node', [__dirname + '/deploy/make-nginx.js', ...args], { encoding: 'utf8' });
+{ const one = gen1(['prod', 'mydomain.vip', 'Wd4k7pn2', '', '--also=www.mydomain.vip']);
+  assert.equal((one.match(/server_name /g) || []).length, 1, 'ONE server block'); assert.ok(/server_name mydomain\.vip www\.mydomain\.vip;/.test(one), 'the bare domain and www share it');
+  assert.ok(/location \^~ \/Wd4k7pn2\/ \{\s*alias [^;]*admin\/;/.test(one), 'the admin panel is on the same address, under the secret path');
+  assert.ok(/location \^~ \/ref= \{ rewrite \^ \/index\.html break; \}/.test(one), 'mydomain.vip/ref=CODE serves the app'); assert.ok(!/admin\.mydomain|app\.mydomain/.test(one), 'no subdomain anywhere'); }
 // the server publishes the domain, from the secret SHARE_DOMAIN, and lets its random addresses reach the API
 assert.ok(/shareDomain: SHARE_DOMAIN/.test(server) && /process\.env\.SHARE_DOMAIN/.test(server) && /SHARE_DOMAIN \? \[SHARE_DOMAIN\]/.test(server), 'the server publishes shareDomain and allows its subdomains');
 // nginx: a wildcard block with its own certificate; named addresses are untouched; no wildcard without the flag
@@ -55,16 +59,22 @@ assert.ok(!/\*\.mydomain/.test(gen(['prod', 'app.mydomain.com', 'Wd4k7pn2', 'a1b
 assert.throws(() => gen(['dev', 'Wd4k7pn2', '--wild=mydomain.com']), 'wildcard is for prod only');
 // the VPS scripts: valid shell, wired together
 for (const f of ['set-wildcard.sh', 'update-vps.sh', 'quick-update.sh', 'show-links.sh', 'set-domain.sh']) cp.execFileSync('bash', ['-n', __dirname + '/deploy/' + f]);
-// set-domain.sh must save PUBLIC_URL = https://<app host>/k7x2 (the API only answers under /k7x2/): BankPay's notify/callback address is built from it
+// set-domain.sh: ONE domain (the bare domain + www), no subdomains; it saves SHARE_DOMAIN (the invite-link address) and PUBLIC_URL = https://<domain>/k7x2 (the API only answers under
+// /k7x2/): BankPay's notify/callback address is built from it. Both are saved BEFORE the server is reloaded.
 const sd = fs.readFileSync(__dirname + '/deploy/set-domain.sh', 'utf8');
-assert.ok(/SHIP_SECRET_VALUE="https:\/\/\$APP\/k7x2" node "\$SHIP\/deploy\/set-secret\.js" PUBLIC_URL/.test(sd), 'set-domain.sh saves PUBLIC_URL as https://$APP/k7x2');
-assert.ok(sd.indexOf('PUBLIC_URL') < sd.indexOf('pm2 reload'), 'PUBLIC_URL is saved BEFORE the server is reloaded (so the reload picks it up)');
+assert.ok(/SHIP_SECRET_VALUE="https:\/\/\$DOM\/k7x2" node "\$SHIP\/deploy\/set-secret\.js" PUBLIC_URL/.test(sd), 'set-domain.sh saves PUBLIC_URL as https://$DOM/k7x2');
+assert.ok(/SHIP_SECRET_VALUE="\$DOM" node "\$SHIP\/deploy\/set-secret\.js" SHARE_DOMAIN/.test(sd), 'set-domain.sh saves SHARE_DOMAIN');
+const reloadAt = sd.indexOf('pm2 reload ecosystem.config.js');   // the COMMANDS, not the words in the comments above them
+assert.ok(reloadAt > 0 && sd.indexOf('set-secret.js" PUBLIC_URL') > 0 && sd.indexOf('set-secret.js" PUBLIC_URL') < reloadAt && sd.indexOf('set-secret.js" SHARE_DOMAIN') > 0 && sd.indexOf('set-secret.js" SHARE_DOMAIN') < reloadAt, 'both are saved BEFORE the server is reloaded (so the reload picks them up)');
+assert.ok(/Name: @/.test(sd) && /Name: www/.test(sd) && /WWW="www\.\$DOM"/.test(sd) && /rm -f "\$ADMIN_HOST_FILE"/.test(sd) && /printf '%s' "\$WWW" > "\$ALSO_FILE"/.test(sd), 'DNS: only @ and www; www is the second address of the one site; no admin host');
+assert.ok(!/LABEL|RANDOM|urandom/.test(sd.replace(/\/dev\/urandom/g, '')) , 'no random admin or app label any more');
+assert.ok(/ADMIN_HOST=\$\{SHIP_ADMIN_HOST:-\}/.test(fs.readFileSync(__dirname + '/deploy/update-vps.sh', 'utf8')), 'update-vps.sh: no admin host unless one was saved (one host)');
 assert.ok(/\/bankpay\/notify/.test(fs.readFileSync(__dirname + '/server.js', 'utf8')) && /if \(PUBLIC_URL\) return PUBLIC_URL;/.test(fs.readFileSync(__dirname + '/server.js', 'utf8')), 'the server builds the BankPay address from PUBLIC_URL when it is set');
 const upd = fs.readFileSync(__dirname + '/deploy/update-vps.sh', 'utf8'), sw = fs.readFileSync(__dirname + '/deploy/set-wildcard.sh', 'utf8');
 assert.ok(/--wild="\$WILD_DOMAIN" --wild-only/.test(upd) && /rm -f "\$WILD_CONF"/.test(upd), 'the wildcard file is taken away before certbot runs and written after');
 assert.ok(/WILD_CERT_DIR\/fullchain\.pem/.test(upd), 'update-vps.sh adds the wildcard only when its certificate exists');
 assert.ok(/--cert-name ship-wild/.test(sw) && /hostinger-dns\.js/.test(sw) && /--manual-auth-hook/.test(sw) && /SHARE_DOMAIN/.test(sw) && /set-domain\.sh/.test(sw) && /\*\.\$DOM/.test(sw), 'set-wildcard.sh: DNS record, wildcard certificate, SHARE_DOMAIN, nginx');
-console.log('PASS: random invite addresses (new every time, wildcard nginx + certificate, scripts)');
+console.log('PASS: one domain, no subdomains (invite link, /ref= path, one nginx host, set-domain.sh)');
 
 // Hostinger DNS helper, against a fake of Hostinger's API: it changes ONE name+type per call and sends the token as a Bearer header
 (async () => {

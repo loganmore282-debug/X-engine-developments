@@ -10,7 +10,7 @@ say() { printf '\n==> %s\n' "$*"; }
 SRC=${SHIP_SRC:-/srv/ship-src}
 SHIP=$SRC/ship
 APP_HOST=${SHIP_APP_HOST:-app.ship.example.com}
-ADMIN_HOST=${SHIP_ADMIN_HOST:-admin.ship.example.com}
+ADMIN_HOST=${SHIP_ADMIN_HOST:-}   # empty = ONE host: the admin panel is on the member host, under the secret path (owner: no subdomains; set-domain.sh)
 ADMIN_PATH=${SHIP_ADMIN_PATH:-Wd4k7pn2}
 CONF=${SHIP_NGINX_CONF:-/etc/nginx/conf.d/ship.conf}
 BAK=/root/ship.conf.bak
