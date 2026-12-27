@@ -1730,11 +1730,11 @@ function updateNavIcons(){
   const app = $('app'); if (app) app.dataset.tab = STATE.page || 'home';
   paintFloats();
 }
-// The spin wheel floats at the bottom right of the signed-in pages (it opens the Order gifts page).
+// The spin wheel floats at the bottom right of Home only (the owner's screenshots show it there and on no other page); it opens the Lucky Rewards page.
 function paintFloats(){
   const box = $('ptFloats'); if (!box) return;
   const w = (STATE.settings || {}).wheel, off = w && w.enabled === false;
-  const html = off ? '' : '<button class="pt-fl sh-wheel" type="button" onclick="openWheelPage()" aria-label="Lucky wheel"><img src="' + esc(shIcon('ordergift')) + '" alt="" draggable="false"></button>';
+  const html = (off || STATE.page !== 'home') ? '' : '<button class="pt-fl sh-wheel" type="button" onclick="openWheelPage()" aria-label="Lucky wheel"><img src="' + esc(shIcon('ordergift')) + '" alt="" draggable="false"></button>';
   if (box.dataset.sig !== html) { box.innerHTML = html; box.dataset.sig = html; }
 }
 // Keeps balances/team stats quietly current while the app just sits open --
@@ -4097,7 +4097,7 @@ window.openCustomerService = function(){
       ${row('service', Tx('csServiceTitle'), Tx('csServiceText'))}
       ${row('group', Tx('csGroupTitle'), Tx('csGroupText'))}
       ${row('channel', Tx('csChannelTitle'), Tx('csChannelText'))}
-    </div>`);
+    </div>`, { cls: 'sh-cs' });
 };
 // ── Select Language: one row (English), a page that slides in from the left ──
 var SH_FLAG_UK = '<svg class="flag" viewBox="0 0 60 30" aria-hidden="true"><clipPath id="shUk"><path d="M30,15h30v15zv15h-30zh-30v-15zv-15h30z"/></clipPath><path d="M0,0v30h60v-30z" fill="#012169"/><path d="M0,0 60,30M60,0 0,30" stroke="#fff" stroke-width="6"/><path d="M0,0 60,30M60,0 0,30" clip-path="url(#shUk)" stroke="#C8102E" stroke-width="4"/><path d="M30,0v30M0,15h60" stroke="#fff" stroke-width="10"/><path d="M30,0v30M0,15h60" stroke="#C8102E" stroke-width="6"/></svg>';
@@ -4107,7 +4107,7 @@ window.openLanguagePage = function(){
 };
 function openSheet(title, bodyHtml, opts){
   dismissNotify();
-  $('sheetBg').classList.remove('v-rec-page', 'mg-nohead', 'mg-chest-page', 'pt-pale-head', 'sh-lang', 'sh-pale', 'sh-white', 'sh-sky', 'sh-chev', 'sh-nohead', 'sh-lw', 'sh-page');
+  $('sheetBg').classList.remove('v-rec-page', 'mg-nohead', 'mg-chest-page', 'pt-pale-head', 'sh-lang', 'sh-pale', 'sh-white', 'sh-sky', 'sh-chev', 'sh-nohead', 'sh-lw', 'sh-cs', 'sh-page');
   // opts.cls: Ship page looks ('sh-pale' near-white page, 'sh-white', 'sh-lang' slides in from the left); opts.noHead: the page draws its own header.
   $('sheetBg').classList.add('sh-page');
   if (opts && opts.cls) String(opts.cls).split(' ').forEach(c => c && $('sheetBg').classList.add(c));

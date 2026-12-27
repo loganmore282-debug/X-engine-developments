@@ -106,6 +106,8 @@ been run for Ship yet. Preview by IP once set up: `http://161.97.98.107:8130/` a
   picture) and the small icons `user/img/ic-*.png` (CS Telegram circle and chevron circle, hidden-password eyes, forgot-password plane, globe, X, back arrow, level chevron, copy) cut from his screenshots at
   1 css px = 2 image px. Method: crop the icon, take the background colour per row from the crop's edge columns, keep only the pixels that differ (flood-fill from the outside for icons with white
   parts inside), un-premultiply the soft edge. If he sends a new close-up, cut it the same way instead of re-drawing it in SVG.
+  Colours were sampled from his screenshots: sub-page sky gradient #b7eaff -> #f5fdff (Customer service has its own, from #a9ecff; Team's is slower), primary blue #43b0d6, coral #f96957,
+  inactive tab pill #d1eff9, Mine tiles #f7faff, shadows ~.15 alpha. The floating wheel shows on HOME ONLY (his Invest / Team / Mine / sub-page screenshots have none). Tab titles (Invest, Team) are 20 px bold.
   `test-ship-geometry.js` and `test-ship-captcha.js` guard these. Still approximate (cannot be matched exactly): browser validation bubbles (native), his per-screenshot top offsets.
 - Not in the screenshots, so built in Ship's own style (owner: "build them yourself, on our system"): USDT, the wheel page, the redeem result, the Download page, the
   owned-product card. The wheel page's coin piles and background swooshes are drawn in SVG/CSS (no files were sent); the floating wheel button takes the owner's picture in the `ordergift` icon slot.
