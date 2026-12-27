@@ -2190,7 +2190,9 @@ app.get('/team/members', async (req, res) => {
       snap.forEach(d => {
         const v = d.data();
         nextIds.push(d.id);
-        rows.push({ id: d.id, phoneMasked: maskDownlinePhone(v.phone), createdAt: v.createdAt || null, invested: finiteMoney(v.totalInvested) });
+        // Owner (2026-12-27): the member's own team list shows the FULL number (as Mine does) and whether the member is active: has bought at least one product
+        const invested = finiteMoney(v.totalInvested);
+        rows.push({ id: d.id, phone: downlineLocalPhone(v.phone), createdAt: v.createdAt || null, invested, active: invested > 0 });
       });
       members = rows;
       parentIds = nextIds;
@@ -6692,14 +6694,14 @@ app.post('/admin/debit', async (req, res) => {
     res.json({ status: 'success', message: `Removed ${fmtMoney(amt)}. New balance ${fmtMoney(newBal)}`, newBalance: newBal });
   } catch (e) { _adminDebitDebounce.delete(userId); res.status(/^Cannot debit/.test(e.message) ? 400 : adminFailCode(e)).json({ status: 'error', message: e.message }); }   // nothing was debited: a corrected retry may go straight away
 });
-// A downline member's number as the member app prints it ("706****1455"): the server does the hiding, so the full
-// number of a level 2 or level 3 stranger is never sent to a phone at all.
-function maskDownlinePhone(phone) {
+// A downline member's number as the member app prints its OWN number on Mine ("0771140002"). The owner (2026-12-27) wants the Team list to show it in full,
+// no hidden digits. Only the member's own downline is ever sent (/team/members walks down from the signed-in member), never anyone else's number.
+function downlineLocalPhone(phone) {
   let d = String(phone || '').replace(/\D/g, '');
   const dl = String(currentRegion().dialCode || '256');
   if (d.startsWith(dl)) d = d.slice(dl.length);
   d = d.replace(/^0+/, '');
-  return d.length < 7 ? '' : d.slice(0, 3) + '****' + d.slice(7);   // as the owner's Team list: 769****67 (9 digits), 078****699 (10 digits): the 4 digits after the first three are hidden
+  return d.length < 7 ? '' : '0' + d;
 }
 // An admin action aimed at something that does not exist is a "not found", not a server error.
 const adminFailCode = e => /matched no document|not found/i.test(String((e && e.message) || '')) ? 404 : 500;

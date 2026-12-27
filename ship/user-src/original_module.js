@@ -5398,7 +5398,7 @@ window.openLevelUsers = async function(n){
   const paint = () => {
     const mem = STATE.teamMembers[n] || [], t = ptTeamData(), lc = ((t.levelCommission || {})['l' + n]) || 0;
     $('spLv').innerHTML = tab === 'people'
-      ? (mem.length ? mem.map(m => `<div class="sp-mem"><b>${esc(m.phoneMasked || maskPhone(m.phone))}</b><span>${esc(joinedStamp(m.createdAt))}</span></div>`).join('') : '<div class="sp-empty t"><p style="margin-top:0">No records yet!</p></div>')
+      ? (mem.length ? mem.map(m => `<div class="sp-mc"><span class="sp-av">${STATE.profileLogo ? `<img src="${esc(STATE.profileLogo)}" alt="" onerror="this.style.display='none'">` : ''}</span><div class="sp-mt"><b>${esc(m.phone ? (/^0/.test(m.phone) ? m.phone : '0' + m.phone) : '')}</b><span>Joined ${esc(joinedStamp(m.createdAt))}</span></div><em class="${m.active ? 'on' : 'off'}">${m.active ? 'Active' : 'Inactive'}</em></div>`).join('') : '<div class="sp-empty t"><p style="margin-top:0">No records yet!</p></div>')
       : (lc > 0 ? `<div class="sp-mem"><b>Total commission</b><span class="g">${esc(vMoney2(lc))}</span></div>` : shEmpty('No commission records yet!'));
   };
   openSheet('Level ' + n + ' users', `<div class="sp-hist sp-lvu"><div class="sp-seg3 two" id="spLvTabs"><button type="button" class="on" data-t="people">People</button><button type="button" data-t="commission">Commission</button></div><div id="spLv" class="sp-txs"></div></div>`, { cls: 'sh-pale sh-chev' });

@@ -36,7 +36,7 @@ async function member(pass, pin, ref) { const cap = await J('GET', '/auth/captch
   { // the Team page's Purchase tile is what the level BOUGHT (not what it recharged), the member row shows the same, and numbers are hidden as 769****67
     const ts = (await J('GET', '/team/stats', null, A.tok)).j, tm = (await J('GET', '/team/members?level=1', null, A.tok)).j;
     ok(ts.levelPurchase && ts.levelPurchase.l1 === p1.price, 'Level 1 Purchase = ' + p1.price + ' after B bought a product', ts);
-    ok(tm.members && tm.members[0] && tm.members[0].invested === p1.price && /^\d{3}\*{4}\d{2,3}$/.test(tm.members[0].phoneMasked), 'the member row shows the amount bought and a number like 769****67', tm);
+    ok(tm.members && tm.members[0] && tm.members[0].invested === p1.price && /^0\d{9}$/.test(tm.members[0].phone) && tm.members[0].active === true && tm.members[0].phoneMasked === undefined, 'the member row shows the amount bought, the FULL number (0770000000) and Active', tm);
   }
   const w0 = (await acct(B.tok)).walletBalance;
   await sleep(2500); ok((await acct(B.tok)).walletBalance === w0, 'nothing is paid before the first 00:00');
