@@ -67,7 +67,7 @@ main.wrap { flex: 1; outline: 0; }
 @media (max-width: 420px) { .live-dot em { display: none; } }
 
 /* ── buttons ── */
-.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 16px; border-radius: var(--r); border: 1px solid var(--line-2); background: var(--surface); color: var(--ink); font: 500 14px/1 var(--sans); text-decoration: none; white-space: nowrap; transition: background 0.15s, border-color 0.15s, color 0.15s, opacity 0.15s; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 10px 16px; max-width: 100%; text-align: center; border-radius: var(--r); border: 1px solid var(--line-2); background: var(--surface); color: var(--ink); font: 500 14px/1.25 var(--sans); text-decoration: none; white-space: normal; overflow-wrap: anywhere; transition: background 0.15s, border-color 0.15s, color 0.15s, opacity 0.15s; }
 .btn:hover { background: var(--sunk); border-color: #a9a99f; color: var(--ink); }
 .btn:active { background: #f0f0ec; }
 .btn:disabled { opacity: 0.5; cursor: default; }
@@ -477,3 +477,9 @@ input[type='checkbox'], input[type='radio'] { width: 18px; height: 18px; margin:
 @media (min-width: 640px) { .dl-rows.text > div { grid-template-columns: 160px minmax(0, 1fr); gap: 16px; } }
 
 @media (max-width: 340px) { .mock .tbl .hide-xs { display: none; } }
+
+/* Never let long content stretch a one-column layout past the screen (an auto grid column grows to its widest line; this caps it at the container).
+   :where() has no weight, so every layout that sets its own columns still wins. */
+:where(form, .field, .hero, .sec-in, .mock-body, .mock-sec, .price, .price-main, .price-spec, .price-spec > div, .rules > div, .cta, .auth-wrap, .dash, .dash-grid, .dash-main, .dash-side, .progress, .choose, .send, .verify, .pick, .tx-form, .risk-accept, .facts li, .bset, .timeline) { grid-template-columns: minmax(0, 1fr); }
+:where(input, select, textarea) { min-width: 0; max-width: 100%; }
+.top-actions .btn, .btn.sm, .btn.small, .stepper .btn { white-space: nowrap; }

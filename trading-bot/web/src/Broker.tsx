@@ -119,7 +119,7 @@ export function Connect({ cfg, b, onConnected }: { cfg: Config; b: ReturnType<ty
             {tried && !pw && <p className="field-err" role="alert"><Icon name="warn" size={15} />Enter your trading password.</p>}
           </div>
           {err && <div className="note bad" role="alert"><Icon name="warn" size={16} />{err}</div>}
-          <button className="btn primary wide lg" disabled={busy}>{busy ? <><span className="spin" aria-hidden="true" />Connecting. This can take up to a minute</> : 'Connect account'}</button>
+          <button className="btn primary wide lg" disabled={busy}>{busy ? <><span className="spin" aria-hidden="true" />Connecting, up to a minute</> : 'Connect account'}</button>
         </form>
       )}
     </div>
