@@ -22,23 +22,23 @@ Display size is in CSS pixels at the phone's width (390). Phones draw at 2 to 3 
 |---|---|---|---|---|---|---|---|
 | `logo` | Brand | Logo - Top bar (next to the name), sign-in pages, loading ring, centre button of the bottom bar, wheel hub, About page, App Download | 53 x 53 | 512 x 512 (transparent PNG/WebP) | 1.00:1 | `design/art/logo-mark.svg` | 1024 |
 | `authhero` | Brand | Sign-in background - Band at the top of Log In, Sign Up and Forgot Password | 390 x 250 | 1170 x 750 | 1.56:1 | none (nothing shows until uploaded) | 2000 |
-| `home` | Home | Home banner 1 - First slide of the Home carousel | 366 x 156 | 1098 x 468 | 2.35:1 | `design/art/hero-1.svg` | 2400 |
-| `banner2` | Home | Home banner 2 - Second slide of the Home carousel | 366 x 156 | 1098 x 468 | 2.35:1 | `design/art/hero-2.svg` | 2400 |
-| `banner3` | Home | Home banner 3 - Third slide of the Home carousel | 366 x 156 | 1098 x 468 | 2.35:1 | `design/art/hero-3.svg` | 2400 |
-| `salaryweekly` | Home | Weekly Salary icon - Weekly Salary card on Home | 117 x 115 | 351 x 345 (transparent PNG/WebP) | 1.02:1 | `design/art/salary-weekly.svg` | 900 |
-| `salarymonthly` | Home | Monthly Salary icon - Monthly Salary card on Home | 117 x 115 | 351 x 345 (transparent PNG/WebP) | 1.02:1 | `design/art/salary-monthly.svg` | 900 |
-| `salaryannual` | Home | Annual Salary icon - Annual Salary card on Home | 117 x 115 | 351 x 345 (transparent PNG/WebP) | 1.02:1 | `design/art/salary-annual.svg` | 900 |
-| `promo` | Home | Promo banner - Wide banner under the Salary cards on Home | 366 x 143 | 1098 x 429 | 2.56:1 | `design/art/promo-banner.svg` | 2400 |
+| `home` | Home | Home banner 1 - First slide of the Home carousel | 366 x 156 | 1098 x 468 | 2.35:1 | `design/art/hero-1.webp` | 2400 |
+| `banner2` | Home | Home banner 2 - Second slide of the Home carousel | 366 x 156 | 1098 x 468 | 2.35:1 | `design/art/hero-2.webp` | 2400 |
+| `banner3` | Home | Home banner 3 - Third slide of the Home carousel | 366 x 156 | 1098 x 468 | 2.35:1 | `design/art/hero-3.webp` | 2400 |
+| `salaryweekly` | Home | Weekly Salary icon - Weekly Salary card on Home | 91 x 70 | 273 x 210 (transparent PNG/WebP) | 1.30:1 | `design/art/salary-weekly.webp` | 900 |
+| `salarymonthly` | Home | Monthly Salary icon - Monthly Salary card on Home | 91 x 70 | 273 x 210 (transparent PNG/WebP) | 1.30:1 | `design/art/salary-monthly.webp` | 900 |
+| `salaryannual` | Home | Annual Salary icon - Annual Salary card on Home | 91 x 70 | 273 x 210 (transparent PNG/WebP) | 1.30:1 | `design/art/salary-annual.webp` | 900 |
+| `promo` | Home | Promo banner - Wide banner under the Salary cards on Home | 366 x 143 | 1098 x 429 | 2.56:1 | `design/art/promo-banner.webp` | 2400 |
 | `checkinbanner` | Rewards | Daily Check-in banner - Top of the Daily Check-in page | 366 x 150 | 1098 x 450 | 2.44:1 | none (nothing shows until uploaded) | 2400 |
 | `luckyhero` | Rewards | Lucky Draw picture - Top card of the Lucky Draw page | 100 x 90 | 300 x 270 (transparent PNG/WebP) | 1.11:1 | `design/art/lucky-hero.svg` | 900 |
-| `giftcode` | Rewards | Gift Code picture - Top card of the Gift Code page | 104 x 104 | 312 x 312 (transparent PNG/WebP) | 1.00:1 | `design/art/spot-gift.svg` | 900 |
+| `giftcode` | Rewards | Gift Code picture - Top card of the Gift Code page | 104 x 104 | 312 x 312 (transparent PNG/WebP) | 1.00:1 | `design/art/spot-gift.webp` | 900 |
 | `redeemtoken` | Rewards | Redeem Points: token item - Redeem Points items that give Lucky Draw tokens (when the item has no picture) | 76 x 76 | 240 x 240 (transparent PNG/WebP) | 1.00:1 | `design/art/empty-ticket.svg` | 900 |
 | `redeemcash` | Rewards | Redeem Points: cash item - Redeem Points items that give cash (when the item has no picture) | 76 x 76 | 240 x 240 (transparent PNG/WebP) | 1.00:1 | `design/art/spot-wallet.svg` | 900 |
-| `salarypageweekly` | Salary pages | Weekly Salary page picture - Top card of the Weekly Salary page | 104 x 104 | 312 x 312 (transparent PNG/WebP) | 1.00:1 | `design/art/spot-calendar.svg` | 900 |
-| `salarypagemonthly` | Salary pages | Monthly Salary page picture - Top card of the Monthly Salary page | 104 x 104 | 312 x 312 (transparent PNG/WebP) | 1.00:1 | `design/art/spot-wallet.svg` | 900 |
-| `salarypageannual` | Salary pages | Annual Salary page picture - Top card of the Annual Salary page | 104 x 104 | 312 x 312 (transparent PNG/WebP) | 1.00:1 | `design/art/spot-trophy.svg` | 900 |
-| `profilebanner` | Profile | Profile banner - Banner on the Profile page | 362 x 155 | 1086 x 465 | 2.34:1 | `design/art/profile-banner.svg` | 2400 |
-| `announcement` | Profile | Announcement picture - Top of the announcement sheet | 390 x 128 | 1170 x 384 | 3.05:1 | `design/art/profile-banner.svg` | 2400 |
+| `salarypageweekly` | Salary pages | Weekly Salary page picture - Top card of the Weekly Salary page | 104 x 104 | 312 x 312 (transparent PNG/WebP) | 1.00:1 | `design/art/salary-page-weekly.webp` | 900 |
+| `salarypagemonthly` | Salary pages | Monthly Salary page picture - Top card of the Monthly Salary page | 104 x 104 | 312 x 312 (transparent PNG/WebP) | 1.00:1 | `design/art/salary-page-monthly.webp` | 900 |
+| `salarypageannual` | Salary pages | Annual Salary page picture - Top card of the Annual Salary page | 104 x 104 | 312 x 312 (transparent PNG/WebP) | 1.00:1 | `design/art/salary-page-annual.webp` | 900 |
+| `profilebanner` | Profile | Profile banner - Banner on the Profile page | 362 x 155 | 1086 x 465 | 2.34:1 | `design/art/profile-banner.webp` | 2400 |
+| `announcement` | Profile | Announcement picture - Top of the announcement sheet | 390 x 128 | 1170 x 384 | 3.05:1 | `design/art/profile-banner.webp` | 2400 |
 | `helpbanner` | Profile | Help Center banner - Top of the Help Center page | 366 x 140 | 1098 x 420 | 2.61:1 | none (nothing shows until uploaded) | 2400 |
 | `appdownload` | Profile | App Download picture - Right side of the App Download card (replaces the phone drawing) | 132 x 200 | 396 x 600 (transparent PNG/WebP) | 0.66:1 | none (nothing shows until uploaded) | 1200 |
 | `product1` | Shop | Product picture 1 (default) - Product 1 when the product has no picture of its own | 75 x 75 | 450 x 450 | 1.00:1 | `design/art/product-1.svg` | 1200 |
@@ -54,7 +54,7 @@ Display size is in CSS pixels at the phone's width (390). Phones draw at 2 to 3 
 | `product11` | Shop | Product picture 11 (default) - Product 11 when the product has no picture of its own | 75 x 75 | 450 x 450 | 1.00:1 | `design/art/product-11.svg` | 1200 |
 | `product12` | Shop | Product picture 12 (default) - Product 12 when the product has no picture of its own | 75 x 75 | 450 x 450 | 1.00:1 | `design/art/product-12.svg` | 1200 |
 | `linkpreview` | Link preview | Link preview picture - The card shown when a link to the app is pasted into WhatsApp, Telegram, Facebook or X (the wide picture under the title and text) | 400 x 210 | 1200 x 630 | 1.90:1 | none (the logo's own card, else the shipped Choco card) | 2400 |
-| `emptybox` | Empty states | Empty: box - Nothing here yet (shop, orders, errors) | 140 x 120 | 420 x 360 (transparent PNG/WebP) | 1.17:1 | `design/art/empty-box.svg` | 900 |
+| `emptybox` | Empty states | Empty: box - Nothing here yet (shop, orders, errors) | 140 x 120 | 420 x 360 (transparent PNG/WebP) | 1.17:1 | `design/art/empty-box.webp` | 900 |
 | `emptybell` | Empty states | Empty: bell - No notifications | 140 x 120 | 420 x 360 (transparent PNG/WebP) | 1.17:1 | `design/art/empty-bell.svg` | 900 |
 | `emptyreceipt` | Empty states | Empty: receipt - No transactions or claims yet | 140 x 120 | 420 x 360 (transparent PNG/WebP) | 1.17:1 | `design/art/empty-receipt.svg` | 900 |
 | `emptyteam` | Empty states | Empty: team - No team members yet | 140 x 120 | 420 x 360 (transparent PNG/WebP) | 1.17:1 | `design/art/empty-team.svg` | 900 |

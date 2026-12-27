@@ -175,7 +175,7 @@ log('user/share.html:', fs.statSync(OUT_SHARE_HTML).size, 'bytes — deployed ar
 // Artwork + fonts + app icons beside the page.
 {
   const copy = (from, to) => { fs.mkdirSync(path.dirname(to), { recursive: true }); fs.copyFileSync(from, to); };
-  for (const f of fs.readdirSync(path.join(DESIGN, 'art'))) { if (/\.svg$/.test(f) && !/^app-icon/.test(f)) copy(path.join(DESIGN, 'art', f), path.join(OUT_DIR, 'art', f)); }
+  for (const f of fs.readdirSync(path.join(DESIGN, 'art'))) { if (/\.(svg|webp)$/.test(f) && !/^app-icon/.test(f)) copy(path.join(DESIGN, 'art', f), path.join(OUT_DIR, 'art', f)); }
   for (const f of fs.readdirSync(path.join(DESIGN, 'fonts'))) copy(path.join(DESIGN, 'fonts', f), path.join(OUT_DIR, 'fonts', f));
   copy(path.join(DESIGN, 'art', 'app-icon-192.png'), path.join(OUT_DIR, 'icon-192.png'));
   copy(path.join(DESIGN, 'art', 'app-icon-512.png'), path.join(OUT_DIR, 'icon-512.png'));

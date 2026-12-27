@@ -35,6 +35,15 @@ const SECRET = 'SecretCamera', NOTE = 'private note';
   h.eq(r.j.slots.length, art.SLOTS.length, 'the list has every place'); h.ok(r.j.slots.every(s => !s.uploaded && s.url === null && (!s.builtin || /\/public\/art-default\//.test(s.builtinUrl))), 'all start on the built-in picture, with a preview address');
   let l = await pub('ug'); h.ok(l.status === 'success' && l.logo === null && l.promo === null && Object.keys(l.art).length === 0, 'the public list is empty at first', l);
   r = await get(r.j.slots.find(s => s.builtin).builtinUrl); h.ok(r.status === 200 && /svg/.test(r.headers.get('content-type')) && /sandbox/.test(r.headers.get('content-security-policy') || ''), 'a built-in preview is served as SVG, sandboxed');
+  // the photographs and the 3D Salary pictures are built-in pictures too: each is served as a real WebP (never labelled SVG), the bytes are a WebP file, nothing may sniff them into something else
+  const photoSlots = (await h.admin('GET', '/admin/art', null, 'ug')).j.slots.filter(x => /\.webp$/.test(x.builtin));
+  h.eq(photoSlots.map(x => x.key).sort().join(','), 'announcement,banner2,banner3,emptybox,giftcode,home,profilebanner,promo,salaryannual,salarymonthly,salarypageannual,salarypagemonthly,salarypageweekly,salaryweekly', 'these places start on the photographs and 3D pictures');
+  for (const sl of photoSlots) {
+    const pr = await get(sl.builtinUrl), buf = Buffer.from(await pr.arrayBuffer());
+    h.ok(pr.status === 200 && pr.headers.get('content-type') === 'image/webp' && buf.slice(0, 4).toString() === 'RIFF' && buf.slice(8, 12).toString() === 'WEBP' && pr.headers.get('x-content-type-options') === 'nosniff', 'the built-in ' + sl.key + ' (' + sl.builtin + ') is served as a real WebP with the right type', [pr.status, pr.headers.get('content-type')]);
+  }
+  // every SVG built-in is still served as SVG (the type follows the file, not a guess)
+  for (const sl of (await h.admin('GET', '/admin/art', null, 'ug')).j.slots.filter(x => /\.svg$/.test(x.builtin)).slice(0, 4)) { const pr = await get(sl.builtinUrl); h.ok(pr.status === 200 && /svg/.test(pr.headers.get('content-type')), 'the built-in ' + sl.key + ' is still served as SVG'); }
 
   // ── upload per place ──
   const wk = png(351, 345, { alpha: true });   // salary icon: a transparent PNG at 3x

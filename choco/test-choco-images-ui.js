@@ -10,7 +10,7 @@ let checks = 0; const ok = (c, m, x) => { checks++; assert.ok(c, m + (x === unde
 const PICS = 'https://pics.choco.example.com';
 // what the server's /public/choco-images returns once the owner has uploaded these (same shape as server.js)
 const art = (o) => { const a = {}; for (const [k, [w, h]] of Object.entries(o)) a[k] = { url: PICS + '/public/art/' + k + '.png?region=ug&v=abcdef012345', w, h, v: 'abcdef012345' }; return a; };
-const UPLOADED = art({ logo: [512, 512], home: [1098, 468], salaryweekly: [351, 345], salarymonthly: [351, 345], salaryannual: [351, 345], promo: [1098, 429], profilebanner: [1086, 465], luckyhero: [300, 270], giftcode: [312, 312], emptybox: [420, 360], announcement: [1170, 384], appdownload: [396, 600], checkinbanner: [1098, 450] });
+const UPLOADED = art({ logo: [512, 512], home: [1098, 468], salaryweekly: [273, 210], salarymonthly: [273, 210], salaryannual: [273, 210], promo: [1098, 429], profilebanner: [1086, 465], luckyhero: [300, 270], giftcode: [312, 312], emptybox: [420, 360], announcement: [1170, 384], appdownload: [396, 600], checkinbanner: [1098, 450] });
 
 async function main() {
   const served = {};
@@ -27,7 +27,7 @@ async function main() {
   let L = await imgs();
   for (const k of ['salaryweekly', 'salarymonthly', 'salaryannual']) {
     const i = L.find(x => x.art === k); ok(i, 'uploaded ' + k + ' icon is on Home', L.map(x => x.src.slice(-40)));
-    ok(i.src.startsWith(PICS) && i.nw === 351, k + ' comes from the uploaded address at its real size', i);
+    ok(i.src.startsWith(PICS) && i.nw === 273, k + ' comes from the uploaded address at its real size', i);
     ok(i.nw / Math.max(i.w, i.h) >= 2.5 && i.nw / Math.max(i.w, i.h) <= 3.5, k + ' is drawn from a picture ' + (i.nw / i.w).toFixed(2) + 'x its size on screen (sharp on 2x and 3x phones)', i);
     ok(i.filter === 'none' && i.ir === 'auto', k + ' has no CSS blur or smoothing hack', i);
     ok(i.wa && i.ha && i.dec === 'async', k + ' has width/height (no layout jump) and decodes off the main thread', i);
@@ -37,9 +37,11 @@ async function main() {
   ok(L.some(x => x.art === 'promo' && x.lazy === 'lazy'), 'the promo banner is uploaded and loads lazily (below the fold)');
   ok(L.filter(x => /art-logo/.test(x.cls) && x.src.startsWith(PICS)).length >= 1, 'the uploaded logo shows in the top bar', L.map(x => x.cls));
   ok(!L.some(x => /art\/hero-1\.svg$/.test(x.src)), 'no built-in slide 1 behind the uploaded one');
-  ok(!L.some(x => /salary-(weekly|monthly|annual)\.svg$/.test(x.src)), 'the built-in salary art is not drawn where an upload exists');
-  // every picture on Home: no CSS filter, no pixelated rendering
-  ok(L.every(x => x.filter === 'none' && x.ir === 'auto'), 'no image on Home has a CSS filter or image-rendering', L.filter(x => x.filter !== 'none' || x.ir !== 'auto'));
+  ok(!L.some(x => /salary-(weekly|monthly|annual)\.webp$/.test(x.src)), 'the built-in salary art is not drawn where an upload exists');
+  // every picture on Home: no CSS filter that changes the picture (blur, contrast, grayscale...) and no pixelated rendering; the soft drop shadows under the 3D icons are fine
+  const plain = (f) => f === 'none' || f.replace(/drop-shadow\(rgba\([^)]*\)[^)]*\)/g, '').trim() === '';
+  ok(L.every(x => plain(x.filter) && x.ir === 'auto'), 'no image on Home has a picture-changing CSS filter or image-rendering', L.filter(x => !plain(x.filter) || x.ir !== 'auto'));
+  ok(L.every(x => !/blur|contrast|saturate|grayscale|brightness|sepia|hue-rotate/.test(x.filter)), 'no blur or colour filter on any Home picture', L.filter(x => /blur|contrast|saturate|grayscale|brightness|sepia|hue-rotate/.test(x.filter)));
   // the page really loaded them from the picture host (not inlined)
   ok(served.salaryweekly >= 1 && served.salarymonthly >= 1 && served.promo >= 1, 'the pictures are separate downloads', served);
   // list size
@@ -79,9 +81,9 @@ async function main() {
   p = await env.open({ signed: true, wait: 3200 });
   await p.evaluate(() => { try { closeAnnouncement(); } catch (_) {} });
   L = await p.evaluate(() => [...document.images].filter(i => i.offsetWidth > 0).map(i => ({ src: i.currentSrc, nw: i.naturalWidth, w: i.getBoundingClientRect().width, h: i.getBoundingClientRect().height, art: i.dataset.art || '', filter: getComputedStyle(i).filter })));
-  ok(L.some(x => /art\/salary-weekly\.svg$/.test(x.src)) && L.some(x => /art\/salary-annual\.svg$/.test(x.src)), 'with nothing uploaded the built-in salary art shows', L.map(x => x.src.slice(-30)));
+  ok(L.some(x => /art\/salary-weekly\.webp$/.test(x.src)) && L.some(x => /art\/salary-annual\.webp$/.test(x.src)), 'with nothing uploaded the built-in salary art shows', L.map(x => x.src.slice(-30)));
   ok(!L.some(x => x.art), 'no uploaded picture leaks from the other country', L.filter(x => x.art));
-  ok(L.filter(x => /salary-/.test(x.src)).every(x => x.nw >= x.w * 0.95 && x.filter === 'none'), 'built-in salary icons are vector (natural size = on-screen size, re-rasterised crisply at any density)');
+  ok(L.filter(x => /salary-/.test(x.src)).every(x => x.nw >= x.w * 2.5 && x.filter === 'none'), 'built-in salary pictures are at least 2.5x their on-screen size (sharp on 2x and 3x phones)');
   await p.screenshot({ path: SHOTS + '/ci-home.png' });
   ok(!env.errors.length, 'no page errors (ci)', env.errors);
   await env.close();

@@ -35,7 +35,7 @@ const serve = (root, port) => new Promise(res => { const s = http.createServer((
   let cards = await p.$$eval('.pic-card', c => c.map(x => ({ slot: x.dataset.slot, badge: x.querySelector('.pill-tag').textContent.trim(), rec: x.querySelector('.pic-rec').textContent.replace(/\s+/g, ' '), thumb: !!x.querySelector('.pic-thumb img'), file: !!x.querySelector('input[type=file]') })));
   ok(cards.length === art.SLOTS.length, 'every place has a card (' + cards.length + ')', cards.length);
   ok(cards.every(c => c.badge === 'Built-in' || !art.SLOT_BY_KEY[c.slot].builtin), 'nothing uploaded: every card says Built-in', cards.filter(c => c.badge !== 'Built-in').map(c => c.slot));
-  const sal = cards.find(c => c.slot === 'salaryweekly'); ok(/351 × 345 px/.test(sal.rec) && /117 × 115 px/.test(sal.rec) && /Transparent/.test(sal.rec), 'the salary icon card shows the recommended size, the on-screen size and the transparency note', sal.rec);
+  const sal = cards.find(c => c.slot === 'salaryweekly'); ok(/273 × 210 px/.test(sal.rec) && /91 × 70 px/.test(sal.rec) && /Transparent/.test(sal.rec), 'the salary icon card shows the recommended size, the on-screen size and the transparency note', sal.rec);
   ok(cards.filter(c => art.SLOT_BY_KEY[c.slot].builtin).every(c => c.thumb), 'built-in pictures are previewed');
   ok(await p.evaluate(() => document.querySelector('.tab[data-tab="pictures"]').classList.contains('active')), 'the tab is marked active');
   ok(/Uganda/.test(await p.textContent('#content h2')), 'the heading names the country being edited');
@@ -49,15 +49,15 @@ const serve = (root, port) => new Promise(res => { const s = http.createServer((
   ok(!sent.some(s => /POST \/admin\/art/.test(s)), 'and nothing was sent to the server', sent);
 
   // ── upload ──
-  const wk = png(351, 345, { alpha: true });
+  const wk = png(273, 210, { alpha: true });
   await p.setInputFiles('input[data-pic-file="salaryweekly"]', { name: 'weekly.png', mimeType: 'image/png', buffer: wk });
   await p.waitForFunction(() => /Your picture/.test(document.querySelector('.pic-card[data-slot="salaryweekly"] .pill-tag').textContent), null, { timeout: 8000 });
-  let badge = await p.textContent('.pic-card[data-slot="salaryweekly"] .pill-tag'); ok(/351 × 345/.test(badge), 'the card now says Your picture, with its real size', badge);
+  let badge = await p.textContent('.pic-card[data-slot="salaryweekly"] .pill-tag'); ok(/273 × 210/.test(badge), 'the card now says Your picture, with its real size', badge);
   ok(await p.$('.pic-card[data-slot="salaryweekly"] [data-pic-clear]'), 'a Remove button appears');
   await p.waitForTimeout(800);
-  ok(await p.evaluate(() => { const i = document.querySelector('.pic-card[data-slot="salaryweekly"] .pic-thumb img'); return i.complete && i.naturalWidth === 351 && /\/public\/art\/salaryweekly\.png/.test(i.src); }), 'the preview is the uploaded picture');
+  ok(await p.evaluate(() => { const i = document.querySelector('.pic-card[data-slot="salaryweekly"] .pic-thumb img'); return i.complete && i.naturalWidth === 273 && /\/public\/art\/salaryweekly\.png/.test(i.src); }), 'the preview is the uploaded picture');
   const posts = sent.filter(s => /^POST \/admin\/art\/salaryweekly\?region=ug/.test(s)); ok(posts.length === 1, 'one upload went to the server for Uganda', sent);
-  let pub = (await h.call('GET', '/public/choco-images?region=ug')).j; ok(pub.art.salaryweekly && pub.art.salaryweekly.w === 351, 'the member app list has it at once');
+  let pub = (await h.call('GET', '/public/choco-images?region=ug')).j; ok(pub.art.salaryweekly && pub.art.salaryweekly.w === 273, 'the member app list has it at once');
   ok(!(await h.call('GET', '/public/choco-images?region=ci')).j.art.salaryweekly, 'and Côte d\'Ivoire does not');
   const served = Buffer.from(await (await fetch(pub.art.salaryweekly.url.replace(/^https?:\/\/[^/]+/, h.base))).arrayBuffer()); ok(served.equals(wk), 'the picture the member app gets is the file that was chosen, byte for byte (no re-compression through the panel)');
   await p.screenshot({ path: SHOTS + '/admin-pictures-uploaded.png' });

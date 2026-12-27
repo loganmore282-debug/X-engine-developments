@@ -8,9 +8,9 @@ function homeBody() {
 <main class="screen" style="padding-top:21px">
 <section class="hero" aria-label="Promotions">
  <div class="hero-track">
-  <div class="hero-slide"><img src="../art/hero-1.svg" alt=""><div class="txt"><small>${T('New season', 'Nouvelle saison')}</small><h3>${T('Sweet daily earnings', 'Des gains doux chaque jour')}</h3><p>${T('Pick a product and watch your balance grow.', 'Choisissez un produit et regardez votre solde grandir.')}</p><a class="btn btn-red btn-sm" href="shop.html">${T('Shop Now', 'Acheter')}${ic('arrow-right')}</a></div></div>
-  <div class="hero-slide dark"><img src="../art/hero-2.svg" alt=""><div class="txt"><small>${T('Invite and earn', 'Invitez et gagnez')}</small><h3>${T('Earn on every friend', 'Gagnez avec chaque ami')}</h3><p>${T('Up to 20% commission on level 1.', "Jusqu'à 20 % de commission au niveau 1.")}</p><a class="btn btn-gold btn-sm" href="team.html">${T('Invite Friends', 'Inviter des amis')}${ic('arrow-right')}</a></div></div>
-  <div class="hero-slide dark"><img src="../art/hero-3.svg" alt=""><div class="txt"><small style="color:#ffe9a0">${T('Daily lucky draw', 'Tirage quotidien')}</small><h3>${T('10 winners every day', '10 gagnants chaque jour')}</h3><p style="opacity:.9">${T('Spin the wheel with a token.', 'Tournez la roue avec un jeton.')}</p><a class="btn btn-gold btn-sm" href="rewards.html">${T('Spin Now', 'Tourner')}${ic('arrow-right')}</a></div></div>
+  <div class="hero-slide"><img src="../art/hero-1.webp" alt=""><div class="txt"><small>${T('New season', 'Nouvelle saison')}</small><h3>${T('Sweet daily earnings', 'Des gains doux chaque jour')}</h3><p>${T('Pick a product and watch your balance grow.', 'Choisissez un produit et regardez votre solde grandir.')}</p><a class="btn btn-red btn-sm" href="shop.html">${T('Shop Now', 'Acheter')}${ic('arrow-right')}</a></div></div>
+  <div class="hero-slide dark"><img src="../art/hero-2.webp" alt=""><div class="txt"><small>${T('Invite and earn', 'Invitez et gagnez')}</small><h3>${T('Earn on every friend', 'Gagnez avec chaque ami')}</h3><p>${T('Up to 20% commission on level 1.', "Jusqu'à 20 % de commission au niveau 1.")}</p><a class="btn btn-gold btn-sm" href="team.html">${T('Invite Friends', 'Inviter des amis')}${ic('arrow-right')}</a></div></div>
+  <div class="hero-slide dark"><img src="../art/hero-3.webp" alt=""><div class="txt"><small style="color:#ffe9a0">${T('Daily lucky draw', 'Tirage quotidien')}</small><h3>${T('10 winners every day', '10 gagnants chaque jour')}</h3><p style="opacity:.9">${T('Spin the wheel with a token.', 'Tournez la roue avec un jeton.')}</p><a class="btn btn-gold btn-sm" href="rewards.html">${T('Spin Now', 'Tourner')}${ic('arrow-right')}</a></div></div>
  </div>
  <div class="hero-dots"><i class="on"></i><i></i><i></i></div>
 </section>
@@ -38,12 +38,12 @@ function homeBody() {
 </div></nav>
 
 <section class="salary" style="margin-top:13px">
- <a class="wk" href="salary-weekly.html"><b>${T('Weekly Salary', 'Salaire hebdomadaire')}</b><small>${T('Claim every week', 'Chaque semaine')}</small><img src="../art/salary-weekly.svg" alt=""></a>
- <a class="mo" href="salary-monthly.html"><b>${T('Monthly Salary', 'Salaire mensuel')}</b><small>${T('Claim every month', 'Chaque mois')}</small><img src="../art/salary-monthly.svg" alt=""></a>
- <a class="an" href="salary-annual.html"><b>${T('Annual Salary', 'Salaire annuel')}</b><small>${T('Claim every year', 'Chaque année')}</small><img src="../art/salary-annual.svg" alt=""></a>
+ <a class="wk" href="salary-weekly.html"><b>${T('Weekly Salary', 'Salaire hebdomadaire')}</b><small>${T('Claim every week', 'Chaque semaine')}</small><img src="../art/salary-weekly.webp" alt=""></a>
+ <a class="mo" href="salary-monthly.html"><b>${T('Monthly Salary', 'Salaire mensuel')}</b><small>${T('Claim every month', 'Chaque mois')}</small><img src="../art/salary-monthly.webp" alt=""></a>
+ <a class="an" href="salary-annual.html"><b>${T('Annual Salary', 'Salaire annuel')}</b><small>${T('Claim every year', 'Chaque année')}</small><img src="../art/salary-annual.webp" alt=""></a>
 </section>
 
-<section class="promo on-dark" style="margin-top:13px"><img src="../art/promo-banner.svg" alt="">
+<section class="promo on-dark" style="margin-top:13px"><img src="../art/promo-banner.webp" alt="">
  <div class="txt"><div><small>${T('Premium collection', 'Collection premium')}</small><h3>${T('Rich cocoa. Richer returns.', 'Cacao intense. Gains plus riches.')}</h3></div><a class="btn btn-red btn-sm" href="shop.html">${T('Shop Now', 'Acheter')}${ic('arrow-right')}</a></div></section>
 
 <section class="tiles" style="margin-top:13px">
@@ -96,7 +96,7 @@ function profilePage() {
  <div class="qa-grid">${qa('t-red', 'users', T('My Team', 'Mon équipe'), 'team.html')}${qa('t-green', 'check-square', T('My Orders', 'Mes commandes'), 'orders.html')}${qa('t-orange', 'shield-check', T('VIP Level', 'Niveau VIP'), 'vip.html')}${qa('t-blue', 'credit-card', 'Transactions', 'transactions.html')}${qa('t-flame', 'gift', T('Gift Code', 'Code cadeau'), 'giftcode.html')}</div>
 </section>
 
-<section class="promo on-dark" style="margin:16px var(--pad-profile) 0;height:155px"><img src="../art/profile-banner.svg" alt="">
+<section class="promo on-dark" style="margin:16px var(--pad-profile) 0;height:155px"><img src="../art/profile-banner.webp" alt="">
  <div class="txt" style="width:58%"><div><small>${T('Choco rewards', 'Récompenses Choco')}</small><h3>${T('Unwrap daily surprises', 'Des surprises chaque jour')}</h3></div><a class="btn btn-gold btn-sm" href="rewards.html">${T('Explore Now', 'Découvrir')}${ic('arrow-right')}</a></div></section>
 
 <section class="list" style="margin:16px var(--pad-profile) 0">
@@ -192,7 +192,7 @@ function shopPage(filter = 'all', name = 'shop') {
  <a class="card-dark my-orders on-dark" href="orders.html"><span class="tile-ic soft-dark">${ic('bag')}</span><span style="min-width:0"><b>${T('My Orders', 'Mes commandes')}</b><small>${T('View your orders', 'Voir vos commandes')}${ic('chevron-right')}</small></span></a></section>
 <div class="chips" style="margin-top:14px"><button class="chip ${filter === 'all' ? 'on' : ''}" data-filter="all">${ic('grid')}${T('All Products', 'Tous les produits')}</button><button class="chip ${filter === 'active' ? 'on' : ''}" data-filter="active">${ic('bolt')}${T('Active', 'Actifs')}</button><button class="chip ${filter === 'featured' || filter === 'none' ? 'on' : ''}" data-filter="featured">${ic('star')}${T('Featured', 'Vedettes')}</button></div>
 <div style="margin-top:6px" id="plist">${list.length ? list.map(productCard).join('') : ''}${PRODUCTS.filter(p => !list.includes(p)).map(p => productCard(p).replace('class="pcard"', 'class="pcard hide"')).join('')}</div>
-<div data-empty class="card empty ${list.length ? 'hide' : ''}" style="margin-top:6px"><img src="../art/empty-box.svg" alt=""><h3>${T('No products here yet', 'Aucun produit pour le moment')}</h3><p>${T('New chocolate collections are coming soon. Check back later or browse all products.', 'De nouvelles collections arrivent bientôt. Revenez plus tard ou parcourez tous les produits.')}</p><button class="btn btn-red btn-sm" onclick="document.querySelector('[data-filter=all]').click()">${T('All Products', 'Tous les produits')}</button></div>
+<div data-empty class="card empty ${list.length ? 'hide' : ''}" style="margin-top:6px"><img src="../art/empty-box.webp" alt=""><h3>${T('No products here yet', 'Aucun produit pour le moment')}</h3><p>${T('New chocolate collections are coming soon. Check back later or browse all products.', 'De nouvelles collections arrivent bientôt. Revenez plus tard ou parcourez tous les produits.')}</p><button class="btn btn-red btn-sm" onclick="document.querySelector('[data-filter=all]').click()">${T('All Products', 'Tous les produits')}</button></div>
 </main>`;
   return doc({ name, title: T('Shop', 'Boutique'), nav: 'shop', body });
 }

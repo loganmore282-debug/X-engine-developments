@@ -4384,7 +4384,7 @@ app.get('/public/art-default/:file', (req, res) => {
   if (!art.SLOTS.some(s => s.builtin === f)) return res.status(404).end();
   try {
     const buf = fs.readFileSync(path.join(__dirname, 'user', 'art', f));
-    res.set('Cross-Origin-Resource-Policy', 'cross-origin'); res.set('Cache-Control', 'public, max-age=86400'); res.set('Content-Type', 'image/svg+xml');
+    res.set('Cross-Origin-Resource-Policy', 'cross-origin'); res.set('Cache-Control', 'public, max-age=86400'); res.set('Content-Type', /\.webp$/.test(f) ? 'image/webp' : 'image/svg+xml');
     res.set('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox");
     res.end(buf);
   } catch (_) { res.status(404).end(); }

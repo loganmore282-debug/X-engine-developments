@@ -11,6 +11,14 @@ var UI_PAGES = {};
 var UI_REDUCED = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
 function uiDefine(name, def){ UI_PAGES[name] = def; }
 function uiIc(n, cls){ return '<svg class="ic' + (cls ? ' ' + cls : '') + '" aria-hidden="true"><use href="#i-' + n + '"/></svg>'; }
+// The owner's 3D icons (design/art/ic-*.webp): a picture instead of a drawn tile. A place with no picture keeps its drawn icon.
+//   q3 = a coloured tile with a soft shadow in its own colour (--g is that colour as r,g,b); l3 / s3 = Profile list and wallet-statistic tiles; h3 / m3 / b3 = free glyphs.
+function ic3Img(name, cls){ return '<img class="i3' + (cls ? ' ' + cls : '') + '" src="art/ic-' + name + '.webp" alt="" width="40" height="40" decoding="async" draggable="false">'; }
+function ic3Tile(name, glow, cls){ return '<span class="q3' + (cls ? ' ' + cls : '') + '" style="--g:' + glow + '">' + ic3Img(name) + '</span>'; }
+function ic3Glyph(name, cls){ return '<img class="' + cls + '" src="art/ic-' + name + '.webp" alt="" decoding="async" draggable="false">'; }
+var IC3_QUICK = { checkin: ['checkin', '46,160,90'], team: ['invite', '236,140,30'], deposit: ['deposit', '46,160,90'], withdraw: ['withdraw', '236,140,30'], gift_code: ['gift-red', '206,30,50'],
+  orders: ['q-orders', '46,160,90'], transactions: ['q-transactions', '50,110,220'], vip: ['q-vip', '236,140,30'] };
+var IC3_TILES = { shopping: 'shopping', redeem_points: 'redeem', app_download: 'download', team: 'team', lucky_draw: 'lucky', vip_level: 'vip', gift_code: 'gift', settings: 'settings' };
 function uiFic(id, cls){ return '<svg class="ic' + (cls ? ' ' + cls : '') + '" aria-hidden="true"><use href="#' + id + '"/></svg>'; }
 function uiBtnIc(n){ return uiIc(n); }
 // Money, always in full: "UGX 12,345" (Uganda) / "FCFA 12,345" (Cote d'Ivoire), with a non-breaking space so the currency never wraps off its number.
@@ -43,7 +51,7 @@ function uiWhen(ts){ return uiToMs(ts) > 0 ? uiDateTime(ts) : ''; }
 // ── Headers (the design's three) ─────────────────────────────────────────────
 function uiBellHtml(cls){
   const n = (typeof unreadMessageCount === 'function') ? unreadMessageCount() : 0;
-  return '<a class="icon-btn ' + (cls || 'cream') + '" href="#" onclick="uiGo(\'notifications\');return false;" aria-label="Notifications" data-bell>' + uiIc('bell') + (n ? '<span class="badge-dot">' + (n > 99 ? '99+' : n) + '</span>' : '') + '</a>';
+  return '<a class="icon-btn ' + (cls || 'cream') + '" href="#" onclick="uiGo(\'notifications\');return false;" aria-label="Notifications" data-bell>' + ((cls || 'cream') === 'cream' ? ic3Glyph('h-bell', 'h3') : uiIc('bell')) + (n ? '<span class="badge-dot">' + (n > 99 ? '99+' : n) + '</span>' : '') + '</a>';
 }
 // The brand at the top of a page: the built-in lockup (mark + name), or, once a logo is uploaded, that logo next to the name
 function uiBrandImg(light, style){

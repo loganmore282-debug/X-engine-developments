@@ -38,30 +38,30 @@ function homeHeroSlides(){
   if (!real.length && !hero.length && STATE.homeBanner) real.push({ slot: 'home', a: { url: STATE.homeBanner, w: 1098, h: 468 }, link: '' });
   if (real.length) return real.map((h, i) => '<div class="hero-slide"' + (h.link ? ' style="cursor:pointer" onclick="uiLink(' + uiEscAttr(JSON.stringify(h.link)) + ')"' : '') + '><img src="' + uiEscAttr(h.a.url) + '" alt="" width="' + (h.a.w || 1098) + '" height="' + (h.a.h || 468) + '" data-art="' + h.slot + '" decoding="async"' + (i === 0 ? ' fetchpriority="high"' : '') + ' style="width:100%;height:100%;object-fit:cover"></div>');
   return [
-    '<div class="hero-slide"><img src="art/hero-1.svg" alt="" width="366" height="156" decoding="async"><div class="txt"><small>New season</small><h3>Sweet daily earnings</h3><p>Pick a product and watch your balance grow.</p><a class="btn btn-red btn-sm" href="#" onclick="uiGo(\'shop\');return false;">Shop Now' + uiIc('arrow-right') + '</a></div></div>',
-    '<div class="hero-slide dark"><img src="art/hero-2.svg" alt="" width="366" height="156" decoding="async"><div class="txt"><small>Invite and earn</small><h3>Earn on every friend</h3><p>Up to ' + (Number(uiSet().commL1) || 20) + '% commission on level 1.</p><a class="btn btn-gold btn-sm" href="#" onclick="uiGo(\'team\');return false;">Invite Friends' + uiIc('arrow-right') + '</a></div></div>',
-    '<div class="hero-slide dark"><img src="art/hero-3.svg" alt="" width="366" height="156" decoding="async"><div class="txt"><small style="color:#ffe9a0">Daily lucky draw</small><h3>Win cash and points every day</h3><p style="opacity:.9">Spin the wheel with a token.</p><a class="btn btn-gold btn-sm" href="#" onclick="uiGo(\'spin\');return false;">Spin Now' + uiIc('arrow-right') + '</a></div></div>',
+    '<div class="hero-slide"><img src="art/hero-1.webp" alt="" width="366" height="156" decoding="async"><div class="txt"><small>New season</small><h3>Sweet daily earnings</h3><p>Pick a product and watch your balance grow.</p><a class="btn btn-red btn-sm" href="#" onclick="uiGo(\'shop\');return false;">Shop Now' + uiIc('arrow-right') + '</a></div></div>',
+    '<div class="hero-slide dark"><img src="art/hero-2.webp" alt="" width="366" height="156" decoding="async"><div class="txt"><small>Invite and earn</small><h3>Earn on every friend</h3><p>Up to ' + (Number(uiSet().commL1) || 20) + '% commission on level 1.</p><a class="btn btn-gold btn-sm" href="#" onclick="uiGo(\'team\');return false;">Invite Friends' + uiIc('arrow-right') + '</a></div></div>',
+    '<div class="hero-slide dark"><img src="art/hero-3.webp" alt="" width="366" height="156" decoding="async"><div class="txt"><small style="color:#ffe9a0">Daily lucky draw</small><h3>Win cash and points every day</h3><p style="opacity:.9">Spin the wheel with a token.</p><a class="btn btn-gold btn-sm" href="#" onclick="uiGo(\'spin\');return false;">Spin Now' + uiIc('arrow-right') + '</a></div></div>',
   ];
 }
 function homePromo(){
   const ui = uiUi(), pr = (ui.banners && ui.banners.promo) || null, a = artInfo((pr && pr.slot) || 'promo');
   if (a) return '<section class="promo on-dark"' + (pr && pr.link ? ' onclick="uiLink(' + uiEscAttr(JSON.stringify(pr.link)) + ')"' : '') + '><img src="' + uiEscAttr(a.url) + '" alt="" width="' + a.w + '" height="' + a.h + '" data-art="promo" decoding="async" loading="lazy" style="width:100%;height:100%;object-fit:cover"></section>';
-  return '<section class="promo on-dark"><img src="art/promo-banner.svg" alt="" width="366" height="143" decoding="async" loading="lazy"><div class="txt"><div><small>Premium collection</small><h3>Rich cocoa. Richer returns.</h3></div><a class="btn btn-red btn-sm" href="#" onclick="uiGo(\'shop\');return false;">Shop Now' + uiIc('arrow-right') + '</a></div></section>';
+  return '<section class="promo on-dark"><img src="art/promo-banner.webp" alt="" width="366" height="143" decoding="async" loading="lazy"><div class="txt"><div><small>Premium collection</small><h3>Rich cocoa. Richer returns.</h3></div><a class="btn btn-red btn-sm" href="#" onclick="uiGo(\'shop\');return false;">Shop Now' + uiIc('arrow-right') + '</a></div></section>';
 }
 function homeQuickActions(){
   let keys = (uiUi().quickActions || []).map(q => q.key).filter(k => HOME_QA[k]); if (!keys.length) keys = HOME_DEFAULT_QA;
-  return keys.slice(0, 5).map(k => { const q = HOME_QA[k]; return '<a href="#" onclick="uiLink(\'' + q[4] + '\');return false;"><span class="circ ' + q[0] + '">' + uiIc(q[1]) + '</span><span style="display:block;' + (q[3] ? 'max-width:52px;margin:0 auto;white-space:normal;text-wrap:balance' : '') + '">' + q[2] + (q[3] ? ' ' + q[3] : '') + '</span></a>'; }).join('');
+  return keys.slice(0, 5).map(k => { const q = HOME_QA[k], i3 = IC3_QUICK[k]; return '<a href="#" onclick="uiLink(\'' + q[4] + '\');return false;">' + (i3 ? ic3Tile(i3[0], i3[1]) : '<span class="circ ' + q[0] + '">' + uiIc(q[1]) + '</span>') + '<span style="display:block;' + (q[3] ? 'max-width:52px;margin:0 auto;white-space:normal;text-wrap:balance' : '') + '">' + q[2] + (q[3] ? ' ' + q[3] : '') + '</span></a>'; }).join('');
 }
 function homeTiles(){
   let list = uiUi().tiles; if (!Array.isArray(list) || !list.length) list = Object.keys(HOME_TILES).map(k => ({ key: k, enabled: true }));
-  return list.filter(t => t.enabled !== false && HOME_TILES[t.key]).map(t => { const d = HOME_TILES[t.key]; return '<a href="#" onclick="uiLink(\'' + d[2] + '\');return false;"><span class="tile-ic">' + uiIc(d[0]) + '</span><span>' + d[1] + '</span></a>'; }).join('');
+  return list.filter(t => t.enabled !== false && HOME_TILES[t.key]).map(t => { const d = HOME_TILES[t.key]; return '<a href="#" onclick="uiLink(\'' + d[2] + '\');return false;">' + (IC3_TILES[t.key] ? ic3Tile(IC3_TILES[t.key], '236,140,30') : '<span class="tile-ic">' + uiIc(d[0]) + '</span>') + '<span>' + d[1] + '</span></a>'; }).join('');
 }
 // The gear: in the page's top bar next to the bell, so it never lies on top of a banner or a card. Its menu opens under it.
 function homeFab(){
   const f = uiUi().fab || { enabled: true, target: 'support' };
   if (f.enabled === false) return '';
-  if (f.target && f.target !== 'support') return '<div class="fab-wrap"><button class="icon-btn cream fab" aria-label="Quick access" onclick="uiLink(' + uiEscAttr(JSON.stringify(f.target)) + ')">' + uiIc('gear') + '</button></div>';
-  return '<div class="fab-wrap"><button class="icon-btn cream fab" aria-label="Quick settings" aria-expanded="false">' + uiIc('gear') + '</button><div class="fab-menu"><a href="#" onclick="uiGo(\'help\');return false;">' + uiIc('headset') + 'Support</a><a href="#" onclick="uiGo(\'settings\');return false;">' + uiIc('gear') + 'Settings</a><a href="#" onclick="uiGo(\'giftcode\');return false;">' + uiIc('gift') + 'Gift code</a></div></div>';
+  if (f.target && f.target !== 'support') return '<div class="fab-wrap"><button class="icon-btn cream fab" aria-label="Quick access" onclick="uiLink(' + uiEscAttr(JSON.stringify(f.target)) + ')">' + ic3Glyph('h-gear', 'h3') + '</button></div>';
+  return '<div class="fab-wrap"><button class="icon-btn cream fab" aria-label="Quick settings" aria-expanded="false">' + ic3Glyph('h-gear', 'h3') + '</button><div class="fab-menu"><a href="#" onclick="uiGo(\'help\');return false;">' + ic3Glyph('m-headset', 'm3') + 'Support</a><a href="#" onclick="uiGo(\'settings\');return false;">' + ic3Glyph('m-gear', 'm3') + 'Settings</a><a href="#" onclick="uiGo(\'giftcode\');return false;">' + ic3Glyph('m-gift', 'm3') + 'Gift code</a></div></div>';
 }
 // The launch card. A launch date still to come: it counts DOWN to it (no LIVE badge); from that second on it counts up. Times by uiNow(), never the phone's own clock.
 function homeLiveCard(){
@@ -82,7 +82,7 @@ uiDefine('home', {
   nav: 'home', cls: 'pg-home', title: 'Home', keepOnAccount: true, has: () => !!(STATE.settings && STATE.account),
   async load(){ await Promise.all([loadUnread(), loadImages(), loadSettings(20000), loadAccount(5000)]); },
   render(){
-    const sal = (cls, href, t, sub, img) => '<a class="' + cls + '" href="#" onclick="uiGo(\'salary\',{period:\'' + href + '\'});return false;"><b>' + t + '</b><small>' + sub + '</small>' + artImg('salary' + href, img + '.svg', { w: 118, h: 116 }) + '</a>';
+    const sal = (cls, href, t, sub, img) => '<a class="' + cls + '" href="#" onclick="uiGo(\'salary\',{period:\'' + href + '\'});return false;"><b>' + t + '</b><small>' + sub + '</small>' + artImg('salary' + href, img + '.webp', { w: 91, h: 70 }) + '</a>';
     const dots = (n) => n > 1 ? '<div class="hero-dots">' + Array.from({ length: n }, (_, i) => '<i' + (i ? '' : ' class="on"') + '></i>').join('') + '</div>' : '';
     const slides = homeHeroSlides();
     const salaryOn = (uiSet().salaryEnabled !== false);
