@@ -4114,6 +4114,9 @@ function openSheet(title, bodyHtml, opts){
   if (opts && opts.noHead) $('sheetBg').classList.add('sh-nohead');
   document.body.dataset.sheet = ({ 'Order Gifts': 'gifts', 'Download App': 'download', 'About Us': 'about', 'Deposit': 'deposit', 'Withdraw': 'withdraw' })[title] || '';
   $('sheetTitle').textContent = title;
+  // The owner's pages carry their title and back arrow at slightly different heights: Account information a little higher, Withdraw / Product details / Level users lower.
+  { const HD = { 'Withdraw': 4.5, 'Account information': -3, 'Product details': 11 }, lv = /^Level \d users$/.test(title) ? 13 : null, d = lv != null ? lv : (HD[title] || 0);
+    $('sheetBg').style.setProperty('--hdy', d + 'px'); $('sheetBg').style.setProperty('--hax', title === 'Account information' ? '3.5px' : '11px'); }
   const hc = $('sheetCount'); if (hc) hc.style.display = 'none';
   $('sheetBody').innerHTML = bodyHtml;
   // Withdraw's empty-state "Add withdrawal account" link opens Withdrawal
@@ -5206,7 +5209,7 @@ window.openWithdrawSheet = async function(){
   if (!Array.isArray(STATE.bankAccounts)) { const r = await api('/bank/list'); if (r.status === 'success') STATE.bankAccounts = r.accounts; }
   if (!witSelectedWallet()) return openPayoutSheet();
   const s = STATE.settings || {}, w = witSelectedWallet(), fee = withdrawalFeePct(s);
-  openSheet('Withdraw', `<div class="sp-page">
+  openSheet('Withdraw', `<div class="sp-page sp-wd">
     ${shBalCard('Available balance')}
     <label class="sp-lab w" for="witAmount">Withdrawal amount (Fee <em>${fee}%</em>)</label>
     <div class="sp-amt sp-amt2"><input id="witAmount" type="text" inputmode="numeric" maxlength="9" placeholder="Please enter the amount" oninput="this.value=this.value.replace(/[^0-9]/g,'')"><b>${esc(cur())}</b></div>
@@ -5326,10 +5329,10 @@ window.openLevelUsers = async function(n){
   const paint = () => {
     const mem = STATE.teamMembers[n] || [], t = ptTeamData(), lc = ((t.levelCommission || {})['l' + n]) || 0;
     $('spLv').innerHTML = tab === 'people'
-      ? (mem.length ? mem.map(m => `<div class="sp-mem"><b>${esc(m.phoneMasked || maskPhone(m.phone))}</b><span>${esc(joinedStamp(m.createdAt))}</span></div>`).join('') : shEmpty('No records yet!'))
+      ? (mem.length ? mem.map(m => `<div class="sp-mem"><b>${esc(m.phoneMasked || maskPhone(m.phone))}</b><span>${esc(joinedStamp(m.createdAt))}</span></div>`).join('') : '<div class="sp-empty t"><p style="margin-top:0">No records yet!</p></div>')
       : (lc > 0 ? `<div class="sp-mem"><b>Total commission</b><span class="g">${esc(fmtUGX(lc))}</span></div>` : shEmpty('No commission records yet!'));
   };
-  openSheet('Level ' + n + ' users', `<div class="sp-hist"><div class="sp-seg3 two" id="spLvTabs"><button type="button" class="on" data-t="people">People</button><button type="button" data-t="commission">Commission</button></div><div id="spLv" class="sp-txs"></div></div>`, { cls: 'sh-pale sh-chev' });
+  openSheet('Level ' + n + ' users', `<div class="sp-hist sp-lvu"><div class="sp-seg3 two" id="spLvTabs"><button type="button" class="on" data-t="people">People</button><button type="button" data-t="commission">Commission</button></div><div id="spLv" class="sp-txs"></div></div>`, { cls: 'sh-pale sh-chev' });
   $('spLvTabs').onclick = e => { const b = e.target.closest('button'); if (!b) return; tab = b.dataset.t; $('spLvTabs').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); paint(); };
   paint();
   const r = await api('/team/members?level=' + n);

@@ -93,8 +93,16 @@ The deploy scripts in `deploy/` are Potato's, renamed; first-time setup (`first-
 been run for Ship yet. Preview by IP once set up: `http://161.97.98.107:8130/` and `http://161.97.98.107:8130/Wd4k7pn2/`.
 
 ## Status / open items
-- Built from the screenshots so far: everything listed under Screens. Sizes were measured off the 720 px screenshots (1 CSS px = 2 image px) and
-  compared side by side; Home, Customer service, Language and the auth pages are within about 1-2 px, the later pages are close but not pixel-checked.
+- Built from the screenshots: everything listed under Screens. Sizes were measured off the 720 px screenshots (1 CSS px = 2 image px) and compared side by side
+  page by page (overlays + text-band measurements). Compare at a 360 x 701 css viewport: the owner's screenshots include a ~14 css px grey system gesture strip under the
+  app, so his bottom bar sits above it; judge the bar against its own bottom edge. Chrome's own toolbar shifts his page tops by up to ~5 px between screenshots - don't chase that.
+  Lasting results of the page-by-page check: bottom bar 55 px tall, 24 px icon circle 6 px from the top, label under it (`position:static`); the Language page hides the generic
+  sheet header (`sh-nohead`, `display:none !important`) because it draws its own; per-page header offsets are the CSS variables `--hdy` / `--hax` set in `openSheet()` (Withdraw,
+  Account information, Product details, Level N users sit at slightly different heights in his screenshots); welcome card 320 x at most 415 px, X circle 27 px 4 px below it, `gap:0`
+  on `.ann-sheet`; black-pill notice 34 px tall, 13.1 px text; white notice card 318 px wide, 15.5 px serif text; the opening screen (`#loadingScreen`) is the pale page colour with only the cubes
+  (the old green screen / bar / percentage are hidden, kept in the DOM for the script that drives them); Level 1 People tab shows text only (no picture), the Commission tab keeps the picture.
+  The sign-in picture (`captcha.js`) is 4 characters from `ABCDEFGHJKMNPRSTUVWXYZ23456789`, bold black letters on a transparent 140 x 50 picture with two strike lines, answers are NOT case-sensitive.
+  `test-ship-geometry.js` and `test-ship-captcha.js` guard these. Still approximate (cannot be matched exactly): browser validation bubbles (native), his per-screenshot top offsets.
 - Not in the screenshots, so built in Ship's own style (owner: "build them yourself, on our system"): USDT, the wheel page, the redeem result, the Download page, the
   owned-product card. The wheel page's coin piles and background swooshes are drawn in SVG/CSS (no files were sent); the floating wheel button takes the owner's picture in the `ordergift` icon slot.
   The announcement's megaphone and 3D Telegram icons are drawn in SVG from the owner's close-ups; the Home TOTAL BALANCE / TODAY'S INCOME icons are the owner's own files (`img/home-wallet.png`, `img/home-bars.png`).
