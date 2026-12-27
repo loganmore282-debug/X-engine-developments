@@ -16,9 +16,14 @@ export interface MapEntry { status: 'mapped' | 'ambiguous' | 'missing'; broker: 
 export interface BrokerAccount {
   hasAccount: boolean; status: 'disconnected' | 'connecting' | 'connected' | 'reconnecting' | 'error'; login?: string; server?: string; platform?: string; accountType?: 'demo' | 'real' | 'contest' | null;
   account?: { balance: number; equity: number; freeMargin: number; currency: string; leverage: number; name?: string } | null;
-  botRunning: boolean; botStoppedReason?: string;
+  botRunning: boolean; botStoppedReason?: string; botNote?: string; botSettings?: BotSettings | null;
   error?: { code: string; title: string; message: string; at?: string; fixBy?: string } | null;
   lastTradeError?: { code: string; title: string; message: string; symbol?: string | null; at?: string } | null;
   connectedAt?: string | null; nextRetryAt?: string | null; attempts?: number; mapping?: Record<string, MapEntry> | null;
 }
-export interface BrokerStatus { account: BrokerAccount; linkAvailable: boolean; subscribed: boolean }
+export interface BotSettings { riskPercent: number; mode: 'auto' | 'conservative' | 'aggressive'; symbols: string[] | null }
+export interface BrokerLimits { riskMax: number; riskDefault: number; mode: string; engineOn: boolean; realAllowed: boolean }
+export interface BrokerStatus { account: BrokerAccount; linkAvailable: boolean; subscribed: boolean; limits?: BrokerLimits }
+export interface ActivityItem { at: string; level: 'info' | 'warn' | 'trade' | 'error'; code: string; symbol: string | null; message: string }
+export interface BotTrade { id: string; symbol: string; side: 'buy' | 'sell'; lots: number; entry: number; sl: number; tp: number; status: 'pending' | 'open' | 'closed' | 'failed'; openedAt: number | null; closedAt: number | null; closeNote: string; reasons: string[]; strategy: string; confluence: string }
+export interface BotFeed { activity: ActivityItem[]; trades: BotTrade[]; decisions: Record<string, { at: number; decision: string; regime?: string; why: string; blockedBy: string[] }>; lock: { day: string; locked: boolean } | null }

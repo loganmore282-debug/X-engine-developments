@@ -6,7 +6,7 @@ import { api } from './api';
 import { onLive } from './live';
 import { Icon } from './components/Icon';
 import { cx } from './util';
-import type { BrokerAccount, BrokerStatus, Config } from './types';
+import type { ActivityItem, BotFeed, BotSettings, BotTrade, BrokerAccount, BrokerStatus, Config, Symbol as Sym } from './types';
 
 export function useBroker(enabled: boolean) {
   const [data, setData] = useState<BrokerStatus | null>(null);
@@ -126,7 +126,100 @@ export function Connect({ cfg, b, onConnected }: { cfg: Config; b: ReturnType<ty
   );
 }
 
-export function Run({ b, subscribed, support }: { b: ReturnType<typeof useBroker>; subscribed: boolean; support: Config['support'] }) {
+
+// What the bot did and why: loaded once, then kept current by the live `activity` and `trade` events.
+export function useBotFeed(enabled: boolean) {
+  const [feed, setFeed] = useState<BotFeed | null>(null);
+  const load = useCallback(() => api<BotFeed & { status: string }>('/broker/activity').then((r) => setFeed({ activity: r.activity, trades: r.trades, decisions: r.decisions || {}, lock: r.lock || null })).catch(() => {}), []);
+  useEffect(() => { if (enabled) load(); }, [enabled, load]);
+  useEffect(() => {
+    if (!enabled) return;
+    let t: number | undefined; const soon = () => { window.clearTimeout(t); t = window.setTimeout(load, 400); };
+    const offA = onLive('activity', (it: ActivityItem) => setFeed((f) => (f ? { ...f, activity: [it, ...f.activity].slice(0, 40) } : f)));
+    const offT = onLive('trade', soon);
+    return () => { window.clearTimeout(t); offA(); offT(); };
+  }, [enabled, load]);
+  return feed;
+}
+
+const MODES: { id: BotSettings['mode']; name: string; text: string }[] = [
+  { id: 'auto', name: 'Auto', text: 'Trades when 3 of 4 signals agree in clean markets, and asks for all 4 otherwise.' },
+  { id: 'conservative', name: 'Careful', text: 'Only trades when all 4 signals agree. Fewer trades.' },
+  { id: 'aggressive', name: 'Active', text: 'Trades when 3 of 4 signals agree. More trades, more losing ones.' },
+];
+
+function Settings({ a, b, symbols }: { a: BrokerAccount; b: ReturnType<typeof useBroker>; symbols: Sym[] }) {
+  const lim = b.data?.limits; const cur = a.botSettings;
+  const [risk, setRisk] = useState(String(cur?.riskPercent ?? lim?.riskDefault ?? 0.5));
+  const [mode, setMode] = useState<BotSettings['mode']>(cur?.mode ?? ((lim?.mode as BotSettings['mode']) || 'auto'));
+  const [pairs, setPairs] = useState<string[] | null>(cur?.symbols ?? null);
+  const [busy, setBusy] = useState(false); const [msg, setMsg] = useState(''); const [err, setErr] = useState('');
+  const max = lim?.riskMax ?? 1; const r = Number(risk);
+  const riskBad = !Number.isFinite(r) || r < 0.1 || r > max;
+  const chosen = (n: string) => (pairs ? pairs.includes(n) : true);
+  const toggle = (n: string) => { const all = symbols.map((x) => x.name); const now = pairs ?? all; const next = now.includes(n) ? now.filter((x) => x !== n) : [...now, n]; setPairs(next.length === all.length ? null : next); };
+  async function save(e: FormEvent) {
+    e.preventDefault(); if (riskBad) return; setBusy(true); setErr(''); setMsg('');
+    try { const res = await api<{ account: BrokerAccount }>('/broker/bot/settings', { riskPercent: r, mode, symbols: pairs ?? [] }); b.set(res.account); setMsg('Saved. The bot uses this from its next look at the market.'); }
+    catch (e2) { setErr((e2 as Error).message); } finally { setBusy(false); }
+  }
+  return (
+    <form className="bset" onSubmit={save} noValidate>
+      <h3 className="sec-h"><Icon name="gauge" size={18} />Your bot&apos;s settings</h3>
+      <div className={cx('field', riskBad && 'has-err')}>
+        <label htmlFor="bs-risk">Risk per trade (percent of your account)</label>
+        <input id="bs-risk" inputMode="decimal" value={risk} onChange={(e) => setRisk(e.target.value.replace(',', '.'))} aria-invalid={riskBad} />
+        <p className="hint"><Icon name="info" size={15} />Between 0.1 and {max}. At 0.5 percent a losing trade costs about 5 on a 1,000 account. Smaller is safer.</p>
+        {riskBad && <p className="field-err" role="alert"><Icon name="warn" size={15} />Enter a number from 0.1 to {max}.</p>}
+      </div>
+      <fieldset className="modes"><legend>How picky should it be?</legend>
+        {MODES.map((m) => (
+          <label key={m.id} className={cx('mode', mode === m.id && 'on')}><input type="radio" name="bs-mode" checked={mode === m.id} onChange={() => setMode(m.id)} /><b>{m.name}</b><span>{m.text}</span></label>
+        ))}
+      </fieldset>
+      <fieldset className="pairs"><legend>Pairs it may trade</legend>
+        <ul className="chips">{symbols.map((x) => <li key={x.name}><button type="button" className={cx('chip', 'pick', chosen(x.name) && 'on')} aria-pressed={chosen(x.name)} onClick={() => toggle(x.name)}><b>{x.name}</b></button></li>)}</ul>
+      </fieldset>
+      {err && <div className="note bad" role="alert"><Icon name="warn" size={18} />{err}</div>}
+      {msg && <div className="note info" role="status"><Icon name="check" size={18} />{msg}</div>}
+      <button className="btn ghost small" disabled={busy || riskBad}>{busy ? 'Saving' : 'Save settings'}</button>
+    </form>
+  );
+}
+
+const ago = (iso: string) => { const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000); return s < 60 ? 'just now' : s < 3600 ? `${Math.floor(s / 60)} min ago` : s < 86400 ? `${Math.floor(s / 3600)} h ago` : new Date(iso).toLocaleDateString(); };
+
+function Trades({ list }: { list: BotTrade[] }) {
+  if (!list.length) return null;
+  return (
+    <div className="tlist">
+      <h3 className="sec-h"><Icon name="receipt" size={18} />Trades the bot opened</h3>
+      <ul>
+        {list.map((t) => (
+          <li key={t.id} className={cx('trade', t.status)}>
+            <div className="trade-top"><b>{t.side === 'buy' ? 'Buy' : 'Sell'} {t.symbol}</b><span className={cx('pill', t.status === 'open' ? 'ok' : t.status === 'closed' ? 'wait' : 'wait')}>{t.status === 'open' ? 'Open' : t.status === 'closed' ? 'Closed' : 'Sending'}</span></div>
+            <small className="muted">{t.lots} lots · stop-loss {t.sl} · take-profit {t.tp}{t.confluence ? ` · ${t.confluence} signals agreed` : ''}</small>
+            {t.status === 'closed' && t.closeNote && <small className="muted">{t.closeNote}</small>}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function Feed({ items }: { items: ActivityItem[] }) {
+  return (
+    <div className="feed">
+      <h3 className="sec-h"><Icon name="clock" size={18} />What the bot is doing</h3>
+      {!items.length ? <p className="muted small">Nothing yet. The bot looks at the market when each 15-minute candle closes, and writes here whenever it opens a trade, moves a stop, or skips one for a reason.</p> : (
+        <ul>{items.map((it, i) => <li key={it.at + i} className={cx('feed-i', it.level)}><span className="feed-dot" aria-hidden="true" /><div><span>{it.message}</span><small className="muted">{ago(it.at)}</small></div></li>)}</ul>
+      )}
+    </div>
+  );
+}
+
+export function Run({ b, subscribed, support, symbols }: { b: ReturnType<typeof useBroker>; subscribed: boolean; support: Config['support']; symbols: Sym[] }) {
+  const feed = useBotFeed(!!b.data && b.data.account.hasAccount);
   const a = b.data?.account; const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
   if (!b.data) return <div className="panel"><span className="shimmer tall" /></div>;
   const ready = !!a && a.hasAccount && a.status === 'connected';
@@ -153,6 +246,10 @@ export function Run({ b, subscribed, support }: { b: ReturnType<typeof useBroker
       {a.lastTradeError && (
         <div className="note warn" role="status"><Icon name="warn" size={18} /><div><b>{a.lastTradeError.title}</b>{a.lastTradeError.symbol ? ` (${a.lastTradeError.symbol})` : ''}<div>{a.lastTradeError.message}</div><small className="muted">{when(a.lastTradeError.at)} · the bot skipped that trade and carries on.</small></div></div>
       )}
+      {b.data.limits && !b.data.limits.engineOn && <div className="note info" role="status"><Icon name="info" size={18} />The trading engine is not switched on yet. You can set everything up and start your bot, and it will begin when we switch the engine on.</div>}
+      {a.botNote && <div className="note info" role="status"><Icon name="info" size={18} />{a.botNote}</div>}
+      {feed?.lock?.locked && <div className="note warn" role="status"><Icon name="warn" size={18} />Daily loss limit reached. No new trades until tomorrow (UTC). Trades already open keep their stop-loss and take-profit.</div>}
+      <Settings a={a} b={b} symbols={symbols} />
       {mapping.length > 0 && (
         <div className="map">
           <h3 className="sec-h"><Icon name="chart" size={18} />Your broker's names for each pair</h3>
@@ -180,6 +277,8 @@ export function Run({ b, subscribed, support }: { b: ReturnType<typeof useBroker
           ? <button className="btn ghost lg" onClick={() => toggle(false)} disabled={busy}>Stop the bot</button>
           : <button className="btn gold lg" onClick={() => toggle(true)} disabled={busy || !subscribed || mapped === 0}>{busy ? 'Please wait' : 'Start the bot'}</button>}
       </div>
+      {feed && <Trades list={feed.trades} />}
+      {feed && <Feed items={feed.activity} />}
       <p className="muted small">Stopping the bot only stops NEW trades. Trades you already have stay open with their stop-loss and take-profit at your broker. Trading carries a high risk of loss and no profit is promised.</p>
       {(support.whatsapp || support.email) && <p className="muted small">Something not right? <a href={support.whatsapp ? `https://wa.me/${support.whatsapp.replace(/\D/g, '')}` : `mailto:${support.email}`} target="_blank" rel="noreferrer">Contact support</a></p>}
     </div>

@@ -88,7 +88,7 @@ const code = async (fn) => { try { await fn(); return null; } catch (e) { return
   ck(cs[3].forming === true && !cs[2].forming, 'the newest candle is flagged as still forming (the engine ignores it)');
   ck((await code(() => c.getCandles(aid, 'EURUSD', 'M7'))).message.includes('Unknown timeframe'), 'an unknown timeframe is refused');
   const pos = await c.getPositions(aid); ck(pos[0].id === '777' && pos[0].side === 'buy' && pos[0].stopLoss === 1990 && pos[0].takeProfit === 2030, 'open positions are read with their stop-loss and take-profit');
-  const px = await c.getPrice(aid, 'XAUUSDm'); ck(px.bid === 2005.1 && Math.abs(px.spread - 0.3) < 1e-9, 'the live price gives bid, ask and spread');
+  const px = await c.getPrice(aid, 'XAUUSDm'); ck(px.bid === 2005.1 && Math.abs(px.spread - 0.3) < 1e-9 && px.lossTickValue === 0.01, 'the live price gives bid, ask, spread and the tick value in account currency');
   const ok = await c.placeOrder(aid, { symbol: 'XAUUSDm', side: 'sell', volume: 0.02, stopLoss: 2020, takeProfit: 1980, clientId: 'sig-9' });
   ck(ok.orderId === '9001' && f.st.lastTrade.actionType === 'ORDER_TYPE_SELL' && f.st.lastTrade.stopLoss === 2020 && f.st.lastTrade.takeProfit === 1980 && f.st.lastTrade.clientId === 'sig-9' && f.st.lastTrade.magic === 20260101, 'an order carries its stop-loss, take-profit, a client id and our magic number');
   f.st.tradeResult = { numericCode: 10019, stringCode: 'TRADE_RETCODE_NO_MONEY', message: 'No money' };
@@ -97,6 +97,7 @@ const code = async (fn) => { try { await fn(); return null; } catch (e) { return
   e = await code(() => c.placeOrder(aid, { symbol: 'XAUUSDm', side: 'buy', volume: 1 })); ck(e && classify(e).title === 'Market closed', 'and a closed market as "Market closed"');
   f.st.tradeResult = { numericCode: 10009, stringCode: 'TRADE_RETCODE_DONE', message: 'ok', positionId: '777' };
   await c.modifyPosition(aid, 777, { stopLoss: 2000, takeProfit: 2030 }); ck(f.st.lastTrade.actionType === 'POSITION_MODIFY' && f.st.lastTrade.positionId === '777', 'stops are moved with POSITION_MODIFY (break-even / trailing)');
+  await c.closePartial(aid, 777, 0.01); ck(f.st.lastTrade.actionType === 'POSITION_PARTIAL' && f.st.lastTrade.volume === 0.01, 'a partial close sends POSITION_PARTIAL with the volume');
   await c.closePosition(aid, 777); ck(f.st.lastTrade.actionType === 'POSITION_CLOSE_ID', 'closing one position uses POSITION_CLOSE_ID (for the runner\'s own exits only)');
   ck(!JSON.stringify(f.st.requests.map((x) => x.body)).includes('"password":"undefined"'), 'no request ever sent a missing password');
 

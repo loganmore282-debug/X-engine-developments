@@ -23,6 +23,12 @@ const DEFAULTS = {
   signupsOpen: true,
   singleDevice: true,
   riskDefaults: { riskPercent: 0.5, maxDailyLossPercent: 3, maxOpenTrades: 3 }, // what a user's bot starts with (later stages)
+  // The strategy runner. It is OFF until the owner switches it on, and it trades DEMO accounts only until the owner also allows real ones.
+  runnerEnabled: false,
+  runnerAllowReal: false,
+  engineMode: 'auto',         // auto | conservative | aggressive: the default for users who did not pick one
+  engineConfig: null,         // overrides for the strategy engine (validated by the engine itself); null = the engine's own defaults
+  riskMaxPercent: 1,          // the most a user may risk per trade (the engine itself never allows more than 2)
   metaApiToken: '',           // MetaApi API token (secret: never sent back); the cloud MT5 bridge
   metaApiRegion: 'new-york',  // where the user's cloud terminals run
   metaApiReliability: 'regular', // 'high' doubles the cost (redundant servers)
@@ -103,6 +109,18 @@ async function saveSettings(input) {
   }
   if (input.metaApiRegion !== undefined) { const r = String(input.metaApiRegion).trim().toLowerCase(); if (!/^[a-z0-9-]{2,30}$/.test(r)) return { ok: false, message: 'Region names use letters, digits and dashes, like new-york.' }; next.metaApiRegion = r; }
   if (input.metaApiReliability !== undefined) next.metaApiReliability = input.metaApiReliability === 'high' ? 'high' : 'regular';
+  if (input.runnerEnabled !== undefined) next.runnerEnabled = !!input.runnerEnabled;
+  if (input.runnerAllowReal !== undefined) next.runnerAllowReal = !!input.runnerAllowReal;
+  if (input.engineMode !== undefined) { if (!['auto', 'conservative', 'aggressive'].includes(input.engineMode)) return { ok: false, message: 'Strategy mode must be auto, conservative or aggressive.' }; next.engineMode = input.engineMode; }
+  if (input.riskMaxPercent !== undefined) next.riskMaxPercent = num(input.riskMaxPercent, 0.1, 2, cur.riskMaxPercent == null ? DEFAULTS.riskMaxPercent : cur.riskMaxPercent);
+  if (input.engineConfig !== undefined) {
+    if (input.engineConfig === null) next.engineConfig = null;
+    else {
+      const v = require('../engine/strategyEngine').validateConfig(input.engineConfig);
+      if (!v.ok) return { ok: false, message: 'The engine settings were refused: ' + (v.errors || []).slice(0, 3).join('; ') };
+      next.engineConfig = input.engineConfig;
+    }
+  }
   if (input.storeBrokerPassword !== undefined) next.storeBrokerPassword = !!input.storeBrokerPassword;
   if (input.riskWarning && typeof input.riskWarning === 'object') {
     const d = cur.riskWarning || DEFAULTS.riskWarning; const text = String(input.riskWarning.text == null ? d.text : input.riskWarning.text).trim();

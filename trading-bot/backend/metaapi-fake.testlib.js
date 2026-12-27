@@ -11,7 +11,7 @@ function startFake(opts = {}) {
     symbols: { XAUUSDm: { contractSize: 100, digits: 2, tickSize: 0.01, minVolume: 0.01, maxVolume: 100, volumeStep: 0.01, tradeMode: 'SYMBOL_TRADE_MODE_FULL' }, EURUSD: { contractSize: 100000, digits: 5, tickSize: 0.00001, minVolume: 0.01, maxVolume: 100, volumeStep: 0.01, tradeMode: 'SYMBOL_TRADE_MODE_FULL' }, EURUSDm: { contractSize: 1000, digits: 5, tickSize: 0.00001, minVolume: 0.01, maxVolume: 100, volumeStep: 0.01, tradeMode: 'SYMBOL_TRADE_MODE_FULL' }, BTCUSDT: { contractSize: 1, digits: 2, tickSize: 0.01, minVolume: 0.01, maxVolume: 10, volumeStep: 0.01, tradeMode: 'SYMBOL_TRADE_MODE_FULL' }, GBPJPY: { contractSize: 100000, digits: 3, tickSize: 0.001, minVolume: 0.01, maxVolume: 100, volumeStep: 0.01, tradeMode: 'SYMBOL_TRADE_MODE_FULL' } },
     positions: [{ id: '777', type: 'POSITION_TYPE_BUY', symbol: 'XAUUSDm', magic: 20260101, time: '2026-04-01T09:00:00.000Z', openPrice: 2000, currentPrice: 2005, stopLoss: 1990, takeProfit: 2030, volume: 0.01, swap: 0, profit: 5, comment: 'x', clientId: 'sig-1' }],
     tradeResult: { numericCode: 10009, stringCode: 'TRADE_RETCODE_DONE', message: 'Request completed', orderId: '9001', positionId: '9001' },
-    candles: [], now: () => Date.now() };
+    candles: [], candlesByTf: null, tickValue: 0.01, price: { bid: 2005.1, ask: 2005.4 }, autoPositions: false, seq: 0, now: () => Date.now() };
   const json = (res, code, body, headers = {}) => { res.writeHead(code, { 'Content-Type': 'application/json', ...headers }); res.end(body === undefined ? '' : JSON.stringify(body)); };
   const acc = (a) => { if (!a.dropped && (a.state === 'DEPLOYING' || (a.state === 'DEPLOYED' && a.connectionStatus === 'DISCONNECTED' && a.reconnectIn > 0))) { a.pollCount = (a.pollCount || 0) + 1; if (a.pollCount >= st.polls && !a.neverConnect) { a.state = 'DEPLOYED'; a.connectionStatus = 'CONNECTED'; a.reconnectIn = 0; } } return { _id: a.id, id: a.id, state: a.state, connectionStatus: a.connectionStatus, login: a.login, server: a.server, name: a.name, platform: a.platform, type: a.type, region: a.region, magic: a.magic }; };
 
@@ -52,9 +52,21 @@ function startFake(opts = {}) {
       if (sub === 'positions') return json(res, 200, st.positions);
       if (sub === 'symbols') return json(res, 200, Object.keys(st.symbols));
       let mm = sub.match(/^symbols\/([^/]+)\/specification$/); if (mm) { const s = st.symbols[decodeURIComponent(mm[1])]; return s ? json(res, 200, { symbol: decodeURIComponent(mm[1]), ...s }) : json(res, 404, { message: 'symbol not found' }); }
-      mm = sub.match(/^symbols\/([^/]+)\/current-price$/); if (mm) return json(res, 200, { symbol: decodeURIComponent(mm[1]), bid: 2005.1, ask: 2005.4, time: new Date().toISOString() });
-      if (sub === 'trade' && m === 'POST') { st.lastTrade = body; return json(res, 200, st.tradeResult); }
-      mm = sub.match(/^historical-market-data\/symbols\/([^/]+)\/timeframes\/([^/]+)\/candles$/); if (mm) { st.lastCandleReq = { symbol: mm[1], tf: mm[2], query: Object.fromEntries(url.searchParams) }; return json(res, 200, st.candles); }
+      mm = sub.match(/^symbols\/([^/]+)\/current-price$/); if (mm) return json(res, 200, { symbol: decodeURIComponent(mm[1]), bid: st.price.bid, ask: st.price.ask, profitTickValue: st.tickValue, lossTickValue: st.tickValue, time: new Date().toISOString() });
+      if (sub === 'trade' && m === 'POST') {
+        st.lastTrade = body; st.trades = (st.trades || []).concat([body]);
+        const ok = ['ERR_NO_ERROR', 'TRADE_RETCODE_PLACED', 'TRADE_RETCODE_DONE', 'TRADE_RETCODE_DONE_PARTIAL', 'TRADE_RETCODE_NO_CHANGES'].includes(st.tradeResult.stringCode);
+        if (st.autoPositions && ok) {   // behave like a broker: orders become positions, modifies and closes change them
+          const a0 = body.actionType; const buy = a0 === 'ORDER_TYPE_BUY';
+          if (buy || a0 === 'ORDER_TYPE_SELL') { const pid = String(++st.seq + 5000); st.positions.push({ id: pid, type: buy ? 'POSITION_TYPE_BUY' : 'POSITION_TYPE_SELL', symbol: body.symbol, magic: body.magic, time: new Date().toISOString(), openPrice: buy ? st.price.ask : st.price.bid, currentPrice: buy ? st.price.bid : st.price.ask, stopLoss: body.stopLoss, takeProfit: body.takeProfit, volume: body.volume, swap: 0, profit: 0, comment: body.comment || '', clientId: body.clientId }); return json(res, 200, { ...st.tradeResult, orderId: pid, positionId: pid }); }
+          const pos = st.positions.find((x) => x.id === body.positionId);
+          if (a0 === 'POSITION_MODIFY' && pos) { pos.stopLoss = body.stopLoss; pos.takeProfit = body.takeProfit; }
+          if (a0 === 'POSITION_CLOSE_ID') st.positions = st.positions.filter((x) => x.id !== body.positionId);
+          if (a0 === 'POSITION_PARTIAL' && pos) pos.volume = Number((pos.volume - body.volume).toFixed(2));
+        }
+        return json(res, 200, st.tradeResult);
+      }
+      mm = sub.match(/^historical-market-data\/symbols\/([^/]+)\/timeframes\/([^/]+)\/candles$/); if (mm) { st.lastCandleReq = { symbol: mm[1], tf: mm[2], query: Object.fromEntries(url.searchParams) }; return json(res, 200, st.candlesByTf ? (st.candlesByTf[mm[2]] || []) : st.candles); }
       return json(res, 404, { message: 'not found: ' + sub });
     });
   });

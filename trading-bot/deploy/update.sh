@@ -23,19 +23,24 @@ changed() { [ "${1:-}" = "--first" ] || [ "$(tree "$2")" != "$(cat "$WORK/$2.tre
 FIRST="${1:-}"
 DID=""
 
-if changed "$FIRST" backend; then
-  log "backend changed: installing and testing"
+# The backend loads the strategy engine from the folder NEXT TO it (../engine), so the two are always deployed, tested and rolled back together.
+if changed "$FIRST" backend || changed "$FIRST" engine; then
+  log "backend or engine changed: installing and testing"
+  as_deploy bash -c "cd $REPO/trading-bot/engine && npm test"
   as_deploy bash -c "cd $REPO/trading-bot/backend && npm ci --ignore-scripts --omit=dev --no-audit --no-fund && npm test"
   PREV=$WORK/previous-backend; rm -rf "$PREV"; cp -a /opt/trading-bot/backend "$PREV" 2>/dev/null || mkdir -p "$PREV"
+  PREVE=$WORK/previous-engine; rm -rf "$PREVE"; cp -a /opt/trading-bot/engine "$PREVE" 2>/dev/null || mkdir -p "$PREVE"
+  mkdir -p /opt/trading-bot/engine
+  rsync -rtp --delete --exclude='test-*.js' --exclude='*.testlib.js' "$REPO/trading-bot/engine/" /opt/trading-bot/engine/
   rsync -rtp --delete "$REPO/trading-bot/backend/" /opt/trading-bot/backend/
-  chown -R root:tradingbot /opt/trading-bot/backend; chmod -R g+rX,go-w /opt/trading-bot/backend
+  chown -R root:tradingbot /opt/trading-bot/backend /opt/trading-bot/engine; chmod -R g+rX,go-w /opt/trading-bot/backend /opt/trading-bot/engine
   systemctl restart trading-bot
   ok=""; for _ in $(seq 1 25); do if curl -fsS --max-time 3 http://127.0.0.1:4100/health >/dev/null 2>&1; then ok=1; break; fi; sleep 1; done
   if [ -z "$ok" ]; then
     log "the new backend did not start: putting the previous one back"
-    rsync -rtp --delete "$PREV/" /opt/trading-bot/backend/; systemctl restart trading-bot; exit 1
+    rsync -rtp --delete "$PREV/" /opt/trading-bot/backend/; rsync -rtp --delete "$PREVE/" /opt/trading-bot/engine/; systemctl restart trading-bot; exit 1
   fi
-  tree backend > "$WORK/backend.tree"; DID="$DID backend"
+  tree backend > "$WORK/backend.tree"; tree engine > "$WORK/engine.tree"; DID="$DID backend"
 fi
 if changed "$FIRST" web; then
   log "website changed: building"

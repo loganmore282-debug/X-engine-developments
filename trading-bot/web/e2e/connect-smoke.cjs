@@ -41,11 +41,24 @@ const post = async (path, body, token) => { const r = await fetch(API + path, { 
   if (!(await page.locator('.map-list').innerText()).includes('XAUUSDm')) problems.push('XAUUSD should map to XAUUSDm');
   // EURUSD ambiguous -> choose
   const sel = page.locator('.map-list select'); if (!(await sel.count())) problems.push('EURUSD should ask the user to choose between EURUSD and EURUSDm'); else { await sel.first().selectOption('EURUSD'); await page.waitForTimeout(500); }
+  // the bot's own settings: risk, how picky, which pairs
+  await page.waitForSelector('#bs-risk'); await page.fill('#bs-risk', '5');
+  await page.waitForSelector('text=Enter a number from 0.1 to'); await shot('13b-risk-too-high');
+  if (!(await page.locator('button:has-text("Save settings")').isDisabled())) problems.push('Save should be disabled while the risk is out of range');
+  await page.fill('#bs-risk', '0.3'); await page.click('label.mode:has-text("Careful")'); await page.click('.chip.pick:has-text("GBPJPY")'); await page.click('text=Save settings');
+  await page.waitForSelector('text=Saved. The bot uses this'); await shot('13c-settings-saved');
+  await page.reload(); await page.waitForSelector('#bs-risk'); if ((await page.inputValue('#bs-risk')) !== '0.3') problems.push('the saved risk should still be 0.3 after a reload');
+  if (!(await page.locator('label.mode.on:has-text("Careful")').count())) problems.push('the saved mode (Careful) should still be selected after a reload');
+  if (await page.locator('.chip.pick.on:has-text("GBPJPY")').count()) problems.push('GBPJPY was switched off and should stay off');
+  if (!(await page.locator('text=trading engine is not switched on yet').count())) problems.push('users should be told when the engine is not switched on');
+  if (!(await page.locator('.feed').count())) problems.push('the activity feed should show');
   await page.waitForSelector('text=Start the bot'); await page.click('text=Start the bot');
   await page.waitForSelector('text=Stop the bot').catch(() => problems.push('the bot should start')); await page.waitForSelector('.pill.ok >> text=Running').catch(() => problems.push('the pill should say Running')); await shot('14-bot-running');
-  // LIVE: an admin action reaches the open page with no reload
+  // LIVE: an admin removes the plan; the open page moves to "Activate" by itself and the server has stopped the bot (not closed anything)
   await post('/admin/users/remove-sub', { id: uid }, A);
-  await page.waitForSelector('text=expired', { timeout: 10000 }).catch(() => problems.push('LIVE: when the plan is removed the page should show the bot stopped by itself'));
+  await page.waitForSelector('text=Activate your account', { timeout: 10000 }).catch(() => problems.push('LIVE: when the plan is removed the open page should move to the Activate screen'));
+  const stat = await (await fetch(API + '/broker/status', { headers: { Authorization: 'Bearer ' + reg.json.token } })).json();
+  if (stat.account.botRunning !== false || stat.account.botStoppedReason !== 'subscription_expired') problems.push('the server should have stopped the bot with reason subscription_expired, got ' + JSON.stringify([stat.account.botRunning, stat.account.botStoppedReason]));
   await shot('15-expired-live');
   await browser.close();
   if (problems.length) { console.error('PROBLEMS:\n- ' + problems.join('\n- ')); process.exit(1); }

@@ -106,7 +106,7 @@ export function Dashboard({ cfg, user, setUser, plans, symbols }: { cfg: Config;
               {shown === 'activate' && !user.subscribed && <Activate key={open?.id || 'new'} cfg={cfg} plans={plans} user={user} existing={open} onPaid={(u) => { setUser(u); setView('confirmed'); load(); }} />}
               {shown === 'confirmed' && <Confirmed user={user} last={lastPaid} onNext={() => setView('connect')} />}
               {shown === 'connect' && <Connect cfg={cfg} b={broker} onConnected={() => setView('run')} />}
-              {shown === 'run' && <Run b={broker} subscribed={user.subscribed} support={cfg.support} />}
+              {shown === 'run' && <Run b={broker} subscribed={user.subscribed} support={cfg.support} symbols={symbols} />}
               {user.subscribed && shown !== 'confirmed' && (
                 <div className="row-links"><button className="link" onClick={() => setView(shown === 'connect' ? 'run' : 'connect')}>{shown === 'connect' ? <>Preview: Run the bot<Icon name="arrow" size={16} /></> : <><Icon name="arrowLeft" size={16} />Back to connect</>}</button></div>
               )}

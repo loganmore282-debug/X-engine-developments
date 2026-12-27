@@ -361,6 +361,13 @@ async function settings(v) {
     '<label>If the calendar cannot be loaded<select id="n_fail"><option value="block" ' + (nw.failMode !== 'allow' ? 'selected' : '') + '>Pause new trades (safer)</option><option value="allow" ' + (nw.failMode === 'allow' ? 'selected' : '') + '>Keep trading</option></select></label></div>' +
     '<label class="switch"><input type="checkbox" id="n_t1" ' + (t1.enabled ? 'checked' : '') + '> Longer pause for the biggest events (rate decisions, jobs, inflation): ' + esc(t1.minutesBefore || 45) + ' before, ' + esc(t1.minutesAfter || 60) + ' after</label>' +
     '<div id="newsBox" class="muted small" style="margin-top:12px">Loading the calendar…</div><button class="btn sm" id="newsRefresh" style="margin-top:8px">Refresh calendar now</button></div>' +
+    '<div class="panel"><h3>Trading engine</h3><p class="muted small">The part that trades for users whose bot is ON. <b>It is OFF until you switch it on here.</b> Start with demo accounts only. Switch real accounts on only after weeks of demo results you have checked yourself.</p>' +
+    '<label class="switch"><input type="checkbox" id="runnerEnabled" ' + (s.runnerEnabled ? 'checked' : '') + '> Trading engine switched ON (off = nobody trades; open trades keep their stop-loss and take-profit)</label>' +
+    '<label class="switch"><input type="checkbox" id="runnerAllowReal" ' + (s.runnerAllowReal ? 'checked' : '') + '> Allow REAL-money accounts (off = demo accounts only)</label>' +
+    '<div class="fgrid"><label>Default strategy mode<select id="engineMode"><option value="auto" ' + (s.engineMode === 'auto' || !s.engineMode ? 'selected' : '') + '>Auto</option><option value="conservative" ' + (s.engineMode === 'conservative' ? 'selected' : '') + '>Conservative (4 of 4 signals)</option><option value="aggressive" ' + (s.engineMode === 'aggressive' ? 'selected' : '') + '>Aggressive (3 of 4 signals)</option></select></label>' +
+    '<label>Most a user may risk per trade (percent, 0.1 to 2)<input id="riskMaxPercent" type="number" step="0.1" min="0.1" max="2" value="' + esc(String(s.riskMaxPercent == null ? 1 : s.riskMaxPercent)) + '"></label></div>' +
+    '<div id="runnerStatus" class="muted small">Loading status…</div>' +
+    '<div class="note">No real-market results exist yet. The numbers in the engine are conventional starting values, not proven ones. No profit is promised to anyone.</div></div>' +
     '<div class="panel"><h3>MT5 link (MetaApi)</h3><p class="muted small">The cloud service that logs into each user\'s MT5 account for the bot. Create an API token in your MetaApi account and paste it here. It is saved on the server and never shown again. Each linked user is one cloud account on your MetaApi plan, billed by MetaApi.</p>' +
     '<div class="fgrid"><label>MetaApi API token ' + (s.metaApiTokenSet ? '(saved; type to replace)' : '') + '<input id="metaApiToken" type="password" autocomplete="off" placeholder="' + (s.metaApiTokenSet ? '••••••••' : 'paste token') + '"></label>' +
     '<label>Region<input id="metaApiRegion" value="' + esc(s.metaApiRegion || 'new-york') + '" placeholder="new-york"></label>' +
@@ -381,6 +388,7 @@ async function settings(v) {
     } catch (e) { if (e.message !== 'Signed out') $('#newsBox').textContent = e.message; }
   }
   loadNews(false); $('#newsRefresh', v).onclick = () => loadNews(true);
+  (async () => { try { const r2 = await call('/admin/runner'); const q = r2.runner; const el = $('#runnerStatus'); if (el) el.textContent = (q.switchedOn ? 'Engine is ON. ' : 'Engine is OFF. ') + q.botsRunning + ' bot(s) running, ' + q.accountsConnected + ' account(s) connected' + (q.lastTickAt ? ', last pass ' + new Date(q.lastTickAt).toLocaleTimeString() + ' (' + q.lastTickMs + ' ms)' : '') + ', ' + q.ordersTotal + ' order(s) sent since the server started' + (q.errorsTotal ? ', ' + q.errorsTotal + ' problem(s) so far' : '') + '.'; } catch (e) { const el = $('#runnerStatus'); if (el && e.message !== 'Signed out') el.textContent = ''; } })();
   $('#connTest', v).onclick = async () => {
     const out = $('#connOut'); out.textContent = 'Testing…';
     try { const r3 = await call('/admin/connector/test'); out.style.color = r3.result.ok ? 'var(--mint)' : 'var(--coral)'; out.textContent = r3.result.message; }
@@ -400,6 +408,7 @@ async function settings(v) {
       wallets: { tron: $('#w_tron').value, bsc: $('#w_bsc').value, btc: $('#w_btc').value }, confirmations: { tron: Number($('#c_tron').value), bsc: Number($('#c_bsc').value), btc: Number($('#c_btc').value) },
       news: { enabled: $('#n_on').checked, minutesBefore: Number($('#n_before').value), minutesAfter: Number($('#n_after').value), failMode: $('#n_fail').value, tier1: { enabled: $('#n_t1').checked } },
       metaApiRegion: $('#metaApiRegion').value, metaApiReliability: $('#metaApiReliability').value,
+      runnerEnabled: $('#runnerEnabled').checked, runnerAllowReal: $('#runnerAllowReal').checked, engineMode: $('#engineMode').value, riskMaxPercent: Number($('#riskMaxPercent').value),
       storeBrokerPassword: $('#storeBrokerPassword').checked, riskWarning: { text: $('#riskText').value },
       plans: read(plansBox), symbols: read(symsBox), riskDefaults: { riskPercent: Number($('#r_risk').value), maxDailyLossPercent: Number($('#r_day').value), maxOpenTrades: Number($('#r_open').value) },
     };

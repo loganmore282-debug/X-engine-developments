@@ -82,6 +82,15 @@ const tronAddr = (hex) => { const p = Buffer.concat([Buffer.from([0x41]), Buffer
   await ctx.close();
   const d = await browser.newContext({ viewport: { width: 1280, height: 800 } }); const dp = await d.newPage();
   await dp.goto('http://127.0.0.1:4175/'); await dp.fill('#key', process.env.ADMIN_KEY); await dp.click('#loginBtn'); await dp.waitForSelector('.cards'); await dp.click('.tab[data-tab=settings]'); await dp.waitForSelector('#save'); await dp.waitForTimeout(400); await dp.screenshot({ path: 'shots/12-desktop-settings.png' });
+  // the trading engine switches: OFF by default, can be switched on from the page, and the choice survives a reload
+  if (await dp.isChecked('#runnerEnabled')) problems.push('the trading engine must be OFF by default');
+  if (await dp.isChecked('#runnerAllowReal')) problems.push('real accounts must be NOT allowed by default');
+  await dp.waitForFunction(() => /Engine is OFF/.test(document.querySelector('#runnerStatus').textContent), null, { timeout: 5000 }).catch(() => problems.push('the engine status line should load ("Engine is OFF ...")'));
+  await dp.locator('#runnerEnabled').scrollIntoViewIfNeeded(); await dp.screenshot({ path: 'shots/13-engine-panel.png' });
+  await dp.check('#runnerEnabled'); await dp.fill('#riskMaxPercent', '0.8'); await dp.click('#save'); await dp.waitForTimeout(700);
+  await dp.reload(); await dp.waitForSelector('.cards'); await dp.click('.tab[data-tab=settings]'); await dp.waitForSelector('#runnerEnabled');
+  if (!(await dp.isChecked('#runnerEnabled')) || (await dp.inputValue('#riskMaxPercent')) !== '0.8') problems.push('the engine switch and the risk cap should be saved');
+  await dp.waitForFunction(() => /Engine is ON/.test(document.querySelector('#runnerStatus').textContent), null, { timeout: 5000 }).catch(() => problems.push('the status line should say the engine is ON after saving'));
   await browser.close(); api.close(); web.close();
   if (problems.length) { console.error('PROBLEMS:\n' + problems.join('\n')); process.exit(1); }
   console.log('the admin panel works end to end'); process.exit(0);

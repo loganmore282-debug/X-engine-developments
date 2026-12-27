@@ -28,6 +28,13 @@ async function ensureIndexes() {
   await db.collection('users').createIndex({ createdAt: -1 });
   await db.collection('users').createIndex({ subscriptionUntil: 1 });
   await db.collection('brokerAccounts').createIndex({ userId: 1 }, { unique: true });
+  // The runner's records. One row per signal per user: the unique index is the backstop that makes an order impossible to send twice.
+  await db.collection('botTrades').createIndex({ userId: 1, signalId: 1 }, { unique: true });
+  await db.collection('botTrades').createIndex({ userId: 1, status: 1 });
+  await db.collection('botTrades').createIndex({ userId: 1, createdAt: -1 });
+  await db.collection('botState').createIndex({ userId: 1 }, { unique: true });
+  await db.collection('botActivity').createIndex({ userId: 1, at: -1 });
+  await db.collection('botActivity').createIndex({ at: 1 }, { expireAfterSeconds: 14 * 24 * 3600 });
   await db.collection('brokerAccounts').createIndex({ botRunning: 1 });
   await db.collection('brokerAccounts').createIndex({ status: 1, nextRetryAt: 1 });
   await db.collection('sessions').createIndex({ tokenHash: 1 }, { unique: true });

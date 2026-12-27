@@ -23,6 +23,8 @@ const newsCalendar = require('./news-calendar');
 const { createVault } = require('./vault');
 const { createLink } = require('./broker-link');
 const { createMetaApiConnector } = require('./metaapi-connector');
+const { createRunner } = require('./runner');
+const engineLib = require('../engine/strategyEngine');
 const subSweep = require('./subscription-sweep');
 const settingsLib = require('./settings');
 const { enabledSymbols, symbolList } = require('./symbols');
@@ -196,10 +198,13 @@ async function currentConnector() {
 }
 const connectorProxy = new Proxy({}, { get: (_, m) => async (...a) => { const c = await currentConnector(); if (!c) throw Object.assign(new Error('connector unavailable'), { code: 'connector_unavailable' }); return c[m](...a); } });
 const link = createLink({ getDb, connector: connectorProxy, vault, getSettings: settingsLib.getSettings, symbolNames: async () => enabledSymbols(await settingsLib.getSettings()).map((x) => x.name) });
+// The runner trades for every user whose bot is ON. It is OFF until the owner switches it on in admin > Settings, and it trades demo accounts only until real ones are allowed too.
+const runner = createRunner({ getDb, connector: connectorProxy, engine: engineLib, calendar, link, getSettings: settingsLib.getSettings });
 // Wrong logins can lock a broker account, so connecting is slow on purpose: 6 attempts per 10 minutes per user.
 const brokerLimiter = [rateLimit({ windowMs: 10 * 60 * 1000, max: Number(process.env.BROKER_RATE_MAX) || 6, standardHeaders: true, legacyHeaders: false, keyGenerator: (req) => 'b:' + (req.userId || req.ip) })];
 const subscribed = async (userId) => billing.hasSubscription(await getDb().collection('users').findOne({ _id: toId(userId) }));
-app.get('/broker/status', requireAuth, ah(async (req, res) => res.json({ status: 'success', account: await link.status(req.userId), linkAvailable: !!(await currentConnector()), subscribed: await subscribed(req.userId) })));
+const botLimits = async () => { const st = await settingsLib.getSettings(); return { riskMax: st.riskMaxPercent == null ? 1 : st.riskMaxPercent, riskDefault: (st.riskDefaults || {}).riskPercent || 0.5, mode: st.engineMode || 'auto', engineOn: !!st.runnerEnabled, realAllowed: !!st.runnerAllowReal }; };
+app.get('/broker/status', requireAuth, ah(async (req, res) => res.json({ status: 'success', account: await link.status(req.userId), linkAvailable: !!(await currentConnector()), subscribed: await subscribed(req.userId), limits: await botLimits() })));
 app.post('/broker/connect', requireAuth, brokerLimiter, ah(async (req, res) => {
   if (!(await currentConnector())) return fail(res, 503, 'Linking your MT5 account opens after our demo testing.');
   if (!(await subscribed(req.userId))) return fail(res, 402, 'Activate your account first.');
@@ -209,6 +214,14 @@ app.post('/broker/connect', requireAuth, brokerLimiter, ah(async (req, res) => {
 app.post('/broker/disconnect', requireAuth, ah(async (req, res) => { await link.disconnect(req.userId); res.json({ status: 'success' }); }));
 app.post('/broker/bot/start', requireAuth, brokerLimiter, ah(async (req, res) => { const r = await link.startBot(req.userId, { subscribed: await subscribed(req.userId) }); r.ok ? res.json({ status: 'success', account: r.account }) : fail(res, r.status, r.message); }));
 app.post('/broker/bot/stop', requireAuth, ah(async (req, res) => { const r = await link.stopBot(req.userId, 'user'); res.json({ status: 'success', account: r.account }); }));
+// What the user chose for their bot: risk per trade, strategy mode and which pairs.
+app.post('/broker/bot/settings', requireAuth, ah(async (req, res) => {
+  const st = await settingsLib.getSettings();
+  const r = await link.setBotSettings(req.userId, req.body || {}, { maxRisk: st.riskMaxPercent == null ? 1 : st.riskMaxPercent, defaultRisk: (st.riskDefaults || {}).riskPercent || 0.5, defaultMode: st.engineMode || 'auto', enabled: enabledSymbols(st).map((x) => x.name) });
+  r.ok ? res.json({ status: 'success', account: r.account }) : fail(res, r.status, r.message);
+}));
+// What the bot did and why (plain words), its trades, and its last decision per pair. Read-only.
+app.get('/broker/activity', requireAuth, ah(async (req, res) => res.json({ status: 'success', activity: await runner.activityOf(req.userId, 40), trades: await runner.tradesOf(req.userId, 30), ...(await runner.decisionsOf(req.userId)) })));
 app.post('/broker/symbol', requireAuth, ah(async (req, res) => { const r = await link.chooseSymbol(req.userId, String((req.body || {}).symbol || ''), String((req.body || {}).broker || '')); r.ok ? res.json({ status: 'success', account: r.account }) : fail(res, r.status, r.message); }));
 
 app.post('/payments/callback', callbackLimiter, ah(async (req, res) => { await billing.handleCallback(req.body, marz); res.json({ status: 'success' }); }));
@@ -344,6 +357,12 @@ app.post('/admin/news', ah(async (req, res) => {
   res.json({ status: 'success', news: { ...st, config: cfg, upcoming: calendar.upcoming(168).map((e) => ({ id: e.id, title: e.title, currency: e.currency, time: e.time, forecast: e.forecast, previous: e.previous })),
     paused: symbols.map((sym) => ({ symbol: sym, ...calendar.check(sym, now, cfg) })).filter((r) => r.blocked).map((r) => ({ symbol: r.symbol, reason: r.reason, event: r.event || null, resumesAt: r.resumesAt || null })) } });
 }));
+// The runner's switches and health (admin).
+app.post('/admin/runner', ah(async (req, res) => {
+  const st = await settingsLib.getSettings(); const col = getDb().collection('brokerAccounts');
+  const running = await col.countDocuments({ botRunning: true }); const connected = await col.countDocuments({ status: 'connected' });
+  res.json({ status: 'success', runner: { ...runner.status(), switchedOn: !!st.runnerEnabled, realAllowed: !!st.runnerAllowReal, mode: st.engineMode, botsRunning: running, accountsConnected: connected } });
+}));
 // "Test the connector": proves the saved MetaApi token works (lists accounts, creates nothing).
 app.post('/admin/connector/test', ah(async (req, res) => {
   const c = await currentConnector();
@@ -375,6 +394,7 @@ async function start() {
   calendar.startAutoRefresh(10 * 60 * 1000);
   // Every minute: close plans that ran out and switch their bots off (open trades keep their stop-loss and take-profit: this never touches the broker).
   setInterval(async () => { try { await subSweep.sweep({ getDb }); } catch (e) { console.error('subscription sweep failed:', e.message); } }, 60 * 1000).unref();
+  runner.start();   // does nothing at all until the owner switches the runner on
   // Every 5 seconds: rebuild MT5 links that dropped (back-off is inside; permanent errors such as a wrong password are NOT retried).
   setInterval(async () => { try { await link.tick(); } catch (e) { console.error('broker link tick failed:', e.message); } }, 5 * 1000).unref();
   // Every 15 seconds (so confirmations count up on the screen as they happen): finish crypto payments that are waiting for confirmations, and let unpaid requests lapse.
@@ -392,4 +412,4 @@ async function start() {
   process.on('SIGINT', () => stop('SIGINT'));
 }
 if (require.main === module) start().catch((e) => { console.error('Could not start:', e); process.exit(1); });
-module.exports = { calendar, link, vault, subSweep, setConnectorForTests: (c) => { brokerConnector = c; }, app, setMarzForTests, setReadersForTests };
+module.exports = { calendar, link, runner, vault, subSweep, setConnectorForTests: (c) => { brokerConnector = c; }, app, setMarzForTests, setReadersForTests };

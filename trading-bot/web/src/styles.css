@@ -382,3 +382,17 @@ input::placeholder { color: #667084; }
 .map-list .ok-t { display: inline-flex; gap: 6px; align-items: center; color: var(--mint); font-family: 'Space Grotesk', sans-serif; }
 .map-list .warn-t { color: var(--gold); font-size: 13.5px; margin-right: 8px; }
 .map-list select { min-height: 44px; border-radius: 10px; background: #12141b; color: inherit; border: 1px solid var(--line2); padding: 0 10px; }
+
+/* bot settings, trades and the activity feed */
+.bset { margin: 18px 0; padding: 16px; border: 1px solid var(--line); border-radius: 16px; background: rgba(255,255,255,.025); display: grid; gap: 14px; }
+.bset fieldset { border: 0; padding: 0; margin: 0; min-width: 0; } .bset legend { font-size: 14px; color: var(--muted); padding: 0; margin-bottom: 8px; }
+.modes { display: grid; gap: 8px; }
+.mode { display: grid; grid-template-columns: 22px 1fr; gap: 2px 10px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; cursor: pointer; min-height: 48px; }
+.mode input { grid-row: span 2; align-self: center; accent-color: var(--gold); width: 18px; height: 18px; } .mode span { grid-column: 2; color: var(--muted); font-size: 13.5px; line-height: 1.4; }
+.mode.on { border-color: rgba(242,184,75,.55); background: rgba(242,184,75,.07); }
+.chip.pick { cursor: pointer; background: transparent; color: var(--muted); min-height: 44px; padding: 0 16px; border-radius: 12px; border: 1px solid var(--line2); font: inherit; font-size: 14px; display: inline-flex; align-items: center; } .chip.pick b { color: inherit; } .chip.pick.on { color: var(--gold); border-color: rgba(242,184,75,.5); background: rgba(242,184,75,.08); }
+.tlist, .feed { margin: 20px 0 18px; } .tlist ul, .feed ul { display: grid; gap: 8px; margin-top: 10px; }
+.trade { padding: 12px 14px; border-radius: 12px; background: rgba(255,255,255,.035); display: grid; gap: 4px; } .trade-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.feed-i { display: grid; grid-template-columns: 10px 1fr; gap: 10px; align-items: start; padding: 10px 4px; border-bottom: 1px solid var(--line); } .feed-i:last-child { border-bottom: 0; }
+.feed-i > div { display: grid; gap: 2px; font-size: 14.5px; line-height: 1.45; overflow-wrap: anywhere; } .feed-dot { width: 8px; height: 8px; border-radius: 50%; margin-top: 7px; background: var(--muted); }
+.feed-i.trade .feed-dot { background: var(--mint); } .feed-i.warn .feed-dot { background: var(--gold); } .feed-i.error .feed-dot { background: #ff6b6b; }

@@ -110,7 +110,7 @@ function createMetaApiConnector({
     throw Object.assign(new Error(why), { code: last && last.connectionStatus === 'DISCONNECTED_FROM_BROKER' ? 'connection_lost' : 'timeout' });
   }
 
-  const normSymbolSpec = (s, name) => ({ symbol: name, contractSize: s && s.contractSize != null ? Number(s.contractSize) : null, tradeMode: s && s.tradeMode || null, digits: s && s.digits, tickSize: s && s.tickSize, minVolume: s && s.minVolume, maxVolume: s && s.maxVolume, volumeStep: s && s.volumeStep });
+  const normSymbolSpec = (s, name) => ({ symbol: name, contractSize: s && s.contractSize != null ? Number(s.contractSize) : null, tradeMode: s && s.tradeMode || null, digits: s && s.digits, tickSize: s && s.tickSize, minVolume: s && s.minVolume, maxVolume: s && s.maxVolume, volumeStep: s && s.volumeStep, point: s && s.point, stopsLevel: s && s.stopsLevel != null ? Number(s.stopsLevel) : null });
   // The broker's symbols that could be one of OUR instruments, with their contract size (so the mapper can tell standard from micro).
   async function symbolsFor(id, names) {
     const all = await client(id, '/symbols', { where: 'read symbols' }); const list = (Array.isArray(all) ? all : []).map(String);
@@ -188,7 +188,7 @@ function createMetaApiConnector({
   // ── for the strategy runner (not wired yet) ─────────────────────────────
   const getPositions = async (id) => ((await client(id, '/positions', { where: 'read positions' })) || []).map((p) => ({ id: String(p.id), symbol: p.symbol, side: String(p.type).includes('SELL') ? 'sell' : 'buy', volume: p.volume, openPrice: p.openPrice, currentPrice: p.currentPrice, stopLoss: p.stopLoss || null, takeProfit: p.takeProfit || null, profit: p.profit, swap: p.swap, time: p.time ? Date.parse(p.time) : null, comment: p.comment || '', clientId: p.clientId || null, magic: p.magic }));
   const getSymbolSpec = async (id, symbol) => normSymbolSpec(await client(id, `/symbols/${encodeURIComponent(symbol)}/specification`, { where: 'read symbol' }), symbol);
-  const getPrice = async (id, symbol) => { const p = await client(id, `/symbols/${encodeURIComponent(symbol)}/current-price`, { where: 'read price' }); return { symbol, bid: p.bid, ask: p.ask, spread: p.ask - p.bid, time: p.time ? Date.parse(p.time) : now() }; };
+  const getPrice = async (id, symbol) => { const p = await client(id, `/symbols/${encodeURIComponent(symbol)}/current-price`, { where: 'read price' }); return { symbol, bid: p.bid, ask: p.ask, spread: p.ask - p.bid, time: p.time ? Date.parse(p.time) : now(), profitTickValue: p.profitTickValue, lossTickValue: p.lossTickValue }; };
   // Candles oldest -> newest. The newest one is flagged `forming` while its period is still open (the engine ignores forming candles).
   async function getCandles(id, symbol, tf, { limit = 500, before } = {}) {
     const frame = TF[tf]; if (!frame) throw Object.assign(new Error('Unknown timeframe ' + tf), { code: 'unknown' });
@@ -206,9 +206,11 @@ function createMetaApiConnector({
   // clientId makes a retried order idempotent on our side (the runner builds it from the signal id).
   const placeOrder = (id, { symbol, side, volume, stopLoss, takeProfit, clientId, comment }) => trade(id, { actionType: side === 'sell' ? 'ORDER_TYPE_SELL' : 'ORDER_TYPE_BUY', symbol, volume, stopLoss, takeProfit, clientId, comment, magic }, 'place order');
   const modifyPosition = (id, positionId, { stopLoss, takeProfit }) => trade(id, { actionType: 'POSITION_MODIFY', positionId: String(positionId), stopLoss, takeProfit }, 'change stop');
+  // Closes PART of one position (the runner's optional partial take-profit). volume = lots to close.
+  const closePartial = (id, positionId, volume) => trade(id, { actionType: 'POSITION_PARTIAL', positionId: String(positionId), volume }, 'close part of position');
   // Closes ONE position. Exists for the runner's own exit logic; the link, the sweep and the subscription expiry NEVER call it.
   const closePosition = (id, positionId) => trade(id, { actionType: 'POSITION_CLOSE_ID', positionId: String(positionId) }, 'close position');
 
-  return { connect, isConnected, reconnect, remove, disconnect, ping, getAccountInfo: accountInfo, getPositions, getSymbolSpec, getPrice, getCandles, placeOrder, modifyPosition, closePosition, _hosts: H, _redact: redact };
+  return { connect, isConnected, reconnect, remove, disconnect, ping, getAccountInfo: accountInfo, getPositions, getSymbolSpec, getPrice, getCandles, placeOrder, modifyPosition, closePartial, closePosition, _hosts: H, _redact: redact };
 }
 module.exports = { createMetaApiConnector, TF, OK_TRADE };
