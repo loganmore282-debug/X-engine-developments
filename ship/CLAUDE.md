@@ -89,8 +89,11 @@ has loaded. `test-ship-loader.js` checks position, three cubes, real animation, 
 ## Hosting (Contabo VPS 161.97.98.107, completely separate from the other apps)
 code `/srv/ship-src/ship` (branch **`claude/ship-build`**), secrets `/srv/ship-secrets`, data `/srv/ship-data`, backups `/srv/ship-backups`, pm2
 **`ship-server`** on port **3030** (loopback), dev/preview ports **8130 / 8131**, admin path `Wd4k7pn2`, API prefix `/k7x2`. Never `pm2 reload all`.
-The deploy scripts in `deploy/` are Potato's, renamed; first-time setup (`first-setup.sh`, the GitHub webhook, `preview.sh on`, `set-domain.sh`) has NOT
-been run for Ship yet. Preview by IP once set up: `http://161.97.98.107:8130/` and `http://161.97.98.107:8130/Wd4k7pn2/`.
+Database: Ship keeps its data and logins ON THE VPS (`/srv/ship-data`, nightly backups in `/srv/ship-backups`), like Choco: no MongoDB, no Atlas. `first-setup.sh` asks only for the admin
+password, creates the empty database (`deploy/init-fresh-db.js` writes `ENGINE.json`, refuses any folder that holds records or has backups beside an empty folder) and starts pm2. Checked free on the VPS 2026-12-27: 3030, 8130, 8131.
+VPS commands: `git clone --filter=blob:none --no-checkout --branch claude/ship-build "$(git -C /srv/potato-src remote get-url origin)" /srv/ship-src && cd /srv/ship-src && git sparse-checkout set ship && git checkout && bash ship/deploy/first-setup.sh`, then `bash ship/deploy/preview.sh on`, then the GitHub webhook `http://161.97.98.107:8130/k7x2/deploy/webhook`.
+The other deploy scripts in `deploy/` are Potato's, renamed; first-time setup (`first-setup.sh`, the GitHub webhook, `preview.sh on`, `set-domain.sh`) had NOT
+been run for Ship yet when this was written. Preview by IP once set up: `http://161.97.98.107:8130/` and `http://161.97.98.107:8130/Wd4k7pn2/`.
 
 ## Status / open items
 - Built from the screenshots: everything listed under Screens. Sizes were measured off the 720 px screenshots (1 CSS px = 2 image px) and compared side by side
