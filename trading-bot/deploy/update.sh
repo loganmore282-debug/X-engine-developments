@@ -19,7 +19,9 @@ if [ ! -d "$REPO/.git" ]; then
 fi
 as_deploy git -C "$REPO" fetch --quiet --depth=1 origin "$BRANCH"
 as_deploy git -C "$REPO" reset --quiet --hard FETCH_HEAD
-tree() { git -C "$REPO" rev-parse "HEAD:trading-bot/$1" 2>/dev/null || true; }
+# git refuses to read a folder owned by another user, so ask it AS that user (as root it answers nothing, and every update would look like "no change").
+tree() { as_deploy git -C "$REPO" rev-parse "HEAD:trading-bot/$1" 2>/dev/null || true; }
+[ -n "$(tree backend)" ] || { log "cannot read the downloaded code (is the trading-bot folder in $BRANCH?)"; exit 1; }
 changed() { [ "${1:-}" = "--first" ] || [ "$(tree "$2")" != "$(cat "$WORK/$2.tree" 2>/dev/null || true)" ]; }
 FIRST="${1:-}"
 DID=""
@@ -56,4 +58,4 @@ if changed "$FIRST" admin; then
   chmod 644 /var/www/pilot-admin/index.html.new; mv /var/www/pilot-admin/index.html.new /var/www/pilot-admin/index.html
   tree admin > "$WORK/admin.tree"; DID="$DID admin"
 fi
-[ -n "$DID" ] && log "live now:$DID ($(git -C "$REPO" rev-parse --short HEAD))" || true
+[ -n "$DID" ] && log "live now:$DID ($(as_deploy git -C "$REPO" rev-parse --short HEAD))" || true
