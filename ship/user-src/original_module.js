@@ -3254,7 +3254,9 @@ function walletLocalPhone(phone){
   return d ? '0' + d : '';
 }
 // A saved card's number is always an MTN / Airtel phone number, shown with its leading zero.
-function walletDestDisplay(w){ return w ? walletLocalPhone(w.phone) : ''; }
+// A mobile-money number is shown with its leading zero; a BANK account number is shown exactly as saved (it is not a phone number, so nothing is cut or added).
+function shIsBankNet(n){ return !!n && !/^(MTN|Airtel)/i.test(String(n)); }
+function walletDestDisplay(w){ return w ? (shIsBankNet(w.network) ? String(w.phone || '') : walletLocalPhone(w.phone)) : ''; }
 function walProviderOptionsHtml(){
   return walProviders().map(p => `<button type="button" class="prov-opt" onclick="pickProvider('${esc(p)}')">${esc(walShort(p))}</button>`).join('');
 }
@@ -4117,6 +4119,8 @@ window.openCustomerService = function(){
       ${row('group', Tx('csGroupTitle'), Tx('csGroupText'))}
       ${row('channel', Tx('csChannelTitle'), Tx('csChannelText'))}
     </div>`, { cls: 'sh-cs' });
+  // "Forgot password?" opens this page from Log in, where the sign-in screen is still on top: lift the page above it (closeSheet puts it back).
+  const au = $('authScreen'); document.body.classList.toggle('auth-sheet', !!au && au.style.display !== 'none');
 };
 // ── Select Language: one row (English), a page that slides in from the left ──
 var SH_FLAG_UK = '<svg class="flag" viewBox="0 0 60 30" aria-hidden="true"><clipPath id="shUk"><path d="M30,15h30v15zv15h-30zh-30v-15zv-15h30z"/></clipPath><path d="M0,0v30h60v-30z" fill="#012169"/><path d="M0,0 60,30M60,0 0,30" stroke="#fff" stroke-width="6"/><path d="M0,0 60,30M60,0 0,30" clip-path="url(#shUk)" stroke="#C8102E" stroke-width="4"/><path d="M30,0v30M0,15h60" stroke="#fff" stroke-width="10"/><path d="M30,0v30M0,15h60" stroke="#C8102E" stroke-width="6"/></svg>';
@@ -4170,7 +4174,7 @@ window.closeSheet = function(opts){
   const wasOpen = $('sheetBg').classList.contains('show');
   const wasTitle = _openSheetTitle;
   $('sheetBg').classList.remove('show');
-  document.body.classList.remove('sheet-open'); document.body.dataset.sheet = '';
+  document.body.classList.remove('sheet-open', 'auth-sheet'); document.body.dataset.sheet = '';
   unlockBodyScroll();
   _openSheetTitle = null;
   if (_aboutScrollObserver) { _aboutScrollObserver.disconnect(); _aboutScrollObserver = null; }
@@ -4248,7 +4252,7 @@ window.addEventListener('popstate', (ev) => {
   // directly.
   const _backTitle = $('sheetBg').classList.contains('show') ? _openSheetTitle : null;
   $('sheetBg').classList.remove('show');
-  document.body.classList.remove('sheet-open'); document.body.dataset.sheet = '';
+  document.body.classList.remove('sheet-open', 'auth-sheet'); document.body.dataset.sheet = '';
   unlockBodyScroll();
   _openSheetTitle = null;
   maybeAnnounceAfterSheetBack(_backTitle);
@@ -5194,7 +5198,7 @@ window.openPayoutSheet = function(){
     <div class="sp-card">
       <label>Account holder</label><input class="sp-f" id="payHolder" type="text" maxlength="60" placeholder="Enter the account holder's name" value="${esc(w ? w.holder : '')}"${ro}>
       <label>Mobile Money Wallet</label><div class="sp-selw"><div class="sp-f sp-sel${w ? ' ro' : ''}" id="payNet" onclick="${w ? '' : 'shOpenNets()'}"><span class="${_payNet ? 'v' : ''}">${esc(_payNet || 'Select Wallet (MTN, Airtel)')}</span>${w ? '' : '<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6" fill="none" stroke="#8a8f98" stroke-width="2" stroke-linecap="round"/></svg>'}</div><input class="sp-selv" id="payNetV" type="text" tabindex="-1" aria-hidden="true" autocomplete="off" value="${esc(_payNet)}"></div>
-      <label>Mobile Money Number</label><input class="sp-f" id="payPhone" type="tel" inputmode="numeric" maxlength="12" placeholder="Enter 9-digit wallet number (e.g. 771234567)" value="${esc(w ? walletDestDisplay(w) : '')}"${ro}>
+      <label>Mobile Money Number</label><input class="sp-f" id="payPhone" type="tel" inputmode="numeric" maxlength="34" placeholder="${esc(shIsBankNet(_payNet) ? 'Enter your account number' : 'Enter 9-digit wallet number (e.g. 771234567)')}" value="${esc(w ? walletDestDisplay(w) : '')}"${ro}>
     </div>
     <p class="sp-note">${esc(Tx('payoutNote'))}</p>
     <button class="sp-go wide" id="payBtn" type="button" onclick="submitPayout()" ${w ? 'disabled' : ''}>Confirm</button>
@@ -5210,14 +5214,15 @@ window.shOpenNets = function(){
   $('spNetList').onclick = e => { const b = e.target.closest('button'); if (b) { pick = b.dataset.n; draw($('spNetQ').value); } };
   const close = () => bg.remove();
   $('spNo').onclick = close; bg.onclick = e => { if (e.target === bg) close(); };
-  $('spOk').onclick = () => { if (pick) { _payNet = pick; const pv = $('payNetV'); if (pv) pv.value = pick; const el = $('payNet'); if (el) el.innerHTML = '<span class="v">' + esc(pick) + '</span><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6" fill="none" stroke="#8a8f98" stroke-width="2" stroke-linecap="round"/></svg>'; } close(); };
+  $('spOk').onclick = () => { if (pick) { _payNet = pick; const pv = $('payNetV'); if (pv) pv.value = pick; const pp = $('payPhone'); if (pp) pp.placeholder = shIsBankNet(pick) ? 'Enter your account number' : 'Enter 9-digit wallet number (e.g. 771234567)'; const el = $('payNet'); if (el) el.innerHTML = '<span class="v">' + esc(pick) + '</span><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6" fill="none" stroke="#8a8f98" stroke-width="2" stroke-linecap="round"/></svg>'; } close(); };
 };
 window.submitPayout = async function(){
   const holder = ($('payHolder') || {}).value.trim(), phone = ($('payPhone') || {}).value.trim();
   if (shNative('payHolder')) return;
   if (!_payNet) { const v = $('payNetV'); if (v) { v.value = ''; v.required = true; try { v.reportValidity(); } catch (_) {} } return; }
   if (shNative('payPhone')) return;
-  if (String(phone).replace(/\D/g, '').length < 9) return notify('Enter a valid wallet number');
+  // no cap on a bank account number (they are longer than 10 digits): up to 34 letters or digits; a mobile-money number is 9 digits
+  if (shIsBankNet(_payNet) ? !/^[A-Za-z0-9]{6,34}$/.test(String(phone).replace(/[\s-]/g, '')) : String(phone).replace(/\D/g, '').length < 9) return notify(shIsBankNet(_payNet) ? 'Enter a valid bank account number' : 'Enter a valid wallet number');
   const btn = $('payBtn'); btn.disabled = true;
   const r = await post('/bank/save', { holder, network: _payNet, phone });
   btn.disabled = false;

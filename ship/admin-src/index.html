@@ -3263,14 +3263,41 @@ async function renderTexts(){
   if (staleTab('texts')) return;
   if (r.status !== 'success') { loadFailed(r, 'texts'); return; }
   const custom = new Set(r.custom || []);
+  // The Customer service agent photo is changed right here, above that page's words (it is the same picture slot as Banners > Icons).
+  const imgs = await api('/admin/ship-images'); if (staleTab('texts')) return;
+  const agentUrl = imgs && imgs.status === 'success' && imgs.icons ? imgs.icons.csagent : null;
+  const agentCard = `<div class="panel-card"><label>Agent photo (the person on the top card)</label>
+    <div class="banner-row">${agentUrl ? `<img class="img-thumb alpha" style="width:64px;height:96px;object-fit:contain" src="${esc(agentUrl)}">` : '<div class="img-thumb" style="opacity:.25;width:64px;height:96px"></div>'}
+      <div style="flex:1;min-width:0;font-size:12px">${agentUrl ? 'Your picture' : '<span class="muted">Built-in picture</span>'}</div>${agentUrl ? '<button class="btn danger sm" id="csAgentClear">Remove</button>' : ''}</div>
+    <label class="btn block file-btn" style="margin-top:10px">Upload agent photo<input type="file" id="csAgentFile" accept="image/*" hidden></label>
+    <p class="muted" style="font-size:12px;margin:6px 0 0">Choose a picture of the person standing, with her head fully in the picture and a little space above it. A plain background is removed automatically; a PNG that is already cut out is kept as it is.</p></div>`;
   let group = '';
   const rows = r.list.map(t => {
-    const head = t.group !== group ? (group = t.group, `<h2 class="sec">${esc(t.group)}</h2>`) : '';
+    const head = t.group !== group ? (group = t.group, `<h2 class="sec">${esc(t.group)}</h2>${t.group === 'Customer service page' ? agentCard : ''}`) : '';
     const val = r.values[t.key] != null ? r.values[t.key] : t.def;
     const input = (t.rows || 1) > 1 ? `<textarea id="tx_${esc(t.key)}" rows="${t.rows}" style="width:100%">${esc(val)}</textarea>` : `<input id="tx_${esc(t.key)}" value="${esc(val)}">`;
     return head + `<div class="panel-card"><label>${esc(t.label)}${custom.has(t.key) ? ' <span class="muted">(changed)</span>' : ''}</label>${input}${t.hint ? `<p class="muted" style="font-size:12px;margin:4px 0 0">${esc(t.hint)}</p>` : ''}<button class="btn" style="margin-top:6px" onclick="textReset('${esc(t.key)}')">Use the built-in wording</button></div>`;
   }).join('');
   $('content').innerHTML = `<p class="muted" style="margin:0 0 12px;font-size:12px">These words appear in the member app. Tokens such as {min}, {max}, {fee}, {from}, {to} are replaced with the platform's own figures.</p>${rows}<button class="btn block primary" id="textsSave">Save texts</button>`;
+  const csFile = $('csAgentFile');
+  if (csFile) csFile.addEventListener('change', async e => {
+    const f = e.target.files[0]; if (!f) return;
+    await withTabBusy((async () => {
+      try {
+        toast('Preparing the picture…', 'ok');
+        const image = await fileToCutoutPng(f, 640);
+        const d = await api('/admin/ship-image/set', { slot: 'csagent', image });
+        toast(d.status === 'success' ? 'Agent photo saved' : (d.message || 'The picture could not be saved'), d.status === 'success' ? 'ok' : 'err');
+        if (d.status === 'success') renderTexts();
+      } catch (err) { toast(err.message || 'Could not read the picture', 'err'); }
+    })());
+  });
+  const csClear = $('csAgentClear');
+  if (csClear) csClear.addEventListener('click', async () => {
+    const d = await api('/admin/ship-image/clear', { slot: 'csagent' });
+    toast(d.status === 'success' ? 'Back to the built-in picture' : (d.message || 'Failed'), d.status === 'success' ? 'ok' : 'err');
+    if (d.status === 'success') renderTexts();
+  });
   $('textsSave').onclick = async () => {
     const texts = {}; r.list.forEach(t => { texts[t.key] = ($('tx_' + t.key) || {}).value || ''; });
     const d = await api('/admin/settings/update', { settings: { texts } });
