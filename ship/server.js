@@ -194,7 +194,7 @@ const hugeJsonParser   = express.json({ limit: '13mb' });
 // /admin/app-icon/set carries TWO PNGs (512 and 192) in one body, so it
 // needs the image parser even though each one on its own is small.
 const IMAGE_BODY_ROUTES = new Set(['/admin/products/save', '/admin/banner/set', '/admin/help-banner/set', '/admin/announcement-image/set', '/admin/ship-image/set', '/admin/app-icon/set', '/admin/icon-backup/save', '/admin/messages/save', '/admin/pay-channels/save']);
-const HUGE_JSON_ROUTES = new Set(['/admin/about-html/set']);
+const HUGE_JSON_ROUTES = new Set(['/admin/about-html/set', '/admin/ship-image/set']);   // ship-image/set: an About page picture can be a few MB
 // The GitHub deploy webhook is signed over the RAW request payload, so the raw buffer is kept for that one path only.
 const RAW_BODY_ROUTES = new Set(['/deploy/webhook']);
 const keepRawBody = (req, res, buf) => { if (RAW_BODY_ROUTES.has(req.path)) req.rawBody = buf; };
@@ -566,7 +566,7 @@ const DEFAULT_SETTINGS = {
   giftCodeHint: 'Enter gift code (T-XXXX)',
   // The owner's own wording for the screens (Admin > Texts). Only what was changed is stored; ship-texts.js holds the defaults and the list.
   texts: {},
-  usdtEnabled: false, usdtWalletAddress: '', usdtRate: 0, appDownloadUrl: '',
+  usdtEnabled: false, usdtWalletAddress: '', usdtWalletAddressBep20: '', usdtRate: 0, appDownloadUrl: '',
   wheelEnabled: true, wheelFirstPurchase: true, wheelInviteRecharge: true, wheelPerDeposit: false, wheelPerPurchase: false, wheelDailyFree: false, wheelSlices: null,
   bankpayBankcode: 'bank', bankpayPayoutEmail: '', bankpayPayoutZero: true, bankpayBanksOn: true, withdrawMethod: 'bankpay',
   depositChips: [30000, 50000, 100000, 200000, 500000, 1000000],
@@ -738,8 +738,11 @@ async function getHomeBanner() {
 // (aboutlogo). Stored in the 'banners' collection as `ship-<slot>`, cached for 60 s. Only the pictures the owner's screenshots show exist.
 // Transparent cut-out ICONS the owner uploads in the admin panel (Banners > Icons); the panel removes each picture's background and crops it
 // tight before saving, so these are always PNGs. To add an icon, add its name here AND its label in admin-src (SHIP_ICON_LABELS).
-const SHIP_ICON_SLOTS = ['navhome', 'navincome', 'navteam', 'navmy', 'recharge', 'withdraw', 'service', 'about', 'ordergift', 'csagent', 'about1', 'about2', 'about3'];
-const SHIP_IMAGE_SLOTS = ['logo', 'authhero', 'authlogo', 'banner2', 'banner3', 'promobanner', 'profilelogo', 'loaderbg', 'linkpreview', 'teambanner', 'mybanner', 'aboutbanner', 'aboutlogo', ...SHIP_ICON_SLOTS];
+const SHIP_ICON_SLOTS = ['navhome', 'navincome', 'navteam', 'navmy', 'recharge', 'withdraw', 'service', 'about', 'ordergift', 'csagent'];
+// The About us page: full-page pictures the owner uploads whole (no background removal, no trimming), stacked one under the other. Kept out of
+// the icon list so they are never forced to PNG and never ride along in the pictures every member downloads at start-up (/public/about-images).
+const SHIP_ABOUT_SLOTS = ['about1', 'about2', 'about3'];
+const SHIP_IMAGE_SLOTS = ['logo', 'authhero', 'authlogo', 'banner2', 'banner3', 'promobanner', 'profilelogo', 'loaderbg', 'linkpreview', 'teambanner', 'mybanner', 'aboutbanner', 'aboutlogo', ...SHIP_ICON_SLOTS, ...SHIP_ABOUT_SLOTS];
 const _shipImageCache = {};
 const LEGACY_IMAGE_PREFIX = ['c','h','i','p','z','-'].join('');
 async function getShipImage(slot) {
@@ -2500,7 +2503,7 @@ app.get('/public/settings', async (req, res) => {
     const rest = {};
     for (const k of Object.keys(rest0)) {
       if (['referencePrefix', 'parkedHosts', 'baseDomain', 'linkPreviewTitle', 'linkPreviewText'].includes(k)) continue;
-      if (['usdtWalletAddress', 'usdtEnabled', 'usdtRate', 'wheelSlices'].includes(k)) continue;   // the wallet is shown only inside a member's own payment request; the wheel's chances stay private (/wheel/status sends the ten amounts)
+      if (['usdtWalletAddress', 'usdtWalletAddressBep20', 'usdtEnabled', 'usdtRate', 'wheelSlices'].includes(k)) continue;   // the wallet is shown only inside a member's own payment request; the wheel's chances stay private (/wheel/status sends the ten amounts)
       if (['iconsRedToGreen', 'iconsGreenV1'].includes(k)) continue;   // admin-panel icon conversion flags: phones never need them
       if (['marzpayEnabled', 'marzpayPayoutEnabled', 'ugDepositGateway', 'ugPayoutGateway', 'depositMethod', 'withdrawMethod'].includes(k)) continue;   // gateway leftovers of an older version: never sent to a phone
       rest[k] = rest0[k];
@@ -2816,6 +2819,13 @@ app.get('/public/ship-images', async (req, res) => {
     const iconList = await Promise.all(SHIP_ICON_SLOTS.map(getShipImage));
     const icons = {}; SHIP_ICON_SLOTS.forEach((k, n) => { icons[k] = iconList[n] || null; });
     publicJson(req, res, { status: 'success', logo, authhero, authlogo, banner2, banner3, promobanner, profilelogo, teambanner, mybanner, aboutbanner, aboutlogo, icons }, IMAGE_CACHE);
+  } catch (e) { res.status(500).json({ status: 'error', message: e.message }); }
+});
+// The About us pictures, fetched only when a member opens that page (they are tall and can be large). Empty slots are left out, order kept.
+app.get('/public/about-images', async (req, res) => {
+  try {
+    const list = await Promise.all(SHIP_ABOUT_SLOTS.map(getShipImage));
+    publicJson(req, res, { status: 'success', images: list.filter(Boolean) }, IMAGE_CACHE);
   } catch (e) { res.status(500).json({ status: 'error', message: e.message }); }
 });
 // Lazy-loaded only when a member actually opens the About page -- not part
@@ -5058,6 +5068,7 @@ app.post('/admin/settings/update', async (req, res) => {
     const updates = req.body.settings || {};
     if ('appDownloadUrl' in updates) { const u = String(updates.appDownloadUrl == null ? '' : updates.appDownloadUrl).trim(); if (u && !/^https?:\/\/[^\s<>"']{4,300}$/i.test(u)) return res.status(400).json({ status: 'error', message: 'The Android download link must start with http:// or https://' }); updates.appDownloadUrl = u; }
     if ('usdtWalletAddress' in updates) { const a = String(updates.usdtWalletAddress == null ? '' : updates.usdtWalletAddress).trim(); if (a && !isTronAddress(a)) return res.status(400).json({ status: 'error', message: 'That is not a TRON (TRC20) wallet address: it starts with T and has 34 characters.' }); updates.usdtWalletAddress = a; }
+    if ('usdtWalletAddressBep20' in updates) { const a = String(updates.usdtWalletAddressBep20 == null ? '' : updates.usdtWalletAddressBep20).trim().toLowerCase(); if (a && !isBscAddress(a)) return res.status(400).json({ status: 'error', message: 'That is not a BNB Smart Chain (BEP20) wallet address: it starts with 0x and has 42 characters.' }); updates.usdtWalletAddressBep20 = a; }
     if ('usdtRate' in updates) { const r = Number(updates.usdtRate); if (!Number.isFinite(r) || r < 0 || r > MAX_MONEY_AMOUNT) return res.status(400).json({ status: 'error', message: 'The USDT rate is the amount of money for 1 USDT (0 or more).' }); updates.usdtRate = Math.round(r * 100) / 100; }
     for (const k of ['usdtEnabled', 'wheelEnabled', 'wheelFirstPurchase', 'wheelInviteRecharge', 'wheelPerDeposit', 'wheelPerPurchase', 'wheelDailyFree']) if (k in updates) updates[k] = updates[k] === true || updates[k] === 'true';
     if ('wheelSlices' in updates && updates.wheelSlices === null) { /* cleared: the built-in sections apply again */ }
@@ -5222,7 +5233,9 @@ app.get('/admin/ship-images', async (req, res) => {
     ]);
     const iconList = await Promise.all(SHIP_ICON_SLOTS.map(getShipImage));
     const icons = {}; SHIP_ICON_SLOTS.forEach((k, n) => { icons[k] = iconList[n] || null; });
-    res.json({ status: 'success', logo, authhero, authlogo, banner2, banner3, promobanner, profilelogo, loaderbg, linkpreview, teambanner, mybanner, aboutbanner, aboutlogo, icons });
+    const aboutList = await Promise.all(SHIP_ABOUT_SLOTS.map(getShipImage));
+    const about = {}; SHIP_ABOUT_SLOTS.forEach((k, n) => { about[k] = aboutList[n] || null; });
+    res.json({ status: 'success', logo, authhero, authlogo, banner2, banner3, promobanner, profilelogo, loaderbg, linkpreview, teambanner, mybanner, aboutbanner, aboutlogo, icons, about });
   } catch (e) { res.status(500).json({ status: 'error', message: e.message }); }
 });
 app.post('/admin/ship-image/set', async (req, res) => {
@@ -5230,7 +5243,8 @@ app.post('/admin/ship-image/set', async (req, res) => {
   const slot = String(req.body.slot || '');
   if (!SHIP_IMAGE_SLOTS.includes(slot)) return res.status(400).json({ status: 'error', message: 'Unknown image slot' });
   const image = String(req.body.image || '');
-  if (!/^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$/.test(image) || image.length > 2_800_000)
+  const maxChars = SHIP_ABOUT_SLOTS.includes(slot) ? 7_000_000 : 2_800_000;   // an About page picture is a whole tall page, kept exactly as sent
+  if (!/^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$/.test(image) || image.length > maxChars)
     return res.status(400).json({ status: 'error', message: 'Invalid image' });
   // An icon is a transparent cut-out: anything but a PNG (a JPEG cannot hold transparency) means the background removal did not run.
   if (SHIP_ICON_SLOTS.includes(slot) && !image.startsWith('data:image/png;base64,'))
@@ -7404,11 +7418,69 @@ function addrCore(addr) {
     return core.length === 40 ? core.toLowerCase() : '';
   } catch (_) { return ''; }
 }
+// ── BEP20 (BNB Smart Chain) ──
+// A second network for the same recharge. The contract is the official BSC-USD (USDT) token and, like the TRON one, cannot be set in admin. It has 18 decimals, so an exact request of
+// N micro-USDT is N * 10^12 on chain. The chain is read over JSON-RPC (BSC_RPC_URL if the owner set one, else the free public node): a transfer counts only when its receipt succeeded, it is a
+// Transfer of that contract to our wallet for exactly the requested amount, it was mined AFTER the request, and it is 12 blocks deep. Unlike TronGrid this needs no key, so BEP20 claims verify
+// by themselves even when no TronGrid key is set.
+const USDT_BEP20_CONTRACT = '0x55d398326f99059ff775485246999027b3197955';
+const BSC_PUBLIC_RPC = 'https://bsc-dataseed.binance.org/';
+const BSC_TIMEOUT = 8000, BSC_CONFIRMATIONS = 12;
+const _TRANSFER_TOPIC = 'ddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
+const isBscAddress = a => /^0x[0-9a-f]{40}$/i.test(String(a || '')) && !/^0x0{40}$/i.test(String(a));
+async function bscRpc(method, params) {
+  const body = JSON.stringify({ jsonrpc: '2.0', id: 1, method, params });
+  const one = async url => {
+    const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' }, body, signal: AbortSignal.timeout(BSC_TIMEOUT) });
+    if (!r.ok) throw new Error('BSC node HTTP ' + r.status);
+    const j = await r.json();
+    if (j && j.error) throw new Error('BSC node: ' + String(j.error.message || j.error.code || 'error').slice(0, 80));
+    return j;
+  };
+  const own = String(process.env.BSC_RPC_URL || '').trim();
+  if (own) { try { return await one(own); } catch (_) { /* fall back to the public node */ } }
+  return one(BSC_PUBLIC_RPC);
+}
+// Same answer shape as verifyUsdtTx: conclusive:true = the chain itself shows the claim is wrong; conclusive:false = nothing usable yet, only wait.
+async function verifyBep20Tx(txid, expectWalletAddress, expectAmountUsdt, opts = {}) {
+  if (!isBscAddress(expectWalletAddress)) return { verified: false, conclusive: false, reason: 'No BEP20 receiving wallet address configured' };
+  try {
+    const rec = await bscRpc('eth_getTransactionReceipt', [String(txid)]);
+    const r = rec && rec.result;
+    if (!r) return { verified: false, conclusive: false, reason: 'Not confirmed on-chain yet' };
+    if (r.status === '0x0') return { verified: false, conclusive: true, reason: 'The transaction failed on the blockchain, so nothing was sent.' };
+    const wallet = String(expectWalletAddress).toLowerCase().slice(-40), contract = USDT_BEP20_CONTRACT.toLowerCase();
+    const toUs = (Array.isArray(r.logs) ? r.logs : []).filter(l => l && String(l.address || '').toLowerCase() === contract && Array.isArray(l.topics) && l.topics.length >= 3
+      && String(l.topics[0]).toLowerCase().replace(/^0x/, '') === _TRANSFER_TOPIC && String(l.topics[2]).toLowerCase().slice(-40) === wallet);
+    if (!toUs.length) return { verified: false, conclusive: true, reason: 'The confirmed transaction is not a matching USDT transfer to our wallet' };
+    const valueOf = l => { try { return BigInt(l.data); } catch (_) { return null; } };
+    const exact = opts.exactMicros != null ? BigInt(opts.exactMicros) * 1000000000000n : null;
+    let transfer = toUs[0];
+    if (exact !== null) {
+      transfer = toUs.find(l => valueOf(l) === exact);
+      if (!transfer) return { verified: false, conclusive: true, reason: `The confirmed amount does not match the exact amount of this request (${usdtMicrosText(opts.exactMicros)} USDT). Start a new request and send exactly the amount shown.` };
+    } else {
+      const v = valueOf(transfer);
+      if (v === null || Number(v / 1000000000000n) / 1e6 < expectAmountUsdt - 0.000001) return { verified: false, conclusive: true, reason: `The confirmed on-chain amount is less than the ${expectAmountUsdt} USDT claimed` };
+    }
+    const head = await bscRpc('eth_blockNumber', []);
+    const deep = Number(BigInt(head.result) - BigInt(r.blockNumber) + 1n);
+    if (!(deep >= BSC_CONFIRMATIONS)) return { verified: false, conclusive: false, reason: `Waiting for the network to confirm it (${Math.max(deep, 0)} of ${BSC_CONFIRMATIONS})` };
+    if (exact !== null && opts.notBeforeMs) {
+      const blk = await bscRpc('eth_getBlockByNumber', [r.blockNumber, false]);
+      const when = Number(BigInt(blk.result.timestamp)) * 1000;
+      if (!Number.isFinite(when) || when <= 0) return { verified: false, conclusive: false, reason: 'The chain gave no block time for this transfer' };
+      if (when < opts.notBeforeMs) return { verified: false, conclusive: true, reason: 'This transfer was sent before the payment request was made, so it cannot be used for it.' };
+    }
+    return { verified: true, onChainAmount: Number(valueOf(transfer) / 1000000000000n) / 1e6 };
+  } catch (e) { return { verified: false, conclusive: false, reason: e.message }; }
+}
 // A receiving wallet is a base58 TRON address: T + 33 characters. Anything else is refused when the admin saves it.
 function isTronAddress(a) { return /^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(String(a || '')) && addrCore(a) !== ''; }
 // conclusive:true  = the chain itself shows this claim is wrong (wrong token, wrong wallet, wrong amount, sent before the request): safe to decline now.
 // conclusive:false = nothing usable came back (not confirmed yet, TronGrid down, no key): never decline on that, only wait.
 async function verifyUsdtTx(txid, expectWalletAddress, expectAmountUsdt, opts = {}) {
+  if (opts.network === 'BEP20') return verifyBep20Tx(txid, expectWalletAddress, expectAmountUsdt, opts);
   if (!TRONGRID_API_KEY) return { verified: false, conclusive: false, reason: 'TRONGRID_API_KEY not configured' };
   if (!expectWalletAddress) return { verified: false, conclusive: false, reason: 'No receiving wallet address configured' };
   try {
@@ -7450,8 +7522,9 @@ async function resolveUsdtDeposit(depositId) {
       const snap = await db.collection('pendingDeposits').doc(depositId).get();
       if (!snap.exists || snap.data().status !== 'awaiting_verification') return { outcome: 'unchanged' };
       const dep = snap.data();
+      const network = dep.network === 'BEP20' ? 'BEP20' : 'TRC20';
       const result = await verifyUsdtTx(dep.txid, dep.walletAddress, dep.amountUsdt,
-        dep.exactMicros ? { exactMicros: dep.exactMicros, notBeforeMs: Number(dep.intentCreatedMs) ? Number(dep.intentCreatedMs) - USDT_CLOCK_SKEW_MS : undefined } : {});
+        Object.assign({ network }, dep.exactMicros ? { exactMicros: dep.exactMicros, notBeforeMs: Number(dep.intentCreatedMs) ? Number(dep.intentCreatedMs) - USDT_CLOCK_SKEW_MS : undefined } : {}));
       if (result.verified) {
         await snap.ref.update({ autoVerified: true, onChainAmountUsdt: result.onChainAmount }).catch(() => {});
         const ok = await creditDeposit(snap, 'usdt');
@@ -7462,7 +7535,7 @@ async function resolveUsdtDeposit(depositId) {
         await snap.ref.update({ autoDeclined: true }).catch(() => {});
         return { outcome: 'rejected', reason: result.reason };
       }
-      if (TRONGRID_API_KEY && Date.now() - tsMillis(dep.createdAt) > USDT_UNRESOLVED_TIMEOUT_MS) {
+      if ((network === 'BEP20' || TRONGRID_API_KEY) && Date.now() - tsMillis(dep.createdAt) > USDT_UNRESOLVED_TIMEOUT_MS) {
         const reason = 'Could not confirm this transaction on-chain. Please check the TXID or contact support.';
         await markDepositFailed(snap.ref, dep.userId, reason);
         await snap.ref.update({ autoDeclined: true }).catch(() => {});
@@ -7488,7 +7561,11 @@ async function allocateUsdtIntent(userId, baseCents, extra) {
   return null;
 }
 // Everything the member sees about the option: on only when the owner switched it on with a real wallet and a rate.
-function usdtPublic(s) { const rate = Number(s.usdtRate) || 0; return { enabled: s.usdtEnabled === true && rate > 0 && isTronAddress(s.usdtWalletAddress), rate }; }
+const USDT_NETS = { TRC20: 'TRON (TRC20)', BEP20: 'BNB Smart Chain (BEP20)' };
+// The networks the owner has a valid wallet for; the member app shows a chooser when there is more than one.
+function usdtNetworks(s) { const n = []; if (isTronAddress(s.usdtWalletAddress)) n.push('TRC20'); if (isBscAddress(s.usdtWalletAddressBep20)) n.push('BEP20'); return n; }
+function usdtWalletFor(s, network) { return network === 'BEP20' ? String(s.usdtWalletAddressBep20 || '').toLowerCase() : s.usdtWalletAddress; }
+function usdtPublic(s) { const rate = Number(s.usdtRate) || 0, networks = usdtNetworks(s); return { enabled: s.usdtEnabled === true && rate > 0 && networks.length > 0, rate, networks: networks.map(n => ({ key: n, name: USDT_NETS[n] })) }; }
 app.post('/deposit/usdt/intent', async (req, res) => {
   const userId = await verifyAuth(req);
   if (!userId) return res.status(401).json({ status: 'error', message: 'Please sign in again' });
@@ -7500,6 +7577,9 @@ app.post('/deposit/usdt/intent', async (req, res) => {
     const pub = usdtPublic(sett);
     if (!pub.enabled) return res.status(400).json({ status: 'error', message: 'USDT recharges are not available right now.' });
     const rate = pub.rate;
+    const network = req.body.network == null || req.body.network === '' ? (usdtNetworks(sett)[0] || 'TRC20') : String(req.body.network).toUpperCase();
+    if (!['TRC20', 'BEP20'].includes(network) || !usdtNetworks(sett).includes(network)) return res.status(400).json({ status: 'error', message: 'That USDT network is not available right now.' });
+    const wallet = usdtWalletFor(sett, network);
     const baseCents = Math.round(Number(req.body.amountUsdt) * 100);
     if (!Number.isFinite(baseCents) || baseCents < 1) return res.status(400).json({ status: 'error', message: 'Enter a valid USDT amount' });
     const amountLocal = Math.round((baseCents / 100) * rate);
@@ -7508,13 +7588,13 @@ app.post('/deposit/usdt/intent', async (req, res) => {
     const last = _usdtIntentDebounce.get(userId) || 0;
     if (Date.now() - last < 2000) return res.status(429).json({ status: 'error', message: 'Please wait a moment.' });
     _usdtIntentDebounce.set(userId, Date.now());
-    const view = i => ({ status: 'success', intentId: i.id, exactAmount: usdtMicrosText(i.exactMicros), amount: i.amountLocal, walletAddress: i.walletAddress, expiresAt: tsMillis(i.expiresAt) || new Date(i.expiresAt).getTime() });
+    const view = i => ({ status: 'success', intentId: i.id, exactAmount: usdtMicrosText(i.exactMicros), amount: i.amountLocal, walletAddress: i.walletAddress, network: i.network || 'TRC20', chain: USDT_NETS[i.network || 'TRC20'], expiresAt: tsMillis(i.expiresAt) || new Date(i.expiresAt).getTime() });
     const mineSnap = await db.collection('usdtIntents').where('userId', '==', userId).where('status', '==', 'open').get();
     const open = mineSnap.docs.map(d => ({ id: d.id, ...d.data() })).filter(i => (tsMillis(i.expiresAt) || new Date(i.expiresAt).getTime()) > Date.now());
-    const same = open.find(i => Math.round(Number(i.baseUsdt) * 100) === baseCents && i.walletAddress === sett.usdtWalletAddress);
+    const same = open.find(i => Math.round(Number(i.baseUsdt) * 100) === baseCents && i.walletAddress === wallet && (i.network || 'TRC20') === network);
     if (same) return res.json(view(same));
     if (open.length >= USDT_MAX_OPEN_INTENTS) return res.status(429).json({ status: 'error', message: 'You already have open USDT requests. Use one of them, or wait for it to expire.' });
-    const intent = await allocateUsdtIntent(userId, baseCents, { amountLocal, rate, walletAddress: sett.usdtWalletAddress });
+    const intent = await allocateUsdtIntent(userId, baseCents, { amountLocal, rate, walletAddress: wallet, network });
     if (!intent) return res.status(503).json({ status: 'error', message: 'Could not reserve an amount right now. Please try again in a moment.' });
     res.json(view(intent));
   } catch (e) { console.error('USDT intent error:', e.message); res.status(500).json({ status: 'error', message: 'Could not create your payment request. Please try again.' }); }
@@ -7535,8 +7615,10 @@ app.post('/deposit/usdt/submit', async (req, res) => {
     if (!intentSnap.exists || intentSnap.data().userId !== userId) return res.status(404).json({ status: 'error', message: 'Payment request not found. Start a new USDT recharge.' });
     const intent = intentSnap.data();
     const amountUsdt = Number(intent.baseUsdt), rate = Number(intent.rate), amountLocal = Number(intent.amountLocal);
-    const txid = String(req.body.txid || '').trim().toLowerCase();
-    if (!/^[a-f0-9]{60,66}$/.test(txid)) return res.status(400).json({ status: 'error', message: 'Enter a valid transaction hash (TXID)' });
+    const network = intent.network === 'BEP20' ? 'BEP20' : 'TRC20';
+    let txid = String(req.body.txid || '').trim().toLowerCase();
+    if (network === 'BEP20') { const m = /^(?:0x)?([a-f0-9]{64})$/.exec(txid); if (!m) return res.status(400).json({ status: 'error', message: 'Enter a valid transaction hash (TXID): 0x followed by 64 letters and digits' }); txid = '0x' + m[1]; }
+    else if (!/^[a-f0-9]{60,66}$/.test(txid)) return res.status(400).json({ status: 'error', message: 'Enter a valid transaction hash (TXID)' });
     if (intent.status === 'used' && intent.txid && intent.txid !== txid) {
       const prev = await db.collection('pendingDeposits').doc(usdtDepositDocId(intent.txid)).get();
       if (prev.exists && prev.data().status !== 'failed') return res.status(409).json({ status: 'error', message: 'A transaction was already submitted for this payment request.' });
@@ -7563,7 +7645,7 @@ app.post('/deposit/usdt/submit', async (req, res) => {
     const { date, time } = nowStr();
     const depRef = db.collection('pendingDeposits').doc(failedPrior ? failedPrior.id : usdtDepositDocId(txid));
     const claimData = {
-      userId, method: 'usdt', provider: 'usdt', amount: amountLocal, amountUsdt, rate, txid, ref, intentId, exactMicros: intent.exactMicros, intentCreatedMs: intent.createdMs,
+      userId, method: 'usdt', provider: 'usdt', network, amount: amountLocal, amountUsdt, rate, txid, ref, intentId, exactMicros: intent.exactMicros, intentCreatedMs: intent.createdMs,
       walletAddress: intent.walletAddress, status: 'awaiting_verification', commissionBasis: 'deposit', commissionPending: true, commissionPaidLevels: [],
       regionKey: currentRegionKey(), date, time, createdAt: FieldValue.serverTimestamp()
     };
@@ -7628,10 +7710,10 @@ app.get('/deposit/usdt/mine', async (req, res) => {
       db.collection('pendingDeposits').where('userId', '==', userId).where('method', '==', 'usdt').get()]);
     const now = Date.now();
     const open = intents.docs.map(d => ({ id: d.id, ...d.data() })).filter(i => (tsMillis(i.expiresAt) || new Date(i.expiresAt).getTime()) > now)
-      .map(i => ({ intentId: i.id, exactAmount: usdtMicrosText(i.exactMicros), amount: i.amountLocal, walletAddress: i.walletAddress, expiresAt: tsMillis(i.expiresAt) || new Date(i.expiresAt).getTime() }));
+      .map(i => ({ intentId: i.id, exactAmount: usdtMicrosText(i.exactMicros), amount: i.amountLocal, walletAddress: i.walletAddress, network: i.network || 'TRC20', chain: USDT_NETS[i.network || 'TRC20'], expiresAt: tsMillis(i.expiresAt) || new Date(i.expiresAt).getTime() }));
     const recent = claims.docs.map(d => ({ depositId: d.id, ...d.data() })).sort((a, b) => tsMillis(b.createdAt) - tsMillis(a.createdAt)).slice(0, 5)
-      .map(c => ({ depositId: c.depositId, state: c.status === 'matched' ? 'matched' : c.status === 'failed' ? 'rejected' : 'awaiting_verification', amount: c.amount, usdt: c.amountUsdt, reference: c.ref, message: c.failureReason || '' }));
-    res.json({ status: 'success', enabled: usdtPublic(sett).enabled, rate: usdtPublic(sett).rate, open, recent });
+      .map(c => ({ depositId: c.depositId, state: c.status === 'matched' ? 'matched' : c.status === 'failed' ? 'rejected' : 'awaiting_verification', amount: c.amount, usdt: c.amountUsdt, network: c.network || 'TRC20', reference: c.ref, message: c.failureReason || '' }));
+    res.json({ status: 'success', enabled: usdtPublic(sett).enabled, rate: usdtPublic(sett).rate, networks: usdtPublic(sett).networks, open, recent });
   } catch (e) { res.status(500).json({ status: 'error', message: 'Could not load your USDT requests' }); }
 });
 // Manual decline: the backstop for a claim that is not resolving on its own (or when no TronGrid key is set, so every claim is manual). Approve is the existing force-credit.
@@ -7651,14 +7733,15 @@ app.post('/admin/deposit/usdt/reject', async (req, res) => {
   } catch (e) { res.status(500).json({ status: 'error', message: e.message }); }
 });
 // Retries the chain check for any claim still awaiting verification (TronGrid was down, or the transfer had not confirmed yet) and lets the 15 minute
-// timeout fire even when the member never reopens the app. Does nothing without a TronGrid key: pure manual mode is untouched.
+// timeout fire even when the member never reopens the app. Without a TronGrid key only BEP20 claims are checked: pure manual mode for TRC20 is untouched.
 let _sweepingUsdt = false;
 async function reconcileUsdtDeposits() {
-  if (_sweepingUsdt || !TRONGRID_API_KEY) return 0;
+  if (_sweepingUsdt) return 0;
   _sweepingUsdt = true; let settled = 0;
   try {
     const snap = await db.collection('pendingDeposits').where('status', '==', 'awaiting_verification').limit(50).get();
-    for (const doc of snap.docs) { const r = await resolveUsdtDeposit(doc.id); if (r.outcome === 'matched' || r.outcome === 'rejected') settled++; }
+    for (const doc of snap.docs) { if (!TRONGRID_API_KEY && doc.data().network !== 'BEP20') continue;   // TRC20 claims wait for the admin without a TronGrid key; BEP20 needs no key
+      const r = await resolveUsdtDeposit(doc.id); if (r.outcome === 'matched' || r.outcome === 'rejected') settled++; }
   } catch (e) { console.error('Reconcile USDT deposits error:', e.message); }
   finally { _sweepingUsdt = false; }
   return settled;

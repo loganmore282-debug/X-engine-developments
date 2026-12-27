@@ -14,7 +14,7 @@ import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-TESTS = ('test-ship-usdt.js', 'test-ship-wheel.js')
+TESTS = ('test-ship-usdt.js', 'test-ship-usdt-bep20.js', 'test-ship-wheel.js')
 S = 'server.js'
 
 MUTATIONS = [
@@ -34,9 +34,28 @@ MUTATIONS = [
     ('the minimum recharge no longer applies to USDT', S,
      "if (amountLocal < sett.minDeposit) return res.status(400)", "if (false) return res.status(400)", True),
     ('the wallet address leaks into the public settings', S,
-     "if (['usdtWalletAddress', 'usdtEnabled', 'usdtRate', 'wheelSlices'].includes(k)) continue;", "if (false) continue;", True),
+     "if (['usdtWalletAddress', 'usdtWalletAddressBep20', 'usdtEnabled', 'usdtRate', 'wheelSlices'].includes(k)) continue;", "if (false) continue;", True),
     ('USDT stays on without a real wallet address', S,
-     "enabled: s.usdtEnabled === true && rate > 0 && isTronAddress(s.usdtWalletAddress), rate", "enabled: s.usdtEnabled === true && rate > 0, rate", True),
+     "enabled: s.usdtEnabled === true && rate > 0 && networks.length > 0, rate", "enabled: s.usdtEnabled === true && rate > 0, rate", True),
+    # ── USDT on BNB Smart Chain (BEP20) ──
+    ('BEP20: a payment of any amount is accepted (the exact-amount match is dropped)', S,
+     "transfer = toUs.find(l => valueOf(l) === exact);", "transfer = toUs[0];", True),
+    ('BEP20: a payment to ANY wallet is accepted', S,
+     "&& String(l.topics[2]).toLowerCase().slice(-40) === wallet);", ");", True),
+    ('BEP20: a transfer of ANY token is accepted (the USDT contract check is dropped)', S,
+     "String(l.address || '').toLowerCase() === contract && Array.isArray(l.topics)", "Array.isArray(l.topics)", True),
+    ('BEP20: a transaction that failed on chain is accepted', S,
+     "if (r.status === '0x0') return", "if (false) return", True),
+    ('BEP20: credited before it is 12 blocks deep', S,
+     "if (!(deep >= BSC_CONFIRMATIONS)) return", "if (false) return", True),
+    ('BEP20: a payment sent BEFORE the request was made is accepted', S,
+     "if (when < opts.notBeforeMs) return { verified: false, conclusive: true", "if (false) return { verified: false, conclusive: true", True),
+    ('BEP20: the amount is read with the wrong number of decimals (6 instead of 18)', S,
+     "BigInt(opts.exactMicros) * 1000000000000n : null;", "BigInt(opts.exactMicros) : null;", True),
+    ('BEP20: a BEP20 claim is checked on the TRON network', S,
+     "if (opts.network === 'BEP20') return verifyBep20Tx(", "if (false) return verifyBep20Tx(", True),
+    ('BEP20: a request for a network with no saved wallet is served', S,
+     "|| !usdtNetworks(sett).includes(network)) return res.status(400)", ") return res.status(400)", True),
     # ── Lucky wheel ──
     ('a spin is never burnt, so one recharge can be spun forever', S,
      "const burnt = await spinDoc.ref.updateIf({ used: false }, { used: true, usedAt: now });", "const burnt = true;", True),

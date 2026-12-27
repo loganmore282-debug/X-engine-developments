@@ -28,7 +28,7 @@ let n = 0; const ok = (c, m, x) => { n++; assert.ok(c, m + (x ? ' ' + JSON.strin
     await pg.click('.sh-tile:nth-child(1)'); await pg.waitForTimeout(900);
     ok(/Pay with USDT/.test(await pg.textContent('#sheetBg')) && /Recharge now/.test(await pg.textContent('#sheetBg')), 'Deposit offers BankPay and USDT');
     await shot('deposit-usdt-button');
-    await pg.click('text=Pay with USDT (TRC20)'); await pg.waitForTimeout(700);
+    await pg.click('text=Pay with USDT'); await pg.waitForTimeout(700);
     ok(/USDT recharge/.test(await pg.textContent('#sheetBg')) && /1 USDT = UGX 3,700/.test(await pg.textContent('#sheetBg')), 'the USDT page shows the rate');
     await pg.fill('#usAmt', '10'); await pg.waitForTimeout(200);
     ok(/About UGX 37,000 will be added/.test(await pg.textContent('#usEq')), 'it shows what the member will get');
@@ -69,6 +69,20 @@ let n = 0; const ok = (c, m, x) => { n++; assert.ok(c, m + (x ? ' ' + JSON.strin
     await pg.waitForFunction(() => document.getElementById('lwLeft').textContent.trim() === '1', null, { timeout: 8000 });
     ok(/Available Spins:\s*1/.test(await pg.textContent('.lw-badge')), 'the page shows "Available Spins: 1"');
     ok(await pg.locator('.lw-stage img').count() === 3 && await pg.locator('.lw-lt i').count() === 24, 'the ring, the face and the Play ball are the owner\'s pictures, with 24 ring lights');
+    // the 24 lights do NOT blink: each keeps its colour (lime and white alternate) and the whole ring turns CLOCKWISE at 60 degrees a second (measured on the owner's recordings, idle and while spinning)
+    const lt = await pg.evaluate(async () => {
+      const snap = () => { const o = document.querySelector('.lw-lt').getBoundingClientRect(); return [...document.querySelectorAll('.lw-lt i')].map(i => { const r = i.getBoundingClientRect(), cs = getComputedStyle(i); const dx = r.left + r.width / 2 - o.left, dy = r.top + r.height / 2 - o.top; return { a: Math.atan2(dx, -dy) * 180 / Math.PI, d: Math.hypot(dx, dy), bg: cs.backgroundColor, op: cs.opacity }; }); };
+      const t0 = performance.now(), s0 = snap(); await new Promise(r => setTimeout(r, 400)); const s1 = snap(), dt = performance.now() - t0;
+      await new Promise(r => setTimeout(r, 170)); const s2 = snap();
+      return { s0, s1, s2, dt };
+    });
+    const turn = (x, y) => ((y - x + 540) % 360) - 180;
+    ok(lt.s0.every((d, i) => d.bg === lt.s1[i].bg && d.bg === lt.s2[i].bg && d.op === '1' && lt.s1[i].op === '1'), 'every light keeps its own colour and stays lit (no blinking)');
+    ok(lt.s0.every((d, i) => d.bg === (i % 2 ? 'rgb(254, 254, 252)' : 'rgb(227, 253, 0)')), 'the colours alternate lime, white, lime, white all round');
+    const zk = Math.min(Math.max(360, 320), 480) / 360, rad = lt.s0.map(d => d.d); ok(Math.max(...rad) - Math.min(...rad) < 2.5 && Math.abs(rad[0] - 122.78 * zk) < 1, 'the lights sit on one circle of the recorded size', [Math.min(...rad), Math.max(...rad), zk]);
+    const turned = turn(lt.s0[0].a, lt.s1[0].a), want = 0.06 * lt.dt;
+    ok(turned > 0 && Math.abs(turned - want) < 3.5, 'the ring turns clockwise at 60 degrees a second', { turned, want });
+    ok(lt.s0.every((d, i) => Math.abs(turn(d.a, lt.s1[i].a) - turned) < 1.5) && lt.s2.every((d, i) => turn(lt.s1[i].a, d.a) > 0), 'all 24 lights turn together, and keep turning');
     ok((await pg.locator('.lw-face svg text').allTextContents()).join(',') === '1,2,5,7,10,15,20,25,30,50', 'the ten numbers read 1 2 5 7 10 15 20 25 30 50 clockwise from the top');
     ok(/Event rules/.test(await pg.textContent('.lw-tabs')) && /Prize history/.test(await pg.textContent('.lw-tabs')) && /Rules:/.test(await pg.textContent('.lw-rules')), 'tabs and the rules card are there');
     ok(/first package purchase/.test(await pg.textContent('.lw-rules')) && /friend you invite/.test(await pg.textContent('.lw-rules')), 'the rules are the owner\'s two lines');

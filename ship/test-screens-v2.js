@@ -44,9 +44,10 @@ function runStats(rows) {
   // 2. profile logo slot: stored, served to members and to the admin
   ok(/const SHIP_IMAGE_SLOTS = \[[^\]]*'profilelogo'/.test(src), 'profilelogo is a known image slot');
   ok(/publicJson\(req, res, \{ status: 'success', logo, authhero, authlogo, banner2,[^}]*profilelogo[^}]*icons \}/.test(src), 'members get it from /public/ship-images');
-  ok(/res\.json\(\{ status: 'success', logo, authhero, authlogo, banner2, banner3, promobanner, profilelogo, loaderbg, linkpreview, teambanner, mybanner, aboutbanner, aboutlogo, icons \}\)/.test(src), 'and the admin panel reads it');
+  ok(/res\.json\(\{ status: 'success', logo, authhero, authlogo, banner2, banner3, promobanner, profilelogo, loaderbg, linkpreview, teambanner, mybanner, aboutbanner, aboutlogo, icons, about \}\)/.test(src), 'and the admin panel reads it');
   ok(/id="profileLogoFile"/.test(adm) && /wireShipImageSlot\('profilelogo'/.test(adm), 'the admin panel can upload and remove it');
-  ok(['banner2', 'banner3', 'promobanner'].every(k => new RegExp("wireShipImageSlot\\('" + k + "'").test(adm) && src.includes("'" + k + "'")), 'the admin can upload Home slides 2 and 3, and the Promotion banner');
+  ok(['banner2', 'banner3'].every(k => new RegExp("wireShipImageSlot\\('" + k + "'").test(adm) && src.includes("'" + k + "'")), 'the admin can upload Home slides 2 and 3');
+  ok(!/wireShipImageSlot\('promobanner'/.test(adm), 'the Share page banner box is gone from the admin (Ship has no Share page)');
   ok(!/checkinBannerFile|homeSlide4File|homeSlide5File|downloadBgFile/.test(adm) && !/'banner4'|'banner5'|'checkinbanner'|'downloadbg'/.test(src), 'the Check-in banner, slides 4 and 5 and the Download page background are gone');
 
   // 5. production hygiene

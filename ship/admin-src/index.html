@@ -42,7 +42,7 @@
      ignores it), which is exactly why render.yaml keeps sending the header
      version too. The two are not redundant. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src 'self' https://*.googleapis.com; worker-src 'self'; manifest-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'">
-<meta name="theme-color" content="#34c77b">
+<meta name="theme-color" content="#43b0d6">
 <link rel="manifest" href="manifest.json">
 <!-- The admin panel always uses its OWN built-in icon (the files next to this
      page). The icon uploaded in Admin -> Brand is for the members' app only. -->
@@ -56,16 +56,15 @@ window.addEventListener('appinstalled', function(){ window._adminInstallPrompt =
   var b = document.getElementById('installBtn'); if (b) b.classList.add('hidden'); });</script>
 <style>
   :root{
-    /* Brand: light green (owner: "use light green, not red"). One palette,
-       shared with the member app, defined once here and read everywhere via
-       var(--brand...). Contrast (WCAG): --on-brand on --brand 5.6:1, on
-       --brand-2 7.5:1; white on --brand-strong 5.0:1; --brand-strong on
-       white 5.0:1 and on --brand-tint 4.6:1. --brand-deep (#1f9d5c) is only
-       for pressed states, borders and large shapes (white on it is 3.5:1, so
-       text never sits on it). Semantic colours (--danger red, --warn amber,
-       --ok green) are deliberately separate from the brand. */
-    --brand:#34c77b; --brand-2:#4fe39a; --brand-deep:#1f9d5c; --brand-tint:#e7faf0; --on-brand:#0b3d24;
-    --brand-strong:#17804a; --brand-ring:rgba(52,199,123,.35);
+    /* Brand: Ship blue, the same blues as the member app (buttons #43b0d6, deep teal
+       text, pale tab #d1eff9, page #f8f9fd). One palette, defined once here and read
+       everywhere via var(--brand...). Contrast (WCAG): --on-brand on --brand 5.7:1;
+       --brand-strong on white 5.3:1 and on --brand-tint 4.7:1. --brand-deep is only
+       for pressed states, borders and large shapes, never for text on --brand.
+       Semantic colours (--danger red, --warn amber, --ok green) are deliberately
+       separate from the brand: a green tick still means "done". */
+    --brand:#43b0d6; --brand-2:#6cc6e6; --brand-deep:#0f5a6e; --brand-tint:#e0f4ff; --on-brand:#06303d;
+    --brand-strong:#17728f; --brand-ring:rgba(67,176,214,.35);
     --bg:#f4f5fb; --card:#ffffff; --ink:#25262b; --sub:#6b6d76; --line:#ececee; --line2:#f5f5f6;
     --ok:#17804a; --ok-bg:rgba(23,128,74,.12);
     --danger:#d1293e; --danger-bg:rgba(209,41,62,.1); --warn:#b45309; --warn-bg:rgba(180,83,9,.12); --sky:#f5a000;
@@ -335,13 +334,11 @@ window.createShipIdleSession = function(key, onExpire, onActivity){
         <button class="tab" data-tab="withdrawals">Withdrawals <span class="badge-n hidden" id="wBadge"></span></button>
         <button class="tab" data-tab="products" id="productsTab">Products</button>
         <button class="tab" data-tab="promocodes" id="promocodesTab">Gift Codes</button>
-        <button class="tab" data-tab="messages" id="messagesTab">Messages</button>
         <button class="tab" data-tab="transactions">Transactions</button>
         <button class="tab" data-tab="referrals">Referrals</button>
         <button class="tab" data-tab="settings" id="settingsTab">Settings</button>
         <button class="tab" data-tab="texts" id="textsTab">Texts</button>
         <button class="tab" data-tab="banners" id="bannersTab">Banners</button>
-        <button class="tab hidden" data-tab="paynumbers" id="payNumbersTab">Payment Numbers</button>
         <button class="tab hidden" data-tab="admins" id="adminsTab">Admins</button>
         <button class="tab hidden" data-tab="auditlog" id="auditLogTab">Activity Log</button>
       </div>
@@ -636,139 +633,44 @@ function shipCutout(src, w, h){
   return { data:out, w:cw, h:ch, empty:false };
 }
 // The icon slots (same names as SHIP_ICON_SLOTS in server.js). Add a name here AND in server.js to get a new upload box.
-const SHIP_ICON_LABELS = { navhome:'Home tab icon', navincome:'Invest tab icon', navteam:'Team tab icon', navmy:'Mine tab icon', recharge:'Deposit tile picture (Home)', withdraw:'Withdraw tile picture (Home)', service:'Service tile picture (Home)', about:'About US tile picture (Home)', ordergift:'Spin wheel picture (floating, bottom right)', csagent:'Customer service agent photo (cut-out, no background)', about1:'About us page: image 1 (full page width)', about2:'About us page: image 2', about3:'About us page: image 3' };
-// ICON-RECOLOR-BEGIN (test-icon-recolor.js and icon-recolor.js run exactly this text; keep the two markers)
-// Red -> light green, for the icons the owner uploads (the brand changed from red to light green). `d` is RGBA bytes (a canvas ImageData.data or any
-// Uint8Array); it is changed IN PLACE. Returns how many pixels were clearly red; the picture is only touched when that is at least 4 (a picture with no red is
-// left exactly as it is). `dry` = count only. Alpha is never read for the colour and never written. Everything is float; there are no hard edges:
-//   hue    weight 1 from -12 to +10 degrees around pure red (348..10), falling smoothly (smoothstep) to 0 at -20 and +25 (340 and 25): pink (330..340), skin (20..40), orange and gold (30..50) stay
-//   sat    HSV saturation weight 0 below s0 to 1 above s0+0.07, where s0 = 0.02 in the red core and rises to 0.64 at the hue border (pale pink anti-aliasing and light
-//          tints turn green too, so no pink halo is left; a skin or tan pixel at the border needs a vivid red to move at all)
-//   value  weight 0 below 0.14 to 1 above 0.26 (near-black stays black)
-// Colour of a recoloured pixel (HSL): hue 146 (+ a little toward 152 in the dark end and 0.3 of the pixel's own hue offset, so a gradient keeps some life),
-// lightness kept and lifted by up to 0.06 in the middle (brand red 0.50 -> #3ddc84 0.55, darker brand red 0.42 -> 0.48, dark red 0.27 -> 0.32), saturation x 0.82.
-// The hue weight rotates a border pixel part of the way to green: on the orange side (hue above red) through yellow-green, on the pink side (below red) through blue-cyan, so a red / gold or red / blue edge becomes a smooth green / gold or green / blue edge and a border pixel never lands back in the red band. The sat and value weights fade the new colour in (a plain blend
-// of two near-grey colours, never a muddy red-green mix). A pixel whose weight is 0 is not written at all.
-function shipRedToGreen(d, dry){
-  var n=d.length;
-  function ss(t){ t=t<0?0:t>1?1:t; return t*t*(3-2*t); }
-  function run(apply){
-    var strong=0;
-    for(var i=0;i<n;i+=4){
-      if(d[i+3]===0) continue;
-      var R=d[i]/255, G=d[i+1]/255, B=d[i+2]/255;
-      var MX=R>G?(R>B?R:B):(G>B?G:B), MN=R<G?(R<B?R:B):(G<B?G:B), c=MX-MN;
-      if(c<=0 || MX<=0.14) continue;
-      var s=c/MX; if(s<0.02) continue;
-      var H=MX===R?((G-B)/c+6)%6:MX===G?(B-R)/c+2:(R-G)/c+4; H*=60;
-      var D=H>180?H-360:H, ad=D<0?-D:D, lim=D<0?20:25, core=D<0?12:10;
-      if(ad>=lim) continue;
-      var WH=ad<=core?1:ss((lim-ad)/(lim-core));
-      var K=ss((s-(0.02+0.62*(1-WH)))/0.07)*ss((MX-0.14)/0.12);
-      if(K<=0) continue;
-      if(WH*K>0.5 && d[i+3]>=16) strong++;
-      if(!apply) continue;
-      var L=(MX+MN)/2, den=1-Math.abs(2*L-1), S=den>1e-9?(MX-MN)/den:0; if(S>1) S=1;
-      var L2=L+0.06*4*L*(1-L), S2=S*0.82, H2=146+10*Math.max(0,Math.min(0.5,0.5-L))+0.3*D;
-      var rot=D<0?-(((H-H2)%360+360)%360):(((H2-H)%360+360)%360), hh=((H+WH*rot)%360+360)%360, Lm=L+WH*(L2-L), Sm=S+WH*(S2-S);
-      var C=(1-Math.abs(2*Lm-1))*Sm, X=C*(1-Math.abs((hh/60)%2-1)), m=Lm-C/2, rr, gg, bb, sx=Math.floor(hh/60)%6;
-      if(sx===0){rr=C;gg=X;bb=0;} else if(sx===1){rr=X;gg=C;bb=0;} else if(sx===2){rr=0;gg=C;bb=X;} else if(sx===3){rr=0;gg=X;bb=C;} else if(sx===4){rr=X;gg=0;bb=C;} else {rr=C;gg=0;bb=X;}
-      d[i]=Math.round(((rr+m)*K+R*(1-K))*255); d[i+1]=Math.round(((gg+m)*K+G*(1-K))*255); d[i+2]=Math.round(((bb+m)*K+B*(1-K))*255);
-    }
-    return strong;
-  }
-  var strong=run(false);
-  if(!dry && strong>=4) run(true);
-  return strong;
-}
-// ICON-RECOLOR-END
-// The switch (Admin > Banners > Icons, setting iconsRedToGreen, default on): the upload handlers pass it on. Kept in step with the saved setting by renderBanners().
-let _iconsGreenOn = true;
-
-// ── Icons already stored: one-time red -> light green conversion (setting iconsGreenV1), with a backup of every original ──
-// Runs in this browser (the server has no image library): for each stored icon picture and the app icon renditions, the picture is decoded, and ONLY if it has red
-// (shipRedToGreen counts at least 4 red pixels) is the original sent to /admin/icon-backup/save and the green version saved through the normal save route.
-// A picture with no red is not touched, not re-encoded, not backed up. iconsGreenV1 is set only when every picture went through, so a failure is retried next time.
-let _iconMigBusy = false, _iconMigWarned = false, _iconMigDone = false;
-function iconUrlToImageData(url){
+const SHIP_ICON_LABELS = { navhome:'Home tab icon', navincome:'Invest tab icon', navteam:'Team tab icon', navmy:'Mine tab icon', recharge:'Deposit tile picture (Home)', withdraw:'Withdraw tile picture (Home)', service:'Service tile picture (Home)', about:'About US tile picture (Home)', ordergift:'Spin wheel picture (floating, bottom right)', csagent:'Customer service agent photo (cut-out, no background)' };
+const ABOUT_SLOTS = [['about1','Picture 1 (top)'], ['about2','Picture 2 (middle)'], ['about3','Picture 3 (bottom)']];
+// A whole page picture (About us), kept exactly as chosen: no background removal, no trimming, no cropping. A PNG, JPG or WebP that is small enough goes up
+// byte for byte; a bigger one is only scaled down (same shape) and saved as a JPEG until it fits.
+function fileToPagePicture(file){
   return new Promise((resolve,reject)=>{
-    const img=new Image();
-    img.onerror=()=>reject(new Error('That icon could not be decoded'));
-    img.onload=()=>{
-      const w=img.naturalWidth||img.width, h=img.naturalHeight||img.height;
-      if(!w||!h) return reject(new Error('That icon could not be decoded'));
-      const c=document.createElement('canvas'); c.width=w; c.height=h;
-      const x=c.getContext('2d'); x.drawImage(img,0,0);
-      try{ resolve(x.getImageData(0,0,w,h)); }catch(e){ reject(e); }
+    if(!file) return reject(new Error('No file'));
+    const type=String(file.type||guessMimeFromName(file.name)||'').toLowerCase();
+    if(!/^image\/(png|jpe?g|webp)$/.test(type)) return reject(new Error('Please choose a PNG, JPG or WebP picture'));
+    const LIMIT=6500000;
+    const fr=new FileReader();
+    fr.onerror=()=>reject(new Error('Could not read the file'));
+    fr.onload=()=>{
+      const url=String(fr.result||'');
+      if(url.length<=LIMIT && /^data:image\/(png|jpeg|webp);base64,/.test(url)) return resolve(url);
+      const img=new Image();
+      img.onerror=()=>reject(new Error('That image could not be loaded'));
+      img.onload=()=>{
+        const iw=img.naturalWidth||img.width, ih=img.naturalHeight||img.height;
+        if(!iw||!ih) return reject(new Error('That image could not be loaded'));
+        let scale=Math.min(1,1080/iw), q=0.92;
+        for(let i=0;i<14;i++){
+          const w=Math.max(1,Math.round(iw*scale)), h=Math.max(1,Math.round(ih*scale));
+          const c=document.createElement('canvas'); c.width=w; c.height=h;
+          const ctx=c.getContext('2d'); ctx.imageSmoothingQuality='high'; ctx.fillStyle='#fff'; ctx.fillRect(0,0,w,h); ctx.drawImage(img,0,0,w,h);
+          let out=''; try{ out=c.toDataURL('image/jpeg',q); }catch(e){ return reject(new Error('Could not process the image')); }
+          if(out.length<=LIMIT) return resolve(out);
+          q-=0.08; if(q<0.6){ q=0.88; scale*=0.8; }
+        }
+        reject(new Error('That picture is too large. Please use a smaller one.'));
+      };
+      img.src=url;
     };
-    img.src=url;
+    fr.readAsDataURL(file);
   });
 }
-function iconImageDataToPng(id){ const c=document.createElement('canvas'); c.width=id.width; c.height=id.height; c.getContext('2d').putImageData(id,0,0); return c.toDataURL('image/png'); }
-// -> { image, changed }: the same string back and 0 when there is no red.
-async function recolorStoredIcon(url){
-  const id=await iconUrlToImageData(url);
-  const n=shipRedToGreen(id.data);
-  return n>=4 ? { image: iconImageDataToPng(id), changed: n } : { image: url, changed: 0 };
-}
-async function migrateIconsGreen(manual){
-  if(SESSION_ROLE!=='owner' || _iconMigBusy) return null;
-  _iconMigBusy=true;
-  try{
-    const [sr, ir, br] = await Promise.all([ api('/admin/settings'), api('/admin/ship-images'), api('/admin/brand-assets') ]);
-    if(sr.status!=='success' || ir.status!=='success' || br.status!=='success') return { failed: 1, changed: 0, error: 'Could not read the stored icons' };
-    const st=sr.settings||{};
-    if(!manual && (st.iconsGreenV1===true)){ _iconMigDone=true; return { skipped: true, changed: 0, failed: 0 }; }
-    if(!manual && st.iconsRedToGreen===false) return { skipped: true, changed: 0, failed: 0 };   // the owner switched it off: red icons are wanted
-    let changed=0, failed=0, error='';
-    const put=async(slot, url)=>{
-      const b=await api('/admin/icon-backup/save',{ slot, image:url });
-      if(b.status!=='success') throw new Error(b.message||'Could not back up the original');
-      return b;
-    };
-    for(const slot of Object.keys(SHIP_ICON_LABELS)){
-      const url=ir.icons && ir.icons[slot];
-      if(!url || !/^data:image\/png;base64,/.test(url)) continue;
-      try{
-        const r=await recolorStoredIcon(url);
-        if(!r.changed) continue;
-        await put(slot, url);
-        const sv=await api('/admin/ship-image/set',{ slot, image:r.image });
-        if(sv.status!=='success') throw new Error(sv.message||'Could not save');
-        changed++;
-      }catch(e){ failed++; error=error||(SHIP_ICON_LABELS[slot]+': '+(e.message||'failed')); }
-    }
-    if(br.appIconCustom && br.appIcon && br.appIcon192){
-      try{
-        const [a,b]=await Promise.all([ recolorStoredIcon(br.appIcon), recolorStoredIcon(br.appIcon192) ]);
-        if(a.changed || b.changed){
-          await put('appicon512', br.appIcon); await put('appicon192', br.appIcon192);
-          const sv=await api('/admin/app-icon/set',{ png512:a.image, png192:b.image });
-          if(sv.status!=='success') throw new Error(sv.message||'Could not save');
-          changed++;
-        }
-      }catch(e){ failed++; error=error||('App icon: '+(e.message||'failed')); }
-    }
-    if(!failed){
-      const f=await api('/admin/settings/update',{ settings:{ iconsGreenV1:true } });
-      if(f.status!=='success') return { changed, failed: 1, error: f.message||'Could not save the setting' };
-      _iconMigDone=true;
-    }
-    return { changed, failed, error };
-  }catch(e){ return { changed: 0, failed: 1, error: e.message||'failed' }; }
-  finally{ _iconMigBusy=false; }
-}
-// Called when the owner signs in and whenever the Banners tab opens: does nothing once iconsGreenV1 is set (or while the switch is off).
-async function autoIconMigration(){
-  if(_iconMigDone || !_iconsGreenOn || SESSION_ROLE!=='owner') return;
-  const r=await migrateIconsGreen(false);
-  if(!r || r.skipped) return;
-  if(r.changed) toast('Icons turned light green ('+r.changed+' changed)','ok');
-  if(r.failed && !_iconMigWarned){ _iconMigWarned=true; toast('Some icons could not be turned green yet; it will try again next time. '+(r.error||''),'err'); }
-  if(r.changed && document.querySelector('#bannersTab.active, #bannersTab.on, [data-tab="banners"].active')) { try{ renderBanners(); }catch(_){} }
-}
 // An uploaded file -> a transparent, tightly cropped PNG data URL (longest side at most `maxDim`).
-function fileToCutoutPng(file, maxDim, recolor){
+function fileToCutoutPng(file, maxDim){
   return new Promise((resolve,reject)=>{
     if(!file) return reject(new Error('No file'));
     if(!/^image\//.test(file.type||guessMimeFromName(file.name))) return reject(new Error('Please choose an image file'));
@@ -787,7 +689,6 @@ function fileToCutoutPng(file, maxDim, recolor){
         let id; try{ id=ctx.getImageData(0,0,w,h); }catch(e){ return reject(new Error('Could not process the image')); }
         const r=shipCutout(id.data,w,h);
         if(r.empty) return reject(new Error('Nothing was left after removing the background. Try a picture whose background differs from the icon.'));
-        if(recolor) shipRedToGreen(r.data);   // icons only (the caller passes true): red -> light green, after the background is gone and before saving
         const o=document.createElement('canvas'); o.width=r.w; o.height=r.h;
         o.getContext('2d').putImageData(new ImageData(r.data,r.w,r.h),0,0);
         try{ resolve(o.toDataURL('image/png')); }catch(e){ reject(new Error('Could not process the image')); }
@@ -808,7 +709,7 @@ function fileToCutoutPng(file, maxDim, recolor){
 // be EXACT -- server.js reads the PNG header and refuses anything that is
 // not precisely 512x512 / 192x192, because a wrong-sized icon is not an
 // error the owner would ever see, just a permanently blurry home screen.
-function fileToSquarePng(file, size, recolor){
+function fileToSquarePng(file, size){
   return new Promise((resolve,reject)=>{
     if(!file) return reject(new Error('No file'));
     if(!/^image\//.test(file.type||guessMimeFromName(file.name))) return reject(new Error('Please choose an image file'));
@@ -829,7 +730,6 @@ function fileToSquarePng(file, size, recolor){
         // logo with a transparent background keeps it.
         ctx.drawImage(img,(size-dw)/2,(size-dh)/2,dw,dh);
         roundIconCorners(ctx,size);
-        if(recolor){ try{ const id=ctx.getImageData(0,0,size,size); shipRedToGreen(id.data); ctx.putImageData(id,0,0); }catch(e){ return reject(new Error('Could not process the image')); } }
         try{ resolve(c.toDataURL('image/png')); }
         catch(e){ reject(new Error('Could not process the image')); }
       };
@@ -921,15 +821,14 @@ function openShell(){ $('loginView').classList.add('hidden'); $('shell').classLi
     if (wanted && VALID_TABS.has(wanted)) { lastTab = wanted; history.replaceState(null, '', location.pathname); }
   } catch (_) {}
   const isOwner = SESSION_ROLE === 'owner';
-  ['adminsTab', 'auditLogTab', 'productsTab', 'settingsTab', 'bannersTab', 'promocodesTab', 'payNumbersTab']
+  ['adminsTab', 'auditLogTab', 'productsTab', 'settingsTab', 'bannersTab', 'promocodesTab']
     .forEach(id => $(id).classList.toggle('hidden', !isOwner));
-  if (!isOwner && ['products', 'settings', 'texts', 'banners', 'promocodes', 'paynumbers', 'admins', 'auditlog'].includes(lastTab)) lastTab = 'dashboard';
+  if (!isOwner && ['products', 'settings', 'texts', 'banners', 'promocodes', 'admins', 'auditlog'].includes(lastTab)) lastTab = 'dashboard';
   // The country list is needed before anything renders: every money figure
   // in this panel is labelled from it (see ugx()/curOf()), and the region
   // picker on Settings and Products is built from it. Failure is silent and
   // leaves Uganda standing, which is what a single-region platform is.
   switchTab(lastTab);
-  if (isOwner) setTimeout(()=>{ try{ autoIconMigration(); }catch(_){} }, 1500);   // one-time: turn the icons already stored from red to light green
   refreshBadges(); startLive();
   if (window._adminInstallPrompt) $('installBtn').classList.remove('hidden');
   resyncPushToken();
@@ -1197,7 +1096,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('mess
 });
 
 // ── TABS ──
-const VALID_TABS = new Set(['dashboard','analytics','users','deposits','withdrawals','products','promocodes','messages','transactions','referrals','settings','texts','banners','paynumbers','admins','auditlog']);
+const VALID_TABS = new Set(['dashboard','analytics','users','deposits','withdrawals','products','promocodes','transactions','referrals','settings','texts','banners','admins','auditlog']);
 let _tab='dashboard', _tabSequence=0;
 function staleTab(name){ return _tab !== name; }
 document.querySelectorAll('.tab').forEach(t=>t.addEventListener('click',()=>{ if (_tab !== t.dataset.tab) switchTab(t.dataset.tab); }));
@@ -1215,8 +1114,8 @@ function switchTab(name){
   const before = c.innerHTML;
   const spinnerTimer = setTimeout(() => { if (sequence === _tabSequence && c.innerHTML === before) c.innerHTML=spinnerHtml(); }, 120);
   const fn = ({ dashboard:renderDashboard, analytics:renderAnalytics, users:renderUsers, deposits:renderDeposits, withdrawals:renderWithdrawals,
-     products:renderProducts, promocodes:renderPromoCodes, messages:renderMessages, transactions:renderTransactions,
-     referrals:renderReferrals, settings:renderSettings, texts:renderTexts, banners:renderBanners, paynumbers:renderPayNumbers, admins:renderAdmins, auditlog:renderAuditLog }[name]);
+     products:renderProducts, promocodes:renderPromoCodes, transactions:renderTransactions,
+     referrals:renderReferrals, settings:renderSettings, texts:renderTexts, banners:renderBanners, admins:renderAdmins, auditlog:renderAuditLog }[name]);
   // The switch lives in the topbar, OUTSIDE #content, so a tab render can
   // never take it with it -- which is why this no longer waits for the tab
   // to paint. Only the note under the tabs depends on which tab is open, and
@@ -2044,7 +1943,7 @@ async function openReferralChain(uid){
 async function openUser(uid){
   const r = await api('/admin/user/detail',{ userId:uid });
   if(r.status!=='success'){ toast(r.message||'Not found','err'); return; }
-  const u=r.user, twofaReq=r.twofaRequired!==false;   // Google Authenticator compulsory for withdrawals (Settings)
+  const u=r.user;
   // Owner: "money/unknown money is continuing to pile up... a very bad
   // bug bro." Root cause traced to a genuinely misleading label, not a
   // money bug: "Cashback earned" (totalEarned) is actually cashback PLUS
@@ -2103,10 +2002,9 @@ async function openUser(uid){
       <button class="btn sky sm" id="phoneFixBtn">Save phone</button>
     </div>
     ${u.registrationDone===false?`<label style="margin-top:14px">Complete registration</label>
-    <div class="muted" style="font-size:11.5px;margin:-4px 0 6px">This account signed up (their login works) but never finished registering -- no referral code, no welcome bonus. Finish it for them: pick their Trade Password and, if you know who invited them, their referrer's code.</div>
+    <div class="muted" style="font-size:11.5px;margin:-4px 0 6px">This account signed up (their login works) but never finished registering -- no referral code, no welcome bonus. Finish it for them and, if you know who invited them, add their referrer's code.</div>
     <div class="row">
-      <div><input id="completeRegPin" type="text" inputmode="numeric" maxlength="6" placeholder="6-digit trade password"></div>
-      <div style="flex:2"><input id="completeRegCode" type="text" placeholder="Referrer's code"></div>
+      <div style="flex:3"><input id="completeRegCode" type="text" placeholder="Referrer's code (optional)"></div>
       <button class="btn sky sm" id="completeRegBtn">Complete</button>
     </div>`:''}
     ${!u.referredBy?`<label style="margin-top:14px">Attach referrer</label>
@@ -2129,17 +2027,6 @@ async function openUser(uid){
     <div class="muted" style="font-size:11.5px;margin-top:4px">Free for the member: nothing is taken from their wallet. It runs like a bought product and pays its full return.</div>`:''}
     <h4 style="margin:18px 0 8px;font-size:14px">Saved withdrawal accounts</h4>
     ${(r.bankAccounts||[]).length?(r.bankAccounts).map(a=>`<div class="kv"><span class="k">${esc(a.holder||'Account')}</span><span>${esc(a.network||'')} · ${esc(a.phone||'')}${SESSION_ROLE==='owner'?` <button class="btn danger sm" data-rmbank="${esc(a.id)}" style="margin-left:8px">Remove</button>`:''}</span></div>`).join(''):'<p class="muted" style="margin:0">None saved.</p>'}
-    ${SESSION_ROLE==='owner'?`<h4 style="margin:18px 0 8px;font-size:14px">Trade Password</h4>
-    <div class="kv"><span class="k">Status</span><span>${u.hasPayoutPin?'Set':'Not set yet'}</span></div>
-    <p class="muted" style="margin:2px 0 8px;font-size:12px">The PIN is one-way hashed -- it can never be viewed, only replaced. Sets the 6-digit trade password below directly; give it to the member so they can withdraw. They can also change it themselves in the app (Account -&gt; Trade Password).</p>
-    <div class="row">
-      <div style="flex:2"><input id="pinNew" type="text" inputmode="numeric" maxlength="6" placeholder="New 6-digit trade password"></div>
-      <button class="btn ghost sm" id="resetPinBtn">Set PIN</button>
-    </div>`:''}
-    ${SESSION_ROLE==='owner'?`<h4 style="margin:18px 0 8px;font-size:14px">Google Authenticator</h4>
-    <div class="kv"><span class="k">Withdrawals</span><span id="twofaState">${twofaReq?(u.twofaEnabled===true?'Protected: a 6-digit code is needed after the Trade Password':'Not set up: cannot withdraw yet'):(u.twofaEnabled===true?'Set up, but switched off in Settings: the Trade Password only':'Switched off in Settings: the Trade Password only')}</span></div>
-    ${u.twofaEnabled===true?`<p class="muted" style="margin:2px 0 8px;font-size:12px">The member set this up themselves${twofaReq?'':' (it is kept, and applies again when you switch Google Authenticator back on in Settings)'}. If they lost their phone AND their backup codes, switch it off here once you are sure who is asking. They can set it up again themselves.</p>
-    <button class="btn danger sm" id="reset2faBtn">Reset Google Authenticator</button>`:`<p class="muted" style="margin:2px 0 0;font-size:12px">${twofaReq?'The app takes the member there when they tap Withdraw (My, Google Authenticator).':'Google Authenticator is switched off in Settings, so the app does not show it.'}</p>`}`:''}
     ${SESSION_ROLE==='owner'?`<h4 style="margin:18px 0 8px;font-size:14px">Withdrawal limits</h4>
     <div class="kv"><span class="k">This member</span><span id="anyTimeState">${u.withdrawAnytime===true?'Unrestricted: any hour and any number of withdrawals a day':'Follows the withdrawal hours and the daily number'}</span></div>
     <button class="btn ${u.withdrawAnytime===true?'ghost':'sky'} sm" id="anyTimeBtn" style="margin-top:6px">${u.withdrawAnytime===true?'Follow the withdrawal limits':'Make unrestricted (hours and daily number)'}</button>`:''}
@@ -2256,12 +2143,10 @@ async function openUser(uid){
     if(d.status==='success'){ closeModal(); (RENDERERS[_tab]||renderUsers)(); }
   });
   $('completeRegBtn')?.addEventListener('click', async()=>{
-    const pin=($('completeRegPin').value||'').trim();
     const code=($('completeRegCode').value||'').trim();
-    if(!/^\d{6}$/.test(pin)) return toast('Enter a 6-digit Trade Password','err');
-    if(!confirm(`Finish registration for ${u.phone}? This assigns their referral code, sets this PIN, and credits the current welcome bonus${code?' and counts them toward '+code+'\'s team':''}.`)) return;
+    if(!confirm(`Finish registration for ${u.phone}? This assigns their referral code and credits the current welcome bonus${code?' and counts them toward '+code+'\'s team':''}.`)) return;
     const b=$('completeRegBtn'); b.disabled=true; const lbl=b.textContent; b.textContent='Completing…';
-    const d=await api('/admin/user/complete-registration',{userId:uid,pin,referralCode:code});
+    const d=await api('/admin/user/complete-registration',{userId:uid,referralCode:code});
     b.disabled=false; b.textContent=lbl;
     toast(d.status==='success'?`Registration completed -- welcome bonus of ${ugx(d.welcomeBonus)} credited`:(d.status==='already_done'?'This account had already finished registering':(d.message||'Failed')), d.status==='error'?'err':'ok');
     if(d.status==='success'||d.status==='already_done'){ closeModal(); (RENDERERS[_tab]||renderUsers)(); }
@@ -2284,22 +2169,6 @@ async function openUser(uid){
     const d=await api('/admin/user/withdraw-anytime',{userId:uid,enabled:on});
     toast(d.status==='success'?(on?'Unrestricted: any hour, any number a day':'Follows the withdrawal limits again'):(d.message||'Failed'), d.status==='success'?'ok':'err');
     if(d.status==='success'){ u.withdrawAnytime=on; closeModal(); (RENDERERS[_tab]||renderUsers)(); } else b.disabled=false;
-  });
-  $('reset2faBtn')?.addEventListener('click', async()=>{
-    if(!confirm(`Switch off Google Authenticator for ${u.phone}? Do this only when you are sure the person asking is the member (lost phone and lost backup codes). ${twofaReq?'They will have to set it up again before their next withdrawal.':'Google Authenticator is switched off in Settings, so withdrawals need only the Trade Password anyway.'}`)) return;
-    const b=$('reset2faBtn'); b.disabled=true;
-    const d=await api('/admin/user/reset-2fa',{userId:uid});
-    toast(d.status==='success'?'Google Authenticator switched off for this member':(d.message||'Failed'), d.status==='success'?'ok':'err');
-    if(d.status==='success'){ u.twofaEnabled=false; closeModal(); (RENDERERS[_tab]||renderUsers)(); } else b.disabled=false;
-  });
-  $('resetPinBtn')?.addEventListener('click', async()=>{
-    const np=($('pinNew').value||'').trim();
-    if(!/^\d{6}$/.test(np)) return toast('Enter a new 6-digit trade password','err');
-    if(!confirm(`Set a new Trade Password for ${u.phone}? Give it to them directly.`)) return;
-    const b=$('resetPinBtn'); b.disabled=true; const lbl=b.textContent; b.textContent='Setting…';
-    const d=await api('/admin/user/reset-payout-pin',{userId:uid,newPin:np});
-    toast(d.status==='success'?'New PIN set':(d.message||'Failed'), d.status==='success'?'ok':'err');
-    if(d.status==='success'){ closeModal(); } else { b.disabled=false; b.textContent=lbl; }
   });
   $('delBtn')?.addEventListener('click', async()=>{
     const typed = prompt(`This PERMANENTLY deletes ${u.phone}'s login and personal data (bound withdrawal accounts, treasure-code history, security log, any unmatched pending deposit). Their investments, transactions and withdrawals are KEPT as financial records, orphaned from any login. This cannot be undone.\n\nType DELETE to confirm:`);
@@ -2344,7 +2213,7 @@ async function renderDeposits(){
     <tbody>${dRows.map(d=>`<tr><td>${dayLabel(d.day)}</td><td><b style="font-size:16px">${d.count}</b></td><td>${d.amount?ugx(d.amount):'Not set'}</td></tr>`).join('')}</tbody></table></div></div>` : '';
   $('content').innerHTML = `
     <h2 class="sec" style="margin:0 0 4px">Deposits</h2>
-    <p class="muted" style="margin:0 0 12px">Every recharge order, all time. Approve a pending one only after you have seen the money land in your MTN or Airtel account; Force-credit is for a recharge you have checked yourself.</p>
+    <p class="muted" style="margin:0 0 12px">Every recharge order, all time. BankPay recharges credit themselves when BankPay confirms the payment, and USDT claims are checked on the blockchain. Force-credit is only for a recharge you have checked yourself.</p>
     ${r.truncated?'<div class="panel-card" style="margin-bottom:12px;color:var(--danger)">Showing the first '+_deps.length+' recharges only. The platform has more history than this list can currently display.</div>':''}
     ${depProcChart}
     <div class="panel-card" style="margin-bottom:12px"><input id="depSearch" placeholder="Search phone or referral code"></div>
@@ -2380,7 +2249,7 @@ function drawDeps(){
     const isUsdt = d.method==='usdt';
     if (SESSION_ROLE === 'owner' && isUsdt && (d.status==='awaiting_verification' || d.status==='pending')) actions += ` <button class="btn danger sm" data-ureject="${esc(d.id)}">Reject</button>`;
     const methodLabel = isUsdt
-      ? `USDT (TRC20)<br><span class="muted" style="font-size:11px" data-no-i18n>${esc(String(d.amountUsdt||''))} USDT, exact ${esc(String(d.exactMicros||'').replace(/^(\d+)(\d{6})$/,'$1.$2'))}<br>TXID <span class="mono" style="word-break:break-all">${esc(d.txid||'')}</span>${d.autoVerified?'<br>Confirmed on-chain':''}</span>`
+      ? `USDT (${d.network==='BEP20'?'BEP20':'TRC20'})<br><span class="muted" style="font-size:11px" data-no-i18n>${esc(String(d.amountUsdt||''))} USDT, exact ${esc(String(d.exactMicros||'').replace(/^(\d+)(\d{6})$/,'$1.$2'))}<br>TXID <span class="mono" style="word-break:break-all">${esc(d.txid||'')}</span>${d.autoVerified?'<br>Confirmed on-chain':''}</span>`
       : isManual
       ? `Manual<br><span class="muted" style="font-size:11px" data-no-i18n>${esc(d.network||'')} · ${esc(d.assignedNumber||'')}</span>`
       : 'Recharge';
@@ -2442,7 +2311,7 @@ function drawDeps(){
   }));
   document.querySelectorAll('[data-ureject]').forEach(b=>b.addEventListener('click',async(e)=>{
     e.stopPropagation();
-    const reason=prompt('Reject this USDT claim? Nothing is credited.\n\nCheck the TXID on Tronscan first.\nReason (optional, kept in the record):');
+    const reason=prompt('Reject this USDT claim? Nothing is credited.\n\nCheck the TXID on Tronscan (TRC20) or BscScan (BEP20) first.\nReason (optional, kept in the record):');
     if(reason===null) return;
     b.disabled=true; b.textContent='…';
     const d=await api('/admin/deposit/usdt/reject',{depositId:b.dataset.ureject,reason}); toast(d.message||d.status,d.status==='success'?'ok':'err'); renderDeposits(); refreshBadges();
@@ -2504,7 +2373,7 @@ async function renderWithdrawals(){
     <tbody>${rows.map(d=>`<tr><td>${dayLabel(d.day)}</td><td><b style="font-size:16px">${d.count}</b></td><td>${d.amount?ugx(d.amount):'Not set'}</td></tr>`).join('')}</tbody></table></div></div>` : '';
   $('content').innerHTML = `
     <h2 class="sec" style="margin:0 0 12px">Withdrawals</h2>
-    <p class="muted" style="margin:0 0 12px">Every withdraw request waits here as <b>Pending</b>. Send the money yourself from your own MTN or Airtel account to the number on the row, then tap <b>Mark as paid</b>. Marking a row paid only records a payment you have already made, it never sends anything.</p>
+    <p class="muted" style="margin:0 0 12px">Every withdraw request is listed here. Withdrawals set to <b>Through BankPay</b> in Settings are sent by BankPay to the member's wallet or bank; a request that needs you stays <b>Pending</b>. <b>Mark as paid</b> only records a payment you have already made yourself, it never sends anything.</p>
     ${r.truncated?'<div class="panel-card" style="margin-bottom:12px;color:var(--danger)">Showing the first '+_wits.length+' withdrawals only. The platform has more history than this list can currently display.</div>':''}
     ${procChart}
     <div class="panel-card" style="margin-bottom:12px"><input id="witSearch" placeholder="Search phone or referral code"></div>
@@ -2612,7 +2481,7 @@ async function renderProducts(){
         <div class="thumb" style="${p.image?`background-image:url('${esc(p.image)}')`:''}">${p.image?'':tintSwatch()}</div>
         <div class="pb">
           <div class="pt">${esc(p.name||p.label)}${p.active===false?'<span class="pill-tag t-mut">Off</span>':''}${p.comingSoon?'<span class="pill-tag t-warn">Upcoming</span>':''}${(!p.comingSoon&&p.openFrom&&p.openTo)?`<span class="pill-tag t-warn">${esc(p.openFrom)}–${esc(p.openTo)}</span>`:''}${(!p.comingSoon&&p.openAt&&Number(p.openAt)>Date.now())?'<span class="pill-tag t-warn">Scheduled</span>':''}</div>
-          <div class="pp">${ugx(p.price)} · ${p.cycle||0} days · VIP ${p.vip||0}</div>
+          <div class="pp">${ugx(p.price)} · ${p.cycle||0} days</div>
           <div class="pr">Pays ${ugx(resolvedPayout(p))}${(Number(p.multiplier)>0)?` <span class="muted">(&times;${esc(String(p.multiplier))})</span>`:''}</div>
           <div class="pa"><button class="btn sm ghost" data-edit="${esc(p.key)}">Edit</button><button class="btn sm danger" data-del="${esc(p.key)}">Delete</button></div>
         </div>
@@ -2654,10 +2523,6 @@ function editProduct(p, order){
       <div><label>Daily payout (${adminCur()}) <span class="muted" style="font-weight:400">automatic</span></label><input id="pDaily" type="text" readonly tabindex="-1" value=""></div>
     </div>
     <p class="muted" style="margin:-4px 0 10px;font-size:11.5px">Each product has its OWN multiplier — nothing is fixed globally. Type a multiplier and the total payout fills in automatically (and vice versa). If both are set, the multiplier wins, so repricing a product updates its payout on its own.</p>
-    <label>VIP level (0 = none)</label><input id="pVip" type="number" min="0" max="100" step="1" value="${p.vip>0?p.vip:''}" placeholder="0">
-    <p class="muted" style="margin:-4px 0 10px;font-size:11.5px">A member's VIP is the highest VIP among the products they own, including products you give them.</p>
-    <label>Order gift (0 = none)</label><input id="pGift" type="number" min="0" step="1" value="${p.orderGift>0?p.orderGift:''}" placeholder="0">
-    <p class="muted" style="margin:-4px 0 10px;font-size:11.5px">The gift a member can receive once on the Order Gifts page after buying this product.</p>
     <label>Purchase limit per member (0 = no limit)</label><input id="pLimit" type="number" min="0" step="1" value="${p.buyLimit>0?p.buyLimit:''}" placeholder="0">
     <p class="muted" style="margin:-4px 0 10px;font-size:11.5px">Members see it on the card as owned/limit, for example 0/3.</p>
     <div class="row">
@@ -2752,7 +2617,7 @@ function editProduct(p, order){
     const typedKey = $('pKey').value.trim().toLowerCase().replace(/[^a-z0-9_-]+/g,'').slice(0,24);
     const key = typedKey || p.key || ($('pLabel').value.toLowerCase().replace(/[^a-z0-9]+/g,'').slice(0,24)) || ('item'+Date.now());
     const body = { key, name:$('pLabel').value, price:$('pPrice').value,
-      expectedReturn:$('pRet').value, multiplier:_retIsTruth?'':$('pMult').value, cycle:$('pCycle').value, buyLimit:$('pLimit').value, vip:$('pVip').value, orderGift:$('pGift').value, order:$('pOrder').value,
+      expectedReturn:$('pRet').value, multiplier:_retIsTruth?'':$('pMult').value, cycle:$('pCycle').value, buyLimit:$('pLimit').value, order:$('pOrder').value,
       image, active:$('pActive').checked, comingSoon:$('pSoon').checked,
       // datetime-local has no zone, so the browser reads it as local time --
       // which for the owner IS Uganda time. Sent as epoch ms so the server
@@ -2780,87 +2645,6 @@ function editProduct(p, order){
     toast(d.status==='success'?'Saved':(d.message||'Failed'), d.status==='success'?'ok':'err');
     if(d.status==='success'){ closeModal(); renderProducts(); }
   });
-}
-
-// ── MESSAGES (member inbox broadcasts) ──
-// Ship has a real in-app inbox (Snow does not). Anything written here is
-// broadcast to every member's Messages screen; read state is tracked per
-// member server-side, so editing a message does not re-mark it unread.
-async function renderMessages(){
-  const r = await api('/admin/messages/list');
-  if(staleTab('messages')) return;
-  const list = r.messages||[];
-  $('content').innerHTML = `
-    <h2 class="sec">Messages</h2>
-    <div class="panel-card">
-      <div class="muted" style="font-size:12px;margin-bottom:8px">Broadcast to every member's in-app Messages inbox. Leave the ID blank to post a new message; fill it to edit an existing one.</div>
-      ${ADMIN_REGIONS.length>1?`<div class="muted" style="font-size:12px;margin-bottom:8px">${ADMIN_REGION==='all'
-        ? 'This message will go to <b>every country</b>. Pick one country in the switch above to write for that country only &mdash; useful when the wording names an amount, a currency or a payment operator.'
-        : `This message will go to <b>${esc(regionByKeyAdmin().name)}</b> members only.`}</div>`:''}
-      <div class="row">
-        <div style="flex:2"><label>Title</label><input id="mTitle" type="text" maxlength="200" placeholder="Welcome to Ship"></div>
-        <div><label>ID (blank = new)</label><input id="mId" type="text" placeholder="new"></div>
-      </div>
-      <div style="margin-top:6px"><label>Message</label><textarea id="mBody" rows="5" maxlength="4000" placeholder="Write the message members will read..."></textarea></div>
-      <div style="margin-top:10px"><label>Picture (optional, shown under the message)</label>
-        <div class="banner-row"><img class="img-thumb" id="mImgThumb" style="display:none" alt=""><div id="mImgNote" class="muted" style="flex:1;font-size:12px">No picture</div><button class="btn danger sm" id="mImgClear" type="button" style="display:none">Remove</button></div>
-        <label class="btn block file-btn" style="margin-top:8px">Choose picture<input type="file" id="mImgFile" accept="image/*" hidden></label></div>
-      <button class="btn" id="mSave" style="margin-top:10px">Post message</button>
-    </div>
-    <h3 class="sec" style="margin-top:18px">Posted messages</h3>
-    ${list.length ? list.map(m=>`
-      <div class="panel-card" style="margin-bottom:10px">
-        <div style="font-weight:700">${esc(m.title||'')}</div>
-        <div class="muted" style="font-size:11.5px;margin:2px 0 6px">${esc(m.id)} &middot; ${esc(m.date||'')} ${esc(m.time||'')}${ADMIN_REGIONS.length>1
-          ? ' &middot; ' + (!m.regionKey || m.regionKey==='all' ? 'every country' : esc('Uganda'))
-          : ''}</div>
-        <div style="font-size:13px;white-space:pre-line">${esc(m.body||'')}</div>
-        ${m.image?`<img class="img-thumb" src="${esc(m.image)}" style="margin-top:8px;max-width:160px" alt="">`:''}
-        <div style="margin-top:10px;display:flex;gap:8px">
-          <button class="btn sm" data-medit="${esc(m.id)}">Edit</button>
-          <button class="btn sm ok" data-mren="${esc(m.id)}" title="Make this the latest message: it moves to the top with today's date and shows as new to every member again">Renew</button>
-          <button class="btn sm danger" data-mdel="${esc(m.id)}">Delete</button>
-        </div>
-      </div>`).join('') : '<div class="muted">No messages posted yet.</div>'}`;
-  // null = leave the stored picture alone, '' = remove it, otherwise the new picture (a data URL)
-  let mImage = null;
-  const paintMImg = (src, note)=>{ const t=$('mImgThumb'); t.style.display = src ? '' : 'none'; if (src) t.src = src; $('mImgNote').textContent = note; $('mImgClear').style.display = src ? '' : 'none'; };
-  $('mImgFile').addEventListener('change', async e=>{
-    const f=e.target.files[0]; if(!f) return;
-    try { mImage = await fileToDataUrl(f, 1000, 0.82); paintMImg(mImage, 'New picture'); } catch(err){ toast(err.message||'Could not read image','err'); }
-  });
-  $('mImgClear').addEventListener('click', ()=>{ mImage = ''; paintMImg('', 'Picture will be removed'); });
-  $('mSave').addEventListener('click', async ()=>{
-    if($('mSave').disabled) return;
-    const title = $('mTitle').value.trim();
-    const body = $('mBody').value.trim();
-    if(!title) return toast('Enter a title','err');
-    if(!body) return toast('Enter the message','err');
-    const payload = { id: $('mId').value.trim(), title, body };
-    if (mImage !== null) payload.image = mImage;
-    $('mSave').disabled = true;   // a second tap while it is on its way would post the message twice
-    const d = await api('/admin/messages/save', payload);
-    toast(d.status==='success'?'Message posted':(d.message||'Failed'), d.status==='success'?'ok':'err');
-    if(d.status==='success') renderMessages(); else $('mSave').disabled = false;
-  });
-  document.querySelectorAll('[data-medit]').forEach(b=>b.addEventListener('click',()=>{
-    const m = list.find(x=>x.id===b.dataset.medit); if(!m) return;
-    $('mId').value = m.id; $('mTitle').value = m.title||''; $('mBody').value = m.body||'';
-    mImage = null; paintMImg(m.image||'', m.image ? 'Current picture' : 'No picture');
-    window.scrollTo({ top:0, behavior:'smooth' });
-  }));
-  document.querySelectorAll('[data-mren]').forEach(b=>b.addEventListener('click',async()=>{
-    if(!confirm('Renew this message? It becomes the latest one (top of every inbox, today\'s date and time) and shows as new to every member again.')) return;
-    b.disabled=true; const d = await api('/admin/messages/renew', { id: b.dataset.mren });
-    toast(d.status==='success'?(d.message||'Renewed'):(d.message||'Failed'), d.status==='success'?'ok':'err');
-    if(d.status==='success') renderMessages(); else b.disabled=false;
-  }));
-  document.querySelectorAll('[data-mdel]').forEach(b=>b.addEventListener('click',async()=>{
-    if(!confirm('Delete this message? It disappears from every member\'s inbox.')) return;
-    const d = await api('/admin/messages/delete', { id: b.dataset.mdel });
-    toast(d.status==='success'?'Deleted':(d.message||'Failed'), d.status==='success'?'ok':'err');
-    if(d.status==='success') renderMessages();
-  }));
 }
 
 // ── GIFT CODES ──
@@ -3180,144 +2964,29 @@ function applyAdminBrandName(name){
 // sharing renderSettings()'s, same self-contained pattern every other tab
 // already uses -- one extra round of these 4 small fetches on switching
 // tabs, in exchange for not threading one function's closure across two.
-// ── PAYMENT NUMBERS (the MTN / Airtel numbers and names members pay into) ──
-// Owner: "make when l can put payment numbers from admin panel ... make when l can upload the logos,
-// so system will remove background so that they fit perfectly". Each entry is one row on the member's
-// "Please choose payment" page. The network (MTN Mobile Money or Airtel Money) is picked here; with no logo uploaded the built-in network logo is shown. An uploaded logo goes through fileToCutoutPng(): the background connected to the
-// picture edge is cleared and the picture is cropped tight, so it sits perfectly inside the round frame.
-let _payRows = [], _payEdit = null, _payLogo = undefined, PAY_DEFAULT_LOGOS = {};
-// "0772123456" / "+256772123456" shown as the nine digits after the +256 chip.
-function payNoLocal(v){ const d = String(v == null ? '' : v).replace(/\D/g, ''); return d.startsWith('256') ? d.slice(3) : d.replace(/^0+/, ''); }
-async function renderPayNumbers(){
-  const r = await api('/admin/pay-channels/list', {});
-  if (staleTab('paynumbers')) return;
-  _payRows = (r && r.channels) || [];
-  PAY_DEFAULT_LOGOS = (r && r.defaultLogos) || PAY_DEFAULT_LOGOS;
-  _payEdit = null; _payLogo = undefined;
-  drawPayNumbers();
-}
-function payLogoBox(src, size){
-  size = size || 44;
-  return src
-    ? `<div style="width:${size}px;height:${size}px;flex-shrink:0;display:grid;place-items:center;border-radius:50%;border:1px solid var(--line);background:#fff"><img src="${esc(src)}" alt="" style="max-width:76%;max-height:76%;object-fit:contain"></div>`
-    : `<div style="width:${size}px;height:${size}px;flex-shrink:0;display:grid;place-items:center;border-radius:50%;border:1px dashed var(--line);color:var(--muted,#888);font-size:11px">No logo</div>`;
-}
-function drawPayNumbers(){
-  const e = _payEdit;
-  const logoNow = e ? (_payLogo === undefined ? (e.logo || '') : _payLogo) || PAY_DEFAULT_LOGOS[e.kind === 'airtel' ? 'airtel' : 'mtn'] || '' : '';
-  const form = e ? `
-    <div class="panel-card">
-      <h3 style="margin:0 0 10px;font-size:15px">${e.id ? 'Edit payment number' : 'Add payment number'}</h3>
-      <div class="row">
-        <div><label>Network</label><select id="pcKind"><option value="mtn"${e.kind !== 'airtel' ? ' selected' : ''}>MTN Mobile Money</option><option value="airtel"${e.kind === 'airtel' ? ' selected' : ''}>Airtel Money</option></select></div>
-      </div>
-      <div class="row" style="margin-top:8px">
-        <div><label>Account name (as registered)</label><input id="pcAccName" maxlength="80" value="${esc(e.accountName || '')}" placeholder="Mary Nakato"></div>
-        <div><label>Account number</label><div style="display:flex;align-items:stretch;gap:6px"><span class="pc-dial" style="display:grid;place-items:center;padding:0 12px;border:1px solid var(--line);border-radius:10px;font-weight:700;font-size:14px">+256</span><input id="pcAccNo" type="tel" inputmode="numeric" maxlength="14" value="${esc(payNoLocal(e.accountNumber))}" placeholder="772123456" style="flex:1;min-width:0"></div></div>
-      </div>
-      <div class="banner-row" style="margin-top:10px">
-        ${payLogoBox(logoNow, 52)}
-        <div style="flex:1;min-width:0;font-size:12px">${(e.logo && _payLogo === undefined) || _payLogo ? 'Your logo is ready (background removed)' : '<span class="muted">Built-in ' + esc(e.kind === 'airtel' ? 'Airtel' : 'MTN') + ' logo (upload one to replace it)</span>'}</div>
-        ${e.logo || _payLogo ? '<button class="btn danger sm" id="pcLogoClear" type="button">Remove logo</button>' : ''}
-      </div>
-      <label class="btn block file-btn" style="margin-top:10px">Upload logo<input type="file" id="pcLogoFile" accept="image/*" hidden></label>
-      <p class="muted" style="margin:6px 0 0;font-size:12px">Upload the logo as it is. The system clears the background around it and crops it so it fits the round frame.</p>
-      <div class="row" style="margin-top:10px;align-items:end">
-        <div><label>Order (smaller first)</label><input id="pcOrder" type="number" min="0" max="999" value="${esc(e.order != null ? e.order : _payRows.length)}"></div>
-        <div><label style="display:flex;align-items:center;gap:8px;margin-top:22px"><input id="pcActive" type="checkbox" style="width:auto"${e.active === false ? '' : ' checked'}> Show to members</label></div>
-      </div>
-      <div class="row" style="margin-top:14px"><button class="btn block" id="pcSave" type="button">Save</button><button class="btn ghost block" id="pcCancel" type="button">Cancel</button></div>
-    </div>` : '';
-  $('content').innerHTML = `
-    <h2 class="sec">Payment numbers</h2>
-    <p class="muted" style="margin:0 0 12px">These are the MTN Mobile Money and Airtel Money numbers members pay into on the recharge page, with the name each is registered to. Each one appears as a row under &ldquo;Please choose payment&rdquo; with its logo. A member who taps <b>switch</b> goes back to this list. A member pays from their own phone, then pastes the payment SMS; it reaches the <b>Deposits</b> tab, where you approve (Force-credit) or leave it. Nothing is credited by itself.</p>
-    ${form}
-    ${e ? '' : '<button class="btn block" id="pcAdd" type="button" style="margin-bottom:14px">Add payment number</button>'}
-    <div class="panel-card">
-      ${_payRows.length ? _payRows.map(c => `
-        <div class="banner-row" data-pcid="${esc(c.id)}">
-          ${payLogoBox(c.shownLogo || c.logo, 44)}
-          <div style="flex:1;min-width:0;font-size:13px">
-            <b data-no-i18n>${esc(c.name)}</b> <span class="pill-tag ${c.active === false ? 't-bad' : 't-ok'}" style="font-size:10px">${c.active === false ? 'Hidden' : 'Showing'}</span>
-            <div class="muted" style="font-size:12px" data-no-i18n>${esc(c.accountName)} &middot; ${esc(c.accountNumber)}</div>
-          </div>
-          <button class="btn ghost sm" data-pc-edit="${esc(c.id)}" type="button">Edit</button>
-          <button class="btn danger sm" data-pc-del="${esc(c.id)}" type="button">Delete</button>
-        </div>`).join('') : '<p class="muted" style="margin:0">No payment numbers yet. Until you add an MTN or Airtel number, members cannot recharge.</p>'}
-    </div>`;
-  const kindSel = $('pcKind'); if (kindSel) kindSel.onchange = () => { keepPayForm(); drawPayNumbers(); };   // the built-in logo shown follows the network
-  const add = $('pcAdd'); if (add) add.onclick = () => { _payEdit = { active: true, kind: 'mtn' }; _payLogo = undefined; drawPayNumbers(); };
-  $('content').querySelectorAll('[data-pc-edit]').forEach(b => b.onclick = () => { _payEdit = _payRows.find(r => r.id === b.dataset.pcEdit) || null; _payLogo = undefined; drawPayNumbers(); });
-  $('content').querySelectorAll('[data-pc-del]').forEach(b => b.onclick = async () => {
-    const row = _payRows.find(r => r.id === b.dataset.pcDel); if (!row) return;
-    if (!window.confirm('Delete "' + row.name + '"? Members will no longer see it.')) return;
-    b.disabled = true;
-    const d = await api('/admin/pay-channels/delete', { id: row.id });
-    toast(d.status === 'success' ? 'Deleted' : (d.message || 'Could not delete'), d.status === 'success' ? 'ok' : 'err');
-    renderPayNumbers();
-  });
-  const cancel = $('pcCancel'); if (cancel) cancel.onclick = () => { _payEdit = null; _payLogo = undefined; drawPayNumbers(); };
-  const file = $('pcLogoFile');
-  if (file) file.addEventListener('change', async ev => {
-    const f = ev.target.files[0]; if (!f) return; ev.target.value = '';
-    keepPayForm();
-    try {
-      toast('Processing logo…', 'ok');
-      _payLogo = await fileToCutoutPng(f, 256);
-      toast('Logo ready (background removed)', 'ok');
-      drawPayNumbers();
-    } catch (err) { toast(err.message || 'Could not process the logo', 'err'); }
-  });
-  const clr = $('pcLogoClear'); if (clr) clr.onclick = () => { keepPayForm(); _payLogo = ''; drawPayNumbers(); };
-  const save = $('pcSave');
-  if (save) save.onclick = async () => {
-    keepPayForm();
-    const body = { id: _payEdit.id, kind: _payEdit.kind, accountName: _payEdit.accountName, accountNumber: _payEdit.accountNumber, order: _payEdit.order, active: _payEdit.active };
-    if (_payLogo !== undefined) body.logo = _payLogo;
-    save.disabled = true;
-    const d = await api('/admin/pay-channels/save', body);
-    toast(d.status === 'success' ? 'Saved' : (d.message || 'Could not save'), d.status === 'success' ? 'ok' : 'err');
-    if (d.status === 'success') renderPayNumbers(); else save.disabled = false;
-  };
-}
-// Copies what is typed in the form back into the entry being edited, so a redraw (after choosing a logo) keeps it.
-function keepPayForm(){
-  if (!_payEdit || !$('pcKind')) return;
-  _payEdit = Object.assign({}, _payEdit, {
-    kind: $('pcKind').value, accountName: $('pcAccName').value, accountNumber: $('pcAccNo').value,
-    order: $('pcOrder').value === '' ? undefined : Number($('pcOrder').value), active: $('pcActive').checked,
-  });
-}
 async function renderBanners(){
-  const [r, br, cir, bar, annr, ibk] = await Promise.all([
-    api('/admin/settings'), api('/admin/banner'), api('/admin/ship-images'), api('/admin/brand-assets'), api('/admin/announcement-image'), api('/admin/icon-backups')
+  const [r, br, cir, bar] = await Promise.all([
+    api('/admin/settings'), api('/admin/banner'), api('/admin/ship-images'), api('/admin/brand-assets')
   ]);
   if (staleTab('banners')) return;
   if (r.status!=='success'){ loadFailed(r,'the banners'); return; }   // never show default boxes: saving them would overwrite the real settings
   const s = r.settings||{};
   const v = (k,d)=> (s[k]!=null? s[k] : (d!=null?d:''));
-  _iconsGreenOn = s.iconsRedToGreen !== false;
-  const iconBackups = (ibk && ibk.status==='success' && Array.isArray(ibk.slots)) ? ibk.slots.filter(k=>k!=='appicon192') : [];   // the app icon's two renditions count as one picture
-  const bannerImage = br.image||'';
+    const bannerImage = br.image||'';
   const authHeroImage = cir.authhero||'';
+  const aboutPics = cir.about||{};
   const authLogoImage = cir.authlogo||'';
   const linkPreviewImage = cir.linkpreview||'';
   const homeSlide2Image = cir.banner2||'';
   const homeSlide3Image = cir.banner3||'';
-  const promoBannerImage = cir.promobanner||'';
   const logoImage = cir.logo||'';
   const profileLogoImage = cir.profilelogo||'';
-  const loaderBgImage = cir.loaderbg||'';
-  const teamBannerImage = cir.teambanner||'', myBannerImage = cir.mybanner||'', aboutBannerImage = cir.aboutbanner||'', aboutLogoImage = cir.aboutlogo||'';
-  const aboutHtmlRes = await api('/admin/about-html'); if (aboutHtmlRes.status!=='success'){ loadFailed(aboutHtmlRes,'the About page'); return; }   // an empty box here would blank the page on Save
-  const aboutHtmlText = aboutHtmlRes.html||'';
-  const announcementImage = (annr && annr.image) || '';
   const appIconImage = bar.appIcon||'';
   const appIconCustom = !!bar.appIconCustom;
   $('content').innerHTML = `
     <h2 class="sec">Brand logo</h2>
     <div class="panel-card">
-      <p class="muted" style="margin-top:0">The app's own logo picture (used as the Login circle logo when no circle logo is uploaded). Square, about 800&times;800. It is saved exactly as you upload it.</p>
+      <p class="muted" style="margin-top:0">The app's own logo picture (used as the Login logo when no Login logo is uploaded). Square, about 800&times;800. It is saved exactly as you upload it.</p>
       <div class="banner-row">
         ${logoImage?`<img class="img-thumb" src="${esc(logoImage)}" onerror="this.style.opacity=.3">`:'<div class="img-thumb" style="opacity:.25"></div>'}
         <div style="flex:1;min-width:0;font-size:12px">${logoImage?'Custom image':'<span class="muted">Not set</span>'}</div>
@@ -3358,13 +3027,6 @@ async function renderBanners(){
 
     <h2 class="sec">Icons &middot; background removed automatically</h2>
     <div class="panel-card">
-      <div class="switch-row" style="margin-top:0"><span><b>Turn red in uploaded icons to light green</b> <span class="muted">(On: the red in every icon and app icon you upload becomes light green, to match the app. Off: pictures are saved exactly as they are, for an icon that must stay red.)</span></span>
-        <label style="width:auto;margin:0"><input type="checkbox" id="iconRedGreen" ${_iconsGreenOn?'checked':''} style="width:auto"></label></div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 4px">
-        <button class="btn sm" id="iconsGreenNow">Turn red icons green now</button>
-        <button class="btn sm" id="iconsRestore" ${iconBackups.length?'':'disabled'}>Restore original red icons</button>
-      </div>
-      <p class="muted" id="iconsBackupNote" style="margin:0 0 6px;font-size:12px">${iconBackups.length?('Originals kept before they were turned green: '+iconBackups.length+'. Restore puts them back and switches the option above off.'):'No original red icons are kept (nothing has been turned green yet, or they were restored).'}</p>
       <p class="muted" style="margin-top:0">Upload a picture on any background. The panel takes the background away, trims the picture to its edges and saves it as a transparent PNG; the app then places it with no box around it. The pictures below move in the app exactly as in your screen recordings. Best results: the icon on a plain or softly shaded background, at least 256&times;256.</p>
       ${Object.keys(SHIP_ICON_LABELS).map(k=>`
       <div style="font-weight:700;margin:14px 0 6px">${esc(SHIP_ICON_LABELS[k])}</div>
@@ -3376,27 +3038,17 @@ async function renderBanners(){
       <label class="btn block file-btn" style="margin-top:10px">Upload ${esc(SHIP_ICON_LABELS[k].toLowerCase())}<input type="file" id="iconFile_${k}" accept="image/*" hidden></label>`).join('')}
     </div>
 
-    <h2 class="sec">Share page banner</h2>
+    <h2 class="sec">About us page &middot; full-page pictures</h2>
     <div class="panel-card">
-      <p class="muted" style="margin-top:0">The picture at the top of the Share tab (above Share URL). Wide, about 1200&times;600. Without one, Home slide 1 is used.</p>
+      <p class="muted" style="margin-top:0">Up to three tall pictures. The About us page shows them one under the other at full width, joined with no gap, so it scrolls as one long page. Each picture is saved exactly as you upload it: no background removal, no cropping, no trimming. Give all three the same width, and cut the long page where the pictures meet so the edges line up. PNG, JPG or WebP.</p>
+      ${ABOUT_SLOTS.map(([k,label])=>`
+      <div style="font-weight:700;margin:14px 0 6px">${esc(label)}</div>
       <div class="banner-row">
-        ${promoBannerImage?`<img class="img-thumb" src="${esc(promoBannerImage)}" onerror="this.style.opacity=.3">`:'<div class="img-thumb" style="opacity:.25"></div>'}
-        <div style="flex:1;min-width:0;font-size:12px;word-break:break-all">${promoBannerImage?'Custom image':'<span class="muted">Not set &mdash; uses Home slide 1</span>'}</div>
-        ${promoBannerImage?`<button class="btn danger sm" id="promoBannerClear">Remove</button>`:''}
+        ${aboutPics[k]?`<img class="img-thumb" style="width:64px;height:96px;object-fit:contain;background:#f1f3f5" src="${esc(aboutPics[k])}" onerror="this.style.opacity=.3">`:'<div class="img-thumb" style="opacity:.25;width:64px;height:96px"></div>'}
+        <div style="flex:1;min-width:0;font-size:12px">${aboutPics[k]?'Picture saved':'<span class="muted">Not set</span>'}</div>
+        ${aboutPics[k]?`<button class="btn danger sm" id="aboutClear_${k}">Remove</button>`:''}
       </div>
-      <label class="btn block file-btn" style="margin-top:10px">Upload image<input type="file" id="promoBannerFile" accept="image/*" hidden></label>
-    </div>
-
-    <h2 class="sec">Welcome announcement</h2>
-    <div class="panel-card">
-      <p class="muted" style="margin-top:0">The picture members see when they open the app, with a Join Channel button under it (the Telegram group link, set under Support). Without a picture, no dialog is shown.</p>
-      <p class="muted" style="margin:14px 0 6px">The picture: tall portrait or wide banner.</p>
-      <div class="banner-row">
-        ${announcementImage?`<img class="img-thumb" src="${esc(announcementImage)}" onerror="this.style.opacity=.3">`:'<div class="img-thumb" style="opacity:.25"></div>'}
-        <div style="flex:1;min-width:0;font-size:12px;word-break:break-all">${announcementImage?'Custom image':'<span class="muted">Not set</span>'}</div>
-        ${announcementImage?`<button class="btn danger sm" id="annImageClear">Remove</button>`:''}
-      </div>
-      <label class="btn block file-btn" style="margin-top:10px">Upload image<input type="file" id="annImageFile" accept="image/*" hidden></label>
+      <label class="btn block file-btn" style="margin-top:10px">Upload ${esc(label.toLowerCase())}<input type="file" id="aboutFile_${k}" accept="image/png,image/jpeg,image/webp" hidden></label>`).join('')}
     </div>
 
     <h2 class="sec">Profile logo</h2>
@@ -3408,66 +3060,6 @@ async function renderBanners(){
         ${profileLogoImage?`<button class="btn danger sm" id="profileLogoClear">Remove</button>`:''}
       </div>
       <label class="btn block file-btn" style="margin-top:10px">Upload image<input type="file" id="profileLogoFile" accept="image/*" hidden></label>
-    </div>
-
-    <h2 class="sec">Myteam page banner</h2>
-    <div class="panel-card">
-      <p class="muted" style="margin-top:0">The picture at the top of the Myteam tab, behind the Team Count and Total Commission card. About 1000&times;560.</p>
-      <div class="banner-row">
-        ${teamBannerImage?`<img class="img-thumb" src="${esc(teamBannerImage)}" onerror="this.style.opacity=.3">`:'<div class="img-thumb" style="opacity:.25"></div>'}
-        <div style="flex:1;min-width:0;font-size:12px;word-break:break-all">${teamBannerImage?'Custom image':'<span class="muted">Not set</span>'}</div>
-        ${teamBannerImage?`<button class="btn danger sm" id="teamBannerClear">Remove</button>`:''}
-      </div>
-      <label class="btn block file-btn" style="margin-top:10px">Upload image<input type="file" id="teamBannerFile" accept="image/*" hidden></label>
-    </div>
-
-    <h2 class="sec">My page banner</h2>
-    <div class="panel-card">
-      <p class="muted" style="margin-top:0">The picture behind the phone number and the Balance card on the My tab. About 1000&times;560. The two numbers below fade and blur it.</p>
-      <div class="banner-row">
-        ${myBannerImage?`<img class="img-thumb" src="${esc(myBannerImage)}" onerror="this.style.opacity=.3">`:'<div class="img-thumb" style="opacity:.25"></div>'}
-        <div style="flex:1;min-width:0;font-size:12px;word-break:break-all">${myBannerImage?'Custom image':'<span class="muted">Not set</span>'}</div>
-        ${myBannerImage?`<button class="btn danger sm" id="myBannerClear">Remove</button>`:''}
-      </div>
-      <label class="btn block file-btn" style="margin-top:10px">Upload image<input type="file" id="myBannerFile" accept="image/*" hidden></label>
-      <div class="row" style="margin-top:10px">
-        <div><label>Opacity (0&ndash;100%)</label><input id="myBannerOp" type="number" min="0" max="100" value="${esc(v('myBannerOpacity',100))}"></div>
-        <div><label>Blur (0&ndash;40 px)</label><input id="myBannerBlur" type="number" min="0" max="40" value="${esc(v('myBannerBlur',0))}"></div>
-      </div>
-      <button class="btn block" id="saveMyBanner" style="margin-top:14px">Save My page banner look</button>
-    </div>
-
-    <h2 class="sec">About page</h2>
-    <div class="panel-card">
-      <p class="muted" style="margin-top:0">Banner at the top and the round picture over its bottom edge. Everything under them is the HTML you paste below (scripts and frames are removed when it is saved).</p>
-      <div style="font-weight:700;margin:6px 0">Banner</div>
-      <div class="banner-row">
-        ${aboutBannerImage?`<img class="img-thumb" src="${esc(aboutBannerImage)}" onerror="this.style.opacity=.3">`:'<div class="img-thumb" style="opacity:.25"></div>'}
-        <div style="flex:1;min-width:0;font-size:12px;word-break:break-all">${aboutBannerImage?'Custom image':'<span class="muted">Not set</span>'}</div>
-        ${aboutBannerImage?`<button class="btn danger sm" id="aboutBannerClear">Remove</button>`:''}
-      </div>
-      <label class="btn block file-btn" style="margin-top:10px">Upload image<input type="file" id="aboutBannerFile" accept="image/*" hidden></label>
-      <div style="font-weight:700;margin:14px 0 6px">Round picture</div>
-      <div class="banner-row">
-        ${aboutLogoImage?`<img class="img-thumb" src="${esc(aboutLogoImage)}" onerror="this.style.opacity=.3">`:'<div class="img-thumb" style="opacity:.25"></div>'}
-        <div style="flex:1;min-width:0;font-size:12px;word-break:break-all">${aboutLogoImage?'Custom image':'<span class="muted">Not set</span>'}</div>
-        ${aboutLogoImage?`<button class="btn danger sm" id="aboutLogoClear">Remove</button>`:''}
-      </div>
-      <label class="btn block file-btn" style="margin-top:10px">Upload image<input type="file" id="aboutLogoFile" accept="image/*" hidden></label>
-      <label style="margin-top:14px">Page content (HTML)</label>
-      <textarea id="aboutHtmlInput" rows="12" style="width:100%;font-family:monospace;font-size:12px" placeholder="&lt;div&gt;...&lt;/div&gt;">${esc(aboutHtmlText)}</textarea>
-      <button class="btn block" id="saveAboutHtml" style="margin-top:10px">Save About page content</button>
-    </div>
-
-    <h2 class="sec">Loading screen box picture</h2>
-    <div class="panel-card">
-      <p class="muted" style="margin-top:0">The square picture in the middle of the green start-up screen, above the app name and the loading bar. The app rounds its corners by itself. Square, about 600&times;600. Without one, the box is left empty.</p>
-      <div class="banner-row">
-        ${loaderBgImage?`<img class="img-thumb" src="${esc(loaderBgImage)}" onerror="this.style.opacity=.3">`:'<div class="img-thumb" style="opacity:.25"></div>'}
-        <div style="flex:1;min-width:0;font-size:12px;word-break:break-all">${loaderBgImage?'Custom image':'<span class="muted">Not set</span>'}</div>
-        ${loaderBgImage?`<button class="btn danger sm" id="loaderBgClear">Remove</button>`:''}
-      </div>
-      <label class="btn block file-btn" style="margin-top:10px">Upload image<input type="file" id="loaderBgFile" accept="image/*" hidden></label>
     </div>
 
     <h2 class="sec">Link preview (Telegram)</h2>
@@ -3486,15 +3078,15 @@ async function renderBanners(){
       <label class="btn block file-btn" style="margin-top:10px">Upload wide picture (about 1200&times;630)<input type="file" id="linkPreviewFile" accept="image/*" hidden></label>
     </div>
 
-    <h2 class="sec">Login &amp; Sign Up circle logo</h2>
+    <h2 class="sec">Login &amp; Sign Up logo</h2>
     <div class="panel-card">
-      <p class="muted" style="margin-top:0">The round picture with the yellow ring above the Log In and Sign Up forms. Square, about 400&times;400 (it is cropped to a circle). Without one, the app logo is used.</p>
+      <p class="muted" style="margin-top:0">The square logo frame above the Log In and Sign Up forms. Square, about 400&times;400. Without one, the Brand logo is used.</p>
       <div class="banner-row">
-        ${authLogoImage?`<img class="img-thumb" src="${esc(authLogoImage)}" style="border-radius:50%;aspect-ratio:1;object-fit:cover" onerror="this.style.opacity=.3">`:'<div class="img-thumb" style="opacity:.25;border-radius:50%;aspect-ratio:1"></div>'}
-        <div style="flex:1;min-width:0;font-size:12px;word-break:break-all">${authLogoImage?'Custom image':'<span class="muted">App logo</span>'}</div>
+        ${authLogoImage?`<img class="img-thumb" src="${esc(authLogoImage)}" style="border-radius:10px;aspect-ratio:1;object-fit:cover" onerror="this.style.opacity=.3">`:'<div class="img-thumb" style="opacity:.25;border-radius:10px;aspect-ratio:1"></div>'}
+        <div style="flex:1;min-width:0;font-size:12px;word-break:break-all">${authLogoImage?'Custom image':'<span class="muted">Brand logo</span>'}</div>
         ${authLogoImage?`<button class="btn danger sm" id="authLogoClear">Remove</button>`:''}
       </div>
-      <label class="btn block file-btn" style="margin-top:10px">Upload circle logo<input type="file" id="authLogoFile" accept="image/*" hidden></label>
+      <label class="btn block file-btn" style="margin-top:10px">Upload logo<input type="file" id="authLogoFile" accept="image/*" hidden></label>
     </div>
 
     <h2 class="sec">Login &amp; Sign Up banner</h2>
@@ -3517,12 +3109,11 @@ async function renderBanners(){
         ${appIconCustom?`<button class="btn danger sm" id="appIconClear">Remove</button>`:''}
       </div>
       <label class="btn block file-btn" style="margin-top:10px">Upload icon<input type="file" id="appIconFile" accept="image/*" hidden></label>
-      <p class="muted" style="margin:10px 0 0;font-size:12px">Phones that already installed the app keep the old icon until reinstalled. Red in the icon becomes light green while &ldquo;Turn red in uploaded icons to light green&rdquo; (Icons box above) is on.</p>
+      <p class="muted" style="margin:10px 0 0;font-size:12px">Phones that already installed the app keep the old icon until reinstalled.</p>
     </div>
 
   `;
   wireBannerHandlers();
-  autoIconMigration();
 }
 function wireBannerHandlers(){
   $('homeBannerFile').addEventListener('change', async e=>{
@@ -3586,39 +3177,11 @@ function wireBannerHandlers(){
     await withTabBusy((async()=>{
       try {
         toast('Uploading…','ok');
-        const [png512, png192] = await Promise.all([fileToSquarePng(f,512,_iconsGreenOn), fileToSquarePng(f,192,_iconsGreenOn)]);
+        const [png512, png192] = await Promise.all([fileToSquarePng(f,512), fileToSquarePng(f,192)]);
         const d = await api('/admin/app-icon/set', { png512, png192 });
         toast(d.status==='success'?'App icon saved — new installs will use it':(d.message||'Failed'), d.status==='success'?'ok':'err');
         if (d.status==='success') renderBanners();
       } catch(err){ toast(err.message||'Could not read that image','err'); }
-    })());
-  });
-  // The switch for new uploads, and the two buttons for the pictures already stored.
-  const iconRedGreen = $('iconRedGreen');
-  if (iconRedGreen) iconRedGreen.addEventListener('change', async ()=>{
-    const on = iconRedGreen.checked;
-    const d = await api('/admin/settings/update', { settings: { iconsRedToGreen: on } });
-    if (d.status==='success'){ _iconsGreenOn = on; toast(on?'Red in new icons will turn light green':'New icons are saved exactly as uploaded','ok'); }
-    else { iconRedGreen.checked = !on; toast(d.message||'Failed','err'); }
-  });
-  const iconsGreenNow = $('iconsGreenNow');
-  if (iconsGreenNow) iconsGreenNow.addEventListener('click', async ()=>{
-    await withTabBusy((async()=>{
-      toast('Turning red icons green…','ok');
-      const r = await migrateIconsGreen(true);
-      if (!r) return toast('Already running, wait a moment','err');
-      if (r.failed) toast('Some icons could not be changed. '+(r.error||''),'err');
-      else toast(r.changed?('Icons turned light green ('+r.changed+' changed)'):'No red was found in the stored icons', 'ok');
-      renderBanners();
-    })());
-  });
-  const iconsRestore = $('iconsRestore');
-  if (iconsRestore) iconsRestore.addEventListener('click', async ()=>{
-    if (!confirm('Put the original red icons back? The switch "Turn red in uploaded icons to light green" is switched off too.')) return;
-    await withTabBusy((async()=>{
-      const d = await api('/admin/icon-backup/restore', {});
-      toast(d.status==='success'?('Original red icons restored ('+(d.restored||0)+')'):(d.message||'Failed'), d.status==='success'?'ok':'err');
-      if (d.status==='success'){ _iconsGreenOn = false; renderBanners(); }
     })());
   });
   const appIconClear = $('appIconClear');
@@ -3630,7 +3193,6 @@ function wireBannerHandlers(){
     })());
   });
   wireShipImageSlot('authhero', 'authHeroFile', 'authHeroClear', 'Banner saved, live on Log In and Sign Up', 'Banner removed');
-  wireShipImageSlot('authlogo', 'authLogoFile', 'authLogoClear', 'Circle logo saved, live on Log In and Sign Up', 'Circle logo removed');
   wireShipImageSlot('linkpreview', 'linkPreviewFile', 'linkPreviewClear', 'Link preview picture saved', 'Link preview picture removed');
   // Icons: the picture is cut out and cropped in this browser, then saved as a PNG through the same endpoint as the other pictures.
   Object.keys(SHIP_ICON_LABELS).forEach(k=>{
@@ -3640,7 +3202,7 @@ function wireBannerHandlers(){
       await withTabBusy((async()=>{
         try{
           toast('Removing the background…','ok');
-          const image=await fileToCutoutPng(f, 640, _iconsGreenOn);
+          const image=await fileToCutoutPng(f, 640);
           const d=await api('/admin/ship-image/set',{ slot:k, image });
           toast(d.status==='success'?(SHIP_ICON_LABELS[k]+' saved'):(d.message||'Failed'), d.status==='success'?'ok':'err');
           if(d.status==='success') renderBanners();
@@ -3663,47 +3225,30 @@ function wireBannerHandlers(){
   });
   wireShipImageSlot('banner2', 'homeSlide2File', 'homeSlide2Clear', 'Slide 2 saved, live on Home', 'Slide 2 removed');
   wireShipImageSlot('banner3', 'homeSlide3File', 'homeSlide3Clear', 'Slide 3 saved, live on Home', 'Slide 3 removed');
-  wireShipImageSlot('promobanner', 'promoBannerFile', 'promoBannerClear', 'Share banner saved', 'Share banner removed');
-  const annImageFile = $('annImageFile');
-  if (annImageFile) annImageFile.addEventListener('change', async e=>{
-    const f=e.target.files[0]; if(!f) return;
-    await withTabBusy((async()=>{
-      try {
-        toast('Uploading…','ok');
-        const image = await fileToDataUrl(f, 1600, 0.85);
-        const d = await api('/admin/announcement-image/set', { image });
-        toast(d.status==='success'?'Announcement picture saved, live for every member':(d.message||'Failed'), d.status==='success'?'ok':'err');
-        if (d.status==='success') renderBanners();
-      } catch(err){ toast(err.message||'Could not read image','err'); }
-    })());
+  ABOUT_SLOTS.forEach(([k,label])=>{
+    const file=$('aboutFile_'+k);
+    if(file) file.addEventListener('change', async e=>{
+      const f=e.target.files[0]; if(!f) return;
+      await withTabBusy((async()=>{
+        try{
+          toast('Uploading…','ok');
+          const image=await fileToPagePicture(f);
+          const d=await api('/admin/ship-image/set',{ slot:k, image });
+          toast(d.status==='success'?(label+' saved, live on About us'):(d.message||'Failed'), d.status==='success'?'ok':'err');
+          if(d.status==='success') renderBanners();
+        }catch(err){ toast(err.message||'Could not read image','err'); }
+      })());
+    });
+    const clear=$('aboutClear_'+k);
+    if(clear) clear.addEventListener('click', async()=>{
+      await withTabBusy((async()=>{
+        const d=await api('/admin/ship-image/clear',{ slot:k });
+        toast(d.status==='success'?(label+' removed'):(d.message||'Failed'), d.status==='success'?'ok':'err');
+        if(d.status==='success') renderBanners();
+      })());
+    });
   });
-  const annImageClear = $('annImageClear');
-  if (annImageClear) annImageClear.addEventListener('click', async()=>{
-    await withTabBusy((async()=>{
-      const d = await api('/admin/announcement-image/clear', {});
-      toast(d.status==='success'?'Announcement picture removed':(d.message||'Failed'), d.status==='success'?'ok':'err');
-      if (d.status==='success') renderBanners();
-    })());
-  });
-  wireShipImageSlot('teambanner', 'teamBannerFile', 'teamBannerClear', 'Myteam banner saved', 'Myteam banner removed');
-  wireShipImageSlot('mybanner', 'myBannerFile', 'myBannerClear', 'My page banner saved', 'My page banner removed');
-  wireShipImageSlot('aboutbanner', 'aboutBannerFile', 'aboutBannerClear', 'About banner saved', 'About banner removed');
-  wireShipImageSlot('aboutlogo', 'aboutLogoFile', 'aboutLogoClear', 'About round picture saved', 'About round picture removed');
-  const saveMyBanner = $('saveMyBanner');
-  if (saveMyBanner) saveMyBanner.addEventListener('click', async()=>{
-    const op = +$('myBannerOp').value, bl = +$('myBannerBlur').value;
-    if (!Number.isFinite(op) || op<0 || op>100) return toast('Opacity must be between 0 and 100','err');
-    if (!Number.isFinite(bl) || bl<0 || bl>40) return toast('Blur must be between 0 and 40','err');
-    const d = await api('/admin/settings/update', { settings:{ myBannerOpacity:op, myBannerBlur:bl } });
-    toast(d.status==='success'?'My page banner look saved':(d.message||'Failed'), d.status==='success'?'ok':'err');
-  });
-  const saveAboutHtml = $('saveAboutHtml');
-  if (saveAboutHtml) saveAboutHtml.addEventListener('click', async()=>{
-    const d = await api('/admin/about-html/set', { html: $('aboutHtmlInput').value });
-    toast(d.status==='success'?'About page content saved':(d.message||'Failed'), d.status==='success'?'ok':'err');
-    if (d.status==='success') $('aboutHtmlInput').value = d.html;
-  });
-  wireShipImageSlot('loaderbg', 'loaderBgFile', 'loaderBgClear', 'Loading screen picture saved', 'Loading screen picture removed');
+  wireShipImageSlot('authlogo', 'authLogoFile', 'authLogoClear', 'Logo saved, live on Log In and Sign Up', 'Logo removed');
   wireShipImageSlot('profilelogo', 'profileLogoFile', 'profileLogoClear', 'Profile logo saved, live for every member', 'Profile logo removed');
   wireShipImageSlot('logo', 'brandLogoFile', 'brandLogoClear', 'Brand logo saved', 'Brand logo removed');
 }
@@ -3794,13 +3339,14 @@ async function renderSettings(){
         <div><label>Bank withdrawals</label><select id="sBpBanks"><option value="true"${s.bankpayBanksOn===false?'':' selected'}>On (29 Uganda banks)</option><option value="false"${s.bankpayBanksOn===false?' selected':''}>Off (MTN / Airtel only)</option></select></div>
       </div>
     </div>
-    <h2 class="sec">USDT (TRC20) recharge</h2>
+    <h2 class="sec">USDT recharge (TRC20 and BEP20)</h2>
     <div class="panel-card">
-      <p class="muted" style="margin:0 0 8px;font-size:12px">A second way to recharge. The member sends USDT to your wallet and gives the app the transaction hash. With a TronGrid key on the server (<code>TRONGRID_API_KEY</code>) the blockchain confirms each payment by itself; without it every claim waits for your Approve (Force-credit) or Reject in Deposits. It appears in the app only when it is on, the wallet is a real TRON address and the rate is above 0.</p>
+      <p class="muted" style="margin:0 0 8px;font-size:12px">A second way to recharge. The member sends USDT to your wallet and gives the app the transaction hash. Fill in one wallet or both: the member app shows a TRC20 / BEP20 chooser when both are saved. TRC20 (TRON): with a TronGrid key on the server (<code>TRONGRID_API_KEY</code>) the blockchain confirms each payment by itself; without it every claim waits for your Approve (Force-credit) or Reject in Deposits. BEP20 (BNB Smart Chain): confirmed by itself after 12 blocks, no key needed (an optional <code>BSC_RPC_URL</code> on the server uses your own node). It appears in the app only when it is on, at least one wallet is a real address and the rate is above 0.</p>
       <div class="row">
         <div><label>USDT recharge</label><select id="sUsdtOn"><option value="false"${s.usdtEnabled===true?'':' selected'}>Off</option><option value="true"${s.usdtEnabled===true?' selected':''}>On</option></select></div>
         <div><label>Android download link (optional: shows a Download button on the member's Download page)</label><input id="sAppUrl" value="${esc(v('appDownloadUrl',''))}" placeholder="https://..." autocomplete="off"></div>
-        <div><label>Your receiving wallet (TRON, starts with T)</label><input id="sUsdtWallet" value="${esc(v('usdtWalletAddress',''))}" placeholder="T..." autocomplete="off"></div>
+        <div><label>Your receiving wallet, TRC20 (TRON, starts with T)</label><input id="sUsdtWallet" value="${esc(v('usdtWalletAddress',''))}" placeholder="T..." autocomplete="off"></div>
+        <div><label>Your receiving wallet, BEP20 (BNB Smart Chain, starts with 0x)</label><input id="sUsdtWalletBep" value="${esc(v('usdtWalletAddressBep20',''))}" placeholder="0x..." autocomplete="off"></div>
         <div><label>Rate: money for 1 USDT</label><input id="sUsdtRate" type="number" step="any" value="${v('usdtRate',0)}"></div>
       </div>
     </div>
@@ -3826,8 +3372,6 @@ async function renderSettings(){
       </div>
       <div class="switch-row" style="margin-top:8px"><span><b>Require a plan before withdrawing</b> <span class="muted">(blocks bonus-only withdrawals)</span></span>
         <label style="width:auto;margin:0"><input type="checkbox" id="sReqInvest" ${s.requireInvestToWithdraw!==false?'checked':''} style="width:auto"></label></div>
-      <div class="switch-row" style="margin-top:8px"><span><b>Require Google Authenticator to withdraw</b> <span class="muted">(On: a member must set it up first, then every withdrawal asks for the Trade Password and a 6-digit code. Off: the Google Authenticator page disappears from the app and nobody is asked for a code; what members already set up is kept)</span></span>
-        <label style="width:auto;margin:0"><input type="checkbox" id="sReqTwofa" ${s.requireTwofaToWithdraw!==false?'checked':''} style="width:auto"></label></div>
       <!-- Owner: "one withdrawal time should be SETTABLE IN ADMIN, such that
            when one tries to withdrawal he sees, that withdrawals start from
            this time to this time, nothing much ie 6pm to 5pm." -->
@@ -3849,20 +3393,6 @@ async function renderSettings(){
       <button class="btn block" id="saveRates">Save rates</button>
     </div>
 
-    <h2 class="sec">Payments</h2>
-    <div class="panel-card">
-      <h2 class="sec" style="margin:16px 0 4px">Share message</h2>
-      <p class="muted" style="margin:0 0 8px">The words that go with the invite link when a member taps WhatsApp or Telegram on the Share page. Write {app} where the app's name should appear. The link is added after your words.</p>
-      <input id="shareMsgInput" maxlength="200" value="${esc(v('shareMessage','Join me on {app}'))}" placeholder="Join me on {app}">
-      <h2 class="sec" style="margin:16px 0 4px">Gift Code page hint</h2>
-      <p class="muted" style="margin:0 0 8px">The grey words inside the code box on the Gift Code page.</p>
-      <input id="giftHintInput" maxlength="40" value="${esc(v('giftCodeHint','Enter gift code (T-XXXX)'))}" placeholder="Enter gift code (T-XXXX)">
-      <h2 class="sec" style="margin:16px 0 4px">Download App claim</h2>
-      <p class="muted" style="margin:0 0 8px">The amount the Claim button on the Download App page pays, once per member. 0 hides the button.</p>
-      <input id="appClaimInput" type="number" min="0" step="1" value="${esc(v('appClaimAmount',0))}" placeholder="0">
-      <button class="btn block" id="saveDepMethod" style="margin-top:10px">Save</button>
-    </div>
-
     <h2 class="sec">Support contacts</h2>
     <div class="panel-card">
       <label>Telegram group</label><input id="spTgGroup" value="${esc(v('telegramGroup',''))}" placeholder="https://t.me/yourgroup">
@@ -3871,25 +3401,12 @@ async function renderSettings(){
       <button class="btn block" id="saveSupport">Save support contacts</button>
     </div>
 
-    <h2 class="sec">Reward tiers</h2>
-    <div class="panel-card" id="taskCard">
-      <p class="muted" style="margin-top:0">The Reward tab on Myteam. A member's team total (everything levels 1 to 3 have bought) decides which tiers are reached. Each reached tier can be claimed ONCE per member, for good: its button then reads Claimed and never comes back. Changing the numbers of a tier never lets a member claim it again.</p>
-      <div id="taskEditor" class="muted">Loading...</div>
-      <button class="btn block" id="saveTasks" style="margin-top:12px" disabled>Save reward tiers</button>
-    </div>
-
     <h2 class="sec">App name</h2>
     <div class="panel-card">
       <p class="muted" style="margin-top:0">Renames the app everywhere inside it &mdash; the browser tab and the app name. Up to 24 characters.</p>
       <label>App name</label><input id="brandNameInput" maxlength="24" value="${esc(v('brandName','Ship'))}" placeholder="Ship">
       <button class="btn block" id="saveBrandName" style="margin-top:6px">Save app name</button>
     </div>`;
-  $('saveDepMethod').addEventListener('click', async()=>{
-    const d = await api('/admin/settings/update', { settings: {
-      giftCodeHint: $('giftHintInput').value, shareMessage: $('shareMsgInput').value, appClaimAmount: Math.max(0, Math.round(+$('appClaimInput').value || 0)),
-    } });
-    toast(d.status==='success' ? 'Saved.' : (d.message||'Failed'), d.status==='success'?'ok':'err');
-  });
   // Says plainly, from the two times typed above, whether withdrawing is open at this moment (the country's own clock, the same one the server uses).
   function refreshWitNow(){
     const el=$('witNow'); if(!el) return;
@@ -3916,13 +3433,13 @@ async function renderSettings(){
       if($(id) && $(id).value.trim()===''){ toast(label+' cannot be blank. Type a number (0 is allowed).','err'); $(id).focus(); return; }
     }
     const upd = {
-      depositChips:$('sChips').value, usdtEnabled:$('sUsdtOn').value==='true', usdtWalletAddress:$('sUsdtWallet').value.trim(), appDownloadUrl:$('sAppUrl').value.trim(), usdtRate:+$('sUsdtRate').value||0, ...wheelCollect(), withdrawMethod:$('sWitMethod').value, bankpayPayoutEmail:$('sBpEmail').value.trim(), bankpayBankcode:$('sBpCode').value.trim()||'bank', bankpayBanksOn:$('sBpBanks').value==='true',
+      depositChips:$('sChips').value, usdtEnabled:$('sUsdtOn').value==='true', usdtWalletAddress:$('sUsdtWallet').value.trim(), usdtWalletAddressBep20:$('sUsdtWalletBep').value.trim(), appDownloadUrl:$('sAppUrl').value.trim(), usdtRate:+$('sUsdtRate').value||0, ...wheelCollect(), withdrawMethod:$('sWitMethod').value, bankpayPayoutEmail:$('sBpEmail').value.trim(), bankpayBankcode:$('sBpCode').value.trim()||'bank', bankpayBanksOn:$('sBpBanks').value==='true',
       minDeposit:+$('sMinDep').value, minWithdraw:+$('sMinWit').value, welcomeBonus:+$('sWelcome').value,
       withdrawFeePct:+$('sFee').value,
       commL1:+$('sC1').value, commL2:+$('sC2').value, commL3:+$('sC3').value,
       maxWithdrawalsPerDay:+$('sMaxWitDay').value,
       referencePrefix:$('sRefPrefix').value.trim(),
-      requireInvestToWithdraw:$('sReqInvest').checked, requireTwofaToWithdraw:$('sReqTwofa').checked,
+      requireInvestToWithdraw:$('sReqInvest').checked,
       withdrawWindowEnabled:$('sWitWindow').checked, withdrawOpenFrom:$('sWitFrom').value, withdrawOpenTo:$('sWitTo').value,
       // Sent as raw text; the server splits, validates and de-duplicates it,
       // and rejects the whole save naming the bad line rather than silently
@@ -3935,38 +3452,6 @@ async function renderSettings(){
   $('saveSupport').addEventListener('click', async()=>{
     const upd = { supportTelegram:$('spTg').value.trim(), telegramGroup:$('spTgGroup').value.trim(), telegramChannel:$('spTgChannel').value.trim() };
     const d=await api('/admin/settings/update', { settings: upd }); toast(d.status==='success'?'Support saved':(d.message||'Failed'), d.status==='success'?'ok':'err');
-  });
-  // ── Reward tiers editor: one table of team total / one-time reward, each row keeps its id so edits never re-pay a claimed tier ──
-  const taskRowHtml=(r)=>`<div class="task-row" data-id="${esc(r.id||'')}" style="display:flex;gap:8px;align-items:center;margin-bottom:6px">
-      <input type="number" min="1" step="1" class="tk-target" value="${r.target||''}" placeholder="Team total" style="flex:1;margin:0">
-      <input type="number" min="1" step="1" class="tk-reward" value="${r.reward||''}" placeholder="Reward" style="flex:1;margin:0">
-      <button class="btn sm danger tk-del" type="button" aria-label="Remove" style="flex:0 0 auto">&times;</button></div>`;
-  const taskTableHtml=(rows)=>`<div class="task-table" style="margin-bottom:16px">
-      <div style="display:flex;gap:8px;margin-bottom:4px"><span class="muted" style="flex:1;font-size:11.5px">Team total (${adminCur()})</span><span class="muted" style="flex:1;font-size:11.5px">Reward (${adminCur()})</span><span style="width:44px"></span></div>
-      <div class="task-rows">${rows.map(taskRowHtml).join('')}</div>
-      <button class="btn sm ghost tk-add" type="button">+ Add tier</button></div>`;
-  const wireTaskTable=(box)=>{
-    box.querySelectorAll('.tk-del').forEach(b=>b.onclick=()=>b.closest('.task-row').remove());
-    box.querySelector('.tk-add').onclick=()=>{ const w=document.createElement('div'); w.innerHTML=taskRowHtml({}); const row=w.firstElementChild; box.querySelector('.task-rows').appendChild(row); row.querySelector('.tk-del').onclick=()=>row.remove(); row.querySelector('.tk-target').focus(); };
-  };
-  const readTaskTable=()=>[...document.querySelectorAll('.task-table .task-row')]
-    .map(r=>({ id:r.dataset.id||'', target:r.querySelector('.tk-target').value.trim(), reward:r.querySelector('.tk-reward').value.trim() }))
-    .filter(r=>r.target!==''||r.reward!=='')
-    .map(r=>({ id:r.id, target:Number(r.target), reward:Number(r.reward) }));
-  api('/admin/salary').then(d=>{
-    const box=$('taskEditor'); if(!box) return;
-    if(d.status!=='success'){ box.textContent=d.message||'Could not load the reward tiers'; return; }
-    box.classList.remove('muted');
-    box.innerHTML=taskTableHtml(d.tiers||[]);
-    box.querySelectorAll('.task-table').forEach(wireTaskTable);
-    $('saveTasks').disabled=false;
-  });
-  $('saveTasks').addEventListener('click', async()=>{
-    const b=$('saveTasks'); if(b.disabled) return; b.disabled=true;
-    const d=await api('/admin/salary/save',{ tiers:readTaskTable() });
-    b.disabled=false;
-    toast(d.status==='success'?'Reward tiers saved':(d.message||'Failed'), d.status==='success'?'ok':'err');
-    if(d.status==='success'){ const box=$('taskEditor'); box.innerHTML=taskTableHtml(d.tiers); box.querySelectorAll('.task-table').forEach(wireTaskTable); }
   });
   $('saveBrandName').addEventListener('click', async()=>{
     const name = $('brandNameInput').value.trim();

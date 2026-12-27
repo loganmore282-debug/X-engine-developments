@@ -5,10 +5,10 @@
 // To make a new wording editable: add a row here, and read it in the app with T('key'). Nothing else is needed.
 const TEXTS = [
   // ── Login and Create an account banners ──
-  { key: 'authLoginTitle', group: 'Login page banner', label: 'Banner big words', def: 'Smart investing, every day' },
-  { key: 'authLoginText', group: 'Login page banner', label: 'Banner small words', def: 'Grow your money with {app}' },
-  { key: 'authRegTitle', group: 'Create an account banner', label: 'Banner big words', def: 'Join {app} today' },
-  { key: 'authRegText', group: 'Create an account banner', label: 'Banner small words', def: 'Create your account and start earning' },
+  { key: 'authLoginTitle', group: 'Login page banner', label: 'Banner big words', def: 'Smart investing for' },
+  { key: 'authLoginText', group: 'Login page banner', label: 'Banner small words', def: 'smarter living' },
+  { key: 'authRegTitle', group: 'Create an account banner', label: 'Banner big words', def: 'Join us and earn money together!' },
+  { key: 'authRegText', group: 'Create an account banner', label: 'Banner small words', def: '' },
   // ── Home ──
   { key: 'homeListTitle', group: 'Home', label: 'Product list heading', def: 'Investment list' },
   { key: 'homeNote', group: 'Home', label: 'Red note beside the heading', def: 'income is paid to your balance' },
@@ -39,7 +39,7 @@ const TEXTS = [
   { key: 'payoutNote', group: 'Withdraw page', label: 'Note under the account form', def: 'Please carefully check your withdrawal account details.' },
   // ── USDT recharge ──
   { key: 'usdtRules', group: 'USDT recharge page', label: 'USDT instructions (one line per point)', rows: 6,
-    def: 'Send only USDT on the TRON (TRC20) network. Any other coin or network cannot be recovered.\nSend exactly the amount shown, to the last digit. A different amount cannot be matched to you.\nYour request is valid for 1 hour. After you send, paste the transaction hash (TXID) and tap Submit.\nIf it is not credited within 15 minutes, contact customer support with your TXID.' },
+    def: 'Send only USDT, on the network you chose above (TRON TRC20 or BNB Smart Chain BEP20). Any other coin or network cannot be recovered.\nSend exactly the amount shown, to the last digit. A different amount cannot be matched to you.\nYour request is valid for 1 hour. After you send, paste the transaction hash (TXID) and tap Submit.\nIf it is not credited within 15 minutes, contact customer support with your TXID.' },
   // ── Lucky wheel ──
   { key: 'wheelRules', group: 'Lucky wheel page', label: 'Event rules (one line per point; change them if you switch other ways to earn a spin on in Settings)', rows: 5,
     def: 'Get 1 spin on your first package purchase.\nFor each friend you invite who makes a recharge, you get one draw chance.' },

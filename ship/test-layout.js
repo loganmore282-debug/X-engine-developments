@@ -9,7 +9,7 @@ ok(/overflow-x:\s*hidden/.test(last('.sheet-bg')), 'a full-screen page can never
 ok(/position:\s*relative/.test(last('.sheet-head')), 'the title bar scrolls away with the page, as in the owner\'s screenshots');
 ok(/visibility:\s*hidden/.test(last('.notify-bg')) && !/pointer-events:\s*auto/.test(last('.notify-card')), 'a hidden notice dialog (and its OK button) never covers the page: the phone boxes and buttons under it stay tappable');
 const admin = fs.readFileSync(__dirname + '/admin-src/index.html', 'utf8');
-ok(admin.indexOf('Each product has its OWN multiplier') < admin.indexOf('<label>VIP level'), 'the product editor explains price / multiplier / payout right under those fields');
+ok(admin.indexOf('Each product has its OWN multiplier') > 0 && admin.indexOf('<label>VIP level') < 0, 'the product editor explains price / multiplier / payout, and has no VIP level field (Ship has no VIP)');
 { const m = /input:-webkit-autofill,[^{]*\{[^}]*transition:background-color 600000s 0s/.exec(fs.readFileSync(__dirname + '/user-src/index.html', 'utf8'));
   ok(!!m, 'a field Chrome autofills keeps no pale sheet behind the typed number'); }
 { const mod = fs.readFileSync(__dirname + '/user-src/original_module.js', 'utf8');

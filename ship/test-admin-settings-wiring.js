@@ -27,8 +27,7 @@ const w = dom.window, $ = id => w.document.getElementById(id), sleep = ms => new
   await sleep(200);
   $('keyInput').value = 'k'; $('loginBtn').click(); await sleep(300);
   w.document.querySelector('[data-tab="settings"]').click(); await sleep(400);
-  assert.ok(calls.some(c => c[0] === '/admin/salary'), 'the Reward tiers table is requested');
-  assert.ok(!/Loading/.test($('taskEditor').textContent), 'and replaces "Loading…"');
+  assert.ok(!calls.some(c => c[0] === '/admin/salary') && !$('taskEditor'), 'the Reward tiers table is gone from Settings (Ship has no salary tiers)');
   $('brandNameInput').value = 'Ship Gum'; $('saveBrandName').click(); await sleep(150);
   assert.equal(settings.brandName, 'Ship Gum', '"Save app name" saves a new name');
   for (const gone of ['sWeekendCash', 'sWeekendWit', 'sReqReferral']) assert.equal($(gone), null, gone + ' (a removed setting) is not on the page');
@@ -38,6 +37,6 @@ const w = dom.window, $ = id => w.document.getElementById(id), sleep = ms => new
   $('lpTitle').value = 'Ship Gum'; $('lpText').value = 'Earn daily'; $('saveLinkPreview').click(); await sleep(150);
   assert.equal(settings.linkPreviewTitle, 'Ship Gum'); assert.equal(settings.linkPreviewText, 'Earn daily');
   assert.deepEqual(errors, [], 'no script errors: ' + errors.join(' | '));
-  console.log('PASS: admin Settings and Banners wiring (reward tiers load, app name, link preview save)');
+  console.log('PASS: admin Settings and Banners wiring (app name, link preview save)');
   w.close();
 })().catch(e => { console.error(e); process.exit(1); });

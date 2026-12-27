@@ -58,7 +58,7 @@ let n = 0; const ok = (c, m) => { n++; assert.ok(c, m); };
   verifyAdmin = () => false; r = await call('/admin/messages/renew', { id: 'old' }); ok(r.code === 401, 'admins only'); verifyAdmin = () => true;
   ok(logs.some(l => l[0] === 'message_renewed' && l[1] === 'old'), 'it is written to the activity log');
   const adm = fs.readFileSync(__dirname + '/admin-src/index.html', 'utf8');
-  ok(/data-mren=/.test(adm) && /\/admin\/messages\/renew/.test(adm), 'each posted message has a Renew button');
+  ok(!/data-mren=/.test(adm) && !/data-tab="messages"/.test(adm), 'the admin panel has no Messages screen any more (Ship has no inbox; the server routes stay, unused)');
   }
   console.log('test-messages: ' + n + ' checks passed');
 })().catch(e => { console.error(e); process.exit(1); });

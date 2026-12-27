@@ -115,7 +115,7 @@ function fmtUGXCents(n){ return fmtUGX(n); }
 // Whole numbers only: "20000.5" or "2e4" used to be read as 20000 and 2 (parseInt stops at the first non-digit); now they are not numbers.
 function parseMoneyInput(v){ const s = String(v||'').replace(/[,\s]/g,''); return /^\d+$/.test(s) ? parseInt(s, 10) : NaN; }
 // TEXTS-START (generated from ship-texts.js by build-core.js: edit that file, not this block)
-var SHIP_TEXT_DEFAULTS = {"authLoginTitle":"Smart investing, every day","authLoginText":"Grow your money with {app}","authRegTitle":"Join {app} today","authRegText":"Create your account and start earning","homeListTitle":"Investment list","homeNote":"income is paid to your balance","productDesc":"After purchase, your income is calculated automatically every 24 hours and added to your balance.","annTitle":"Platform announcement","annBody":"Welcome to {app}!\n\nInvest in a product, and its income is added to your balance every day.\n\nInvite friends with your link and earn a reward on every purchase they make.\n\nNeed help? Our customer service is online 24/7.","annJoinTitle":"Telegram group","annJoinText":"Join the official group","csHeroTitle":"Online service","csHeroHours":"24/7","csHeroText":"If you want to earn more money, join our official discussion group.","csServiceTitle":"Online customer service","csServiceText":"24/7","csGroupTitle":"Official Group","csGroupText":"Join our official group to participate in interesting discussions!","csChannelTitle":"Official Channel","csChannelText":"Stay updated with the latest news and announcements!","rechargeRules":"Min. Recharge: {min} to {max}.\nPayment Channel: MTN Mobile Money & Airtel Money.\nInstant automatic account recharge via BankPay checkout.\nNeed assistance? Please contact customer support.","withdrawRules":"Withdrawal Limit: {min} to {max}.\nWithdrawal Time: {from} to {to} (Daily).\nWithdrawal Fee: {fee}%. The charge will be deducted.\nProcessing Time: You will receive your payment within 1 to 24 hours.\nImportant: Please enter your account information carefully. We are not responsible for wrong numbers. You must use your own active device to withdraw.\nIf you face any issues, please contact our Customer Service immediately.","payoutNote":"Please carefully check your withdrawal account details.","usdtRules":"Send only USDT on the TRON (TRC20) network. Any other coin or network cannot be recovered.\nSend exactly the amount shown, to the last digit. A different amount cannot be matched to you.\nYour request is valid for 1 hour. After you send, paste the transaction hash (TXID) and tap Submit.\nIf it is not credited within 15 minutes, contact customer support with your TXID.","wheelRules":"Get 1 spin on your first package purchase.\nFor each friend you invite who makes a recharge, you get one draw chance.","downloadText":"Add {app} to your home screen to open it like an app: full screen and one tap away.","teamAbout":"Our referral program rewards you across three levels.\nLevel 1: {l1}%\nLevel 2: {l2}%\nLevel 3: {l3}%\nEarning example: when someone you invited buys a product, you receive a percentage of the price straight to your balance.\nThe more people you invite, the more you earn."};
+var SHIP_TEXT_DEFAULTS = {"authLoginTitle":"Smart investing for","authLoginText":"smarter living","authRegTitle":"Join us and earn money together!","authRegText":"","homeListTitle":"Investment list","homeNote":"income is paid to your balance","productDesc":"After purchase, your income is calculated automatically every 24 hours and added to your balance.","annTitle":"Platform announcement","annBody":"Welcome to {app}!\n\nInvest in a product, and its income is added to your balance every day.\n\nInvite friends with your link and earn a reward on every purchase they make.\n\nNeed help? Our customer service is online 24/7.","annJoinTitle":"Telegram group","annJoinText":"Join the official group","csHeroTitle":"Online service","csHeroHours":"24/7","csHeroText":"If you want to earn more money, join our official discussion group.","csServiceTitle":"Online customer service","csServiceText":"24/7","csGroupTitle":"Official Group","csGroupText":"Join our official group to participate in interesting discussions!","csChannelTitle":"Official Channel","csChannelText":"Stay updated with the latest news and announcements!","rechargeRules":"Min. Recharge: {min} to {max}.\nPayment Channel: MTN Mobile Money & Airtel Money.\nInstant automatic account recharge via BankPay checkout.\nNeed assistance? Please contact customer support.","withdrawRules":"Withdrawal Limit: {min} to {max}.\nWithdrawal Time: {from} to {to} (Daily).\nWithdrawal Fee: {fee}%. The charge will be deducted.\nProcessing Time: You will receive your payment within 1 to 24 hours.\nImportant: Please enter your account information carefully. We are not responsible for wrong numbers. You must use your own active device to withdraw.\nIf you face any issues, please contact our Customer Service immediately.","payoutNote":"Please carefully check your withdrawal account details.","usdtRules":"Send only USDT, on the network you chose above (TRON TRC20 or BNB Smart Chain BEP20). Any other coin or network cannot be recovered.\nSend exactly the amount shown, to the last digit. A different amount cannot be matched to you.\nYour request is valid for 1 hour. After you send, paste the transaction hash (TXID) and tap Submit.\nIf it is not credited within 15 minutes, contact customer support with your TXID.","wheelRules":"Get 1 spin on your first package purchase.\nFor each friend you invite who makes a recharge, you get one draw chance.","downloadText":"Add {app} to your home screen to open it like an app: full screen and one tap away.","teamAbout":"Our referral program rewards you across three levels.\nLevel 1: {l1}%\nLevel 2: {l2}%\nLevel 3: {l3}%\nEarning example: when someone you invited buys a product, you receive a percentage of the price straight to your balance.\nThe more people you invite, the more you earn."};
 // TEXTS-END
 // A wording the owner can edit in Admin > Texts: the server's value (STATE.settings.texts) else the built-in default; {app}, {min}... are filled from `vars`.
 function Tx(key, vars){
@@ -679,8 +679,9 @@ window.doLogin = async function(){
   const phone = cleanPhone($('loginPhone').value);
   const pass = $('loginPassword').value;
   loginError('', '');
+  if (shNative('loginPhone')) return;
   if (!phone) return phoneError('login', phoneErrorText());
-  if (!pass) return notify('Please enter your password');
+  if (shNative('loginPassword', false)) return;
   if (pass.length < 6) return notify('Password must be at least 6 characters');
   setBtnLoading('loginBtn', true, 'Log in', 'Logging in...');
   window._pendingLoginSuccess = true;
@@ -751,9 +752,10 @@ window.doRegister = async function(){
   const capCode = ($('regCaptcha').value || '').trim();
   // The invitation box is prefilled from ?ref= (see captureReferralFromUrl) but stays editable -- whatever is in it at submit time wins. It is optional.
   const referral = $('regReferral').value.trim();
+  if (shNative('regPhone')) return;
   if (!phone) return phoneError('reg', phoneErrorText());
-  if (!capCode) return regError('Please enter the verification code');
-  if (!pass) return regError('Please enter your password');
+  if (shNative('regCaptcha')) return;
+  if (shNative('regPassword', false)) return;
   if (pass.length < 6) return regError('Password must be at least 6 characters');
   // See firebaseReady(): without the sign-in service there is nothing to
   // create the account with, and the code below would only throw at the member.
@@ -3346,8 +3348,20 @@ function dismissNotify(){
   $('notifyBg').classList.remove('show');
   _notifyOnClose = null;
 }
+// The empty-box message is the BROWSER's own bubble ("Please fill out this field." with the orange "!" square), as on the owner's Login, Withdraw and
+// Account information screens -- only the Deposit page uses the white notice card. `required` + reportValidity() makes the browser draw it under the box.
+// Returns true when the box was empty (and the bubble is showing), so a caller can simply `return`.
+window.shNative = function(id, trim){
+  const el = $(id); if (!el) return false;
+  const empty = trim === false ? !el.value : !String(el.value || '').trim();
+  if (!empty) return false;
+  if (trim !== false) el.value = '';
+  try { el.required = true; el.setCustomValidity(''); if (el.focus) el.focus(); el.reportValidity(); } catch (_) {}
+  return true;
+};
 window.notify = function(message, onClose, kind){
-  $('notifyMsg').textContent = String(message || '');
+  // an amount stays in one piece ("UGX 100,000" never breaks between the currency and the number), as "GH¢100" does on the owner's card
+  $('notifyMsg').textContent = String(message || '').replace(/(UGX|ZMW) (\d)/g, '$1\u00a0$2');
   // Good news gets the circled tick, everything else the circled cross (the owner's refusal notice).
   const good = /success|✓|copied|saved|done|now running|redeemed|submitted|sent|changed|processing|updated|claimed|unlocked|bound|added to your wallet/i.test(String(message || '')) && !/not |fail|could not|cannot|insufficient|invalid|incorrect|wrong|isn't|already|status changed|bind it|add a payout|need /i.test(String(message || ''));
   const ic = $('notifyIc');
@@ -3357,11 +3371,16 @@ window.notify = function(message, onClose, kind){
   const nb = $('notifyBg'), onAuth = $('authScreen') && $('authScreen').style.display !== 'none';
   nb.classList.toggle('n-pill', !!onAuth && kind !== 'dark'); nb.classList.toggle('n-dark', kind === 'dark' && !onAuth);
   nb.classList.toggle('n-good', !!good && !onAuth && kind !== 'dark');
+  // The refusal card (orange "!" ring) swings in and snaps out as in the owner's Deposit video; the other looks keep their own motion.
+  const white = !good && !onAuth && kind !== 'dark';
+  nb.classList.toggle('n-white', white);
   _notifyOnClose = typeof onClose === 'function' ? onClose : null;
   if (_notifyTimer) { clearTimeout(_notifyTimer); _notifyTimer = null; }
+  // A second notice while one is still up swings in again from the start (the owner's video taps again and again).
+  if (nb.classList.contains('show')) { [nb.querySelector('.notify-card'), $('notifyIc')].forEach(e => { if (e) { e.style.animation = 'none'; void e.offsetWidth; e.style.animation = ''; } }); }
   $('notifyBg').classList.add('show');
   // The notice goes away by itself (it fades and shrinks out); a tap outside the card closes it sooner.
-  const stay = 2500;   // every notice stays 2.5 seconds, whatever its length (owner)
+  const stay = white ? 2000 : 2500;   // the owner's Deposit video: the card starts to fade 2.0 s after it appears; the other looks stay 2.5 s (owner)
   // A notice that carries a follow-up ("redirecting to deposit...") runs it when it closes, by itself or by a tap outside.
   _notifyTimer = setTimeout(() => { _notifyTimer = null; closeNotify(); }, stay);
 };
@@ -3618,7 +3637,7 @@ window.submitLoginPasswordChange = async function(){
   const oldPass = $('lpOld').value;
   const newPass = $('lpNew').value;
   const confirm = $('lpNew2').value;
-  if (!oldPass || !newPass || !confirm) return ptPwError('Please fill in all fields.');
+  if (shNative('lpOld', false) || shNative('lpNew', false) || shNative('lpNew2', false)) return;
   if (!newPass || newPass.length < 6) return notify('Your new password must be at least 6 characters.');
   if (newPass !== confirm) return notify('The two new passwords do not match.');
   if (newPass === oldPass) return notify('Your new password must be different from the old one.');
@@ -5136,7 +5155,7 @@ window.openDepositSheet = function(){
     <div class="sp-amt"><b>${esc(cur())}</b><input id="depAmount" type="text" inputmode="numeric" maxlength="9" placeholder="Please enter the amount" oninput="this.value=this.value.replace(/[^0-9]/g,'')"></div>
     <div class="sp-chips">${chips.map(a => `<button type="button" onclick="shPickAmt(${a})">${esc(cur())} ${esc(numGroup(a, false))}</button>`).join('')}</div>
     ${s.bankpayOn === false ? '' : '<button class="sp-go" id="depSubmitBtn" type="button" onclick="submitDeposit()">Recharge now</button>'}
-    ${(s.usdt && s.usdt.enabled) ? `<button class="sp-go alt" type="button" onclick="openUsdtSheet()">${s.bankpayOn === false ? 'Recharge with USDT (TRC20)' : 'Pay with USDT (TRC20)'}</button>` : ''}
+    ${(s.usdt && s.usdt.enabled) ? `<button class="sp-go alt" type="button" onclick="openUsdtSheet()">${s.bankpayOn === false ? 'Recharge with USDT' : 'Pay with USDT'}</button>` : ''}
     <h3 class="sp-h3">Recharge Instructions</h3>${shList(shRule('rechargeRules'))}
   </div>`, { cls: 'sh-sky' });
 };
@@ -5146,8 +5165,9 @@ window.submitDeposit = async function(){
   if (_depBusy) return;
   const s = STATE.settings || {};
   const amount = parseMoneyInput(($('depAmount') || {}).value);
-  if (!amount || amount <= 0) return notify('Please enter the amount');
   const min = Number(s.minDeposit) || 0, max = Number(s.maxDeposit) || 0;
+  // Deposit is the one page that answers with the white notice card; an empty box gets the minimum, as in the owner's video.
+  if (!amount || amount <= 0) return notify(min ? 'Minimum recharge is ' + fmtUGX(min) : 'Please enter the amount');
   if (min && amount < min) return notify('Minimum recharge is ' + fmtUGX(min));
   if (max && amount > max) return notify('Maximum recharge is ' + fmtUGX(max));
   _depBusy = true; const btn = $('depSubmitBtn'); if (btn) btn.disabled = true;
@@ -5173,7 +5193,7 @@ window.openPayoutSheet = function(){
     <h2 class="sp-h2">Account information</h2>
     <div class="sp-card">
       <label>Account holder</label><input class="sp-f" id="payHolder" type="text" maxlength="60" placeholder="Enter the account holder's name" value="${esc(w ? w.holder : '')}"${ro}>
-      <label>Mobile Money Wallet</label><div class="sp-f sp-sel${w ? ' ro' : ''}" id="payNet" onclick="${w ? '' : 'shOpenNets()'}"><span class="${_payNet ? 'v' : ''}">${esc(_payNet || 'Select Wallet (MTN, Airtel)')}</span>${w ? '' : '<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6" fill="none" stroke="#8a8f98" stroke-width="2" stroke-linecap="round"/></svg>'}</div>
+      <label>Mobile Money Wallet</label><div class="sp-selw"><div class="sp-f sp-sel${w ? ' ro' : ''}" id="payNet" onclick="${w ? '' : 'shOpenNets()'}"><span class="${_payNet ? 'v' : ''}">${esc(_payNet || 'Select Wallet (MTN, Airtel)')}</span>${w ? '' : '<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6" fill="none" stroke="#8a8f98" stroke-width="2" stroke-linecap="round"/></svg>'}</div><input class="sp-selv" id="payNetV" type="text" tabindex="-1" aria-hidden="true" autocomplete="off" value="${esc(_payNet)}"></div>
       <label>Mobile Money Number</label><input class="sp-f" id="payPhone" type="tel" inputmode="numeric" maxlength="12" placeholder="Enter 9-digit wallet number (e.g. 771234567)" value="${esc(w ? walletDestDisplay(w) : '')}"${ro}>
     </div>
     <p class="sp-note">${esc(Tx('payoutNote'))}</p>
@@ -5190,12 +5210,13 @@ window.shOpenNets = function(){
   $('spNetList').onclick = e => { const b = e.target.closest('button'); if (b) { pick = b.dataset.n; draw($('spNetQ').value); } };
   const close = () => bg.remove();
   $('spNo').onclick = close; bg.onclick = e => { if (e.target === bg) close(); };
-  $('spOk').onclick = () => { if (pick) { _payNet = pick; const el = $('payNet'); if (el) el.innerHTML = '<span class="v">' + esc(pick) + '</span><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6" fill="none" stroke="#8a8f98" stroke-width="2" stroke-linecap="round"/></svg>'; } close(); };
+  $('spOk').onclick = () => { if (pick) { _payNet = pick; const pv = $('payNetV'); if (pv) pv.value = pick; const el = $('payNet'); if (el) el.innerHTML = '<span class="v">' + esc(pick) + '</span><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6" fill="none" stroke="#8a8f98" stroke-width="2" stroke-linecap="round"/></svg>'; } close(); };
 };
 window.submitPayout = async function(){
   const holder = ($('payHolder') || {}).value.trim(), phone = ($('payPhone') || {}).value.trim();
-  if (!holder) return notify('Please enter the account holder name');
-  if (!_payNet) return notify('Please select your wallet');
+  if (shNative('payHolder')) return;
+  if (!_payNet) { const v = $('payNetV'); if (v) { v.value = ''; v.required = true; try { v.reportValidity(); } catch (_) {} } return; }
+  if (shNative('payPhone')) return;
   if (String(phone).replace(/\D/g, '').length < 9) return notify('Enter a valid wallet number');
   const btn = $('payBtn'); btn.disabled = true;
   const r = await post('/bank/save', { holder, network: _payNet, phone });
@@ -5222,6 +5243,7 @@ window.submitWithdraw = async function(){
   const btn = $('witSubmitBtn'); if (!btn || btn.disabled || _withdrawSubmitting) return;
   const s = STATE.settings || {}, acct = witSelectedWallet();
   const amount = parseMoneyInput(($('witAmount') || {}).value);
+  if (shNative('witAmount')) return;
   if (!amount || amount <= 0) return notify('Please enter the amount');
   const wMin = Number(s.minWithdraw) || 0, wMult = Math.max(0, Math.floor(Number(s.withdrawMultiple) || 0));
   if (wMin > 0 && amount < wMin) return notify('Minimum withdrawal is ' + fmtUGX(wMin));
@@ -5280,8 +5302,10 @@ window.openChangeLoginPasswordSheet = function(){
 };
 window.shEye = function(b){ const i = b.parentNode.querySelector('input'); const show = i.type === 'password'; i.type = show ? 'text' : 'password'; b.innerHTML = show ? SH_EYE : SH_EYE_OFF; };
 // ── About us: the images the admin uploaded, one under the other, each the full page width ──
-window.openAboutPage = function(){
-  const ic = STATE.icons || {}, imgs = ['about1', 'about2', 'about3'].map(k => ic[k]).filter(Boolean);
+window.openAboutPage = async function(){
+  // The pictures come only now (they are tall, and the owner uploads them whole): one request, then they are stacked with no gap and no cropping.
+  const r = await api('/public/about-images');
+  const imgs = (r && r.status === 'success' && Array.isArray(r.images)) ? r.images.filter(Boolean) : [];
   openSheet('About us', `<div class="sp-about">${imgs.map(u => `<img src="${esc(u)}" alt="">`).join('')}</div>`, { cls: 'sh-white sh-chev' });
 };
 // ── Invest ──
@@ -5382,8 +5406,8 @@ window.shRedeem = async function(btn){
   await shRefreshAccount();
   shRewardDialog({ title: 'Reward received', amount: Number(r.reward) || 0, note: 'The reward has been added to your balance.', balance: (STATE.account || {}).walletBalance });
 };
-// ── USDT (TRC20) recharge ──
-var _us = { intent: null, tick: null, poll: null };
+// ── USDT recharge (TRON TRC20 and BNB Smart Chain BEP20) ──
+var _us = { intent: null, tick: null, poll: null, net: '' };
 function usStop(){ clearInterval(_us.tick); clearInterval(_us.poll); _us.tick = _us.poll = null; }
 function usPad(n){ return String(n).padStart(2, '0'); }
 window.usCopy = function(what){
@@ -5396,15 +5420,18 @@ window.usCalc = function(){
   const el = $('usEq'); if (!el) return;
   el.textContent = a > 0 ? `About ${fmtUGX(Math.round(a * rate))} will be added` : `1 USDT = ${fmtUGX(rate)}`;
 };
-function shUsdtCfg(){ return (STATE.settings || {}).usdt || { enabled: false, rate: 0 }; }
+function shUsdtCfg(){ return (STATE.settings || {}).usdt || { enabled: false, rate: 0, networks: [] }; }
+window.usNet = function(k){ _us.net = k; document.querySelectorAll('#usNets button').forEach(b => b.classList.toggle('on', b.dataset.k === k)); };
 window.openUsdtSheet = function(){
   const cfg = shUsdtCfg();
   if (!cfg.enabled) return notify('USDT recharge is not available right now.');
   usStop(); _us.intent = null;
+  const nets = cfg.networks || []; if (!nets.some(n => n.key === _us.net)) _us.net = (nets[0] || {}).key || '';
   const min = Number((STATE.settings || {}).minDeposit) || 0, rate = Number(cfg.rate) || 1;
   const chips = [10, 20, 50, 100, 200, 500].filter(a => a * rate >= min).slice(0, 6);
   openSheet('USDT recharge', `<div class="sp-page us">
     ${shBalCard('Current balance')}
+    ${nets.length > 1 ? `<label class="sp-lab">Network</label><div class="sp-seg3 two" id="usNets">${nets.map(n => `<button type="button" data-k="${esc(n.key)}" class="${n.key === _us.net ? 'on' : ''}" onclick="usNet('${esc(n.key)}')">${esc(n.key)}</button>`).join('')}</div>` : ''}
     <label class="sp-lab" for="usAmt">USDT amount</label>
     <div class="sp-amt"><b>USDT</b><input id="usAmt" type="text" inputmode="decimal" maxlength="9" placeholder="Please enter the USDT amount" oninput="this.value=this.value.replace(/[^0-9.]/g,'').replace(/(\\..*)\\./g,'$1');usCalc()"></div>
     <p class="us-eq" id="usEq">1 USDT = ${esc(fmtUGX(rate))}</p>
@@ -5419,8 +5446,8 @@ window.usPick = function(a){ const i = $('usAmt'); if (i) { i.value = String(a);
 async function usLoadMine(){
   const r = await api('/deposit/usdt/mine'); const box = $('usMine'); if (!box || r.status !== 'success') return;
   const label = { matched: ['Credited', 'g'], rejected: ['Declined', 'r'], awaiting_verification: ['Verifying', 'o'] };
-  const open = (r.open || []).map(i => `<div class="us-row"><div><b>${esc(i.exactAmount)} USDT</b><span>${esc(fmtUGX(i.amount))} &middot; valid <i class="usLeft" data-e="${i.expiresAt}"></i></span></div><button type="button" onclick='usResume(${JSON.stringify(i).replace(/'/g, '&#39;')})'>Continue</button></div>`).join('');
-  const recent = (r.recent || []).map(c => `<div class="us-row"><div><b>${esc(fmtUGX(c.amount))}</b><span>${esc(String(c.usdt))} USDT${c.reference ? ' &middot; ' + esc(c.reference) : ''}</span></div><em class="${label[c.state][1]}">${label[c.state][0]}</em></div>`).join('');
+  const open = (r.open || []).map(i => `<div class="us-row"><div><b>${esc(i.exactAmount)} USDT</b><span>${esc(i.network || 'TRC20')} &middot; ${esc(fmtUGX(i.amount))} &middot; valid <i class="usLeft" data-e="${i.expiresAt}"></i></span></div><button type="button" onclick='usResume(${JSON.stringify(i).replace(/'/g, '&#39;')})'>Continue</button></div>`).join('');
+  const recent = (r.recent || []).map(c => `<div class="us-row"><div><b>${esc(fmtUGX(c.amount))}</b><span>${esc(String(c.usdt))} USDT${c.network === 'BEP20' ? ' (BEP20)' : ''}${c.reference ? ' &middot; ' + esc(c.reference) : ''}</span></div><em class="${label[c.state][1]}">${label[c.state][0]}</em></div>`).join('');
   box.innerHTML = (open ? `<h3 class="sp-h3">Open requests</h3>${open}` : '') + (recent ? `<h3 class="sp-h3">Your USDT recharges</h3>${recent}` : '');
   usTickLeft();
   clearInterval(_us.tick); _us.tick = setInterval(usTickLeft, 1000);
@@ -5435,7 +5462,7 @@ window.usGetDetails = async function(){
   const a = parseFloat(($('usAmt') || {}).value);
   if (!(a > 0)) return notify('Please enter the USDT amount');
   const btn = $('usGo'); if (btn) btn.disabled = true;
-  const r = await post('/deposit/usdt/intent', { amountUsdt: a });
+  const r = await post('/deposit/usdt/intent', { amountUsdt: a, network: _us.net || undefined });
   if (btn) btn.disabled = false;
   if (r.status !== 'success') return notify(r.message || 'Could not create your payment request.');
   _us.intent = r; usShowIntent();
@@ -5446,7 +5473,7 @@ function usShowIntent(){
   $('sheetTitle').textContent = 'USDT payment';
   body.innerHTML = `<div class="sp-page us">
     <div class="us-card us-big"><span>Send exactly</span><div><b>${esc(i.exactAmount)}</b><i>USDT</i><button type="button" onclick="usCopy('exact')" aria-label="Copy the amount">${SH_COPY}</button></div><em>About ${esc(fmtUGX(i.amount))} will be added to your balance</em></div>
-    <div class="us-card"><label>Network</label><div class="us-v">TRON (TRC20)</div>
+    <div class="us-card"><label>Network</label><div class="us-v">${esc(i.chain || 'TRON (TRC20)')}</div>
       <label>Receiving address</label><div class="us-addr"><span>${esc(i.walletAddress)}</span><button type="button" onclick="usCopy('addr')" aria-label="Copy the address">${SH_COPY}</button></div>
       <label>This request is valid for</label><div class="us-v" id="usTime">--:--</div></div>
     <label class="sp-lab" for="usTx">Transaction hash (TXID)</label>
