@@ -17,10 +17,10 @@ const MARZ_TIMEOUT = 20000;
 const PENDING_LABEL_AFTER_MS = 15 * 60 * 1000; // a prompt nobody approved is shown as "expired" (a late approval still counts)
 const DAY = 86400000;
 
-// PLACEHOLDER prices: the owner has not chosen them yet. They are edited in the admin panel (Settings > Plans).
+// The activation is ANNUAL (owner): one plan of 365 days. The dollar price is a PLACEHOLDER the owner edits in the admin panel
+// (Settings > Plans); price 0 = not sold by mobile money.
 const DEFAULT_PLANS = [
-  { id: '1m', name: '1 month', price: 50000, usd: 15, days: 30, active: true },
-  { id: '3m', name: '3 months', price: 135000, usd: 40, days: 90, active: true },
+  { id: 'year', name: 'Annual activation', price: 0, usd: 120, days: 365, active: true },
 ];
 
 function planList(settings) { return Array.isArray(settings.plans) && settings.plans.length ? settings.plans : DEFAULT_PLANS; }

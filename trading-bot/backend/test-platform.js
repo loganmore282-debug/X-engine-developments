@@ -73,7 +73,7 @@ function fakeMarz() {
   console.log('— plans and paying —');
   const T = login.token;
   const plans = await j(await get('/plans'));
-  ck(plans.plans.length === 2 && plans.paymentsEnabled === false, 'plans are listed, payments are off until the owner opens them');
+  ck(plans.plans.length === 1 && plans.plans[0].id === 'year' && plans.plans[0].days === 365 && plans.plans[0].usd === 120 && plans.paymentsEnabled === false, 'the starting plan is the annual activation (365 days), payments are off until the owner opens them');
   ck((await post('/payments/start', { planId: '1m', phone: '0772123456' }, T)).status === 400, 'paying is refused while payments are off');
 
   // The admin signs in and opens payments.
@@ -85,7 +85,8 @@ function fakeMarz() {
   ck((await post('/admin/users/list', {}, T)).status === 401, 'a normal user token is not an admin token');
   const noKey = await apost('/admin/settings/save', { paymentsEnabled: true });
   ck(noKey.status === 400, 'payments cannot be switched on without a MarzPay key');
-  const save = await apost('/admin/settings/save', { paymentsEnabled: true, marzpayKey: 'user:secret-key', brandName: 'Pip Pilot', supportPhone: '0700000000' });
+  const save = await apost('/admin/settings/save', { paymentsEnabled: true, marzpayKey: 'user:secret-key', brandName: 'Pip Pilot', supportPhone: '0700000000',
+    plans: [{ id: '1m', name: '1 month', price: 50000, usd: 15, days: 30 }, { id: '3m', name: '3 months', price: 135000, usd: 40, days: 90 }] });
   ck(save.status === 200, 'the admin saves payments on with a key');
   const got = await j(await apost('/admin/settings/get', {}));
   ck(got.settings.marzpayKeySet === true && !JSON.stringify(got).includes('secret-key'), 'the MarzPay key is never sent back to the panel');

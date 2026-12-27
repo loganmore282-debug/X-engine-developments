@@ -7,7 +7,7 @@ const { cleanSymbols } = require('./symbols');
 const crypto = require('./crypto-pay');
 
 const DEFAULTS = {
-  brandName: 'Trading Bot',   // shown on the site; the owner picks the real name later
+  brandName: 'Pip Pilot',     // shown on the site and in the emails/alerts (the owner can rename it in the admin)
   supportPhone: '', supportWhatsapp: '', supportEmail: '', supportHours: '',
   paymentsEnabled: false,     // off until the owner switches it on and pastes the MarzPay key
   plans: null,                // null = the placeholder plans in billing.js
