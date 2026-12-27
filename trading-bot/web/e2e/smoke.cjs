@@ -20,7 +20,7 @@ const PHONE = '07' + String(Math.floor(10000000 + Math.random() * 89999999));
   await page.waitForTimeout(800);
   await page.screenshot({ path: 'e2e-shots/01b-landing-full.png', fullPage: true });
   const price = await page.locator('.price-fig').first().innerText();
-  if (!/\$120\s+per month/.test(price.replace(/\n/g, ' '))) problems.push('the price card should read $120 per month from the data, got: ' + price);
+  if (!/\$120\s+per year/.test(price.replace(/\n/g, ' '))) problems.push('the price card should read $120 per year from the data, got: ' + price);
   if (await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)) problems.push('horizontal scroll on the landing page at 390px');
   // FAQ accordion
   await page.click('#faq-b1'); if ((await page.getAttribute('#faq-b1', 'aria-expanded')) !== 'true') problems.push('the FAQ should open when clicked');
