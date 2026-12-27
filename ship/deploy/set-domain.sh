@@ -54,12 +54,16 @@ mkdir -p "$(dirname "$APP_HOST_FILE")"
 (umask 077; printf '%s' "$APP" > "$APP_HOST_FILE")
 echo; echo "Setting up nginx and HTTPS for $APP and $ADMIN ..."
 if bash "$SHIP/deploy/update-vps.sh" > /tmp/ship.domain-update.log 2>&1 && grep -q "^DONE\." /tmp/ship.domain-update.log; then
+  # The address BankPay calls back ("payment done" / "payout done"). The API only answers under /k7x2/, so the callback must carry that prefix: without this line
+  # the callback would be built from the plain host (https://app.domain/bankpay/notify), which nginx does not serve, and recharges would never be credited.
+  SHIP_SECRET_VALUE="https://$APP/k7x2" node "$SHIP/deploy/set-secret.js" PUBLIC_URL >/dev/null
   (cd "$SHIP/deploy" && pm2 reload ecosystem.config.js --only ship-server --update-env 2>&1 | tail -1)
   sleep 4
   echo; echo "DONE."
   echo "  Member app : https://$APP/"
   echo "  Admin panel: https://$ADMIN/$ADMIN_PATH/      (keep this address private)"
   echo "  Health     : $(curl -s -m 10 "https://$APP/k7x2/health")"
+  echo "  BankPay notice address: https://$APP/k7x2/bankpay/notify      (saved as PUBLIC_URL)"
   echo; echo "Still to do once: GitHub -> repo Settings -> Webhooks -> Add webhook"
   echo "  Payload URL: https://$APP/k7x2/deploy/webhook    Content type: application/json"
   echo "  Secret: the value of DEPLOY_WEBHOOK_SECRET, shown by:  grep DEPLOY_WEBHOOK_SECRET /srv/ship-secrets/secrets.local.js"

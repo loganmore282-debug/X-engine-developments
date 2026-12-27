@@ -55,6 +55,11 @@ assert.ok(!/\*\.mydomain/.test(gen(['prod', 'app.mydomain.com', 'Wd4k7pn2', 'a1b
 assert.throws(() => gen(['dev', 'Wd4k7pn2', '--wild=mydomain.com']), 'wildcard is for prod only');
 // the VPS scripts: valid shell, wired together
 for (const f of ['set-wildcard.sh', 'update-vps.sh', 'quick-update.sh', 'show-links.sh', 'set-domain.sh']) cp.execFileSync('bash', ['-n', __dirname + '/deploy/' + f]);
+// set-domain.sh must save PUBLIC_URL = https://<app host>/k7x2 (the API only answers under /k7x2/): BankPay's notify/callback address is built from it
+const sd = fs.readFileSync(__dirname + '/deploy/set-domain.sh', 'utf8');
+assert.ok(/SHIP_SECRET_VALUE="https:\/\/\$APP\/k7x2" node "\$SHIP\/deploy\/set-secret\.js" PUBLIC_URL/.test(sd), 'set-domain.sh saves PUBLIC_URL as https://$APP/k7x2');
+assert.ok(sd.indexOf('PUBLIC_URL') < sd.indexOf('pm2 reload'), 'PUBLIC_URL is saved BEFORE the server is reloaded (so the reload picks it up)');
+assert.ok(/\/bankpay\/notify/.test(fs.readFileSync(__dirname + '/server.js', 'utf8')) && /if \(PUBLIC_URL\) return PUBLIC_URL;/.test(fs.readFileSync(__dirname + '/server.js', 'utf8')), 'the server builds the BankPay address from PUBLIC_URL when it is set');
 const upd = fs.readFileSync(__dirname + '/deploy/update-vps.sh', 'utf8'), sw = fs.readFileSync(__dirname + '/deploy/set-wildcard.sh', 'utf8');
 assert.ok(/--wild="\$WILD_DOMAIN" --wild-only/.test(upd) && /rm -f "\$WILD_CONF"/.test(upd), 'the wildcard file is taken away before certbot runs and written after');
 assert.ok(/WILD_CERT_DIR\/fullchain\.pem/.test(upd), 'update-vps.sh adds the wildcard only when its certificate exists');
