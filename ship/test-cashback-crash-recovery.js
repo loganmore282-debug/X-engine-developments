@@ -96,6 +96,51 @@ async function main() {
   assert.equal(state.investments.inv1.status, 'matured', 'the reconciler advances the cursor on retry');
   assert.equal(state.users.member.walletBalance, 2000, 'the retry does not double-credit day 1 and the second day is paid once');
   assert.equal(Object.keys(state.transactions).length, 2, 'one durable cashback ledger row per day paid');
-  console.log('PASS: crash after wallet credit is retried once; maturity and ledger recover without a duplicate credit');
+  // Cashback every 24 hours after the purchase (owner, 2026-12-27): the k-th payment is due exactly k x 24 hours after the purchase, never at a midnight.
+  const DAY = 86400000;
+  const one = async h => h.c.settleInvestmentIfDue(await h.c.db.collection('investments').doc('inv1').get());
+  const fresh = mut => { const h = harness(); h.state.crashAfterWalletWrite = false; mut(h.state.investments.inv1, h.state); return h; };
+  // Nothing in the first 24 hours (even across a midnight); the first payment one minute after them; the next is aimed 24 hours further on.
+  const created = Date.now() - (DAY - 60000);
+  const h2 = fresh(r => { r.payoutsTotal = 5; r.expectedReturn = 5000; r.createdAt = new Date(created); });
+  await one(h2);
+  assert.equal(h2.state.users.member.walletBalance, 0, '1 minute before its first 24 hours nothing is paid, even if a midnight has passed');
+  assert.equal(Object.keys(h2.state.transactions).length, 0);
+  const created2 = Date.now() - (DAY + 60000); h2.state.investments.inv1.createdAt = new Date(created2);
+  await one(h2);
+  assert.equal(h2.state.users.member.walletBalance, 1000, '1 minute after its first 24 hours the first payment is made');
+  assert.equal(h2.state.investments.inv1.payoutsMade, 1); assert.equal(h2.state.investments.inv1.status, 'active');
+  assert.equal(new Date(h2.state.investments.inv1.nextPayoutAt).getTime(), created2 + 2 * DAY, 'the sweep is aimed at the second 24 hours');
+  await one(h2); assert.equal(h2.state.users.member.walletBalance, 1000, 'asking again pays nothing more until the next 24 hours');
+  // A member several days behind (a restart, a deploy) is caught up one payment per pass: 3 days in = 3 payments.
+  const h3 = fresh(r => { r.payoutsTotal = 5; r.expectedReturn = 5000; r.createdAt = new Date(Date.now() - (3 * DAY + 60000)); });
+  await one(h3);
+  assert.equal(h3.state.users.member.walletBalance, 3000, 'three completed 24-hour periods = three payments');
+  assert.equal(h3.state.investments.inv1.payoutsMade, 3); assert.equal(h3.state.investments.inv1.status, 'active');
+  assert.equal(Object.keys(h3.state.transactions).length, 3, 'one ledger row each');
+  // The payments add up to expectedReturn exactly (1000 over 3 days) and the last one closes the product.
+  const h4 = fresh(r => { r.payoutsTotal = 3; r.expectedReturn = 1000; r.createdAt = new Date(Date.now() - (3 * DAY + 60000)); });
+  await one(h4);
+  assert.equal(h4.state.users.member.walletBalance, 1000, 'exactly expectedReturn in all');
+  assert.equal(h4.state.investments.inv1.status, 'matured'); assert.equal(h4.state.investments.inv1.paidOut, 1000);
+  assert.deepEqual(Object.values(h4.state.transactions).map(t => t.amount).sort(), [333, 333, 334]);
+  // Products that were running under the midnight schedule keep what they were paid: one paid 2 days' worth at midnights, now 2.5 days in, is owed nothing more yet.
+  const h5 = fresh(r => { r.payoutsTotal = 8; r.expectedReturn = 8000; r.payoutsMade = 3; r.paidOut = 3000; r.createdAt = new Date(Date.now() - (2.5 * DAY)); });
+  h5.state.users.member.walletBalance = 3000;
+  await one(h5);
+  assert.equal(h5.state.users.member.walletBalance, 3000, 'a product already paid ahead of the new times is not paid again');
+  assert.equal(h5.state.investments.inv1.payoutsMade, 3);
+  h5.state.investments.inv1.createdAt = new Date(Date.now() - (4 * DAY + 60000));
+  await one(h5);
+  assert.equal(h5.state.users.member.walletBalance, 4000, 'and pays its 4th when its 4th 24 hours are complete');
+  // A stale snapshot (read before another pass paid) cannot pay a payment that is not yet due: the locked re-read decides.
+  const h6 = fresh(r => { r.payoutsTotal = 5; r.expectedReturn = 5000; r.createdAt = new Date(Date.now() - (2 * DAY + 60000)); });
+  const stale = await h6.c.db.collection('investments').doc('inv1').get();
+  await one(h6);
+  assert.equal(h6.state.users.member.walletBalance, 2000, 'two payments are due and paid');
+  await h6.c.settleInvestmentIfDue(stale);
+  assert.equal(h6.state.users.member.walletBalance, 2000, 'a stale copy of the row cannot pay the third before its time');
+  assert.equal(h6.state.investments.inv1.payoutsMade, 2);
+  console.log('PASS: crash after wallet credit is retried once; cashback is paid every 24 hours after the purchase, caught up one payment per pass, adding up exactly; ledger recovers without a duplicate credit');
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });

@@ -1035,25 +1035,15 @@ function eatNextMidnight(ts) {
   const dayStart = Math.floor((ts + tzOffMs()) / 86400000) * 86400000;
   return dayStart + 86400000 - tzOffMs();
 }
-// ── Cashback timing: Kampala MIDNIGHT (00:00), not 24 hours after purchase ──
-// The k-th payment (k = 1..total) is due at the first local midnight AFTER the purchase, plus (k-1) days. A product bought
-// at 15:00 therefore pays at 00:00 the next night, then every night at 00:00, `total` payments in all; the last one
-// is the maturity payment. Uganda has no daylight saving, so the day length is a constant 86,400,000 ms.
-// Every midnight pays: there is no weekend rest.
-function payoutDueAtMs(createdMs, k) {
-  return eatNextMidnight(createdMs) + (Math.max(1, k) - 1) * 86400000;
-}
-function payoutsDueCount(createdMs, now, total) {
-  const first = eatNextMidnight(createdMs);
-  if (now < first) return 0;
-  return Math.min(total, Math.floor((now - first) / 86400000) + 1);
-}
+// ── Cashback timing: every 24 hours from the moment of purchase (owner, 2026-12-27: "make Ship pay every 24 hours like Mint") ──
+// The k-th payment (k = 1..total) is due exactly k x 24 hours after the purchase: a product bought at 14:35 pays at 14:35 the next day and at
+// 14:35 every day after that, `total` payments in all; the last one is the maturity payment. Uganda has no daylight saving, so a day is a
+// constant 86,400,000 ms. Every day pays: there is no weekend rest. (Before this rule a product paid at every Kampala midnight; products that
+// were already running keep what they were paid and simply follow the new times from their next payment.)
+function payoutDueAtMs(createdMs, k) { return createdMs + Math.max(1, k) * 86400000; }
+function payoutsDueCount(createdMs, now, total) { return Math.min(total, Math.max(0, Math.floor((now - createdMs) / 86400000))); }
 // The instants of the first `total` payments, in one pass (analytics asks for every contract).
-function payoutInstants(createdMs, total) {
-  const first = eatNextMidnight(createdMs), out = [];
-  for (let i = 0; i < total; i++) out.push(first + i * 86400000);
-  return out;
-}
+function payoutInstants(createdMs, total) { return Array.from({ length: total }, (_, i) => payoutDueAtMs(createdMs, i + 1)); }
 function eatParts(ts) {
   const ms = tsMillis(ts) || Date.now();
   const d = new Date(ms + tzOffMs());
@@ -8444,9 +8434,8 @@ function bandOf(h) {
   if (h >= 17 && h < 21) return 'evening';
   return 'night';
 }
-// Read-only schedule math mirrors settlement's cumulative rounding. Each instalment falls at Kampala midnight (00:00),
-// the first one at the first midnight after purchase (see payoutDueAtMs). `created` below is the anchor that makes
-// "created + k days" equal the k-th payment's instant, so the rest of the maths reads the same as before.
+// Read-only schedule math mirrors settlement's cumulative rounding. Instalment k falls exactly k x 24 hours after the
+// purchase (see payoutDueAtMs); the last one is the maturity payment.
 function analyticsContractDay(inv, start, end, now) {
   const created0 = tsMillis(inv.createdAt);
   const total = Number(inv.payoutsTotal);
@@ -8457,7 +8446,7 @@ function analyticsContractDay(inv, start, end, now) {
       !Number.isFinite(expected) || expected < 0 || !Number.isInteger(made) ||
       made < 0 || made > total || !Number.isFinite(paid) || paid < 0) return null;
   const target = n => Math.round(expected * n / total);
-  // t[k-1] is the instant of the k-th payment (every local midnight).
+  // t[k-1] is the instant of the k-th payment (every 24 hours after the purchase).
   const t = payoutInstants(created0, total);
   let first = 1, last = 0, due = 0;
   while (first <= total && t[first - 1] < start) first++;      // first payment at or after `start`
@@ -8703,7 +8692,7 @@ app.post('/admin/analytics', async (req, res) => {
         const amount = finiteMoney(inv.amount), expected = finiteMoney(inv.expectedReturn), remaining = Math.max(0, expected - finiteMoney(inv.paidOut));
         plans.active.count++; plans.active.invested += amount; plans.active.expected += expected; plans.active.remaining += remaining;
         if (!created || !Number.isInteger(total) || total <= 0) return;
-        const at = payoutDueAtMs(created, total);   // the last payment, at midnight
+        const at = payoutDueAtMs(created, total);   // the last payment, 24 hours x the cycle after the purchase
         if (at <= nowMs) plans.active.dueNow++;
         const day = eatDayKey(new Date(Math.max(at, nowMs)));
         const g = byDay.get(day) || { day, count: 0, invested: 0, cashback: 0 };

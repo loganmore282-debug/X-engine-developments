@@ -129,6 +129,13 @@ async function read(body = {}, authorized = true) {
   const future = await read({ day: '2026-10-06' });
   assert.equal(future.schedule.maturingCount, 4);
   assert.equal(future.schedule.scheduledAmount, 132);
+  // Plans: a product's closing is its LAST payment, exactly cycle x 24 hours after the purchase (bought 11:30 Uganda time on 3 October, 3-day cycle: 11:30 on 6 October).
+  const savedInv = rows.investments;
+  rows.investments = [{ ...base, createdAt: at('2026-10-03T08:30:00Z') }];
+  const pl = (await read({ day: '2026-10-04' })).plans;
+  assert.equal(pl.nextMaturing.length, 1); assert.equal(pl.nextMaturing[0].at, Date.parse('2026-10-06T08:30:00Z'), 'the closing time keeps the time of day of the purchase');
+  assert.equal(pl.active.dueNow, 0);
+  rows.investments = savedInv;
   rows.pendingDeposits.push(dep(11, '2026-09-01T10:00:00Z', { status: 'pending' }));
   rows.withdrawals.push(wit(12, '2026-09-01T10:00:00Z', { status: 'pending' }));
   const queues = await read({ day: '2026-10-04' });

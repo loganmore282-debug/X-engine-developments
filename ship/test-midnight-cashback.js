@@ -1,6 +1,6 @@
 'use strict';
-// Daily cashback at 00:00 exactly: the due times, the one-per-midnight count, the payments adding up to the full return, and the
-// Orders countdown reading the same midnight. The real functions are cut out of server.js / original_module.js and run on a fake clock.
+// Daily cashback every 24 hours after the purchase (it was 00:00 before 2026-12-27): the due times, the one-per-day count, the payments adding up to the full return, and the
+// (old) Orders countdown clock. The real functions are cut out of server.js / original_module.js and run on a fake clock.
 const fs = require('node:fs'), vm = require('node:vm'), assert = require('node:assert/strict');
 const server = fs.readFileSync(__dirname + '/server.js', 'utf8'), mod = fs.readFileSync(__dirname + '/user-src/original_module.js', 'utf8');
 const cut = (src, name) => { const a = src.indexOf('function ' + name + '('); assert.ok(a >= 0, name); let d = 0, i = src.indexOf('{', a); for (let j = i; j < src.length; j++) { if (src[j] === '{') d++; else if (src[j] === '}' && --d === 0) return src.slice(a, j + 1); } };
@@ -11,16 +11,16 @@ for (const off of [180, 60]) {   // Uganda (UTC+3) and Nigeria (UTC+1)
   vm.runInContext(['eatNextMidnight', 'payoutDueAtMs', 'payoutsDueCount', 'payoutInstants'].map(f => cut(server, f)).join('\n'), c);
   const local = (y, mo, d, h, mi, s, ms) => Date.UTC(y, mo - 1, d, h, mi, s, ms || 0) - off * 60000;   // an instant given as local wall-clock time
   const buy = local(2026, 10, 26, 15, 2, 7);
-  ok(c.payoutDueAtMs(buy, 1) === local(2026, 10, 27, 0, 0, 0), 'bought at 15:02 -> the first payment is at the next 00:00 (UTC+' + off / 60 + ')');
-  ok(c.payoutDueAtMs(buy, 3) === local(2026, 10, 29, 0, 0, 0), 'the third payment is two midnights later');
+  ok(c.payoutDueAtMs(buy, 1) === local(2026, 10, 27, 15, 2, 7), 'bought at 15:02:07 -> the first payment is exactly 24 hours later (UTC+' + off / 60 + ')');
+  ok(c.payoutDueAtMs(buy, 3) === local(2026, 10, 29, 15, 2, 7), 'the third payment is two days later, at the same time of day');
   const late = local(2026, 10, 26, 23, 59, 59, 500);
-  ok(c.payoutDueAtMs(late, 1) === local(2026, 10, 27, 0, 0, 0), 'bought half a second before 00:00 -> paid half a second later');
+  ok(c.payoutDueAtMs(late, 1) === local(2026, 10, 27, 23, 59, 59, 500), 'bought half a second before 00:00 -> paid 24 hours later, not at the midnight');
   const atMidnight = local(2026, 10, 27, 0, 0, 0);
-  ok(c.payoutDueAtMs(atMidnight, 1) === local(2026, 10, 28, 0, 0, 0), 'bought at exactly 00:00:00 -> the first payment is the NEXT midnight (strictly after)');
+  ok(c.payoutDueAtMs(atMidnight, 1) === local(2026, 10, 28, 0, 0, 0), 'bought at exactly 00:00:00 -> the first payment is 24 hours later');
   const total = 8;
-  ok(c.payoutsDueCount(buy, local(2026, 10, 26, 23, 59, 59, 999), total) === 0, 'nothing is due at 23:59:59.999');
-  ok(c.payoutsDueCount(buy, local(2026, 10, 27, 0, 0, 0), total) === 1, 'the first payment is due at 00:00:00.000');
-  ok(c.payoutsDueCount(buy, local(2026, 10, 27, 23, 59, 59, 999), total) === 1 && c.payoutsDueCount(buy, local(2026, 10, 28, 0, 0, 0), total) === 2, 'one more at every midnight');
+  ok(c.payoutsDueCount(buy, local(2026, 10, 27, 15, 2, 6, 999), total) === 0, 'nothing is due 1 ms before the first 24 hours');
+  ok(c.payoutsDueCount(buy, local(2026, 10, 27, 15, 2, 7), total) === 1 && c.payoutsDueCount(buy, local(2026, 10, 27, 0, 0, 0), total) === 0, 'the first payment is due exactly 24 hours after the purchase, not at the midnight in between');
+  ok(c.payoutsDueCount(buy, local(2026, 10, 28, 15, 2, 6, 999), total) === 1 && c.payoutsDueCount(buy, local(2026, 10, 28, 15, 2, 7), total) === 2, 'one more every 24 hours');
   ok(c.payoutsDueCount(buy, local(2027, 3, 1, 12, 0, 0), total) === total, 'never more than the cycle');
   const inst = c.payoutInstants(buy, total);
   ok(inst.length === total && inst.every((t, i) => t === c.payoutDueAtMs(buy, i + 1)) && inst.every((t, i) => i === 0 || t - inst[i - 1] === DAY), 'the payment instants are one day apart');
@@ -46,4 +46,4 @@ ok(/function armMidnightSweep\(\) \{\s+const wait = Math\.max\(20, eatNextMidnig
   now = at(15, 2, 7); ok(c.ptTimeToMidnight() === '08:57:53', 'at 15:02:07 it reads 08:57:53');
 }
 ok(/ptServerNow\(\) % 1000/.test(mod) && /X-Server-Time/.test(mod) && /X-Server-Time/.test(server) && /exposedHeaders: \['X-Server-Time'\]/.test(server), 'the countdown follows the server clock, ticking on its whole seconds');
-console.log('PASS: daily cashback at 00:00 and the Orders countdown (' + n + ' checks)');
+console.log('PASS: cashback every 24 hours and the Orders countdown (' + n + ' checks)');

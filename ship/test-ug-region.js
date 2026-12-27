@@ -63,8 +63,8 @@ eq(S.eatDayKey(new Date(t)), '2026-03-11', 'a payment at 21:30 UTC belongs to th
 eq(S.eatDayKey(new Date(Date.UTC(2026, 2, 10, 20, 59))), '2026-03-10', 'and 20:59 UTC is still the 10th');
 eq(new Date(S.eatNextMidnight(t)).toISOString(), '2026-03-11T21:00:00.000Z', 'the next Kampala midnight is 21:00 UTC');
 eq(new Date(S.eatNextMidnight(Date.UTC(2026, 2, 10, 20, 59))).toISOString(), '2026-03-10T21:00:00.000Z', 'a purchase just before midnight pays at that midnight');
-eq(new Date(S.payoutDueAtMs(Date.UTC(2026, 2, 10, 12, 0), 1)).toISOString(), '2026-03-10T21:00:00.000Z', 'the first cashback is the first Kampala midnight after the purchase');
-eq(new Date(S.payoutDueAtMs(Date.UTC(2026, 2, 10, 12, 0), 3)).toISOString(), '2026-03-12T21:00:00.000Z', 'then one every midnight');
+eq(new Date(S.payoutDueAtMs(Date.UTC(2026, 2, 10, 12, 0), 1)).toISOString(), '2026-03-11T12:00:00.000Z', 'the first cashback is exactly 24 hours after the purchase');
+eq(new Date(S.payoutDueAtMs(Date.UTC(2026, 2, 10, 12, 0), 3)).toISOString(), '2026-03-13T12:00:00.000Z', 'then one every 24 hours');
 // ---- the app's own offline defaults
 const C = new Function(`
   var STATE = { settings: {} };

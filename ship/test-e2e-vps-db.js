@@ -39,14 +39,13 @@ async function member(pass, pin, ref) { const cap = await J('GET', '/auth/captch
     ok(tm.members && tm.members[0] && tm.members[0].invested === p1.price && /^0\d{9}$/.test(tm.members[0].phone) && tm.members[0].active === true && tm.members[0].phoneMasked === undefined, 'the member row shows the amount bought, the FULL number (0770000000) and Active', tm);
   }
   const w0 = (await acct(B.tok)).walletBalance;
-  await sleep(2500); ok((await acct(B.tok)).walletBalance === w0, 'nothing is paid before the first 00:00');
+  await sleep(2500); ok((await acct(B.tok)).walletBalance === w0, 'nothing is paid before the first 24 hours');
   let inv = await invOf(B.uid); ok(inv && inv.status === 'active', 'investment is active');
-  const off = 180 * 60000, lastMidnight = Math.floor((Date.now() + off) / 86400000) * 86400000 - off;   // the most recent local 00:00 (Uganda)
-  await setInv(B.uid, { createdAt: new Date(lastMidnight - 3600000), nextPayoutAt: new Date(lastMidnight) });   // bought an hour before that midnight: exactly ONE payment is due
+  await setInv(B.uid, { createdAt: new Date(Date.now() - 25 * 3600000), nextPayoutAt: new Date(Date.now() - 3600000) });   // bought 25 hours ago: its first 24 hours ended an hour ago, so exactly ONE payment is due
   await sleep(3500);
   inv = await invOf(B.uid); const w1 = (await acct(B.tok)).walletBalance; const one = Math.round(inv.expectedReturn / inv.payoutsTotal);
-  ok(Math.round(w1 - w0) === one && inv.payoutsMade === 1, 'one payment (a ' + inv.payoutsTotal + 'th of the return) lands at the midnight: +' + (w1 - w0) + ' expected ' + one);
-  await sleep(2500); ok((await acct(B.tok)).walletBalance === w1, 'and not again until the next midnight');
+  ok(Math.round(w1 - w0) === one && inv.payoutsMade === 1, 'one payment (a ' + inv.payoutsTotal + 'th of the return) lands after the first 24 hours: +' + (w1 - w0) + ' expected ' + one);
+  await sleep(2500); ok((await acct(B.tok)).walletBalance === w1, 'and not again until the next 24 hours');
   await setInv(B.uid, { createdAt: new Date(Date.now() - (inv.payoutsTotal * 86400000 + 5000)), nextPayoutAt: new Date(Date.now() - 1000) });
   await sleep(3500);
   const w2 = (await acct(B.tok)).walletBalance; ok(Math.round(w2 - w0) === Math.round(inv.expectedReturn), 'the days that were missed are paid at once and the payments add up to the whole return: +' + (w2 - w0) + ' expected ' + inv.expectedReturn);
