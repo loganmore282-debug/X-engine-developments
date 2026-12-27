@@ -28,7 +28,7 @@ const sleepReal = (ms) => new Promise((r) => setTimeout(r, ms));
 function createMetaApiConnector({
   token, region = 'new-york', domain = 'agiliumtrade.agiliumtrade.ai', reliability = 'regular', magic = 20260101, accountNamePrefix = 'PipPilot',
   hosts = {}, fetchImpl = fetch, sleep = sleepReal, now = () => Date.now(), log = console,
-  requestTimeoutMs = 20000, connectTimeoutMs = 90000, pollMs = 3000, maxRetryWaitMs = 60000, statusTtlMs = 4000, redeployCooldownMs = 10 * 60000,
+  requestTimeoutMs = 20000, connectTimeoutMs = 90000, pollMs = 5000, maxRetryWaitMs = 60000, statusTtlMs = 15000, redeployCooldownMs = 10 * 60000,
 } = {}) {
   if (!token || /\s/.test(token) || token.length < 40) throw Object.assign(new Error('The MetaApi token is missing or malformed'), { code: 'connector_unavailable' });
   if (!/^[a-z0-9-]{2,30}$/.test(region)) throw Object.assign(new Error('Bad MetaApi region'), { code: 'connector_unavailable' });
@@ -70,6 +70,7 @@ function createMetaApiConnector({
       if (res.status === 429 && attempt <= 3) {
         const t = data && data.metadata && data.metadata.recommendedRetryTime ? new Date(data.metadata.recommendedRetryTime).getTime() - now() : (Number(res.headers.get('retry-after')) || 2) * 1000;
         const wait = Math.min(Math.max(t, 500), 15000);
+        coolUntil = Math.max(coolUntil, now() + Math.max(wait, 20000));   // after a 429, leave MetaApi alone for a while
         if (now() - started + wait <= maxWaitMs) { await sleep(wait); continue; }
       }
       if (res.status < 200 || res.status >= 300) throw httpError(res.status, data, where);
@@ -83,10 +84,11 @@ function createMetaApiConnector({
   // ── accounts ────────────────────────────────────────────────────────────
   const accountId = (a) => a && (a.id || a._id);
   const listAll = async () => { const r = await prov('GET', '', { query: { limit: 1000, offset: 0 }, where: 'list accounts' }); return Array.isArray(r) ? r : (r && r.items) || []; };
-  let statusCache = { at: 0, map: new Map() }; let statusInflight = null;
+  let statusCache = { at: 0, map: new Map() }; let statusInflight = null; let coolUntil = 0;   // coolUntil: MetaApi told us to slow down until then
   // ONE list request answers every "is this user connected?" question for a few seconds (the link asks about every user every few seconds).
   async function statuses(force) {
     if (!force && now() - statusCache.at < statusTtlMs) return statusCache.map;
+    if (now() < coolUntil && statusCache.map.size) return statusCache.map;   // being rate-limited: keep using the last list instead of asking again
     if (statusInflight) return statusInflight;
     statusInflight = (async () => {
       const list = await listAll(); const map = new Map();

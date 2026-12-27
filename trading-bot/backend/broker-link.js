@@ -53,6 +53,8 @@ function createLink({ getDb, connector, vault, getSettings, symbolNames, now = (
   async function applyFailure(userId, a, err) {
     const c = classify(err);
     const attempts = (a.attempts || 0) + 1;
+    // The real reason goes to the server log (already stripped of the token; never the password), so a problem can be diagnosed with journalctl.
+    try { (log.warn || log.log).call(log, `[broker] user ${userId} link problem #${attempts}: ${c.code} | http=${err && err.status || '-'} ${err && err.stringCode || ''} | ${String((err && err.message) || err).replace(/\s+/g, ' ').slice(0, 240)}`); } catch (_) { /* logging must never break a reconnect */ }
     const base = { error: { code: c.code, title: c.title, message: c.message, fixBy: c.fixBy, at: new Date(now()) }, attempts };
     if (c.retry === 'never') return save(userId, { ...base, status: STATUS.ERROR, nextRetryAt: null, botRunning: c.stopBot ? false : a.botRunning, botStoppedReason: c.stopBot ? c.code : a.botStoppedReason });
     const wait = attempts >= MANY_FAILS ? SLOW_WAIT : WAITS[Math.min(attempts - 1, WAITS.length - 1)];

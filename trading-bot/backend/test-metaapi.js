@@ -57,6 +57,15 @@ const code = async (fn) => { try { await fn(); return null; } catch (e) { return
   const rr = await c.connect(creds()); const posts = f.st.requests.filter((x) => x.m === 'POST' && x.p === '/users/current/accounts');
   ck(rr.accountId && posts.length === 2 && posts[0].headers['transaction-id'] === posts[1].headers['transaction-id'], 'a "202 try again" answer is retried with the SAME transaction id (so only one account is made)');
   f.st.rateLimitNext = 2; const again = await c.getCandles(rr.accountId, 'EURUSD', 'M15', {}); ck(Array.isArray(again), 'a 429 "too many requests" is waited out and retried');
+  // After a 429 the connector leaves MetaApi alone: the last known list answers "is it connected?" instead of asking again.
+  let clk = 1000000; const cc = mk(f, { now: () => clk, statusTtlMs: 1000 });
+  ck(await cc.isConnected(rr.accountId) === true, 'status list read once');
+  const listsBefore = f.st.requests.filter((x) => x.m === 'GET' && x.p === '/users/current/accounts').length;
+  f.st.rateLimitNext = 1; clk += 2000; await cc.getCandles(rr.accountId, 'EURUSD', 'M15', {});   // a 429 is seen (and waited out)
+  clk += 2000;   // the 1 second cache is stale now, but we are cooling down
+  ck(await cc.isConnected(rr.accountId) === true && f.st.requests.filter((x) => x.m === 'GET' && x.p === '/users/current/accounts').length === listsBefore, 'while cooling down after a 429, the status question is answered from the last list (no new request)');
+  clk += 25000; await cc.isConnected(rr.accountId);
+  ck(f.st.requests.filter((x) => x.m === 'GET' && x.p === '/users/current/accounts').length === listsBefore + 1, 'and MetaApi is asked again once the cool-down is over');
   f.st.failNext = { status: 503, body: { message: 'upstream down' } }; e = await code(() => c.getPositions(rr.accountId)); ck(e && e.code === 'connector_unavailable' && classify(e).retry === 'backoff', 'a 5xx from MetaApi is "service temporarily unavailable", retried later');
   await f.close();
 

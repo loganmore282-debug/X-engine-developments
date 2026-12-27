@@ -71,10 +71,10 @@ const PHRASES = [
   [/auto ?trading.*(disabled|off)|algo trading.*(disabled|off)|expert advisors? (are|is) disabled/i, 'autotrading_off_client'],
   [/trade (is )?disabled|trading.*not allowed|no trading permission/i, 'no_trading_permission'],
   [/symbol.*(not found|unknown|does not exist)|unknown symbol/i, 'symbol_not_found'],
-  [/too many requests|rate limit|429/i, 'too_many_requests'],
+  [/too many requests|rate.?limit|http 429|\b429\b/i, 'too_many_requests'],
   [/timed? ?out|timeout|etimedout/i, 'timeout'],
   [/disconnected|connection (lost|closed|reset)|econnreset|socket hang up|not connected|enotfound|econnrefused/i, 'connection_lost'],
-  [/503|502|504|service unavailable|temporarily unavailable/i, 'connector_unavailable'],
+  [/\b50[234]\b|service unavailable|temporarily unavailable/i, 'connector_unavailable'],
 ];
 
 function classify(err) {
