@@ -39,7 +39,7 @@ const tronAddr = (hex) => { const p = Buffer.concat([Buffer.from([0x41]), Buffer
 
   // Real time: the panel goes "Live", and a sign-up that happens elsewhere pops up by itself and updates the open page.
   await page.waitForSelector('#liveBox.on', { timeout: 8000 });
-  await post('/auth/register', { name: 'Zed Live', phone: '0709999999', password: 'secret1' });
+  await post('/auth/register', { name: 'Zed Live', phone: '0709999999', password: 'secret1', acceptRisk: true });
   await page.waitForSelector('.toast:has-text("New sign-up: Zed Live")', { timeout: 8000 });
   await page.waitForFunction(() => /1/.test(document.querySelector('.cards .card b')?.textContent || ''), { timeout: 8000 }); // the Users card went from 0 to 1 without a reload
   await page.waitForTimeout(2800);
@@ -57,7 +57,7 @@ const tronAddr = (hex) => { const p = Buffer.concat([Buffer.from([0x41]), Buffer
   await page.click('#addSym'); await page.locator('#syms .edrow').last().locator('[data-k=name]').fill('AUDUSD'); await page.click('#save'); await page.waitForSelector('.toast:has-text("Saved")');
 
   // A user signs up and starts a crypto payment through the real API and pastes a transaction that the chain does not know.
-  const reg = await post('/auth/register', { name: 'Jon Okello', phone: '0701000001', password: 'secret1' });
+  const reg = await post('/auth/register', { name: 'Jon Okello', phone: '0701000001', password: 'secret1', acceptRisk: true });
   const started = await post('/crypto/start', { planId: 'year', coin: 'USDT', network: 'TRC20' }, reg.token);
   if (started.status !== 'success') problems.push('could not start a payment: ' + JSON.stringify(started));
   const txid = 'f'.repeat(64);

@@ -20,6 +20,9 @@ const live = require('./live');
 const billing = require('./billing');
 const cryptoBilling = require('./crypto-billing');
 const newsCalendar = require('./news-calendar');
+const { createVault } = require('./vault');
+const { createLink } = require('./broker-link');
+const subSweep = require('./subscription-sweep');
 const settingsLib = require('./settings');
 const { enabledSymbols, symbolList } = require('./symbols');
 
@@ -86,10 +89,12 @@ app.post('/auth/register', authLimiter, ah(async (req, res) => {
   if (tooLong(password)) return fail(res, 400, 'That password is too long. Use at most 72 characters.');
   const s = await settingsLib.getSettings();
   if (s.signupsOpen === false) return fail(res, 403, 'New sign-ups are closed for now. Please try again later or contact support.');
+  // The Trading Risk Warning must be accepted (owner's rule); we keep WHEN and WHICH wording version.
+  if (req.body.acceptRisk !== true) return fail(res, 400, 'Please read and accept the Trading Risk Warning to create an account.');
   const db = getDb();
   // The unique index on phone is the real guard (two sign-ups racing); this check just answers the common case cheaply.
   if (await db.collection('users').findOne({ phone })) return fail(res, 409, 'An account with that phone number already exists. Sign in instead.');
-  const doc = { name, phone, passwordHash: await hashPassword(password), status: 'active', createdAt: new Date(), lastLoginAt: new Date(), subscriptionUntil: null };
+  const doc = { name, phone, passwordHash: await hashPassword(password), status: 'active', createdAt: new Date(), lastLoginAt: new Date(), subscriptionUntil: null, riskAcceptedAt: new Date(), riskVersion: (s.riskWarning || settingsLib.DEFAULTS.riskWarning).version };
   let result;
   try { result = await db.collection('users').insertOne(doc); }
   catch (e) {
@@ -175,6 +180,26 @@ app.get('/payments/:id/status', requireAuth, ah(async (req, res) => {
   res.json({ status: 'success', payment: billing.publicPayment(fresh), user: user ? publicUser(user) : null });
 }));
 // MarzPay's webhook: a nudge only (billing.handleCallback asks MarzPay for the truth before granting anything).
+// ── MT5 account link (broker-link.js). Live linking needs the MetaApi connector (demo-testing stage): until it is plugged in, connecting answers 503.
+const vault = createVault();
+let brokerConnector = null;
+const connectorProxy = new Proxy({}, { get: (_, m) => (...a) => { if (!brokerConnector) throw Object.assign(new Error('connector unavailable'), { code: 'connector_unavailable' }); return brokerConnector[m](...a); } });
+const link = createLink({ getDb, connector: connectorProxy, vault, getSettings: settingsLib.getSettings, symbolNames: async () => enabledSymbols(await settingsLib.getSettings()).map((x) => x.name) });
+// Wrong logins can lock a broker account, so connecting is slow on purpose: 6 attempts per 10 minutes per user.
+const brokerLimiter = [rateLimit({ windowMs: 10 * 60 * 1000, max: Number(process.env.BROKER_RATE_MAX) || 6, standardHeaders: true, legacyHeaders: false, keyGenerator: (req) => 'b:' + (req.userId || req.ip) })];
+const subscribed = async (userId) => billing.hasSubscription(await getDb().collection('users').findOne({ _id: toId(userId) }));
+app.get('/broker/status', requireAuth, ah(async (req, res) => res.json({ status: 'success', account: await link.status(req.userId), linkAvailable: !!brokerConnector, subscribed: await subscribed(req.userId) })));
+app.post('/broker/connect', requireAuth, brokerLimiter, ah(async (req, res) => {
+  if (!brokerConnector) return fail(res, 503, 'Linking your MT5 account opens after our demo testing.');
+  if (!(await subscribed(req.userId))) return fail(res, 402, 'Activate your account first.');
+  const r = await link.connect(req.userId, req.body || {});
+  r.ok ? res.json({ status: 'success', account: r.account }) : res.status(r.status).json({ status: 'error', message: r.message, account: r.account });
+}));
+app.post('/broker/disconnect', requireAuth, ah(async (req, res) => { await link.disconnect(req.userId); res.json({ status: 'success' }); }));
+app.post('/broker/bot/start', requireAuth, brokerLimiter, ah(async (req, res) => { const r = await link.startBot(req.userId, { subscribed: await subscribed(req.userId) }); r.ok ? res.json({ status: 'success', account: r.account }) : fail(res, r.status, r.message); }));
+app.post('/broker/bot/stop', requireAuth, ah(async (req, res) => { const r = await link.stopBot(req.userId, 'user'); res.json({ status: 'success', account: r.account }); }));
+app.post('/broker/symbol', requireAuth, ah(async (req, res) => { const r = await link.chooseSymbol(req.userId, String((req.body || {}).symbol || ''), String((req.body || {}).broker || '')); r.ok ? res.json({ status: 'success', account: r.account }) : fail(res, r.status, r.message); }));
+
 app.post('/payments/callback', callbackLimiter, ah(async (req, res) => { await billing.handleCallback(req.body, marz); res.json({ status: 'success' }); }));
 
 // ── LIVE (Server-Sent Events) ───────────────────────────────────────────────
@@ -330,6 +355,10 @@ async function start() {
   // Economic calendar: load the saved copy, refresh when older than 6 hours (the module throttles itself and backs off on errors).
   calendar.init().then(() => calendar.refresh()).catch((e) => console.error('news calendar start failed:', e.message));
   calendar.startAutoRefresh(10 * 60 * 1000);
+  // Every minute: close plans that ran out and switch their bots off (open trades keep their stop-loss and take-profit: this never touches the broker).
+  setInterval(async () => { try { await subSweep.sweep({ getDb }); } catch (e) { console.error('subscription sweep failed:', e.message); } }, 60 * 1000).unref();
+  // Every 5 seconds: rebuild MT5 links that dropped (back-off is inside; permanent errors such as a wrong password are NOT retried).
+  setInterval(async () => { try { await link.tick(); } catch (e) { console.error('broker link tick failed:', e.message); } }, 5 * 1000).unref();
   // Every 15 seconds (so confirmations count up on the screen as they happen): finish crypto payments that are waiting for confirmations, and let unpaid requests lapse.
   setInterval(async () => { try { await cryptoBilling.sweep({ settings: await settingsLib.getSettings(), readers: testReaders, minGapMs: 10000 }); } catch (e) { console.error('crypto sweep failed:', e.message); } }, 15 * 1000).unref();
   let stopping = false;
@@ -345,4 +374,4 @@ async function start() {
   process.on('SIGINT', () => stop('SIGINT'));
 }
 if (require.main === module) start().catch((e) => { console.error('Could not start:', e); process.exit(1); });
-module.exports = { calendar, app, setMarzForTests, setReadersForTests };
+module.exports = { calendar, link, vault, subSweep, setConnectorForTests: (c) => { brokerConnector = c; }, app, setMarzForTests, setReadersForTests };

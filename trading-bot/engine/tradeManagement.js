@@ -1,0 +1,75 @@
+'use strict';
+/**
+ * Looking after an open trade: break-even at 1R, trailing stop, optional partial close, time stop, news tightening.
+ * Returns a list of actions; an empty list means leave it alone. A stop is only ever moved in the trade's favour.
+ */
+const { resolveConfig } = require('./config');
+const { closedCandles } = require('./candles');
+const { atr: atrOf } = require('./indicators');
+const { findSwings } = require('./levels');
+const { checkNews } = require('./sessions');
+const { roundPrice, isNum } = require('./stops');
+
+/**
+ * position = { id, symbol, side, entry, sl, initialSl, lots, openedAt, partialDone?, commissionPrice? }
+ *   initialSl: the stop at opening; 1R is measured from it, so it must be stored and never changed.
+ *   commissionPrice: round-turn commission expressed as a price distance (optional).
+ * candles = trigger-timeframe candles. timeframe defaults to M15. price = { bid, ask } live quote (optional).
+ */
+function manageOpenTrade({ position, candles, timeframe = 'M15', atr, config, now, spread = 0, price, spec, newsEvents } = {}) {
+  const alert = (code, reason) => [{ type: 'alert', code, reason }];
+  const p = position;
+  if (!p || !['buy', 'sell'].includes(p.side) || !isNum(p.entry) || !(p.entry > 0) || !isNum(p.openedAt)) return alert('bad_position', 'the position is not readable');
+  const s = p.side === 'buy' ? 1 : -1;
+  if (!isNum(p.sl) || !(p.sl > 0)) return alert('missing_stop', 'the position has no stop loss');
+  if (!isNum(now) || now < 1e11) return alert('bad_time', 'the time is not known');
+  const rc = resolveConfig(config, p.symbol); if (!rc.ok) return alert('bad_config', rc.errors[0]);
+  const cfg = rc.config; const m = cfg.manage;
+  const first = isNum(p.initialSl) ? p.initialSl : p.sl; const R = s * (p.entry - first);
+  if (!(R > 0)) return alert('unknown_risk', 'the opening stop is not known, so profit cannot be measured in R');
+  if (timeframe !== 'M15' && timeframe !== 'M5') return alert('bad_timeframe', 'management works on M15 or M5 candles');
+  const got = closedCandles(candles, timeframe, now, cfg.data.maxCandles); if (!got.ok) return alert(got.code, got.detail);
+  const all = got.candles; if (!all.length) return [];
+  const A = isNum(atr) && atr > 0 ? atr : atrOf(all, cfg.stops.atrPeriod)[all.length - 1];
+  const sp = isNum(spread) && spread > 0 ? spread : 0; const cost = s < 0 ? sp : 0; // a sell is closed at ask
+
+  // Only candles that opened after the trade: the extreme of the opening candle may be older than the trade itself.
+  const since = all.filter((c) => c.time >= p.openedAt); const lastClose = all[all.length - 1].close;
+  const live = price && isNum(price.bid) && isNum(price.ask) && price.ask >= price.bid ? (s > 0 ? price.bid : price.ask) : null;
+  const nowPrice = live !== null ? live : lastClose + cost;
+  let best = live !== null ? live : p.entry;
+  for (const c of since) { const x = s > 0 ? c.high : c.low + cost; if (s * (x - best) > 0) best = x; }
+  const bestR = s * (best - p.entry) / R; const nowR = s * (nowPrice - p.entry) / R; const actions = [];
+
+  // Going nowhere: the reason for the trade is gone, and the risk and margin are still in use.
+  if (m.timeStopCandles > 0 && since.length >= m.timeStopCandles && nowR < m.timeStopMinR) return [{ type: 'close', code: 'time_stop', reason: `${since.length} candles without reaching ${m.timeStopMinR} R` }];
+
+  if (m.partialEnabled && !p.partialDone && bestR >= m.partialAtR && nowR > 0) actions.push({ type: 'partial', code: 'partial', fraction: m.partialFraction, reason: `${m.partialAtR} R reached` });
+
+  const want = [];
+  if (bestR >= m.breakEvenR) {
+    const commission = isNum(p.commissionPrice) && p.commissionPrice > 0 ? p.commissionPrice : 0;
+    // A buffer so that "break-even" pays its own costs; capped, or a wide spread would put the stop in front of price.
+    want.push({ sl: p.entry + s * Math.min(0.5 * R, Math.max(sp + commission, m.breakEvenBufferR * R)), code: 'break_even', reason: `${m.breakEvenR} R reached, stop to entry plus costs` });
+  }
+  if (A > 0 && m.trailMode !== 'off' && bestR >= Math.max(m.breakEvenR, m.trailStartR)) {
+    if (m.trailMode === 'atr') want.push({ sl: best - s * m.trailAtr * A, code: 'trail_atr', reason: `trailing ${m.trailAtr} ATR behind the best price` });
+    else {
+      const sw = findSwings(all, cfg.patterns.bosSwing, cfg.patterns.bosSwing); const l = (s > 0 ? sw.lows : sw.highs).filter((q) => all[q.index].time >= p.openedAt); const q = l[l.length - 1];
+      if (q) want.push({ sl: q.price - s * m.trailStructureBufferAtr * A + cost, code: 'trail_structure', reason: 'trailing behind the last confirmed swing' });
+    }
+  }
+  if (A > 0 && cfg.news.tightenStops) { const n = checkNews(p.symbol, spec, newsEvents, now, cfg); if (n.active.length) want.push({ sl: nowPrice - s * cfg.news.tightenAtr * A, code: 'news_tighten', reason: n.detail }); }
+
+  const round = (v) => (spec && isNum(spec.tickSize) && spec.tickSize > 0 && Number.isInteger(spec.digits) ? roundPrice(v, spec, -s) : v);
+  const gap = Math.max(spec && isNum(spec.minStopDistance) ? spec.minStopDistance : 0, 0);
+  // A stop at or past the present price would be refused by the broker, so that candidate waits for the next check.
+  const ok = want.map((w) => ({ ...w, sl: round(w.sl) })).filter((w) => w.sl > 0 && s * (w.sl - p.sl) > 0 && s * (nowPrice - w.sl) > gap).sort((a, b) => s * (b.sl - a.sl));
+  const top = ok[0];
+  // Break-even is never skipped as "too small a step": it is the move that takes the risk off.
+  const crossesEntry = top && s * (p.sl - p.entry) < 0 && s * (top.sl - p.entry) >= 0;
+  if (top && (crossesEntry || s * (top.sl - p.sl) >= m.minStepAtr * (A || 0))) actions.push({ type: 'moveStop', code: top.code, sl: top.sl, reason: top.reason });
+  return actions;
+}
+
+module.exports = { manageOpenTrade };

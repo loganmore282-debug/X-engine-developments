@@ -54,12 +54,12 @@ function fakeMarz() {
 
   console.log('— accounts —');
   ck((await get('/health')).status === 200, 'health answers');
-  const bads = await post('/auth/register', { name: 'Amina', phone: '12', password: 'secret1' });
+  const bads = await post('/auth/register', { name: 'Amina', phone: '12', password: 'secret1', acceptRisk: true });
   ck(bads.status === 400, 'a bad phone number is refused');
-  const reg = await j(await post('/auth/register', { name: 'Amina Nakato', phone: '0772 123 456', password: 'secret1' }));
+  const reg = await j(await post('/auth/register', { name: 'Amina Nakato', phone: '0772 123 456', password: 'secret1', acceptRisk: true }));
   ck(reg.status === 'success' && reg.token && reg.user.name === 'Amina Nakato' && reg.user.subscribed === false, 'registering works and starts with no subscription');
   ck(!JSON.stringify(reg).includes('passwordHash'), 'the password hash is never sent');
-  ck((await post('/auth/register', { name: 'Again', phone: '+256772123456', password: 'secret1' })).status === 409, 'the same number in another format is the same account');
+  ck((await post('/auth/register', { name: 'Again', phone: '+256772123456', password: 'secret1', acceptRisk: true })).status === 409, 'the same number in another format is the same account');
   const stored = await db.collection('users').findOne({ phone: '0772123456' });
   ck(stored && /^\$2[aby]\$12\$/.test(stored.passwordHash), 'the password is stored as bcrypt');
   ck((await post('/auth/login', { phone: '0772123456', password: 'wrong' })).status === 401, 'a wrong password is refused');

@@ -84,9 +84,9 @@ const { ck, done } = S.harness();
   ck((await auditLib.list({})).events.some((e) => e.action === 'Rejected a payment' && e.detail.id === String(pid)), 'approving or rejecting a payment is in the activity log too');
 
   console.log('— accounts —');
-  const reg = await j(await post('/auth/register', { name: 'Bad\u0000Name\u0007\n  X', phone: '0709000123', password: 'secret1' }));
+  const reg = await j(await post('/auth/register', { name: 'Bad\u0000Name\u0007\n  X', phone: '0709000123', password: 'secret1', acceptRisk: true }));
   ck(reg.user && reg.user.name === 'Bad Name X', 'control characters are removed from names');
-  ck((await post('/auth/register', { name: 'A', phone: '0709000124', password: 'x'.repeat(80) })).status === 400, 'a password over 72 bytes is refused, not silently cut');
+  ck((await post('/auth/register', { name: 'A', phone: '0709000124', password: 'x'.repeat(80), acceptRisk: true })).status === 400, 'a password over 72 bytes is refused, not silently cut');
   ck(!/passwordHash|tokenHash/.test(JSON.stringify(reg)), 'sign-up never sends hashes back');
 
   server.close(); live.closeAll();

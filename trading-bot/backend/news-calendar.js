@@ -181,10 +181,11 @@ function createCalendar({ fetchImpl = fetch, now = () => Date.now(), store = nul
     const c = effective(cfg); const t = now();
     return { enabled: c.enabled !== false, dataState: dataState(c, t), fetchedAt: state.fetchedAt || null, ageMinutes: state.fetchedAt ? Math.round((t - state.fetchedAt) / MIN) : null, count: state.events.length, lastError: state.lastError, failures: state.failures, nextAttemptAt: state.nextAttemptAt || null, nextRefreshAt: state.fetchedAt ? state.fetchedAt + ttlMs : null, sources: state.sources };
   }
-  // The shape the strategy engine's news blackout takes (a window per event; the engine does the checking).
+  // The shape the strategy engine's news blackout takes (../engine/sessions.js checkNews): time in milliseconds, a window per event.
+  // Give the engine each symbol's currencies too: spec.currencies = currenciesFor(symbol) (indices, gold and Bitcoin follow the dollar).
   function eventsForEngine(cfg) {
     const c = effective(cfg);
-    return state.events.map((e) => { const w = windowFor(e, c); return { id: e.id, time: new Date(e.time).toISOString(), currency: e.currency, impact: 'High', title: e.title, minutesBefore: w.before, minutesAfter: w.after }; });
+    return state.events.map((e) => { const w = windowFor(e, c); return { id: e.id, time: e.time, currency: e.currency, impact: 'High', title: e.title, minutesBefore: w.before, minutesAfter: w.after }; });
   }
   let timer = null;
   const startAutoRefresh = (everyMs = 10 * MIN) => { if (timer) return; timer = setInterval(() => refresh().catch(() => {}), everyMs); if (timer.unref) timer.unref(); };

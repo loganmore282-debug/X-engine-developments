@@ -31,7 +31,7 @@ export function Footer({ cfg, visitor, go, onAuth }: { cfg: Config; visitor: boo
         )}
       </div>
       <div className="wrap foot-risk">
-        <p><Icon name="warn" size={16} /><span>Risk warning: trading carries a high risk of loss and you can lose some or all of your money. This is not financial advice and no profit is promised.</span></p>
+        <p><Icon name="warn" size={16} /><span><strong>Trading Risk Warning.</strong> {cfg.riskWarning?.text || 'Trading carries a high risk of loss and you can lose some or all of your money. This is not financial advice and no profit is promised.'}</span></p>
         <small>© {new Date().getFullYear()} {cfg.brandName}</small>
       </div>
     </footer>

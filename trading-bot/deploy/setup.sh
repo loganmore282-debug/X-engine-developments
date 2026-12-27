@@ -51,11 +51,14 @@ if [ ! -f /etc/trading-bot/.env ] || ! grep -q '^MONGODB_URI=' /etc/trading-bot/
   {
     echo "MONGODB_URI=mongodb://tb_app:$APP_PASS@127.0.0.1:$MPORT/tradingbot?authSource=tradingbot"
     echo "ADMIN_KEY=$(openssl rand -hex 24)"
+    echo "CREDENTIAL_KEY=$(openssl rand -hex 32)"   # encrypts saved MT5 passwords (AES-256). BACK THIS UP: without it saved passwords cannot be read.
     echo "PORT=$PORT"; echo "HOST=127.0.0.1"; echo "TRUST_PROXY=1"
     echo "ALLOWED_ORIGINS=https://$WEB"; echo "PUBLIC_URL=https://$API"
   } > /etc/trading-bot/.env
   FRESH_KEY=1
 fi
+# An older install made before encryption existed: add the key once (never replaced, because a new key makes saved passwords unreadable).
+grep -q '^CREDENTIAL_KEY=' /etc/trading-bot/.env || echo "CREDENTIAL_KEY=$(openssl rand -hex 32)" >> /etc/trading-bot/.env
 chmod 640 /etc/trading-bot/.env; chgrp tradingbot /etc/trading-bot/.env
 cat > /etc/trading-bot/deploy.conf <<CONF
 REPO_URL='$REPO_URL'
@@ -93,6 +96,7 @@ echo "  Admin   : https://$ADMIN"
 echo "  API     : https://$API/health"
 if [ "${FRESH_KEY:-}" = "1" ]; then
   echo "  Admin key (shown ONCE, keep it private):"; grep '^ADMIN_KEY=' /etc/trading-bot/.env | cut -d= -f2
+  echo "  Also keep a private copy of CREDENTIAL_KEY from /etc/trading-bot/.env (it unlocks saved MT5 passwords; lose it and they must be re-entered)."
 else
   echo "  Admin key: unchanged (it is in /etc/trading-bot/.env)"
 fi

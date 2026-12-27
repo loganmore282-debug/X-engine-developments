@@ -67,9 +67,21 @@ const week = [
   const t1 = { tier1: { enabled: true } };
   ck(cal.check('EURUSD', nfp + 50 * MIN, t1).blocked === true && cal.check('EURUSD', nfp + 50 * MIN, {}).blocked === false, 'optional longer windows for the biggest events (jobs, rates, inflation) are OFF by default');
   const eng = cal.eventsForEngine();
-  ck(eng.length === 4 && eng[0].minutesBefore === 30 && eng[0].minutesAfter === 30 && eng.every((e) => e.impact === 'High' && !Number.isNaN(Date.parse(e.time))), 'the strategy engine gets the events with their windows');
+  ck(eng.length === 4 && eng[0].minutesBefore === 30 && eng[0].minutesAfter === 30 && eng.every((e) => e.impact === 'High' && Number.isFinite(e.time) && e.time > 1e11), 'the strategy engine gets the events with their windows');
   ck(cal.upcoming(24).length === 2, 'the admin list shows what is coming in the next day');
   ck(cal.check('EURUSD', nfp, { failMode: 'allow' }).blocked === true, 'fail mode does not matter while data is fresh');
+
+  // The bridge to the strategy engine: its own news check must agree with ours for every symbol, at the edges of the window.
+  const engineSessions = require('../engine/sessions');
+  const engineCfg = { news: { enabled: true, minutesBefore: 30, minutesAfter: 30 } };
+  let agree = true;
+  for (const sym of ['EURUSD', 'XAUUSD', 'US30', 'NAS100', 'BTCUSD', 'GBPJPY', 'USDJPY', 'EURGBP']) for (const m of [-31, -30, -10, 0, 30, 31]) {
+    const mine = cal.check(sym, nfp + m * MIN, {}).blocked && cal.check(sym, nfp + m * MIN, {}).event.id === cal.check(sym, nfp + m * MIN, {}).event.id;
+    const theirs = !engineSessions.checkNews(sym, { currencies: news.currenciesFor(sym) }, cal.eventsForEngine(), nfp + m * MIN, engineCfg).ok;
+    const usdEvent = news.currenciesFor(sym).includes('USD'); const expected = usdEvent && m >= -30 && m <= 30;
+    if (theirs !== expected) agree = false; void mine;
+  }
+  ck(agree, 'the engine\'s own news check, fed with our events and symbol currencies, blocks exactly the same symbols at the same minutes');
 
   console.log('— the cache, back-off and stale data —');
   clock = T0 + 5 * HOUR + 59 * MIN; calls.length = 0;

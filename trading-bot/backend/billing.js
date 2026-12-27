@@ -68,7 +68,7 @@ function grantDays(userId, days, now = new Date()) {
     if (!user) throw new Error('User not found');
     const from = Math.max(now.getTime(), ms(user.subscriptionUntil));
     const until = new Date(from + days * DAY);
-    await users.updateOne({ _id: id }, { $set: { subscriptionUntil: until } });
+    await users.updateOne({ _id: id }, { $set: { subscriptionUntil: until }, $unset: { subscriptionExpiredAt: '' } });
     require('./live').publish('user:' + key, 'subscription', { until: until.toISOString(), subscribed: until.getTime() > Date.now() });
     return { until };
   };

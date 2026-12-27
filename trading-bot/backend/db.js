@@ -27,6 +27,9 @@ async function ensureIndexes() {
   await db.collection('users').createIndex({ phone: 1 }, { unique: true, partialFilterExpression: { phone: { $type: 'string' } } });
   await db.collection('users').createIndex({ createdAt: -1 });
   await db.collection('users').createIndex({ subscriptionUntil: 1 });
+  await db.collection('brokerAccounts').createIndex({ userId: 1 }, { unique: true });
+  await db.collection('brokerAccounts').createIndex({ botRunning: 1 });
+  await db.collection('brokerAccounts').createIndex({ status: 1, nextRetryAt: 1 });
   await db.collection('sessions').createIndex({ tokenHash: 1 }, { unique: true });
   await db.collection('sessions').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
   await db.collection('sessions').createIndex({ userId: 1, _id: 1 });

@@ -29,13 +29,14 @@ export function AuthCard({ mode, setMode, cfg, flash, onDone }: { mode: AuthMode
   const uid = useId();
   const [name, setName] = useState(''); const [phone, setPhone] = useState(''); const [password, setPassword] = useState('');
   const [show, setShow] = useState(false); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
-  const [tried, setTried] = useState(false); const [touched, setTouched] = useState<Record<string, boolean>>({});
+  const [accept, setAccept] = useState(false); const [tried, setTried] = useState(false); const [touched, setTouched] = useState<Record<string, boolean>>({});
   const up = mode === 'up';
 
   const errors: Record<string, string> = {};
   if (up && name.trim().length < 2) errors.name = 'Please enter your name.';
   if (!phone.trim()) errors.phone = 'Enter your phone number.'; else if (!phoneOk(phone)) errors.phone = 'That does not look like a phone number. Use digits, like 0772 123 456 or +256 772 123 456.';
   if (!password) errors.password = up ? 'Choose a password.' : 'Enter your password.'; else if (up && password.length < 6) errors.password = 'Use at least 6 characters.';
+  if (up && !accept) errors.risk = 'Please read and accept the Trading Risk Warning to continue.';
   const showErr = (k: string) => (tried || touched[k] ? errors[k] : undefined);
   const touch = (k: string) => () => setTouched((t) => ({ ...t, [k]: true }));
   const st = strength(password);
@@ -46,7 +47,7 @@ export function AuthCard({ mode, setMode, cfg, flash, onDone }: { mode: AuthMode
     if (Object.keys(errors).length) { const first = document.querySelector<HTMLElement>('.field.has-err input'); first?.focus(); return; }
     setBusy(true);
     try {
-      const r = await api<{ token: string; user: User }>(up ? '/auth/register' : '/auth/login', up ? { name: name.trim(), phone, password } : { phone, password }, false);
+      const r = await api<{ token: string; user: User }>(up ? '/auth/register' : '/auth/login', up ? { name: name.trim(), phone, password, acceptRisk: true } : { phone, password }, false);
       setToken(r.token); onDone(r.user);
     } catch (e2) { setErr((e2 as Error).message); } finally { setBusy(false); }
   }
@@ -92,6 +93,19 @@ export function AuthCard({ mode, setMode, cfg, flash, onDone }: { mode: AuthMode
                   </div>
                 )}
               </Field>
+              {up && (
+                <div className={cx('risk-accept', showErr('risk') && 'has-err')}>
+                  <details>
+                    <summary>Read the Trading Risk Warning</summary>
+                    <p>{cfg.riskWarning?.text || 'Trading carries a high risk of loss. You can lose all the money in your trading account. Past results do not guarantee future results. This is not financial advice and no profit is promised.'}</p>
+                  </details>
+                  <label className="check">
+                    <input type="checkbox" checked={accept} onChange={(e) => setAccept(e.target.checked)} aria-invalid={!!showErr('risk')} aria-describedby={showErr('risk') ? `${uid}-risk-err` : undefined} />
+                    <span>I have read and accept the Trading Risk Warning. I understand I can lose money.</span>
+                  </label>
+                  {showErr('risk') && <p className="field-err" id={`${uid}-risk-err`} role="alert"><Icon name="warn" size={15} />{showErr('risk')}</p>}
+                </div>
+              )}
               {err && <div className="note bad" role="alert"><Icon name="warn" size={18} />{err}</div>}
               <button className="btn gold wide lg" disabled={busy}>{busy ? <><span className="spin dark" aria-hidden="true" />Please wait</> : up ? 'Create account' : 'Sign in'}</button>
             </form>

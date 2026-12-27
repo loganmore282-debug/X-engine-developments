@@ -1,0 +1,162 @@
+// The link between a user's account here and their MT5 account at the broker: connect, remember (encrypted), reconnect by itself,
+// tell the user in plain words what is wrong, and start/stop the bot.
+//
+// It talks to the broker only through a CONNECTOR object (the MetaApi adapter comes with the demo-testing stage; tests use a pretend one):
+//   connector.connect({ login, password, server, platform })  -> { accountId, info:{ balance, equity, freeMargin, currency, leverage, accountType('demo'|'real'), name, server }, symbols:[{symbol, contractSize?, tradeMode?}] }
+//   connector.isConnected(accountId)                          -> boolean
+//   connector.reconnect(accountId, creds?)                    -> same shape as connect() (creds are passed only if the connector lost the account and must be re-created)
+//   connector.disconnect(accountId)  /  connector.remove(accountId)
+// It NEVER calls anything that closes or edits an open trade: stop-loss and take-profit live at the broker, so a dropped link, an expired plan
+// or a stopped bot leaves every open position protected exactly as it was.
+//
+// Stored in `brokerAccounts` (one per user): login, server, platform, passwordEnc (AES-256-GCM via vault.js, bound to the user id; never returned by
+// any route and never logged), connectorAccountId, status, error, account info, symbol mapping, botRunning.
+'use strict';
+const { classify } = require('./broker-errors');
+const { mapSymbols } = require('./symbol-mapper');
+const live = require('./live');
+
+const WAITS = [2, 5, 15, 30, 60, 120, 300].map((s) => s * 1000);   // reconnect back-off
+const SLOW_WAIT = 10 * 60 * 1000;                                   // after many failures: one try every 10 minutes, forever
+const MANY_FAILS = 12;
+const STATUS = { DISCONNECTED: 'disconnected', CONNECTING: 'connecting', CONNECTED: 'connected', RECONNECTING: 'reconnecting', ERROR: 'error' };
+
+function createLink({ getDb, connector, vault, getSettings, symbolNames, now = () => Date.now(), publish = live.publish, log = console }) {
+  const col = () => getDb().collection('brokerAccounts');
+  const locks = new Set();   // one connect/reconnect at a time per user
+  const clean = (v, n = 80) => String(v == null ? '' : v).trim().slice(0, n);
+
+  // What the user may see: never the password, never the encrypted text.
+  const publicView = (a) => !a ? { status: STATUS.DISCONNECTED, botRunning: false, hasAccount: false } : {
+    hasAccount: true, status: a.status, login: a.login, server: a.server, platform: a.platform, accountType: (a.info || {}).accountType || null,
+    account: a.info ? { balance: a.info.balance, equity: a.info.equity, freeMargin: a.info.freeMargin, currency: a.info.currency, leverage: a.info.leverage, name: a.info.name } : null,
+    botRunning: !!a.botRunning, botStoppedReason: a.botStoppedReason || '',
+    error: a.error ? { code: a.error.code, title: a.error.title, message: a.error.message, at: a.error.at, fixBy: a.error.fixBy } : null,
+    lastTradeError: a.lastTradeError ? { code: a.lastTradeError.code, title: a.lastTradeError.title, message: a.lastTradeError.message, symbol: a.lastTradeError.symbol || null, at: a.lastTradeError.at } : null,
+    connectedAt: a.connectedAt || null, nextRetryAt: a.status === STATUS.RECONNECTING ? a.nextRetryAt || null : null, attempts: a.attempts || 0,
+    mapping: a.mapping ? Object.fromEntries(Object.entries(a.mapping).map(([k, v]) => [k, { status: v.status, broker: v.broker, candidates: v.status === 'ambiguous' ? v.candidates : undefined, reason: v.reason }])) : null,
+  };
+  const emit = (userId, a) => { try { publish('user:' + userId, 'broker', publicView(a)); publish('admin', 'broker', { userId: String(userId), status: a.status, botRunning: !!a.botRunning, error: a.error ? a.error.title : '' }); } catch (_) { /* live is best effort */ } };
+
+  async function save(userId, patch) { await col().updateOne({ userId: String(userId) }, { $set: { ...patch, updatedAt: new Date(now()) } }); const a = await col().findOne({ userId: String(userId) }); emit(userId, a); return a; }
+
+  async function applySuccess(userId, a, res) {
+    const names = typeof symbolNames === 'function' ? await symbolNames() : (symbolNames || []);
+    const mapping = mapSymbols(names, res.symbols || [], a.symbolChoices || {});
+    const s = (await getSettings()) || {};
+    const patch = { status: STATUS.CONNECTED, connectorAccountId: res.accountId || a.connectorAccountId, info: res.info || a.info, symbols: (res.symbols || []).map((x) => (typeof x === 'string' ? { symbol: x } : { symbol: x.symbol, contractSize: x.contractSize || null })).slice(0, 3000), mapping, error: null, attempts: 0, nextRetryAt: null, connectedAt: new Date(now()) };
+    // Owner's switch: with `storeBrokerPassword` off we erase our copy as soon as the connector has the account (the connector keeps it for itself).
+    if (s.storeBrokerPassword === false) patch.passwordEnc = null;
+    return save(userId, patch);
+  }
+  async function applyFailure(userId, a, err) {
+    const c = classify(err);
+    const attempts = (a.attempts || 0) + 1;
+    const base = { error: { code: c.code, title: c.title, message: c.message, fixBy: c.fixBy, at: new Date(now()) }, attempts };
+    if (c.retry === 'never') return save(userId, { ...base, status: STATUS.ERROR, nextRetryAt: null, botRunning: c.stopBot ? false : a.botRunning, botStoppedReason: c.stopBot ? c.code : a.botStoppedReason });
+    const wait = attempts >= MANY_FAILS ? SLOW_WAIT : WAITS[Math.min(attempts - 1, WAITS.length - 1)];
+    return save(userId, { ...base, status: STATUS.RECONNECTING, nextRetryAt: new Date(now() + wait) });
+  }
+
+  // First connection (or a new password): the user gave login, password and the broker server.
+  async function connect(userId, input) {
+    const uid = String(userId);
+    const login = clean(input.login, 20); const server = clean(input.server, 80); const password = String(input.password || ''); const platform = input.platform === 'mt4' ? 'mt4' : 'mt5';
+    if (!/^\d{4,12}$/.test(login)) return { ok: false, status: 400, message: 'Enter your MT5 login number (digits only).' };
+    if (!server) return { ok: false, status: 400, message: 'Enter your broker server name, exactly as shown in MT5.' };
+    if (!password || password.length > 100) return { ok: false, status: 400, message: 'Enter your MT5 trading password.' };
+    if (!vault.ready) return { ok: false, status: 503, message: 'Account linking is not available yet. Please try again later.' };
+    if (locks.has(uid)) return { ok: false, status: 429, message: 'A connection is already being made. Please wait a moment.' };
+    locks.add(uid);
+    try {
+      const existing = await col().findOne({ userId: uid });
+      const passwordEnc = vault.encrypt(password, 'broker:' + uid);
+      await col().updateOne({ userId: uid }, { $set: { userId: uid, login, server, platform, passwordEnc, status: STATUS.CONNECTING, error: null, attempts: 0, updatedAt: new Date(now()) }, $setOnInsert: { botRunning: false, createdAt: new Date(now()) } }, { upsert: true });
+      let a = await col().findOne({ userId: uid });
+      if (existing && existing.connectorAccountId && existing.login !== login) { try { await connector.remove(existing.connectorAccountId); } catch (_) { /* best effort */ } a = await save(uid, { connectorAccountId: null }); }
+      try {
+        const res = await connector.connect({ login, password, server, platform });
+        a = await applySuccess(uid, a, res);
+        return { ok: true, status: 200, account: publicView(a) };
+      } catch (err) {
+        a = await applyFailure(uid, a, err);
+        // A wrong password is not retried by itself: the user must fix it (repeated bad logins can lock the broker account).
+        return { ok: false, status: 422, message: a.error.title + '. ' + a.error.message, account: publicView(a) };
+      }
+    } finally { locks.delete(uid); }
+  }
+
+  const status = async (userId) => publicView(await col().findOne({ userId: String(userId) }));
+
+  async function disconnect(userId) {
+    const uid = String(userId); const a = await col().findOne({ userId: uid });
+    if (!a) return { ok: true };
+    try { if (a.connectorAccountId) await connector.remove(a.connectorAccountId); } catch (_) { /* the account is deleted on our side anyway */ }
+    await col().deleteOne({ userId: uid });
+    emit(uid, { status: STATUS.DISCONNECTED, botRunning: false });
+    return { ok: true };
+  }
+
+  // Bot on/off. Starting needs an active plan and a healthy link; stopping never touches open trades.
+  async function startBot(userId, { subscribed }) {
+    const uid = String(userId); const a = await col().findOne({ userId: uid });
+    if (!subscribed) return { ok: false, status: 402, message: 'Your activation has expired. Renew it to start the bot.' };
+    if (!a) return { ok: false, status: 409, message: 'Connect your MT5 account first.' };
+    if (a.status !== STATUS.CONNECTED) return { ok: false, status: 409, message: a.error ? a.error.title + '. ' + a.error.message : 'Your MT5 account is not connected right now.' };
+    const mapping = a.mapping || {}; const ready = Object.values(mapping).filter((m) => m.status === 'mapped').length;
+    if (!ready) return { ok: false, status: 409, message: 'None of the bot\'s symbols were found at your broker.' };
+    const next = await save(uid, { botRunning: true, botStoppedReason: '', error: a.error && a.error.fixBy === 'user' ? a.error : null });
+    return { ok: true, status: 200, account: publicView(next) };
+  }
+  async function stopBot(userId, reason = 'user') {
+    const uid = String(userId); const a = await col().findOne({ userId: uid });
+    if (!a) return { ok: true };
+    const next = await save(uid, { botRunning: false, botStoppedReason: reason });
+    return { ok: true, status: 200, account: publicView(next) };
+  }
+  // Records a refused trade (no margin, market closed...) without dropping the connection. Fatal ones (trading not allowed) stop the bot.
+  async function recordTradeError(userId, err, symbol) {
+    const uid = String(userId); const a = await col().findOne({ userId: uid }); if (!a) return null;
+    const c = classify(err);
+    const patch = { lastTradeError: { code: c.code, title: c.title, message: c.message, symbol: symbol || null, at: new Date(now()) } };
+    if (c.stopBot) { patch.botRunning = false; patch.botStoppedReason = c.code; patch.error = { code: c.code, title: c.title, message: c.message, fixBy: c.fixBy, at: new Date(now()) }; }
+    return { classified: c, account: publicView(await save(uid, patch)) };
+  }
+  async function chooseSymbol(userId, canonical, brokerName) {
+    const uid = String(userId); const a = await col().findOne({ userId: uid }); if (!a) return { ok: false, status: 409, message: 'Connect your MT5 account first.' };
+    const names = typeof symbolNames === 'function' ? await symbolNames() : symbolNames;
+    if (!names.includes(canonical)) return { ok: false, status: 400, message: 'Unknown symbol.' };
+    if (!(a.symbols || []).some((s) => s.symbol === brokerName)) return { ok: false, status: 400, message: 'Your broker has no symbol with that name.' };
+    const choices = { ...(a.symbolChoices || {}), [canonical]: brokerName };
+    const mapping = mapSymbols(names, a.symbols || [], choices);
+    return { ok: true, status: 200, account: publicView(await save(uid, { symbolChoices: choices, mapping })) };
+  }
+
+  // Runs every few seconds: reconnect what dropped, and notice connections that died silently.
+  async function tick() {
+    const t = now(); let acted = 0;
+    const rows = await col().find({ status: { $in: [STATUS.CONNECTED, STATUS.RECONNECTING] } }).toArray();
+    for (const a of rows) {
+      const uid = a.userId; if (locks.has(uid)) continue;
+      if (a.status === STATUS.CONNECTED) {
+        let alive = true; try { alive = a.connectorAccountId ? await connector.isConnected(a.connectorAccountId) : false; } catch (_) { alive = false; }
+        if (alive) continue;
+        await save(uid, { status: STATUS.RECONNECTING, error: { code: 'connection_lost', ...pick(classify({ code: 'connection_lost' })), at: new Date(t) }, nextRetryAt: new Date(t), attempts: 0 });
+        continue;                                  // the retry happens on the next tick (no hammering within the same second)
+      }
+      if (a.nextRetryAt && new Date(a.nextRetryAt).getTime() > t) continue;
+      locks.add(uid); acted += 1;
+      try {
+        let creds = null;
+        if (a.passwordEnc) { try { creds = { login: a.login, server: a.server, platform: a.platform, password: vault.decrypt(a.passwordEnc, 'broker:' + uid) }; } catch (e) { log.error('[broker] cannot read a stored credential:', e.code); } }
+        const res = await connector.reconnect(a.connectorAccountId, creds);
+        await applySuccess(uid, a, res);
+      } catch (err) { await applyFailure(uid, a, err); }
+      finally { locks.delete(uid); }
+    }
+    return acted;
+  }
+  const pick = (c) => ({ title: c.title, message: c.message, fixBy: c.fixBy });
+  return { connect, status, disconnect, startBot, stopBot, recordTradeError, chooseSymbol, tick, publicView, STATUS };
+}
+module.exports = { createLink, WAITS, SLOW_WAIT, MANY_FAILS, STATUS };

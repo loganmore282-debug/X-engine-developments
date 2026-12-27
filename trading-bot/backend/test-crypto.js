@@ -102,8 +102,8 @@ const tx = (n) => (n).toString(16).padStart(64, '0');
   ck(view.settings.tronApiKeySet === true && !JSON.stringify(view).includes('tron-secret-key'), 'the TRON key is never sent back');
   const plans = await j(await get('/plans'));
   ck(plans.cryptoAssets.length === 5 && plans.plans[0].usd === 120 && plans.plans[0].price === 0, 'users see five ways to pay and the dollar price');
-  const jon = await j(await post('/auth/register', { name: 'Jon', phone: '0701000001', password: 'secret1' }));
-  const sue = await j(await post('/auth/register', { name: 'Sue', phone: '0701000002', password: 'secret1' }));
+  const jon = await j(await post('/auth/register', { name: 'Jon', phone: '0701000001', password: 'secret1', acceptRisk: true }));
+  const sue = await j(await post('/auth/register', { name: 'Sue', phone: '0701000002', password: 'secret1', acceptRisk: true }));
   ck((await post('/payments/start', { planId: 'act', phone: '0772123456' }, jon.token)).status === 400, 'a dollar-only plan cannot be bought with mobile money');
 
   console.log('— paying with USDT on TRON —');

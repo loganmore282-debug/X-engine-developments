@@ -354,3 +354,12 @@ input::placeholder { color: #667084; }
 .live-dot.on i::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: var(--mint); animation: ping 2.4s ease-out infinite; }
 .live-dot em { font-style: normal; }
 @media (max-width: 420px) { .live-dot { padding: 0; width: 32px; justify-content: center; } .live-dot em { display: none; } }
+
+/* Trading Risk Warning acceptance (sign-up) */
+.risk-accept { margin: 14px 0 6px; padding: 12px 14px; border: 1px solid var(--line, rgba(255,255,255,.12)); border-radius: 14px; background: rgba(255,255,255,.03); }
+.risk-accept.has-err { border-color: var(--coral, #ff6b6b); }
+.risk-accept summary { cursor: pointer; font-weight: 600; font-size: 14px; color: var(--gold, #f2b84b); min-height: 32px; display: flex; align-items: center; }
+.risk-accept details p { margin: 8px 0 12px; font-size: 13px; line-height: 1.55; color: var(--muted, #a3a8b8); }
+.risk-accept .check { display: flex; gap: 12px; align-items: flex-start; cursor: pointer; font-size: 14px; line-height: 1.45; min-height: 44px; padding: 6px 0; }
+.risk-accept .check input { width: 22px; height: 22px; flex: none; margin-top: 1px; accent-color: var(--gold, #f2b84b); }
+.foot-risk p strong { color: var(--gold, #f2b84b); }

@@ -1,0 +1,11 @@
+{
+  "name": "pip-pilot-engine",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Pure, deterministic trading decision library (no network, disk, clock or randomness in decision code).",
+  "main": "strategyEngine.js",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "test": "node test-indicators.js && node test-patterns.js && node test-levels-regime.js && node test-config-sessions.js && node test-risk.js && node test-management.js && node test-analysis.js && node test-engine.js && node test-manual.js && node test-backtest.js"
+  }
+}

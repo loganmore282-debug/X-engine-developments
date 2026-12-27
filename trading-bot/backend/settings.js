@@ -23,6 +23,11 @@ const DEFAULTS = {
   signupsOpen: true,
   singleDevice: true,
   riskDefaults: { riskPercent: 0.5, maxDailyLossPercent: 3, maxOpenTrades: 3 }, // what a user's bot starts with (later stages)
+  storeBrokerPassword: true,  // keep the user's MT5 password (AES-256 encrypted) so a dropped link can be rebuilt; OFF = erased once the connector has the account
+  riskWarning: {
+    version: 1,
+    text: 'Trading foreign exchange, gold, indices and crypto with leverage carries a high level of risk and can result in the loss of all the money in your trading account. Past results do not guarantee future results. This bot follows fixed rules and can lose money, including during news, fast markets and gaps. Nothing here is financial advice or a promise of profit. The activation fee pays for access to the software only, it is not an investment. Only trade with money you can afford to lose.',
+  },
   // High-impact news filter (news-calendar.js): no NEW trades 30 minutes before/after a High event for the symbol's currencies.
   news: { enabled: true, minutesBefore: 30, minutesAfter: 30, failMode: 'block', tier1: { enabled: false, minutesBefore: 45, minutesAfter: 60 } },
 };
@@ -45,7 +50,7 @@ const num = (v, lo, hi, fallback) => { const n = Number(v); return Number.isFini
 function publicConfig(s) {
   return {
     brandName: s.brandName, paymentsEnabled: s.paymentsEnabled === true, signupsOpen: s.signupsOpen !== false,
-    cryptoAssets: cryptoAssetsOn(s),
+    cryptoAssets: cryptoAssetsOn(s), riskWarning: { version: (s.riskWarning || DEFAULTS.riskWarning).version, text: (s.riskWarning || DEFAULTS.riskWarning).text },
     support: { phone: s.supportPhone, whatsapp: s.supportWhatsapp, email: s.supportEmail, hours: s.supportHours },
   };
 }
@@ -87,6 +92,13 @@ async function saveSettings(input) {
       maxDailyLossPercent: num(input.riskDefaults.maxDailyLossPercent, 0.5, 10, d.maxDailyLossPercent),
       maxOpenTrades: Math.round(num(input.riskDefaults.maxOpenTrades, 1, 10, d.maxOpenTrades)),
     };
+  }
+  if (input.storeBrokerPassword !== undefined) next.storeBrokerPassword = !!input.storeBrokerPassword;
+  if (input.riskWarning && typeof input.riskWarning === 'object') {
+    const d = cur.riskWarning || DEFAULTS.riskWarning; const text = String(input.riskWarning.text == null ? d.text : input.riskWarning.text).trim();
+    if (text.length < 80 || text.length > 3000) return { ok: false, message: 'The risk warning must be between 80 and 3000 characters.' };
+    // Changing the wording is a NEW version: it is how a user's saved acceptance is tied to the exact text they saw.
+    next.riskWarning = { version: text === d.text ? d.version : (Number(d.version) || 1) + 1, text };
   }
   if (input.news && typeof input.news === 'object') {
     const d = cur.news || DEFAULTS.news; const n = input.news; const t = n.tier1 || {}; const dt = d.tier1 || DEFAULTS.news.tier1;
