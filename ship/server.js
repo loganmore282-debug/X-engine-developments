@@ -616,6 +616,8 @@ const DEFAULT_SETTINGS = {
   // right after the loading screen. See the MAINTENANCE GATE section below
   // for the actual server-side enforcement.
   maxWithdrawalsPerDay: 2, requireInvestToWithdraw: true,
+  // Linked accounts (owner, 2026-12-27): no referral reward between accounts in one referral line that look like one person, and the newer one is banned. See LINKED ACCOUNTS.
+  linkGuardOn: true, linkGuardBanOn: true, linkGuardIpOn: true,
   // Owner: "make it compulsory so that after one puts in the Trade Password he puts in the 2fa code; if he had not, he has to download and do the process."
   // On for everybody: a member who has not set up Google Authenticator (My > Google Authenticator) cannot withdraw until they have, and every withdrawal
   // then asks for the Trade Password AND the 6-digit code. Then: "if I toggle this off, even the category of Google Authenticator in the user panel should go
@@ -1997,6 +1999,121 @@ async function creditReferralCommission(investmentId, buyerId, amount) {
 async function creditDepositReferralCommission(depositId, buyerId) {
   return _payReferralCommissionNow(depositId, buyerId, 0, 'deposit');
 }
+// ═══════════════════════════════════════════
+// LINKED ACCOUNTS: no referral reward between accounts that look like one person (owner, 2026-12-27)
+// ═══════════════════════════════════════════
+// Two accounts in the same referral line (one invited the other, up to three levels) that share the SAME IP address, the same payout-account holder name,
+// the same payout number or the same USDT sender wallet earn each other NO referral reward, and the NEWER of the two is banned automatically (it keeps its
+// money; an admin can unban it, and an unbanned account is never auto-banned again). Admin > Settings > Linked accounts switches the guard, the automatic ban
+// and the IP check on or off (shared IPs exist: one family, one office, one mobile-network address). Private/loopback addresses are never compared.
+function cleanIp(raw) {
+  const ip = String(raw || '').trim().toLowerCase().replace(/^::ffff:/, '').split('%')[0];
+  if (!ip) return '';
+  if (ip.indexOf(':') === -1) {
+    const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(ip); if (!m) return '';
+    const a = +m[1], b = +m[2];
+    if (a === 0 || a === 10 || a === 127 || a >= 224 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168)) return '';
+    return ip;
+  }
+  if (ip === '::1' || ip === '::') return '';
+  const parts = ip.split('::'); if (parts.length > 2) return '';
+  const left = parts[0] ? parts[0].split(':') : [], right = parts.length > 1 && parts[1] ? parts[1].split(':') : [];
+  const full = left.concat(parts.length > 1 ? Array(Math.max(0, 8 - left.length - right.length)).fill('0') : [], right).map(h => h.padStart(4, '0'));
+  if (full.length !== 8 || full.some(h => !/^[0-9a-f]{4}$/.test(h))) return '';
+  if (/^f[cd]/.test(full[0]) || /^fe[89ab]/.test(full[0])) return '';
+  return full.slice(0, 4).join(':') + '::/64';   // one home or phone gets a whole /64
+}
+// "Mukasa  John" and "john MUKASA" are the same name; a single word ("John") is far too common to count.
+function normHolderName(raw) {
+  const t = [...new Set(String(raw || '').toLowerCase().replace(/[^\p{L}]+/gu, ' ').split(' ').filter(w => w.length >= 2))].sort();
+  return t.length >= 2 ? t.join(' ') : '';
+}
+async function memberLinkFacts(userId, u) {
+  const [bank, deps] = await Promise.all([
+    db.collection('bankAccounts').where('userId', '==', userId).get(),
+    db.collection('pendingDeposits').where('userId', '==', userId).get(),
+  ]);
+  const names = new Set(), nums = new Set(), senders = new Set();
+  (bank.docs || []).forEach(d => { const r = d.data(); const n = normHolderName(r.holder); if (n) names.add(n); const p = String(r.phone || '').replace(/[\s-]/g, '').toLowerCase(); if (p) nums.add(p); });
+  (deps.docs || []).forEach(d => { const a = String(d.data().fromAddress || '').trim().toLowerCase(); if (a) senders.add(a); });
+  const ips = new Set(((u && u.knownIps) || []).map(cleanIp).filter(Boolean));
+  return { ips, names, nums, senders };
+}
+const LINK_REASON_TEXT = { ip: 'same IP address', name: 'same account holder name', payout_number: 'same payout number', deposit_number: 'same deposit wallet' };
+function linkReasonsOf(sett, a, b) {
+  const meet = (x, y) => { for (const v of x) if (y.has(v)) return true; return false; };
+  const out = [];
+  if (sett.linkGuardIpOn !== false && meet(a.ips, b.ips)) out.push('ip');
+  if (meet(a.names, b.names)) out.push('name');
+  if (meet(a.nums, b.nums)) out.push('payout_number');
+  if (meet(a.senders, b.senders)) out.push('deposit_number');
+  return out;
+}
+async function linkReasonsBetween(sett, idA, idB) {
+  const [sa, sb] = await Promise.all([db.collection('users').doc(idA).get(), db.collection('users').doc(idB).get()]);
+  if (!sa.exists || !sb.exists) return [];
+  const [fa, fb] = await Promise.all([memberLinkFacts(idA, sa.data()), memberLinkFacts(idB, sb.data())]);
+  return linkReasonsOf(sett, fa, fb);
+}
+// Records the finding (Admin > Referrals > Linked accounts) and bans the NEWER account unless the guard's ban is off, the account was already banned
+// or an admin has cleared it (linkReviewOk). Returns { banned, newerId }.
+async function flagLinked(sett, snapA, snapB, reasons, trigger, extra) {
+  const ma = tsMillis(snapA.data().createdAt) || 0, mb = tsMillis(snapB.data().createdAt) || 0;
+  const [newer, older] = ma >= mb ? [snapA, snapB] : [snapB, snapA];
+  const nd = newer.data();
+  const why = reasons.map(r => LINK_REASON_TEXT[r] || r).join(', ');
+  let banned = false;
+  if (sett.linkGuardBanOn !== false && nd.status !== 'banned' && nd.linkReviewOk !== true) {
+    banned = !!(await db.collection('users').doc(newer.id).updateIf({ status: { $ne: 'banned' } }, {
+      status: 'banned', banReason: 'Linked accounts (' + why + ')', bannedAt: FieldValue.serverTimestamp(),
+      autoBanned: true, autoBanPartner: older.id, autoBanReasons: reasons,
+    }));
+    if (banned) {
+      await sessionPolicy.revokeAllMemberSessions(db, newer.id).catch(e => console.error('Auto-ban: could not end sessions:', e.message));
+      logAdminAction({ adminUser: { username: 'system', role: 'system' }, ip: null }, 'user_auto_banned', { userId: newer.id, partnerId: older.id, reasons, trigger });
+    }
+  }
+  const flagId = 'pair:' + [newer.id, older.id].sort().join(':');
+  const row = { userIds: [newer.id, older.id], newerId: newer.id, olderId: older.id, phones: { [newer.id]: nd.phone || '', [older.id]: older.data().phone || '' },
+    reasons, trigger, banned, ...(extra || {}), createdAt: FieldValue.serverTimestamp() };
+  const created = await db.collection('linkFlags').doc(flagId).createIfAbsent(row);
+  if (!created) await db.collection('linkFlags').doc(flagId).update(Object.assign({ reasons, trigger, updatedAt: FieldValue.serverTimestamp() }, banned ? { banned: true } : {}, extra || {})).catch(() => {});
+  return { banned, newerId: newer.id };
+}
+// Checks one member against everyone in their referral line (their three referrers and the members they invited directly).
+async function sweepLinks(userId, trigger) {
+  try {
+    const sett = await getSettings(); if (sett.linkGuardOn === false) return;
+    const meSnap = await db.collection('users').doc(userId).get(); if (!meSnap.exists) return;
+    const partners = [], seen = new Set([userId]); let cur = meSnap.data();
+    for (let i = 0; i < 3 && cur && cur.referredBy && !seen.has(cur.referredBy); i++) {
+      const s = await db.collection('users').doc(cur.referredBy).get(); if (!s.exists) break;
+      seen.add(s.id); partners.push(s); cur = s.data();
+    }
+    const kids = await db.collection('users').where('referredBy', '==', userId).limit(40).get();
+    (kids.docs || []).forEach(d => { if (!seen.has(d.id)) partners.push(d); });
+    if (!partners.length) return;
+    const mine = await memberLinkFacts(userId, meSnap.data());
+    for (const p of partners) {
+      const reasons = linkReasonsOf(sett, mine, await memberLinkFacts(p.id, p.data()));
+      if (reasons.length) await flagLinked(sett, meSnap, p, reasons, trigger);
+    }
+  } catch (e) { console.warn('Linked-account check:', e.message); }
+}
+// Is B one of A's three referrers, or A one of B's? (A member who tries a payout number somebody else holds is only a fraud signal when the two are in one line.)
+async function inReferralLine(idA, idB) {
+  const upline = async id => { const out = []; let cur = id; for (let i = 0; i < 3; i++) { const s = await db.collection('users').doc(cur).get(); const r = s.exists ? s.data().referredBy : null; if (!r || out.includes(r)) break; out.push(r); cur = r; } return out; };
+  const [ua, ub] = await Promise.all([upline(idA), upline(idB)]);
+  return ua.includes(idB) || ub.includes(idA);
+}
+async function noteMemberIp(userId, req) {
+  const ip = cleanIp(req.ip); if (!ip) return;
+  const ref = db.collection('users').doc(userId), snap = await ref.get(); if (!snap.exists) return;
+  const cur = snap.data().knownIps || [];
+  if (cur[cur.length - 1] === ip) return;
+  await ref.update({ knownIps: cur.filter(x => x !== ip).concat(ip).slice(-6), lastIp: ip });
+  await sweepLinks(userId, 'ip');
+}
 async function _payReferralCommissionNow(investmentId, buyerId, amount, basis = 'investment') {
   const isDeposit = basis === 'deposit';
   // Keep commission linkage separate from the depositor's own ledger row.
@@ -2081,6 +2198,15 @@ async function _payReferralCommissionNow(investmentId, buyerId, amount, basis = 
       if (snap.data().status === 'banned') { anyLevelBlockedByBan = true; continue; }
       const reward = Number(plan[i].reward) || 0;
       if (reward <= 0) continue;
+      // Linked accounts earn each other nothing (see LINKED ACCOUNTS): this level is closed as resolved-unpaid, and the newer account is banned.
+      if (sett.linkGuardOn !== false && buyerSnap.data().linkReviewOk !== true) {
+        const linked = await linkReasonsBetween(sett, buyerId, id);
+        if (linked.length) {
+          await flagLinked(sett, buyerSnap, snap, linked, 'reward', { source: investmentId, level: i + 1, withheld: reward });
+          await invRef.update({ commissionPaidLevels: FieldValue.arrayUnion(i), commissionLinkBlocked: FieldValue.arrayUnion(i) });
+          continue;
+        }
+      }
       // A level is not considered paid merely because we STARTED paying it.
       // Put a durable idempotency token beside the wallet increment in the
       // same atomic user-document update. If anything after this line fails,
@@ -3036,6 +3162,7 @@ app.post('/register', async (req, res) => {
     const result = await completeRegistrationCore(userId, textOf(req.body.referralCode), textOf(req.body.pin), phone);
     const { referrerId, ...memberBody } = result.body;
     res.status(result.code).json(memberBody);
+    if (result.code === 200) noteMemberIp(userId, req).catch(() => {});
   } catch (e) {
     console.error('Register error:', e.message);
     res.status(500).json({ status: 'error', message: 'Could not complete your registration right now' });
@@ -4203,12 +4330,11 @@ app.post('/bank/save', async (req, res) => {
     // ONE PAYOUT ACCOUNT, ONE MEMBER: a wallet number that another member already holds cannot be bound again; the member
     // is asked to use a different one. Checked under a lock keyed by the number itself, so two members saving the same number at the same
     // moment cannot both succeed.
+    let holders = [];
     const taken = await withLock('bank-dest:mm:' + destValue, async () => {
       const same = await db.collection('bankAccounts').where('phone', '==', destValue).get();
-      const other = (same.docs || []).some(d => {
-        const r = d.data();
-        return r.userId !== userId && r.network === rawNetwork;
-      });
+      holders = [...new Set((same.docs || []).map(d => d.data()).filter(r => r.userId !== userId && r.network === rawNetwork).map(r => r.userId))];
+      const other = holders.length > 0;
       if (other) return true;
       let verdict = false;
       await withLock('bank-save:' + userId, async () => {
@@ -4222,8 +4348,20 @@ app.post('/bank/save', async (req, res) => {
     });
     if (taken === 'exists') return res.status(409).json({ status: 'error', code: 'CARD_EXISTS', message: 'This card is already saved.' });
     if (taken === 'limit') return res.status(400).json({ status: 'error', code: 'CARD_LIMIT', message: `You can save up to ${BANK_CARD_LIMIT} bank cards.` });
-    if (taken) return res.status(409).json({ status: 'error', code: 'WALLET_TAKEN', message: 'This wallet account is already used by another member. Please use a different account.' });
+    if (taken) {
+      // Trying a payout number a member of one's own referral line already holds = the same person behind two accounts: no reward, newer account banned.
+      try {
+        const sett = await getSettings();
+        if (sett.linkGuardOn !== false) for (const hid of holders) {
+          if (!(await inReferralLine(userId, hid))) continue;
+          const [me, other] = await Promise.all([db.collection('users').doc(userId).get(), db.collection('users').doc(hid).get()]);
+          if (me.exists && other.exists) await flagLinked(sett, me, other, ['payout_number'], 'payout_attempt');
+        }
+      } catch (e) { console.warn('Linked-account check:', e.message); }
+      return res.status(409).json({ status: 'error', code: 'WALLET_TAKEN', message: 'This wallet account is already used by another member. Please use a different account.' });
+    }
     res.json({ status: 'success' });
+    sweepLinks(userId, 'payout').catch(() => {});
   } catch (e) {
     res.status(500).json({ status: 'error', message: 'Could not save the withdrawal account' });
   }
@@ -4839,6 +4977,7 @@ app.post('/auth/login', memberAuthLimiter, async (req, res) => {
     if (outcome.bad) return bad();
     const acct = outcome.acct;
     sessionReply(res, acct.uid, await sessionPolicy.createMemberSession(db, acct.uid, acct.phone));
+    noteMemberIp(acct.uid, req).catch(() => {});
   } catch (e) {
     console.error('Login error:', e.message);
     res.status(500).json({ status: 'error', code: 'SERVER_ERROR', message: 'Could not sign you in right now. Please try again.' });
@@ -5058,7 +5197,7 @@ const SETTINGS_CRITICAL_RANGES = {
   myBannerOpacity: [0, 100], myBannerBlur: [0, 40], appClaimAmount: [0, MAX_MONEY_AMOUNT],
   // Signed-in member pages only. These do NOT affect Login/Sign Up/Forgot.
 };
-const SETTINGS_BOOLEAN_FIELDS = ['maintenanceMode', 'requireInvestToWithdraw', 'requireTwofaToWithdraw', 'withdrawWindowEnabled', 'blockRootDomain', 'iconsRedToGreen', 'iconsGreenV1'];
+const SETTINGS_BOOLEAN_FIELDS = ['maintenanceMode', 'requireInvestToWithdraw', 'requireTwofaToWithdraw', 'withdrawWindowEnabled', 'blockRootDomain', 'iconsRedToGreen', 'iconsGreenV1', 'linkGuardOn', 'linkGuardBanOn', 'linkGuardIpOn'];
 // subagent-audit-caught XSS: these free-text fields are rendered straight
 // into `href="${esc(...)}"` (Help Centre buttons, the announcement dialog's
 // OK button) in user-src/original_module.js. esc() only HTML-escapes
@@ -6712,8 +6851,11 @@ app.post('/admin/ban', async (req, res) => {
   try {
     if (action !== 'ban' && action !== 'unban') return res.status(400).json({ status: 'error', message: 'action must be ban or unban' });
     const isBan = action === 'ban';
+    const before = !isBan ? await db.collection('users').doc(userId).get() : null;
     await db.collection('users').doc(userId).update({
-      status: isBan ? 'banned' : 'active', banReason: isBan ? (reason || 'Policy violation') : null, bannedAt: isBan ? FieldValue.serverTimestamp() : null
+      status: isBan ? 'banned' : 'active', banReason: isBan ? (reason || 'Policy violation') : null, bannedAt: isBan ? FieldValue.serverTimestamp() : null,
+      // An admin who unbans an account the linked-accounts guard banned has looked at it and cleared it: it is never auto-banned or held back again.
+      ...(!isBan && before && before.exists && before.data().autoBanned ? { autoBanned: false, linkReviewOk: true } : {}),
     });
     if (isBan) await sessionPolicy.revokeAllMemberSessions(db, userId).catch(e => console.error('Ban: could not end sessions:', e.message));
     if (!isBan) {
@@ -7349,6 +7491,15 @@ app.post('/admin/bankpay/balance', async (req, res) => {
   try { const b = await bankpayBalance(req.body && req.body.force === true); res.json(Object.assign({ status: 'success' }, b)); }
   catch (e) { res.status(500).json({ status: 'error', message: 'Could not read the BankPay balance' }); }
 });
+app.post('/admin/link-flags', async (req, res) => {
+  if (!verifyAdmin(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
+  try {
+    const snap = await db.collection('linkFlags').get();
+    const rows = (snap.docs || []).map(d => ({ id: d.id, ...d.data() })).sort((a, b) => tsMillis(b.createdAt) - tsMillis(a.createdAt)).slice(0, 300);
+    res.json({ status: 'success', flags: rows.map(r => ({ id: r.id, newerId: r.newerId, olderId: r.olderId, phones: r.phones || {}, reasons: (r.reasons || []).map(x => LINK_REASON_TEXT[x] || x),
+      trigger: r.trigger || '', banned: !!r.banned, level: r.level || null, withheld: r.withheld || 0, createdAt: r.createdAt })) });
+  } catch (e) { res.status(500).json({ status: 'error', message: 'Could not read the linked-account list' }); }
+});
 app.post('/admin/bankpay/log', async (req, res) => {
   if (!verifyAdmin(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
   try {
@@ -7485,7 +7636,7 @@ async function verifyBep20Tx(txid, expectWalletAddress, expectAmountUsdt, opts =
       if (!Number.isFinite(when) || when <= 0) return { verified: false, conclusive: false, reason: 'The chain gave no block time for this transfer' };
       if (when < opts.notBeforeMs) return { verified: false, conclusive: true, reason: 'This transfer was sent before the payment request was made, so it cannot be used for it.' };
     }
-    return { verified: true, onChainAmount: Number(valueOf(transfer) / 1000000000000n) / 1e6 };
+    return { verified: true, onChainAmount: Number(valueOf(transfer) / 1000000000000n) / 1e6, from: '0x' + String((transfer.topics || [])[1] || '').toLowerCase().slice(-40) };
   } catch (e) { return { verified: false, conclusive: false, reason: e.message }; }
 }
 // A receiving wallet is a base58 TRON address: T + 33 characters. Anything else is refused when the admin saves it.
@@ -7515,12 +7666,12 @@ async function verifyUsdtTx(txid, expectWalletAddress, expectAmountUsdt, opts = 
       const when = Number(transfer.block_timestamp);
       if (!Number.isFinite(when) || when <= 0) return { verified: false, conclusive: false, reason: 'TronGrid gave no block time for this transfer' };
       if (opts.notBeforeMs && when < opts.notBeforeMs) return { verified: false, conclusive: true, reason: 'This transfer was sent before the payment request was made, so it cannot be used for it.' };
-      return { verified: true, onChainAmount: Number(exact) / 1e6 };
+      return { verified: true, onChainAmount: Number(exact) / 1e6, from: addrCore(transfer.result.from) };
     }
     const onChainAmount = Number(transfer.result.value) / 1e6;
     if (!isFinite(onChainAmount)) return { verified: false, conclusive: false, reason: 'Could not parse on-chain amount' };
     if (onChainAmount < expectAmountUsdt - 0.000001) return { verified: false, conclusive: true, reason: `The confirmed on-chain amount (${onChainAmount} USDT) is less than the ${expectAmountUsdt} USDT claimed` };
-    return { verified: true, onChainAmount };
+    return { verified: true, onChainAmount, from: addrCore(transfer.result.from) };
   } catch (e) { return { verified: false, conclusive: false, reason: e.message }; }
 }
 function usdtMicrosText(m) { const t = String(m).padStart(7, '0'); return t.slice(0, -6) + '.' + t.slice(-6); }   // 123456789 -> "123.456789"
@@ -7539,7 +7690,8 @@ async function resolveUsdtDeposit(depositId) {
       const result = await verifyUsdtTx(dep.txid, dep.walletAddress, dep.amountUsdt,
         Object.assign({ network }, dep.exactMicros ? { exactMicros: dep.exactMicros, notBeforeMs: Number(dep.intentCreatedMs) ? Number(dep.intentCreatedMs) - USDT_CLOCK_SKEW_MS : undefined } : {}));
       if (result.verified) {
-        await snap.ref.update({ autoVerified: true, onChainAmountUsdt: result.onChainAmount }).catch(() => {});
+        await snap.ref.update({ autoVerified: true, onChainAmountUsdt: result.onChainAmount, ...(result.from ? { fromAddress: result.from } : {}) }).catch(() => {});
+        if (result.from) await sweepLinks(dep.userId, 'deposit');   // before the credit: a first-deposit reward is checked against this wallet
         const ok = await creditDeposit(snap, 'usdt');
         return { outcome: ok ? 'matched' : 'unchanged' };
       }

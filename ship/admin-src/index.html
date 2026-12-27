@@ -1292,11 +1292,21 @@ async function renderDashboard(){
       <div class="stat"><div class="n">${stats.activeInvestments||0}</div><div class="l">Active plans</div></div>
       <div class="stat"><div class="n">${stats.pendingDepCount||0}</div><div class="l">Pending recharges</div></div>
       <div class="stat"><div class="n">${stats.pendingWitCount||0}</div><div class="l">Pending withdrawals</div></div>
+      <div class="stat" id="dashBp" style="cursor:pointer" title="Tap to refresh"><div class="n" id="dashBpN">…</div><div class="l" id="dashBpL">BankPay balance</div></div>
     </div>
     <div class="panel-card">
       <h2 class="sec" style="margin-top:0">Recent transactions</h2>
       <div class="table-scroll"><table><thead><tr><th>When</th><th>Type</th><th>Amount</th></tr></thead><tbody id="dashTx"><tr><td colspan="3">${spinnerHtml()}</td></tr></tbody></table></div>
     </div>`;
+  // The money BankPay holds for the shop (what its payouts are paid from). Tap the card to read it again.
+  const loadBp = async force => {
+    const b = await api('/admin/bankpay/balance', { force: force === true });
+    if(staleTab('dashboard') || !$('dashBpN')) return;
+    if(b.status === 'success' && b.ok){ $('dashBpN').textContent = (b.currency||'UGX') + ' ' + Number(b.balance).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}); $('dashBpL').textContent = 'BankPay balance'; }
+    else { $('dashBpN').textContent = '—'; $('dashBpL').textContent = 'BankPay balance: ' + (b.message || 'not available'); }
+  };
+  $('dashBp').addEventListener('click', () => { $('dashBpN').textContent = '…'; loadBp(true); });
+  loadBp(false);
   const r = await api('/admin/transactions/list', { limit: 12 });
   if(staleTab('dashboard')) return;
   // A recharge that was started but not paid (pending / failed) is not money received: it stays out of the money list.
@@ -1975,6 +1985,7 @@ async function openUser(uid){
     <div class="kv"><span class="k">Team's total recharges</span><b>${ugx(r.teamDeposits)}</b></div>
     <button class="btn ghost sm" id="viewChainBtn" title="Full upline-to-root and downline tree, not just L1/L2/L3" style="margin:4px 0 6px">View referral chain</button>
     ${u.status==='banned'?`<div class="pill-tag t-bad" style="margin:6px 0 10px">Banned</div>`:''}
+    ${u.status==='banned'&&u.autoBanned?`<div class="muted" style="margin:-4px 0 10px">Banned automatically: ${esc(u.banReason||'linked accounts')}. Unbanning clears it for good.</div>`:''}
     <label>Amount (${adminCur()})</label><input id="adjAmt" type="number" placeholder="0">
     <label>Note (optional)</label><input id="adjNote" placeholder="Reason">
     <div class="row" style="margin-top:14px">
@@ -2904,9 +2915,16 @@ async function renderReferrals(){
     ${r.truncated?'<div class="panel-card" style="margin-bottom:12px;color:var(--danger)">Showing the first '+_refs.length+' referrals only. The platform has more than this list can currently display.</div>':''}
     <div class="panel-card" style="margin-bottom:6px"><input id="refSearch" placeholder="Search any phone number or referral code"></div>
     <p class="muted" id="refSearchHint" style="margin:0 0 12px">Find any member here -- tap the result to see their team size and their team's total deposits.</p>
-    <div id="refTableWrap"></div>`;
+    <div id="refTableWrap"></div>
+    <h2 class="sec" style="margin-top:22px">Linked accounts <span class="muted" style="font-weight:400">(no referral reward was paid between them)</span></h2>
+    <div class="panel-card table-scroll" id="linkFlags"><table><thead><tr><th>When</th><th>Newer account</th><th>Linked to</th><th>Why</th><th>Reward withheld</th><th>Newer account</th></tr></thead><tbody id="linkFlagsBody"><tr><td colspan="6">${spinnerHtml()}</td></tr></tbody></table></div>`;
   $('refSearch').addEventListener('input', drawRefs);
   drawRefs();
+  api('/admin/link-flags').then(f => {
+    const b = $('linkFlagsBody'); if(!b || staleTab('referrals')) return;
+    const rows = f.status==='success' ? (f.flags||[]) : [];
+    b.innerHTML = rows.length ? rows.map(x=>`<tr><td>${fdate(x.createdAt)}</td><td><b>${esc((x.phones||{})[x.newerId]||'')}</b></td><td>${esc((x.phones||{})[x.olderId]||'')}</td><td>${esc((x.reasons||[]).join(', '))}</td><td>${x.withheld?ugx(x.withheld):'—'}</td><td>${x.banned?'<span class="pill-tag t-bad">Banned</span>':'<span class="pill-tag t-warn">Not banned</span>'}</td></tr>`).join('') : '<tr><td colspan="6" class="empty">None yet</td></tr>';
+  });
 }
 function drawRefs(){
   const raw = ($('refSearch')?.value||'').trim().toLowerCase();
@@ -3400,6 +3418,12 @@ async function renderSettings(){
       </div>
       <div class="switch-row" style="margin-top:8px"><span><b>Require a plan before withdrawing</b> <span class="muted">(blocks bonus-only withdrawals)</span></span>
         <label style="width:auto;margin:0"><input type="checkbox" id="sReqInvest" ${s.requireInvestToWithdraw!==false?'checked':''} style="width:auto"></label></div>
+      <div class="switch-row" style="margin-top:8px"><span><b>Linked accounts get no referral reward</b> <span class="muted">(two accounts in one referral line that share an IP address, an account holder name, a payout number or a deposit wallet)</span></span>
+        <label style="width:auto;margin:0"><input type="checkbox" id="sLinkOn" ${s.linkGuardOn!==false?'checked':''} style="width:auto"></label></div>
+      <div class="switch-row" style="margin-top:8px"><span><b>Ban the newer of two linked accounts automatically</b> <span class="muted">(off = only the reward is withheld and the pair is listed in Referrals)</span></span>
+        <label style="width:auto;margin:0"><input type="checkbox" id="sLinkBan" ${s.linkGuardBanOn!==false?'checked':''} style="width:auto"></label></div>
+      <div class="switch-row" style="margin-top:8px"><span><b>Count a shared IP address as linked</b> <span class="muted">(one family, office or mobile network can share an address: switch off to use only names and numbers)</span></span>
+        <label style="width:auto;margin:0"><input type="checkbox" id="sLinkIp" ${s.linkGuardIpOn!==false?'checked':''} style="width:auto"></label></div>
       <!-- Owner: "one withdrawal time should be SETTABLE IN ADMIN, such that
            when one tries to withdrawal he sees, that withdrawals start from
            this time to this time, nothing much ie 6pm to 5pm." -->
@@ -3469,6 +3493,7 @@ async function renderSettings(){
       maxWithdrawalsPerDay:+$('sMaxWitDay').value,
       referencePrefix:$('sRefPrefix').value.trim(),
       requireInvestToWithdraw:$('sReqInvest').checked,
+      linkGuardOn:$('sLinkOn').checked, linkGuardBanOn:$('sLinkBan').checked, linkGuardIpOn:$('sLinkIp').checked,
       withdrawWindowEnabled:$('sWitWindow').checked, withdrawOpenFrom:$('sWitFrom').value, withdrawOpenTo:$('sWitTo').value,
       // Sent as raw text; the server splits, validates and de-duplicates it,
       // and rejects the whole save naming the bad line rather than silently

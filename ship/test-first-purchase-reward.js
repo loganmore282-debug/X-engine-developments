@@ -92,7 +92,7 @@ function setup(input=seed()){
     app:{post:(p,h)=>{ctxRoutes[p]=h}}
   });
   const ctxRoutes={}; c.ctxRoutes=ctxRoutes;
-  vm.runInContext('const _lockTails=new Map();\n'+decl('BUY_LIMIT_DEFAULT')+'\n'+decl('effBuyLimit')+'\n'+['withLock','finiteMoney','creditReferralCommission','_payReferralCommissionNow'].map(fn).join('\n')+'\n'+route('/invest/create'),c);
+  vm.runInContext('const _lockTails=new Map();\n// this test is about the reward amounts: the linked-accounts guard (test-ship-link-guard.js) is stubbed out, nobody is linked here\nconst linkReasonsBetween=async()=>[];const flagLinked=async()=>({});\n'+decl('BUY_LIMIT_DEFAULT')+'\n'+decl('effBuyLimit')+'\n'+['withLock','finiteMoney','creditReferralCommission','_payReferralCommissionNow'].map(fn).join('\n')+'\n'+route('/invest/create'),c);
   return {c,db,buy:(uid,tierKey)=>{const res=response();return ctxRoutes['/invest/create']({uid,body:{tierKey}},res).then(()=>res)}};
 }
 function response(){return {code:200,status(code){this.code=code;return this},json(body){this.body=body;return this}}}

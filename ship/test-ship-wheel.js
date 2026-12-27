@@ -21,7 +21,7 @@ let txn = 100;
   const recharge = async t => {
     await sleep(2100); const i = await JJ('POST', '/deposit/usdt/intent', { amountUsdt: 5 }, t);
     const id = ++txn, tx = id.toString(16).padStart(64, '0');
-    chain.set(tx, [{ event_name: 'Transfer', contract_address: CONTRACT, block_timestamp: Date.now() + 1000, result: { to: WALLET, from: OTHER, value: String(Math.round(parseFloat(i.exactAmount) * 1e6)) } }]);
+    chain.set(tx, [{ event_name: 'Transfer', contract_address: CONTRACT, block_timestamp: Date.now() + 1000, result: { to: WALLET, from: '0x' + id.toString(16).padStart(40, '0') /* a different sender each time: one wallet sending for two accounts in a referral line is a link (test-ship-link-guard.js) */, value: String(Math.round(parseFloat(i.exactAmount) * 1e6)) } }]);
     await sleep(7100); const r = await JJ('POST', '/deposit/usdt/submit', { intentId: i.intentId, txid: tx }, t); return r;
   };
   try {

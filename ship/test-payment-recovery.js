@@ -87,7 +87,7 @@ function setup(input = seed()) {
     TEAM_MILESTONES:[{target:5,reward:5000}], TEAM_DEPOSIT_MILESTONES:[{target:250000,reward:5000}],
     activeL1Count:async()=>5, wholeTeamDeposits:async()=>250000
   });
-  vm.runInContext('const _lockTails=new Map(); const _creditingDeposits=new Set();\n' + [
+  vm.runInContext('const _lockTails=new Map(); const _creditingDeposits=new Set();\n// this test is about crediting: the linked-accounts guard (test-ship-link-guard.js) is stubbed out, nobody is linked here\nconst linkReasonsBetween=async()=>[];const flagLinked=async()=>({});\n' + [
     'withLock','finiteMoney','depositFullyCredited','creditReferralCommission','creditDepositReferralCommission','_payReferralCommissionNow','creditDeposit','_creditDepositNow'
   ].map(fn).join('\n'), c);
   return {c, db, routes};
