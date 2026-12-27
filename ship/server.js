@@ -2232,7 +2232,7 @@ app.get('/team/stats', async (req, res) => {
       team: { l1: n1, l2: n2, l3: n3 },
       totalTeam: n1 + n2 + n3,
       teamCommission: finiteMoney(u.teamCommission),
-      teamDeposits: deposits, levelCommission, levelPurchase,
+      teamDeposits: deposits, teamPurchases: teamNow.purchases, levelCommission, levelPurchase,   // teamPurchases = what the team BOUGHT: the Team page's "Total team investment"
     });
   } catch (e) {
     console.error('Team stats error:', e.message);

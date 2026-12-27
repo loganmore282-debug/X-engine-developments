@@ -5378,7 +5378,7 @@ function paintNetwork(loading){
     <div class="sp-lvb">${shMedal(n)}<div class="sp-lvi"><div><b>${loading ? '…' : Number(team['l' + n]) || 0}</b><span>People</span></div><div class="r"><b>${esc(vMoney2(lc['l' + n]))}</b><span>Investment rebate:</span></div></div></div></section>`;
   $('pageHost').innerHTML = `<div class="sp-tab sp-team">
     <h1 class="sp-title">Team development</h1>
-    <div class="sp-tcard"><img src="/img/chart3d.png" alt=""><div><span>Total team investment</span><b>${esc(vMoney2(t.teamDeposits))}</b></div><div class="m"><span>Team members</span><b>${loading ? '…' : Number(t.totalTeam) || 0}</b></div><div><span>Total commission income</span><b>${esc(vMoney2(t.teamCommission))}</b></div></div>
+    <div class="sp-tcard"><img src="/img/chart3d.png" alt=""><div><span>Total team investment</span><b>${esc(vMoney2(t.teamPurchases))}</b></div><div class="m"><span>Team members</span><b>${loading ? '…' : Number(t.totalTeam) || 0}</b></div><div><span>Total commission income</span><b>${esc(vMoney2(t.teamCommission))}</b></div></div>
     <div class="sp-link"><img src="/img/chain-white.png" alt=""><span>${esc(promoLink() || '')}</span><button type="button" onclick="shCopyLink(this)">Copy code</button></div>
     ${lvl(1)}${lvl(2)}${lvl(3)}
     <h3 class="sp-about-h">About the team</h3><div class="sp-aboutbox">${esc(Tx('teamAbout', { l1: rates.l1 != null ? rates.l1 : 0, l2: rates.l2 != null ? rates.l2 : 0, l3: rates.l3 != null ? rates.l3 : 0 })).replace(/\n/g, '<br>')}</div>
