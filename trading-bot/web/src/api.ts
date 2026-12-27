@@ -19,7 +19,7 @@ export async function api<T = any>(path: string, body?: unknown, auth = true): P
   try { data = await res.json(); } catch { /* not JSON */ }
   if (!res.ok || (data && data.status === 'error')) {
     if (res.status === 401 && auth && token) window.dispatchEvent(new CustomEvent('tb:expired', { detail: (data && data.message) || '' }));
-    throw new ApiError(res.status, (data && data.message) || 'Something went wrong. Please try again.');
+    throw new ApiError(res.status, (data && data.message) || (res.status === 429 ? 'Too many tries in a short time. Please wait a few minutes, then try again.' : res.status >= 500 ? 'Our service is having trouble right now. Please try again in a minute.' : 'Something went wrong. Please try again.'));
   }
   return data as T;
 }

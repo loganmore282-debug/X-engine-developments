@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { api } from './api';
 import { onLive } from './live';
 import { Activate } from './Activate';
@@ -49,6 +49,18 @@ function Confirmed({ user, last, onNext }: { user: User; last: Payment | null; o
   );
 }
 
+// A card that starts open on wide screens (where the side column has room) and closed on phones, so the current step stays the first thing you see.
+function Disclosure({ id, title, meta, children, className = '', wideOpen = true }: { id: string; title: string; meta?: string; children: ReactNode; className?: string; wideOpen?: boolean }) {
+  const ref = useRef<HTMLDetailsElement>(null);
+  useEffect(() => { if (wideOpen && ref.current && window.matchMedia('(min-width: 1024px)').matches) ref.current.open = true; }, [wideOpen]);
+  return (
+    <details className={`fold ${className}`} ref={ref}>
+      <summary><h3 id={id}>{title}</h3>{meta && <span className="fold-meta">{meta}</span>}<Icon name="chevron" size={16} /></summary>
+      <div className="fold-body">{children}</div>
+    </details>
+  );
+}
+
 function Subscription({ user, history }: { user: User; history: Payment[] }) {
   const left = daysLeft(user.subscriptionUntil);
   const lastPaid = history.find((p) => p.status === 'paid' && !p.gift) || history.find((p) => p.status === 'paid');
@@ -75,8 +87,7 @@ function History({ history }: { history: Payment[] }) {
   const label = (p: Payment) => (p.gift ? 'Gift' : p.status === 'confirming' ? 'Confirming' : p.status === 'pending' ? 'Waiting' : p.status[0].toUpperCase() + p.status.slice(1));
   const tone = (p: Payment) => (p.status === 'paid' ? 'ok' : p.status === 'failed' || p.status === 'expired' ? 'bad' : 'wait');
   return (
-    <section className="hist" aria-labelledby="hist-h">
-      <h3 className="sec-h hist-h" id="hist-h">Payment history</h3>
+    <Disclosure id="hist-h" title="Payment history" meta={`${history.length} ${history.length === 1 ? 'entry' : 'entries'}`} className="hist" wideOpen={false}>
       <ul>
         {history.map((p) => (
           <li key={p.id}>
@@ -87,6 +98,24 @@ function History({ history }: { history: Payment[] }) {
           </li>
         ))}
       </ul>
+    </Disclosure>
+  );
+}
+
+// Plain "what comes next" for the current step. Shown beside the step on wide screens; on phones the step itself is enough.
+const NEXT: Record<StepKey, { title: string; items: string[] }> = {
+  account: { title: 'What happens next', items: [] },
+  activate: { title: 'What happens next', items: ['Choose a coin and network, then send the exact amount we show.', 'Paste your transaction ID. We check it on the blockchain.', 'Your account switches on and the next step opens.'] },
+  confirmed: { title: 'What happens next', items: ['Link your MT5 account with its login, server and trading password.', 'Set how much risk you accept on each trade.', 'Start the bot. You can stop it at any time.'] },
+  connect: { title: 'What happens next', items: ['We check the link and show your balance and equity.', 'You choose your risk, how picky the bot is, and which pairs it may trade.', 'You start the bot when you are ready.'] },
+  run: { title: 'Good to know', items: ['Every trade has a stop-loss. A daily loss limit stops new trades for the day.', 'Stopping the bot only stops new trades. Open trades keep their stop-loss and take-profit.', 'Changes to your settings apply from the bot\u2019s next look at the market.'] },
+};
+function SideNext({ at }: { at: StepKey }) {
+  const n = NEXT[at]; if (!n.items.length) return null;
+  return (
+    <section className="sum side-next" aria-labelledby="next-side-h">
+      <h3 id="next-side-h">{n.title}</h3>
+      <ol>{n.items.map((t) => <li key={t}>{t}</li>)}</ol>
     </section>
   );
 }
@@ -104,41 +133,41 @@ export function Dashboard({ cfg, user, setUser, plans, symbols }: { cfg: Config;
   }, [load]);
   const open = history?.find((p) => p.method === 'crypto' && (p.status === 'pending' || p.status === 'confirming') && (p.txid || (p.expiresAt && new Date(p.expiresAt).getTime() > Date.now()))) || null;
   const broker = useBroker(user.subscribed);
-  const linkedOk = !!broker.data && broker.data.account.hasAccount && broker.data.account.status === 'connected';
+  // A link that is reconnecting still counts as linked: the user is on step 5 and must be able to reach Stop.
+  const linkedOk = !!broker.data && broker.data.account.hasAccount && (broker.data.account.status === 'connected' || broker.data.account.status === 'reconnecting');
   const stepIndex = user.subscribed ? (linkedOk ? 4 : 3) : 1;
   const shown: StepKey = view || STEPS[stepIndex].key;
   const lastPaid = history?.find((p) => p.status === 'paid') || null;
+  const endedOn = !user.subscribed && user.subscriptionUntil ? user.subscriptionUntil : null;
+  const manage = user.subscribed ? () => setView('connect') : undefined;
   return (
     <div className="dash">
       <div className="hello rise"><h1>Hi, {user.name.split(' ')[0]}</h1><p>Signed in as {user.name}{user.phone ? ` · ${user.phone}` : ''}</p></div>
       <Stepper current={shown === 'confirmed' ? 2 : stepIndex} />
       <div className="dash-grid">
         <div className="dash-main">
-          {history === null ? <div className="panel"><span className="shimmer tall" /></div> : (
+          {history === null ? <div className="panel" aria-busy="true"><span className="shimmer tall" /></div> : (
             <>
-              {shown === 'activate' && !user.subscribed && <Activate key={open?.id || 'new'} cfg={cfg} plans={plans} user={user} existing={open} onPaid={(u) => { setUser(u); setView('confirmed'); load(); }} />}
+              {shown === 'activate' && !user.subscribed && <Activate key={open?.id || 'new'} cfg={cfg} plans={plans} user={user} existing={open} endedOn={endedOn} onPaid={(u) => { setUser(u); setView('confirmed'); load(); }} />}
               {shown === 'confirmed' && <Confirmed user={user} last={lastPaid} onNext={() => setView('connect')} />}
               {shown === 'connect' && <Connect cfg={cfg} b={broker} onConnected={() => setView('run')} />}
-              {shown === 'run' && <Run b={broker} subscribed={user.subscribed} support={cfg.support} symbols={symbols} />}
-              {user.subscribed && shown !== 'confirmed' && (
-                <div className="row-links"><button className="link" onClick={() => setView(shown === 'connect' ? 'run' : 'connect')}>{shown === 'connect' ? <>Preview: Run the bot<Icon name="arrow" size={16} /></> : <><Icon name="arrowLeft" size={16} />Back to connect</>}</button></div>
-              )}
+              {shown === 'run' && <Run b={broker} subscribed={user.subscribed} support={cfg.support} symbols={symbols} onManage={manage} />}
             </>
           )}
         </div>
         <div className="dash-side">
+          <SideNext at={shown} />
           {user.subscribed
             ? <Subscription user={user} history={history || []} />
-            : <section className="sum" aria-labelledby="sub-h"><div className="sum-top"><h3 id="sub-h">Subscription</h3><span className="state idle"><i className="dot" />Not active</span></div><p className="locked"><Icon name="lock" size={16} />Pay the activation fee to switch your account on.</p></section>}
-          {symbols.length > 0 && (
-            <section className="sum" aria-labelledby="sym-h2">
-              <h3 className="sec-h" id="sym-h2">Pairs the bot may trade</h3>
+            : <section className="sum" aria-labelledby="sub-h"><div className="sum-top"><h3 id="sub-h">Subscription</h3><span className="state idle"><i className="dot" />{endedOn ? 'Ended' : 'Not active'}</span></div><p className="locked"><Icon name="lock" size={16} />{endedOn ? `Your plan ended on ${fmtDate(endedOn)}. Renew to switch your account back on.` : 'Pay the activation fee to switch your account on.'}</p></section>}
+          {symbols.length > 0 && shown !== 'run' && (
+            <Disclosure id="sym-h2" title="Pairs the bot may trade" meta={String(symbols.length)}>
               <ul className="pairs-grid">{symbols.map((s) => <li key={s.name} title={s.label}>{s.name}</li>)}</ul>
-            </section>
+            </Disclosure>
           )}
+          {history && history.length > 0 && <History history={history} />}
         </div>
       </div>
-      {history && history.length > 0 && <History history={history} />}
     </div>
   );
 }

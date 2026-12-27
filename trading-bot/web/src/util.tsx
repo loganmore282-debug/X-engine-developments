@@ -52,3 +52,22 @@ export function Reveal({ children, delay = 0, className = '', as: Tag = 'div' }:
   const T = Tag as any;
   return <T ref={ref} className={cx('reveal', shown && 'in', className)} style={delay ? { transitionDelay: `${delay}ms` } : undefined}>{children}</T>;
 }
+
+// Support details exactly as the admin saved them. Anything empty, or still a placeholder (example.com addresses, numbers with too few digits), counts as "not set",
+// so the site never shows a dead contact. `any` is false when there is nothing to show; opening hours alone never count as a way to reach us.
+export interface SupportInfo { whatsapp: { href: string; text: string } | null; email: { href: string; text: string } | null; phone: { href: string; text: string } | null; hours: string; any: boolean; first: { href: string; label: string } | null }
+export function supportOf(s: { phone?: string; whatsapp?: string; email?: string; hours?: string } | undefined | null): SupportInfo {
+  const digits = (v: string) => v.replace(/\D/g, '');
+  const wa = (s?.whatsapp || '').trim(); const em = (s?.email || '').trim(); const ph = (s?.phone || '').trim();
+  const whatsapp = digits(wa).length >= 8 ? { href: `https://wa.me/${digits(wa)}`, text: wa } : null;
+  const email = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em) && !/@(example|test|localhost)(\.|$)/i.test(em) ? { href: `mailto:${em}`, text: em } : null;
+  const phone = digits(ph).length >= 6 ? { href: `tel:${ph.replace(/[^\d+]/g, '')}`, text: ph } : null;
+  const any = !!(whatsapp || email || phone);
+  return { whatsapp, email, phone, hours: any ? (s?.hours || '').trim() : '', any, first: whatsapp ? { href: whatsapp.href, label: 'WhatsApp support' } : email ? { href: email.href, label: email.text } : phone ? { href: phone.href, label: phone.text } : null };
+}
+
+// A guard against double taps: while one call is still running, a second call is ignored. It works at once (a ref, not state), so even two clicks in the same instant send one request.
+export function useLock() {
+  const on = useRef(false);
+  return useCallback(async (fn: () => Promise<void>) => { if (on.current) return; on.current = true; try { await fn(); } finally { on.current = false; } }, []);
+}

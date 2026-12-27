@@ -1,9 +1,10 @@
 import { Logo } from './components/Logo';
 import { Icon } from './components/Icon';
+import { supportOf } from './util';
 import type { Config } from './types';
 
 export function Footer({ cfg, visitor, go, onAuth }: { cfg: Config; visitor: boolean; go: (id: string) => void; onAuth: (m: 'up' | 'in') => void }) {
-  const s = cfg.support;
+  const s = supportOf(cfg.support);
   const a = (id: string, t: string) => <li><a href={`#${id}`} onClick={(e) => { e.preventDefault(); go(id); }}>{t}</a></li>;
   return (
     <footer className="foot">
@@ -13,19 +14,19 @@ export function Footer({ cfg, visitor, go, onAuth }: { cfg: Config; visitor: boo
           <p>An automated forex trading bot for your own MT5 account. It follows fixed rules, with a stop-loss on every trade.</p>
         </div>
         {visitor && (
-          <nav aria-label="Site"><h4>Explore</h4><ul>{a('how', 'How it works')}{a('symbols', 'What it trades')}{a('safety', 'Safety rules')}{a('pricing', 'Price')}{a('faq', 'Questions')}</ul></nav>
+          <nav aria-label="Site"><h2>Explore</h2><ul>{a('how', 'How it works')}{a('symbols', 'What it trades')}{a('safety', 'Safety rules')}{a('pricing', 'Price')}{a('faq', 'Questions')}</ul></nav>
         )}
         {visitor && (
-          <nav aria-label="Account"><h4>Account</h4><ul>
+          <nav aria-label="Account"><h2>Account</h2><ul>
             <li><button className="link" onClick={() => onAuth('up')}>Create account</button></li>
             <li><button className="link" onClick={() => onAuth('in')}>Sign in</button></li>
           </ul></nav>
         )}
-        {(s.whatsapp || s.email || s.phone || s.hours) && (
-          <div><h4>Support</h4><ul>
-            {s.whatsapp && <li><a href={`https://wa.me/${s.whatsapp.replace(/\D/g, '')}`} target="_blank" rel="noreferrer">WhatsApp</a></li>}
-            {s.email && <li><a href={`mailto:${s.email}`}>{s.email}</a></li>}
-            {s.phone && <li><a href={`tel:${s.phone}`}>{s.phone}</a></li>}
+        {s.any && (
+          <div><h2>Support</h2><ul>
+            {s.whatsapp && <li><a href={s.whatsapp.href} target="_blank" rel="noreferrer">WhatsApp {s.whatsapp.text}</a></li>}
+            {s.email && <li><a href={s.email.href}>{s.email.text}</a></li>}
+            {s.phone && <li><a href={s.phone.href}>{s.phone.text}</a></li>}
             {s.hours && <li className="muted">{s.hours}</li>}
           </ul></div>
         )}

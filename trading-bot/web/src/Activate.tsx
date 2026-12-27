@@ -3,7 +3,7 @@ import QRCode from 'qrcode';
 import { api } from './api';
 import { onLive, useLive } from './live';
 import { Icon } from './components/Icon';
-import { cx, fmtTime, lengthWords, mmss, periodWords, reducedMotion, useCopy, useNow, usd as money } from './util';
+import { cx, fmtDate, fmtTime, lengthWords, mmss, periodWords, reducedMotion, supportOf, useCopy, useLock, useNow, usd as money } from './util';
 import type { Config, Payment, Plan, User } from './types';
 
 const NEED: Record<string, number> = { TRC20: 19, BEP20: 15, BTC: 2 }; // the usual defaults; the server may send the real number
@@ -44,14 +44,14 @@ function Next({ need, network }: { need: number; network: string }) {
   );
 }
 
-export function Activate({ cfg, plans, existing, onPaid }: { cfg: Config; plans: Plan[]; user: User; existing: Payment | null; onPaid: (u: User) => void }) {
+export function Activate({ cfg, plans, existing, onPaid, endedOn }: { cfg: Config; plans: Plan[]; user: User; existing: Payment | null; onPaid: (u: User) => void; endedOn?: string | null }) {
   const usable = plans.filter((p) => p.usd > 0);
   const [planId, setPlanId] = useState(usable[0]?.id || '');
   const [coin, setCoin] = useState('USDT'); const [network, setNetwork] = useState('TRC20');
   const [pay, setPay] = useState<Payment | null>(existing); const [txid, setTxid] = useState(existing?.txid || ''); const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(''); const [txErr, setTxErr] = useState(''); const [note, setNote] = useState(existing?.message || ''); const [qr, setQr] = useState('');
   const [checkedAt, setCheckedAt] = useState(0);
-  const { copied, copy } = useCopy(); const liveUp = useLive();
+  const { copied, copy } = useCopy(); const liveUp = useLive(); const lock = useLock();
   const onPaidRef = useRef(onPaid); onPaidRef.current = onPaid;
   const panel = useRef<HTMLDivElement>(null);
   const coins = useMemo(() => Array.from(new Set(cfg.cryptoAssets.map((a) => a.coin))), [cfg]);
@@ -104,21 +104,25 @@ export function Activate({ cfg, plans, existing, onPaid }: { cfg: Config; plans:
     return () => window.clearInterval(t);
   }, [pay?.id, pay?.txid, pay?.status, liveUp]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  async function create() {
-    setErr(''); setBusy(true);
-    try { const r = await api<{ payment: Payment }>('/crypto/start', { planId, coin, network }); setPay(r.payment); setTxid(''); setNote(''); setTxErr(''); }
-    catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+  function create() {
+    return lock(async () => {
+      setErr(''); setBusy(true);
+      try { const r = await api<{ payment: Payment }>('/crypto/start', { planId, coin, network }); setPay(r.payment); setTxid(''); setNote(''); setTxErr(''); }
+      catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+    });
   }
   async function verify(e?: FormEvent) {
     e?.preventDefault(); if (!pay) return; setErr(''); setTxErr('');
     const t = txid.trim();
     if (!HEX64.test(t.replace(/^0x/i, ''))) { setTxErr('A transaction ID is 64 letters and numbers (0 to 9 and a to f). Copy it from your wallet or exchange history.'); return; }
-    setBusy(true);
-    try {
-      const r = await api<{ payment: Payment; note: string; user: User }>(`/crypto/${pay.id}/txid`, { txid: t });
-      setPay(r.payment); setNote(r.note || r.payment.message); setCheckedAt(Date.now());
-      if (r.payment.status === 'paid' && r.user) onPaid(r.user);
-    } catch (e2) { setErr((e2 as Error).message); } finally { setBusy(false); }
+    await lock(async () => {
+      setBusy(true);
+      try {
+        const r = await api<{ payment: Payment; note: string; user: User }>(`/crypto/${pay.id}/txid`, { txid: t });
+        setPay(r.payment); setNote(r.note || r.payment.message); setCheckedAt(Date.now());
+        if (r.payment.status === 'paid' && r.user) onPaid(r.user);
+      } catch (e2) { setErr((e2 as Error).message); } finally { setBusy(false); }
+    });
   }
   async function pasteTx() {
     try { const t = await navigator.clipboard.readText(); if (t) { setTxid(t.trim()); setTxErr(''); } } catch { setTxErr('Your browser did not allow pasting. Press and hold in the box, then choose Paste.'); }
@@ -126,7 +130,7 @@ export function Activate({ cfg, plans, existing, onPaid }: { cfg: Config; plans:
   function startOver() { setPay(null); setTxid(''); setNote(''); setErr(''); setTxErr(''); }
 
   if (!cfg.cryptoAssets.length || !usable.length) {
-    return <div className="panel"><h2 className="panel-h">Activation opens soon</h2><p className="muted">Payments are not open yet. Come back shortly, or contact support below.</p></div>;
+    return <div className="panel"><h2 className="panel-h">Activation opens soon</h2><p className="muted">Payments are not open yet. Please come back shortly.</p></div>;
   }
   const plan = usable.find((p) => p.id === planId) || usable[0];
   const expired = !!pay && !open && (pay.status === 'expired' || (pay.status === 'pending' && !pay.txid && left <= 0));
@@ -135,20 +139,20 @@ export function Activate({ cfg, plans, existing, onPaid }: { cfg: Config; plans:
   const conf = pay?.confirmations || 0;
   const total = pay?.expiresAt && pay.createdAt ? new Date(pay.expiresAt).getTime() - new Date(pay.createdAt).getTime() : 3600000;
   const amountParts = pay?.cryptoAmount ? (pay.coin === 'BTC' ? [pay.cryptoAmount, ''] : pay.cryptoAmount.split('.')) : ['', ''];
-  const sup = cfg.support;
-  const contact = sup.whatsapp ? <a href={`https://wa.me/${sup.whatsapp.replace(/\D/g, '')}`} target="_blank" rel="noreferrer">WhatsApp support</a> : sup.email ? <a href={`mailto:${sup.email}`}>{sup.email}</a> : null;
+  const sup = supportOf(cfg.support);
+  const contact = sup.first ? <a href={sup.first.href} target="_blank" rel="noreferrer">{sup.first.label}</a> : null;
 
   return (
     <div className="panel pay-panel" ref={panel}>
       <div className="panel-head">
-        <h2 className="panel-h">{phase === 2 ? 'Confirming your payment' : phase === 1 ? 'Send your payment' : 'Activate your account'}</h2>
+        <h2 className="panel-h">{phase === 2 ? 'Confirming your payment' : phase === 1 ? 'Send your payment' : endedOn ? 'Renew your account' : 'Activate your account'}</h2>
         <Phases at={phase} />
       </div>
       <span className="sr-only" aria-live="polite">{copied ? `${copied} copied` : ''}</span>
 
       {phase === 0 && (
         <div className="choose">
-          <p className="muted">Pay the activation fee on the blockchain. We read the payment from the network, so there is nobody to wait for.</p>
+          <p className="muted">{endedOn ? `Your plan ended on ${fmtDate(endedOn)}, so the bot has stopped opening new trades. ` : ''}Pay the activation fee on the blockchain. We read the payment from the network, so there is nobody to wait for.</p>
           {usable.length > 1 && (
             <div className="plans" role="radiogroup" aria-label="Plan">{usable.map((p) => <button key={p.id} role="radio" aria-checked={p.id === plan.id} className={cx('plan', p.id === plan.id && 'on')} onClick={() => setPlanId(p.id)}><b>{money(p.usd)}</b><span>{p.name}</span><small>{lengthWords(p.days)}</small></button>)}</div>
           )}
@@ -218,14 +222,14 @@ export function Activate({ cfg, plans, existing, onPaid }: { cfg: Config; plans:
       {phase === 2 && pay && (
         <div className="verify">
           {pay.status === 'confirming' ? (
-            <div className="status-card confirming" role="status">
+            <div className="status-card confirming"><span className="sr-only" role="status">{Math.min(conf, need)} of {need} confirmations</span>
               <div className="status-top"><span className="spin big" aria-hidden="true" /><div><h3>Waiting for confirmations</h3><p>We found your transaction on {pay.networkLabel}. Your account switches on at {need} confirmations.</p></div></div>
               <div className="bar" role="progressbar" aria-valuemin={0} aria-valuemax={need} aria-valuenow={Math.min(conf, need)} aria-label="Confirmations"><i style={{ transform: `scaleX(${Math.min(1, conf / need)})` }} /></div>
               <div className="bar-meta"><b>{Math.min(conf, need)} of {need}</b><span>confirmations</span></div>
               <p className="hint"><Icon name="clock" size={15} />{liveUp ? 'Updating live as the network confirms' : 'Live line is reconnecting, so we check every 12 seconds'}{checkedAt ? `. Last update ${fmtTime(checkedAt)}` : ''}. You can leave this page; it will be here when you return.</p>
             </div>
           ) : (
-            <div className="status-card looking" role="status">
+            <div className="status-card looking"><span className="sr-only" role="status">{note ? 'We could not match your transaction yet' : 'Looking for your transaction'}</span>
               <div className="status-top"><span className="spin big" aria-hidden="true" /><div><h3>{note ? 'We could not match it yet' : 'Looking for your transaction'}</h3><p>{note || 'A new transaction can take a minute or two to show up on the network. We keep looking and this page updates by itself.'}</p></div></div>
               {note && <div className="note warn"><Icon name="info" size={18} /><span>If you have sent the right amount, to our address, on {pay.networkLabel}, wait a few minutes and press Check again. {contact ? <>Still stuck? Contact our {contact} with your transaction ID.</> : 'Still stuck? Contact support with your transaction ID.'}</span></div>}
             </div>

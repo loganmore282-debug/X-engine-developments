@@ -17,6 +17,8 @@ export default function App() {
   const [plans, setPlans] = useState<Plan[]>([]); const [symbols, setSymbols] = useState<Symbol[]>([]);
   const [user, setUser] = useState<User | null>(null); const [ready, setReady] = useState(!hasToken());
   const [route, setRoute] = useState<AuthMode | null>(routeOf); const [flash, setFlash] = useState('');
+  const [slow, setSlow] = useState(false);
+  useEffect(() => { const t = window.setTimeout(() => setSlow(true), 4000); return () => window.clearTimeout(t); }, []);
 
   useEffect(() => {
     api<{ config: Config }>('/config', undefined, false).then((r) => { setCfg(r.config); document.title = `${r.config.brandName} | Automated forex bot for MT5`; }).catch(() => setCfg(FALLBACK));
@@ -59,7 +61,7 @@ export default function App() {
   function logout() { stopLive(); api('/auth/logout', {}).catch(() => {}); setToken(null); setUser(null); setFlash(''); toRoute(null); }
   function signedIn(u: User) { setUser(u); setFlash(''); history.replaceState(null, '', location.pathname + location.search); setRoute(null); window.scrollTo({ top: 0 }); }
 
-  if (!cfg || !ready) return <div className="splash" role="status" aria-label="Loading"><Logo name="" size={48} /></div>;
+  if (!cfg || !ready) return <div className="splash" role="status" aria-label="Loading"><Logo name="" size={48} />{slow && <p className="splash-note">Still loading. Your connection looks slow, so this can take a moment.</p>}</div>;
   const visitor = !user; const onLanding = visitor && !route;
   return (
     <div className="app">
@@ -83,7 +85,7 @@ export default function App() {
       </header>
       <main id="main" tabIndex={-1} className="wrap">
         {user ? <Dashboard cfg={cfg} user={user} setUser={setUser} plans={plans} symbols={symbols} />
-          : route ? <AuthCard mode={route} setMode={(m) => toRoute(m)} cfg={cfg} flash={flash} onDone={signedIn} />
+          : route ? <AuthCard mode={route} setMode={(m) => toRoute(m)} cfg={cfg} plans={plans} flash={flash} onDone={signedIn} />
             : <Landing cfg={cfg} plans={plans} symbols={symbols} onStart={(m) => toRoute(m)} />}
       </main>
       <Footer cfg={cfg} visitor={visitor} go={go} onAuth={(m) => toRoute(m)} />

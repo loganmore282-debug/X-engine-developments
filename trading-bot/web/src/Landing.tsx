@@ -36,7 +36,7 @@ function Faq({ items }: { items: { q: string; a: string }[] }) {
         return (
           <div key={it.q} className={cx('faq-item', on && 'on')}>
             <h3><button id={`faq-b${i}`} aria-expanded={on} aria-controls={`faq-p${i}`} onClick={() => setOpen(on ? null : i)}><span>{it.q}</span><Icon name="chevron" size={18} className="chev" /></button></h3>
-            <div id={`faq-p${i}`} role="region" aria-labelledby={`faq-b${i}`} className="faq-panel" hidden={!on}><p>{it.a}</p></div>
+            <div id={`faq-p${i}`} className="faq-panel" hidden={!on}><p>{it.a}</p></div>
           </div>
         );
       })}
@@ -68,6 +68,14 @@ export function Landing({ cfg, plans, symbols, onStart }: { cfg: Config; plans: 
             <button className="btn lg" onClick={() => onStart('in')}>Sign in</button>
           </div>
           <p className="risk-line"><Icon name="warn" size={16} />Trading carries a high risk of loss. Results are never guaranteed.</p>
+          <div className="hero-next">
+            <h2>How you start</h2>
+            <ol>
+              <li><b>Create an account</b> with your phone number. It takes about a minute.</li>
+              <li><b>Activate it</b> with a one-off crypto payment that we verify on the blockchain.</li>
+              <li><b>Link your MT5 account</b>, set your own risk, and start or stop the bot from your phone.</li>
+            </ol>
+          </div>
         </div>
         <div className="rise" style={{ animationDelay: '80ms' }}><ProductMock /></div>
       </section>

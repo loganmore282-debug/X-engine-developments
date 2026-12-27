@@ -1,8 +1,8 @@
 import { useId, useState, type FormEvent, type ReactNode } from 'react';
 import { api, setToken } from './api';
 import { Icon } from './components/Icon';
-import { cx } from './util';
-import type { AuthMode, Config, User } from './types';
+import { cx, periodWords, useLock, usd as money } from './util';
+import type { AuthMode, Config, Plan, User } from './types';
 
 const phoneOk = (v: string) => { const d = v.replace(/[^\d]/g, ''); return d.length >= 9 && d.length <= 15 && /^[+\d\s()-]+$/.test(v.trim()); };
 function strength(pw: string): { score: number; label: string } {
@@ -25,12 +25,12 @@ function Field({ id, label, error, hint, children }: { id: string; label: string
   );
 }
 
-export function AuthCard({ mode, setMode, cfg, flash, onDone }: { mode: AuthMode; setMode: (m: AuthMode) => void; cfg: Config; flash: string; onDone: (u: User) => void }) {
+export function AuthCard({ mode, setMode, cfg, plans = [], flash, onDone }: { mode: AuthMode; setMode: (m: AuthMode) => void; cfg: Config; plans?: Plan[]; flash: string; onDone: (u: User) => void }) {
   const uid = useId();
   const [name, setName] = useState(''); const [phone, setPhone] = useState(''); const [password, setPassword] = useState('');
   const [show, setShow] = useState(false); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
   const [accept, setAccept] = useState(false); const [tried, setTried] = useState(false); const [touched, setTouched] = useState<Record<string, boolean>>({});
-  const up = mode === 'up';
+  const up = mode === 'up'; const lock = useLock();
 
   const errors: Record<string, string> = {};
   if (up && name.trim().length < 2) errors.name = 'Please enter your name.';
@@ -45,22 +45,30 @@ export function AuthCard({ mode, setMode, cfg, flash, onDone }: { mode: AuthMode
   async function submit(e: FormEvent) {
     e.preventDefault(); setErr(''); setTried(true);
     if (Object.keys(errors).length) { const first = document.querySelector<HTMLElement>('.field.has-err input, .risk-accept.has-err input'); first?.focus(); return; }
-    setBusy(true);
-    try {
-      const r = await api<{ token: string; user: User }>(up ? '/auth/register' : '/auth/login', up ? { name: name.trim(), phone, password, acceptRisk: true } : { phone, password }, false);
-      setToken(r.token); onDone(r.user);
-    } catch (e2) { setErr((e2 as Error).message); } finally { setBusy(false); }
+    await lock(async () => {
+      setBusy(true);
+      try {
+        const r = await api<{ token: string; user: User }>(up ? '/auth/register' : '/auth/login', up ? { name: name.trim(), phone, password, acceptRisk: true } : { phone, password }, false);
+        setToken(r.token); onDone(r.user);
+      } catch (e2) { setErr((e2 as Error).message); } finally { setBusy(false); }
+    });
   }
   const closed = up && !cfg.signupsOpen;
+  const plan = plans.find((p) => p.usd > 0); const coins = Array.from(new Set(cfg.cryptoAssets.map((a) => a.coin)));
+  const NOTES = ['Your name, phone number and a password', 'Pay the activation fee in crypto', 'We confirm it on the blockchain', 'Link your MT5 account', 'Set your risk and start'];
   return (
     <div className="auth-wrap">
       <aside className="auth-side rise" aria-label={`About ${cfg.brandName}`}>
         <span className="kicker">{up ? 'Step 1 of 5' : 'Welcome back'}</span>
-        <h2>{up ? 'Your account is the first of five steps.' : 'Sign in to pick up where you left off.'}</h2>
+        <p className="auth-side-h">{up ? 'Your account is the first of five steps.' : 'Sign in to pick up where you left off.'}</p>
         <ol className="mini-steps">
-          {['Create account', 'Activate', 'Confirmed', 'Connect MT5', 'Run the bot'].map((t, i) => <li key={t} className={i === 0 && up ? 'now' : ''}><span>{i + 1}</span>{t}</li>)}
+          {['Create account', 'Activate', 'Confirmed', 'Connect MT5', 'Run the bot'].map((t, i) => <li key={t} className={i === 0 && up ? 'now' : ''}><span>{i + 1}</span><div><b>{t}</b><small>{NOTES[i]}</small></div></li>)}
         </ol>
-        <p className="muted small">We never hold your trading funds. Trading carries a high risk of loss and no profit is promised.</p>
+        {plan && <dl className="side-facts">
+          <div><dt>Activation fee</dt><dd>{money(plan.usd)} {periodWords(plan.days)}{coins.length ? `, paid in ${coins.join(', ')}` : ''}</dd></div>
+          <div><dt>Your money</dt><dd>Stays with your broker. We never hold it.</dd></div>
+        </dl>}
+        <p className="muted small">Trading carries a high risk of loss and no profit is promised.</p>
       </aside>
       <div className="auth rise" style={{ animationDelay: '60ms' }}>
         <div className="seg" role="group" aria-label="Create account or sign in">
@@ -87,7 +95,7 @@ export function AuthCard({ mode, setMode, cfg, flash, onDone }: { mode: AuthMode
                   <button type="button" onClick={() => setShow(!show)} aria-pressed={show} aria-label={show ? 'Hide password' : 'Show password'}>{show ? 'Hide' : 'Show'}</button>
                 </span>
                 {up && (
-                  <div className="meter" id={`${uid}-meter`} aria-live="polite">
+                  <div className="meter" id={`${uid}-meter`}>
                     <span className={`bars s${st.score}`} aria-hidden="true"><i /><i /><i /><i /></span>
                     <small>{st.label ? `Strength: ${st.label}` : 'At least 6 characters. Longer is stronger.'}</small>
                   </div>

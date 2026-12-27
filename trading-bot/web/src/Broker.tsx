@@ -5,12 +5,12 @@ import { FormEvent, useCallback, useEffect, useState } from 'react';
 import { api } from './api';
 import { onLive } from './live';
 import { Icon } from './components/Icon';
-import { cx } from './util';
+import { cx, supportOf, useLock } from './util';
 import type { ActivityItem, BotFeed, BotSettings, BotTrade, BrokerAccount, BrokerStatus, Config, Symbol as Sym } from './types';
 
 export function useBroker(enabled: boolean) {
-  const [data, setData] = useState<BrokerStatus | null>(null);
-  const load = useCallback(() => api<BrokerStatus>('/broker/status').then(setData).catch(() => setData((d) => d)), []);
+  const [data, setData] = useState<BrokerStatus | null>(null); const [failed, setFailed] = useState(false);
+  const load = useCallback(() => api<BrokerStatus>('/broker/status').then((d) => { setFailed(false); setData(d); }).catch(() => setFailed(true)), []);
   useEffect(() => { if (enabled) load(); }, [enabled, load]);
   useEffect(() => {
     if (!enabled) return;
@@ -19,11 +19,22 @@ export function useBroker(enabled: boolean) {
     const offSub = onLive('subscription', () => load());
     return () => { offB(); offBot(); offSub(); };
   }, [enabled, load]);
-  return { data, reload: load, set: (account: BrokerAccount) => setData((d) => (d ? { ...d, account } : d)) };
+  return { data, failed, reload: load, set: (account: BrokerAccount) => setData((d) => (d ? { ...d, account } : d)) };
 }
 
 const money = (n: number | undefined, cur?: string) => (n == null || !Number.isFinite(n) ? '—' : `${n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}${cur ? ' ' + cur : ''}`);
 const when = (iso?: string | null) => (iso ? new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '');
+
+// The status is still loading: a grey block, or (if the server could not be reached) a plain message with a retry button instead of a grey block that never ends.
+function Waiting({ b }: { b: ReturnType<typeof useBroker> }) {
+  if (!b.failed) return <div className="panel" aria-busy="true"><span className="shimmer tall" /></div>;
+  return (
+    <div className="panel">
+      <div className="note warn" role="alert"><Icon name="warn" size={16} /><div><b>We could not load your MT5 details</b><div>Check your internet connection and try again. Nothing was changed.</div></div></div>
+      <div className="row-actions"><button className="btn" onClick={() => b.reload()}>Try again</button></div>
+    </div>
+  );
+}
 
 function ErrorCard({ a }: { a: BrokerAccount }) {
   if (!a.error) return null;
@@ -57,20 +68,23 @@ function Stats({ a }: { a: BrokerAccount }) {
 }
 
 export function Connect({ cfg, b, onConnected }: { cfg: Config; b: ReturnType<typeof useBroker>; onConnected: () => void }) {
-  const a = b.data?.account; const support = cfg.support;
+  const a = b.data?.account; const support = supportOf(cfg.support);
+  const [sure, setSure] = useState(false); const lock = useLock();
   const [login, setLogin] = useState(''); const [server, setServer] = useState(''); const [pw, setPw] = useState(''); const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const [tried, setTried] = useState(false);
   const loginOk = /^\d{4,12}$/.test(login.trim());
   async function submit(e: FormEvent) {
     e.preventDefault(); setTried(true); setErr('');
     if (!loginOk || !server.trim() || !pw) return;
-    setBusy(true);
-    try { const r = await api<{ account: BrokerAccount }>('/broker/connect', { login: login.trim(), server: server.trim(), password: pw, platform: 'mt5' }); b.set(r.account); setPw(''); onConnected(); }
-    catch (e2) { setErr((e2 as Error).message); b.reload(); } finally { setBusy(false); }
+    await lock(async () => {
+      setBusy(true);
+      try { const r = await api<{ account: BrokerAccount }>('/broker/connect', { login: login.trim(), server: server.trim(), password: pw, platform: 'mt5' }); b.set(r.account); setPw(''); onConnected(); }
+      catch (e2) { setErr((e2 as Error).message); b.reload(); } finally { setBusy(false); }
+    });
   }
-  async function disconnect() { setBusy(true); try { await api('/broker/disconnect', {}); b.reload(); } catch (e2) { setErr((e2 as Error).message); } finally { setBusy(false); } }
+  const disconnect = () => lock(async () => { setBusy(true); try { await api('/broker/disconnect', {}); setSure(false); b.reload(); } catch (e2) { setErr((e2 as Error).message); } finally { setBusy(false); } });
 
-  if (!b.data) return <div className="panel"><span className="shimmer tall" /></div>;
+  if (!b.data) return <Waiting b={b} />;
   if (!b.data.linkAvailable) {
     return (
       <div className="panel">
@@ -81,7 +95,7 @@ export function Connect({ cfg, b, onConnected }: { cfg: Config; b: ReturnType<ty
           <div><dt>Where to start</dt><dd>A demo account, so you can watch the bot with no money at risk</dd></div>
           <div><dt>Your money</dt><dd>We never hold it. It stays with your broker</dd></div>
         </dl>
-        {(support.whatsapp || support.email) && <p className="muted small">Questions meanwhile? <a href={support.whatsapp ? `https://wa.me/${support.whatsapp.replace(/\D/g, '')}` : `mailto:${support.email}`} target="_blank" rel="noreferrer">Contact support</a></p>}
+        {support.first && <p className="muted small">Questions meanwhile? <a href={support.first.href} target="_blank" rel="noreferrer">Contact support</a></p>}
       </div>
     );
   }
@@ -92,12 +106,19 @@ export function Connect({ cfg, b, onConnected }: { cfg: Config; b: ReturnType<ty
       {linked && a ? (
         <>
           <Stats a={a} /><ErrorCard a={a} />
-          <div className="row-actions"><button className="btn sm" onClick={disconnect} disabled={busy}>Disconnect this account</button></div>
+          {err && <div className="note bad" role="alert"><Icon name="warn" size={16} />{err}</div>}
+          {sure ? (
+            <div className="note warn" role="alert"><Icon name="warn" size={16} /><div><b>Disconnect this account?</b><div>The bot stops opening new trades. Trades you already have keep their stop-loss and take-profit at your broker.</div>
+              <div className="row-actions inline"><button className="btn" onClick={disconnect} disabled={busy}>{busy ? 'Disconnecting' : 'Yes, disconnect'}</button><button className="btn ghost" onClick={() => setSure(false)} disabled={busy}>Keep it connected</button></div></div></div>
+          ) : (
+            <div className="row-actions"><button className="btn primary" onClick={onConnected}>Back to the bot<Icon name="arrow" size={16} /></button><button className="btn" onClick={() => setSure(true)} disabled={busy}>Disconnect this account</button></div>
+          )}
         </>
       ) : (
         <form onSubmit={submit} noValidate>
           {a?.error && <ErrorCard a={a} />}
           <p className="muted">Use the same details you use to sign in to MetaTrader 5. <b>We recommend starting with a demo account.</b> Use your main trading password, not the investor (view-only) password.</p>
+          {a?.error?.code === 'credentials_blocked' && <p className="hint"><Icon name="clock" size={15} />Please wait the full hour before you try again. Each wrong try can lock your broker account.</p>}
           <div className={cx('field', tried && !loginOk && 'has-err')}>
             <label htmlFor="mt-login">MT5 login number</label>
             <input id="mt-login" inputMode="numeric" autoComplete="off" value={login} onChange={(e) => setLogin(e.target.value.replace(/\D/g, ''))} placeholder="12345678" aria-invalid={tried && !loginOk} />
@@ -153,15 +174,18 @@ function Settings({ a, b, symbols }: { a: BrokerAccount; b: ReturnType<typeof us
   const [risk, setRisk] = useState(String(cur?.riskPercent ?? lim?.riskDefault ?? 0.5));
   const [mode, setMode] = useState<BotSettings['mode']>(cur?.mode ?? ((lim?.mode as BotSettings['mode']) || 'auto'));
   const [pairs, setPairs] = useState<string[] | null>(cur?.symbols ?? null);
-  const [busy, setBusy] = useState(false); const [msg, setMsg] = useState(''); const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false); const [msg, setMsg] = useState(''); const [err, setErr] = useState(''); const lock = useLock();
   const max = lim?.riskMax ?? 1; const r = Number(risk);
   const riskBad = !Number.isFinite(r) || r < 0.1 || r > max;
   const chosen = (n: string) => (pairs ? pairs.includes(n) : true);
   const toggle = (n: string) => { const all = symbols.map((x) => x.name); const now = pairs ?? all; const next = now.includes(n) ? now.filter((x) => x !== n) : [...now, n]; setPairs(next.length === all.length ? null : next); };
   async function save(e: FormEvent) {
-    e.preventDefault(); if (riskBad) return; setBusy(true); setErr(''); setMsg('');
-    try { const res = await api<{ account: BrokerAccount }>('/broker/bot/settings', { riskPercent: r, mode, symbols: pairs ?? [] }); b.set(res.account); setMsg('Saved. The bot uses this from its next look at the market.'); }
-    catch (e2) { setErr((e2 as Error).message); } finally { setBusy(false); }
+    e.preventDefault(); if (riskBad) return;
+    await lock(async () => {
+      setBusy(true); setErr(''); setMsg('');
+      try { const res = await api<{ account: BrokerAccount }>('/broker/bot/settings', { riskPercent: r, mode, symbols: pairs ?? [] }); b.set(res.account); setMsg('Saved. The bot uses this from its next look at the market.'); }
+      catch (e2) { setErr((e2 as Error).message); } finally { setBusy(false); }
+    });
   }
   return (
     <form className="bset" onSubmit={save} noValidate>
@@ -182,7 +206,7 @@ function Settings({ a, b, symbols }: { a: BrokerAccount; b: ReturnType<typeof us
       </fieldset>
       {err && <div className="note bad" role="alert"><Icon name="warn" size={16} />{err}</div>}
       {msg && <div className="note info" role="status"><Icon name="check" size={16} />{msg}</div>}
-      <button className="btn" disabled={busy || riskBad} style={{ justifySelf: 'start' }}>{busy ? 'Saving' : 'Save settings'}</button>
+      <button className="btn" disabled={busy || riskBad}>{busy ? 'Saving' : 'Save settings'}</button>
     </form>
   );
 }
@@ -224,29 +248,39 @@ function Feed({ items }: { items: ActivityItem[] }) {
   );
 }
 
-export function Run({ b, subscribed, support, symbols }: { b: ReturnType<typeof useBroker>; subscribed: boolean; support: Config['support']; symbols: Sym[] }) {
+export function Run({ b, subscribed, support, symbols, onManage }: { b: ReturnType<typeof useBroker>; subscribed: boolean; support: Config['support']; symbols: Sym[]; onManage?: () => void }) {
   const feed = useBotFeed(!!b.data && b.data.account.hasAccount);
-  const a = b.data?.account; const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
-  if (!b.data) return <div className="panel"><span className="shimmer tall" /></div>;
-  const ready = !!a && a.hasAccount && a.status === 'connected';
-  async function toggle(start: boolean) { setBusy(true); setErr(''); try { const r = await api<{ account: BrokerAccount }>(start ? '/broker/bot/start' : '/broker/bot/stop', {}); b.set(r.account); } catch (e2) { setErr((e2 as Error).message); b.reload(); } finally { setBusy(false); } }
+  const a = b.data?.account; const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const lock = useLock();
+  const sup = supportOf(support);
+  if (!b.data) return <Waiting b={b} />;
+  // A link that dropped (reconnecting) still shows the whole panel, so the user can always reach Stop. Only Start needs a live link.
+  const linked = !!a && a.hasAccount && (a.status === 'connected' || a.status === 'reconnecting');
+  const live = !!a && a.status === 'connected';
+  const toggle = (start: boolean) => lock(async () => { setBusy(true); setErr(''); try { const r = await api<{ account: BrokerAccount }>(start ? '/broker/bot/start' : '/broker/bot/stop', {}); b.set(r.account); } catch (e2) { setErr((e2 as Error).message); b.reload(); } finally { setBusy(false); } });
   async function choose(symbol: string, broker: string) { try { const r = await api<{ account: BrokerAccount }>('/broker/symbol', { symbol, broker }); b.set(r.account); } catch (e2) { setErr((e2 as Error).message); } }
-  if (!ready || !a) {
+  if (!linked || !a) {
     return (
       <div className="panel">
         <div className="panel-head"><h2 className="panel-h">Run the bot</h2><span className="state idle"><Icon name="lock" size={14} />Locked</span></div>
-        <p className="muted">Connect your MT5 account first. Then you can start and stop the bot here and see what it is doing.</p>
+        <p className="muted">{a?.hasAccount ? 'Your MT5 link needs attention before the bot can run.' : 'Connect your MT5 account first. Then you can start and stop the bot here and see what it is doing.'}</p>
         {a?.error && <ErrorCard a={a} />}
+        {onManage && <div className="row-actions"><button className="btn primary" onClick={onManage}>{a?.hasAccount ? 'Fix the connection' : 'Connect MT5'}<Icon name="arrow" size={16} /></button></div>}
       </div>
     );
   }
   const mapping = Object.entries(a.mapping || {});
   const mapped = mapping.filter(([, m]) => m.status === 'mapped').length;
+  const needsChoice = mapping.some(([, m]) => m.status === 'ambiguous');
   const stoppedMsg = a.botStoppedReason === 'subscription_expired' ? 'Your activation has expired, so the bot stopped opening new trades. Trades you already have keep their stop-loss and take-profit. Renew to start it again.' : '';
+  const busyNow = !!feed && (a.botRunning || feed.trades.length > 0 || feed.activity.length > 0);
+  const startOff = busy || !subscribed || mapped === 0 || !live;
+  const why = !subscribed ? 'Renew your plan to start the bot.' : !live ? 'Waiting for the MT5 link to come back.' : mapped === 0 ? 'None of the pairs match your broker yet.' : '';
+  const results = feed ? <>{<Trades list={feed.trades} />}<Feed items={feed.activity} /></> : null;
   return (
     <div className="panel">
       <div className="panel-head"><h2 className="panel-h">Run the bot</h2><span className={cx('state', a.botRunning ? 'ok' : 'idle')}><i className={cx('dot', a.botRunning && 'live')} aria-hidden="true" />{a.botRunning ? 'Running' : 'Stopped'}</span></div>
       <Stats a={a} />
+      {onManage && <div className="row-actions"><button className="btn ghost manage" onClick={onManage}><Icon name="arrowLeft" size={16} />MT5 account and connection</button></div>}
       {a.error && <ErrorCard a={a} />}
       {stoppedMsg && !a.botRunning && <div className="note warn" role="status"><Icon name="info" size={16} />{stoppedMsg}</div>}
       {a.lastTradeError && (
@@ -255,10 +289,21 @@ export function Run({ b, subscribed, support, symbols }: { b: ReturnType<typeof 
       {b.data.limits && !b.data.limits.engineOn && <div className="note info" role="status"><Icon name="info" size={16} />The trading engine is not switched on yet. You can set everything up and start your bot, and it will begin when we switch the engine on.</div>}
       {a.botNote && <div className="note info" role="status"><Icon name="info" size={16} />{a.botNote}</div>}
       {feed?.lock?.locked && <div className="note warn" role="status"><Icon name="warn" size={16} />Daily loss limit reached. No new trades until tomorrow (UTC). Trades already open keep their stop-loss and take-profit.</div>}
+      <div className="control">
+        <div>
+          <b>{a.botRunning ? 'The bot is running' : 'The bot is stopped'}</b>
+          <p className="muted small">{a.botRunning ? 'Stopping only stops NEW trades. Trades you already have keep their stop-loss and take-profit.' : why || 'Check your settings below, then start. It looks at the market when each 15-minute candle closes.'}</p>
+        </div>
+        {a.botRunning
+          ? <button className="btn lg" onClick={() => toggle(false)} disabled={busy}>{busy ? 'Please wait' : 'Stop the bot'}</button>
+          : <button className="btn primary lg" onClick={() => toggle(true)} disabled={startOff}>{busy ? 'Please wait' : 'Start the bot'}</button>}
+      </div>
+      {err && <div className="note bad" role="alert"><Icon name="warn" size={16} />{err}</div>}
+      {busyNow && results}
       <Settings a={a} b={b} symbols={symbols} />
       {mapping.length > 0 && (
-        <div className="map">
-          <h3 className="sec-h">Your broker's names for each pair</h3>
+        <details className="map more" open={needsChoice || undefined}>
+          <summary><span>Your broker&apos;s names for each pair<small>{mapped} of {mapping.length} matched</small></span><Icon name="chevron" size={16} /></summary>
           <ul className="map-list">
             {mapping.map(([sym, m]) => (
               <li key={sym}>
@@ -275,18 +320,11 @@ export function Run({ b, subscribed, support, symbols }: { b: ReturnType<typeof 
               </li>
             ))}
           </ul>
-        </div>
+        </details>
       )}
-      {err && <div className="note bad" role="alert"><Icon name="warn" size={16} />{err}</div>}
-      <div className="row-actions">
-        {a.botRunning
-          ? <button className="btn lg" onClick={() => toggle(false)} disabled={busy}>Stop the bot</button>
-          : <button className="btn primary lg" onClick={() => toggle(true)} disabled={busy || !subscribed || mapped === 0}>{busy ? 'Please wait' : 'Start the bot'}</button>}
-      </div>
-      {feed && <Trades list={feed.trades} />}
-      {feed && <Feed items={feed.activity} />}
-      <p className="muted small">Stopping the bot only stops NEW trades. Trades you already have stay open with their stop-loss and take-profit at your broker. Trading carries a high risk of loss and no profit is promised.</p>
-      {(support.whatsapp || support.email) && <p className="muted small">Something not right? <a href={support.whatsapp ? `https://wa.me/${support.whatsapp.replace(/\D/g, '')}` : `mailto:${support.email}`} target="_blank" rel="noreferrer">Contact support</a></p>}
+      {!busyNow && results}
+      <p className="muted small">Trading carries a high risk of loss and no profit is promised.</p>
+      {sup.first && <p className="muted small">Something not right? <a href={sup.first.href} target="_blank" rel="noreferrer">Contact support</a></p>}
     </div>
   );
 }
