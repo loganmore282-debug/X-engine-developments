@@ -1,6 +1,6 @@
 // A small in-memory stand-in for the parts of MongoDB the server uses, so
 // tests can run the real query-building code. It understands equality,
-// $or/$and, $in/$nin/$ne, $gt/$gte/$lt/$lte, $exists and $regex.
+// $or/$and, $in/$nin/$ne, $gt/$gte/$lt/$lte, $exists, $regex and $type (string/date).
 'use strict';
 const { ObjectId } = require('mongodb');
 
@@ -32,6 +32,7 @@ function matchValue(actual, cond) {
       case '$lte': return !isNil(actual) && cmp(actual, arg) <= 0;
       case '$exists': return arg ? actual !== undefined : actual === undefined;
       case '$regex': return typeof actual === 'string' && new RegExp(arg, cond.$options || '').test(actual);
+      case '$type': return arg === 'string' ? typeof actual === 'string' : arg === 'date' ? actual instanceof Date : false;
       case '$options': return true;
       default: throw new Error('fake-mongo: unsupported operator ' + op);
     }

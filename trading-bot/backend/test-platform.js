@@ -142,7 +142,7 @@ function fakeMarz() {
 
   console.log('— admin —');
   const stats = await j(await apost('/admin/stats', {}));
-  ck(stats.users === 1 && stats.subscribers === 1 && stats.payments.all === 185000, 'stats: users, subscribers and money received (50,000 + 135,000)');
+  ck(stats.users === 1 && stats.subscribers === 1 && stats.payments.UGX.all === 185000, 'stats: users, subscribers and money received (50,000 + 135,000)');
   const list = await j(await apost('/admin/users/list', { q: '772123' }));
   ck(list.total === 1 && list.users[0].subscribed === true && !JSON.stringify(list).includes('passwordHash'), 'the user list finds by phone and never shows hashes');
   const uid = list.users[0].id;

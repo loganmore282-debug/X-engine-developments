@@ -4,6 +4,7 @@
 const { getDb } = require('./db');
 const { cleanPlans } = require('./billing');
 const { cleanSymbols } = require('./symbols');
+const crypto = require('./crypto-pay');
 
 const DEFAULTS = {
   brandName: 'Trading Bot',   // shown on the site; the owner picks the real name later
@@ -12,6 +13,12 @@ const DEFAULTS = {
   plans: null,                // null = the placeholder plans in billing.js
   symbols: null,              // null = the default symbol list in symbols.js
   marzpayKey: '',             // never sent back to the panel
+  // Activation on the blockchain (crypto-pay.js). Our receiving addresses (one per network) and how to read each network.
+  cryptoEnabled: false,
+  wallets: { tron: '', bsc: '', btc: '' }, // USDT/USDC TRC-20 -> tron, USDT/USDC BEP-20 -> bsc, Bitcoin -> btc
+  tronApiKey: '',             // optional TronGrid key (never sent back)
+  bscRpcUrl: '',              // optional node address with a key, e.g. from NodeReal/Ankr (never sent back); '' = the public BNB node
+  confirmations: { tron: 19, bsc: 15, btc: 2 },
   trialDays: 0,               // free days for every NEW account (0 = none)
   signupsOpen: true,
   singleDevice: true,
@@ -36,13 +43,20 @@ const num = (v, lo, hi, fallback) => { const n = Number(v); return Number.isFini
 function publicConfig(s) {
   return {
     brandName: s.brandName, paymentsEnabled: s.paymentsEnabled === true, signupsOpen: s.signupsOpen !== false,
+    cryptoAssets: cryptoAssetsOn(s),
     support: { phone: s.supportPhone, whatsapp: s.supportWhatsapp, email: s.supportEmail, hours: s.supportHours },
   };
 }
+// The coins a user may pay with right now: crypto switched on AND a receiving address set for that network.
+function cryptoAssetsOn(s) {
+  if (s.cryptoEnabled !== true) return [];
+  const w = s.wallets || {};
+  return Object.entries(crypto.ASSETS).filter(([, a]) => w[a.chain]).map(([key, a]) => ({ key, coin: a.coin, network: a.network, networkLabel: a.networkLabel }));
+}
 // What the admin panel may see: everything except secrets (it only learns whether a key is set).
 function adminView(s) {
-  const { marzpayKey, ...rest } = s;
-  return { ...rest, marzpayKeySet: !!marzpayKey };
+  const { marzpayKey, tronApiKey, bscRpcUrl, ...rest } = s;
+  return { ...rest, marzpayKeySet: !!marzpayKey, tronApiKeySet: !!tronApiKey, bscRpcUrlSet: !!bscRpcUrl };
 }
 
 // Validates and saves what the panel sent. Returns { ok } or { ok:false, message }. A blank key means "keep the one I have".
@@ -72,8 +86,30 @@ async function saveSettings(input) {
       maxOpenTrades: Math.round(num(input.riskDefaults.maxOpenTrades, 1, 10, d.maxOpenTrades)),
     };
   }
+  if (input.wallets && typeof input.wallets === 'object') {
+    const w = { ...(cur.wallets || {}) };
+    for (const chain of ['tron', 'bsc', 'btc']) {
+      if (input.wallets[chain] === undefined) continue;
+      const v = String(input.wallets[chain] || '').trim();
+      if (v && !crypto.validAddress(chain, v)) return { ok: false, message: `That is not a valid ${chain === 'tron' ? 'TRON (starts with T)' : chain === 'bsc' ? 'BNB Smart Chain (starts with 0x)' : 'Bitcoin'} address. Copy it again from your wallet.` };
+      w[chain] = v;
+    }
+    next.wallets = w;
+  }
+  if (input.confirmations && typeof input.confirmations === 'object') {
+    const c = cur.confirmations || DEFAULTS.confirmations;
+    next.confirmations = { tron: Math.round(num(input.confirmations.tron, 1, 100, c.tron)), bsc: Math.round(num(input.confirmations.bsc, 1, 100, c.bsc)), btc: Math.round(num(input.confirmations.btc, 1, 12, c.btc)) };
+  }
+  if (input.cryptoEnabled !== undefined) next.cryptoEnabled = input.cryptoEnabled === true || input.cryptoEnabled === 'true';
+  if (typeof input.tronApiKey === 'string' && input.tronApiKey.trim()) next.tronApiKey = input.tronApiKey.trim().slice(0, 200);
+  if (typeof input.bscRpcUrl === 'string' && input.bscRpcUrl.trim()) {
+    if (!/^https:\/\//i.test(input.bscRpcUrl.trim())) return { ok: false, message: 'The BNB node address must start with https://' };
+    next.bscRpcUrl = input.bscRpcUrl.trim().slice(0, 300);
+  }
   if (typeof input.marzpayKey === 'string' && input.marzpayKey.trim()) next.marzpayKey = input.marzpayKey.trim().slice(0, 400);
   if (next.paymentsEnabled === true && !(next.marzpayKey || cur.marzpayKey)) return { ok: false, message: 'Paste the MarzPay key before switching payments on' };
+  const wallets = next.wallets || cur.wallets || {};
+  if (next.cryptoEnabled === true && !(wallets.tron || wallets.bsc || wallets.btc)) return { ok: false, message: 'Add at least one receiving address before switching crypto payments on' };
   await getDb().collection('settings').updateOne({ _id: 'app' }, { $set: next }, { upsert: true });
   invalidate();
   return { ok: true };

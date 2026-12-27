@@ -33,6 +33,8 @@ async function ensureIndexes() {
   await db.collection('payments').createIndex({ reference: 1 }, { unique: true });
   await db.collection('payments').createIndex({ userId: 1, createdAt: -1 });
   await db.collection('payments').createIndex({ status: 1, createdAt: -1 });
+  // One blockchain transaction can pay ONE payment, ever.
+  await db.collection('payments').createIndex({ txKey: 1 }, { unique: true, partialFilterExpression: { txKey: { $type: 'string' } } });
   await db.collection('adminSessions').createIndex({ tokenHash: 1 }, { unique: true });
   await db.collection('adminSessions').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
   await db.collection('auditLog').createIndex({ at: 1 }, { expireAfterSeconds: 60 * 60 * 24 * 365 });

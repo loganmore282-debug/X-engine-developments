@@ -17,6 +17,7 @@ const adminSession = require('./admin-session');
 const audit = require('./audit');
 const live = require('./live');
 const billing = require('./billing');
+const cryptoBilling = require('./crypto-billing');
 const settingsLib = require('./settings');
 const { enabledSymbols, symbolList } = require('./symbols');
 
@@ -44,6 +45,8 @@ const cleanName = (v) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, 60
 // Payments talk to MarzPay with the key the owner pasted in the admin panel (read fresh from settings every time).
 let marz = billing.makeMarz({ getKey: async () => (await settingsLib.getSettings()).marzpayKey });
 const setMarzForTests = (m) => { marz = m; };
+let testReaders = null; // chain readers the tests replace with pretend ones
+const setReadersForTests = (r) => { testReaders = r; };
 
 function publicUser(u) {
   const until = billing.subscriptionUntil(u);
@@ -58,7 +61,10 @@ app.get('/health', (req, res) => res.json({ status: 'success', app: 'trading-bot
 app.get('/config', ah(async (req, res) => { res.set('Cache-Control', 'public, no-cache'); res.json({ status: 'success', config: settingsLib.publicConfig(await settingsLib.getSettings()) }); }));
 app.get('/plans', ah(async (req, res) => {
   const s = await settingsLib.getSettings();
-  res.json({ status: 'success', paymentsEnabled: s.paymentsEnabled === true, plans: billing.activePlans(s).map(({ id, name, price, days }) => ({ id, name, price, days })) });
+  res.json({
+    status: 'success', paymentsEnabled: s.paymentsEnabled === true, cryptoAssets: settingsLib.publicConfig(s).cryptoAssets,
+    plans: billing.activePlans(s).map(({ id, name, price, usd, days }) => ({ id, name, price, usd: usd || 0, days })),
+  });
 }));
 app.get('/symbols', ah(async (req, res) => res.json({ status: 'success', symbols: enabledSymbols(await settingsLib.getSettings()).map(({ name, label, kind }) => ({ name, label, kind })) })));
 
@@ -118,7 +124,7 @@ app.get('/me', requireAuth, ah(async (req, res) => {
 }));
 
 // ── PAYMENTS ────────────────────────────────────────────────────────────────
-const payLimiter = rateLimit({ windowMs: 10 * 60 * 1000, max: 12, standardHeaders: true, legacyHeaders: false });
+const payLimiter = rateLimit({ windowMs: 10 * 60 * 1000, max: Number(process.env.PAY_RATE_MAX) || 12, standardHeaders: true, legacyHeaders: false });
 app.post('/payments/start', requireAuth, payLimiter, ah(async (req, res) => {
   const user = await getDb().collection('users').findOne({ _id: toId(req.userId) });
   if (!user) return fail(res, 401, 'Please sign in again');
@@ -129,11 +135,27 @@ app.post('/payments/start', requireAuth, payLimiter, ah(async (req, res) => {
   res.json({ status: 'success', payment: billing.publicPayment(r.payment) });
 }));
 app.get('/payments/mine', requireAuth, ah(async (req, res) => res.json({ status: 'success', payments: await billing.userHistory(req.userId) })));
+// Paying on the blockchain: start (locks our address and a unique amount), then paste the transaction ID.
+app.post('/crypto/start', requireAuth, payLimiter, ah(async (req, res) => {
+  const user = await getDb().collection('users').findOne({ _id: toId(req.userId) });
+  if (!user) return fail(res, 401, 'Please sign in again');
+  const r = await cryptoBilling.startCryptoPayment({ settings: await settingsLib.getSettings(), user, planId: req.body.planId, coin: req.body.coin, network: req.body.network, readers: testReaders });
+  if (!r.ok) return fail(res, r.status || 400, r.message);
+  res.json({ status: 'success', payment: billing.publicPayment(r.payment) });
+}));
+app.post('/crypto/:id/txid', requireAuth, payLimiter, ah(async (req, res) => {
+  const r = await cryptoBilling.submitTxid({ settings: await settingsLib.getSettings(), userId: req.userId, paymentId: req.params.id, txid: req.body.txid, readers: testReaders });
+  if (!r.ok) return fail(res, r.status || 400, r.message);
+  const user = await getDb().collection('users').findOne({ _id: toId(req.userId) });
+  res.json({ status: 'success', payment: billing.publicPayment(r.payment), note: r.note || '', user: user ? publicUser(user) : null });
+}));
 app.get('/payments/:id/status', requireAuth, ah(async (req, res) => {
   const id = toId(req.params.id);
   const p = id ? await getDb().collection('payments').findOne({ _id: id, userId: String(req.userId) }) : null;
   if (!p) return fail(res, 404, 'Payment not found');
-  const fresh = await billing.refreshPayment(p, marz);
+  const fresh = p.method === 'crypto'
+    ? (await cryptoBilling.recheck({ settings: await settingsLib.getSettings(), paymentId: p._id, readers: testReaders })).payment
+    : await billing.refreshPayment(p, marz);
   const user = await getDb().collection('users').findOne({ _id: toId(req.userId) });
   res.json({ status: 'success', payment: billing.publicPayment(fresh), user: user ? publicUser(user) : null });
 }));
@@ -243,7 +265,14 @@ app.post('/admin/users/delete', ah(async (req, res) => {
 }));
 
 app.post('/admin/payments/list', ah(async (req, res) => res.json({ status: 'success', ...(await billing.listPayments(req.body || {})) })));
-app.post('/admin/payments/recheck', ah(async (req, res) => { const r = await billing.adminRecheck(req.body.id, marz); r.ok ? res.json({ status: 'success' }) : fail(res, r.status, r.message); }));
+app.post('/admin/payments/approve', ah(async (req, res) => { const r = await cryptoBilling.adminDecide(req.body.id, true); r.ok ? res.json({ status: 'success' }) : fail(res, r.status, r.message); }));
+app.post('/admin/payments/reject', ah(async (req, res) => { const r = await cryptoBilling.adminDecide(req.body.id, false); r.ok ? res.json({ status: 'success' }) : fail(res, r.status, r.message); }));
+app.post('/admin/payments/recheck', ah(async (req, res) => {
+  const id = toId(req.body.id);
+  const p = id ? await getDb().collection('payments').findOne({ _id: id }) : null;
+  if (p && p.method === 'crypto') { await cryptoBilling.recheck({ settings: await settingsLib.getSettings(), paymentId: p._id, readers: testReaders, force: true }); return res.json({ status: 'success' }); }
+  const r = await billing.adminRecheck(req.body.id, marz); r.ok ? res.json({ status: 'success' }) : fail(res, r.status, r.message);
+}));
 
 app.post('/admin/settings/get', ah(async (req, res) => {
   const s = await settingsLib.getSettings();
@@ -258,6 +287,8 @@ async function start() {
   const server = app.listen(PORT, HOST, () => console.log(`Trading bot platform listening on ${HOST}:${PORT}`));
   server.keepAliveTimeout = 65 * 1000;
   server.headersTimeout = 66 * 1000;
+  // Every minute: finish crypto payments that are waiting for confirmations, and let unpaid requests lapse.
+  setInterval(async () => { try { await cryptoBilling.sweep({ settings: await settingsLib.getSettings(), readers: testReaders }); } catch (e) { console.error('crypto sweep failed:', e.message); } }, 60 * 1000).unref();
   let stopping = false;
   const stop = (signal) => {
     if (stopping) return;
@@ -271,4 +302,4 @@ async function start() {
   process.on('SIGINT', () => stop('SIGINT'));
 }
 if (require.main === module) start().catch((e) => { console.error('Could not start:', e); process.exit(1); });
-module.exports = { app, setMarzForTests };
+module.exports = { app, setMarzForTests, setReadersForTests };

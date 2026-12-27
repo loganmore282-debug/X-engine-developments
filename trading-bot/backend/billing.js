@@ -19,8 +19,8 @@ const DAY = 86400000;
 
 // PLACEHOLDER prices: the owner has not chosen them yet. They are edited in the admin panel (Settings > Plans).
 const DEFAULT_PLANS = [
-  { id: '1m', name: '1 month', price: 50000, days: 30, active: true },
-  { id: '3m', name: '3 months', price: 135000, days: 90, active: true },
+  { id: '1m', name: '1 month', price: 50000, usd: 15, days: 30, active: true },
+  { id: '3m', name: '3 months', price: 135000, usd: 40, days: 90, active: true },
 ];
 
 function planList(settings) { return Array.isArray(settings.plans) && settings.plans.length ? settings.plans : DEFAULT_PLANS; }
@@ -38,11 +38,15 @@ function cleanPlans(input) {
     seen.add(id);
     const name = String(raw.name || '').trim().slice(0, 30);
     if (!name) return { ok: false, message: 'Every plan needs a name' };
-    const price = Number(raw.price);
-    if (!Number.isInteger(price) || price < 500 || price > 20000000) return { ok: false, message: `"${name}": the price must be a whole number from 500 to 20,000,000` };
+    // price = Uganda shillings by mobile money (0 = not sold that way); usd = US dollars on the blockchain (0 = not sold that way).
+    const price = raw.price === undefined || raw.price === '' ? 0 : Number(raw.price);
+    if (!Number.isInteger(price) || (price !== 0 && (price < 500 || price > 20000000))) return { ok: false, message: `"${name}": the shilling price must be 0 or a whole number from 500 to 20,000,000` };
+    const usd = raw.usd === undefined || raw.usd === '' ? 0 : Number(raw.usd);
+    if (!Number.isFinite(usd) || usd < 0 || usd > 100000 || Math.round(usd * 100) / 100 !== usd) return { ok: false, message: `"${name}": the dollar price must be 0 or an amount up to 100,000 with at most 2 decimals` };
+    if (price === 0 && usd === 0) return { ok: false, message: `"${name}" needs a price in shillings or in dollars` };
     const days = Number(raw.days);
     if (!Number.isInteger(days) || days < 1 || days > 730) return { ok: false, message: `"${name}": the length must be from 1 to 730 days` };
-    out.push({ id, name, price, days, active: raw.active !== false });
+    out.push({ id, name, price, usd, days, active: raw.active !== false });
   }
   if (!out.some((p) => p.active)) return { ok: false, message: 'Keep at least one plan switched on' };
   return { ok: true, plans: out };
@@ -152,7 +156,7 @@ async function ensureGranted(paymentId) {
 // Money confirmed by MarzPay: flip to paid (only one caller wins) and grant.
 async function completePayment(paymentId) {
   const col = getDb().collection('payments');
-  const won = await col.updateOne({ _id: paymentId, status: { $in: ['pending', 'expired'] } }, { $set: { status: 'paid', paidAt: new Date(), granted: false } });
+  const won = await col.updateOne({ _id: paymentId, status: { $in: ['pending', 'expired', 'confirming'] } }, { $set: { status: 'paid', paidAt: new Date(), granted: false } });
   if (won.matchedCount) await ensureGranted(paymentId);
   else await ensureGranted(paymentId).catch(() => {}); // already paid: finish a grant that failed earlier
   const done = await col.findOne({ _id: paymentId });
@@ -160,7 +164,7 @@ async function completePayment(paymentId) {
   return done;
 }
 async function failPayment(paymentId, reason) {
-  const r = await getDb().collection('payments').updateOne({ _id: paymentId, status: { $in: ['pending', 'expired'] } }, { $set: { status: 'failed', failedAt: new Date(), failureReason: String(reason || 'Payment was not completed').slice(0, 200) } });
+  const r = await getDb().collection('payments').updateOne({ _id: paymentId, status: { $in: ['pending', 'expired', 'confirming'] } }, { $set: { status: 'failed', failedAt: new Date(), failureReason: String(reason || 'Payment was not completed').slice(0, 200) } });
   if (r.matchedCount) { const p = await getDb().collection('payments').findOne({ _id: paymentId }); if (p) announcePayment(p); }
 }
 function announcePayment(p) {
@@ -172,7 +176,7 @@ function announcePayment(p) {
 }
 // Ask MarzPay what happened to one pending payment, and act on a final answer.
 async function refreshPayment(payment, marz) {
-  if (!payment || (payment.status !== 'pending' && payment.status !== 'expired')) return payment;
+  if (!payment || payment.method === 'crypto' || (payment.status !== 'pending' && payment.status !== 'expired')) return payment;
   if (payment.marzUuid) {
     const real = await marz.status(payment.marzUuid);
     if (real === 'paid') return completePayment(payment._id);
@@ -192,7 +196,7 @@ async function startPayment({ settings, user, planId, phone, marz, callbackUrl }
   if (!(await marz.configured())) return { ok: false, status: 503, message: 'Payments are not set up yet. Please try again later.' };
   if (user.status === 'banned') return { ok: false, status: 403, message: 'This account is suspended.' };
   const plan = activePlans(settings).find((p) => p.id === String(planId || ''));
-  if (!plan) return { ok: false, status: 400, message: 'Choose one of the plans.' };
+  if (!plan || !(plan.price > 0)) return { ok: false, status: 400, message: 'Choose one of the plans.' };
   const number = mobileMoneyPhone(phone || user.phone);
   if (!number.ok) return { ok: false, status: 400, message: 'Enter an MTN or Airtel mobile money number, like 0772 123 456.' };
 
@@ -203,7 +207,7 @@ async function startPayment({ settings, user, planId, phone, marz, callbackUrl }
   if (waiting[0] && Date.now() - new Date(waiting[0].createdAt).getTime() < 60 * 1000) return { ok: true, payment: waiting[0], resumed: true };
 
   const reference = crypto.randomUUID();
-  const doc = { userId, planId: plan.id, planName: plan.name, amount: plan.price, days: plan.days, phone: number.local, reference, marzUuid: null, status: 'pending', granted: false, createdAt: new Date() };
+  const doc = { userId, method: 'mobile', currency: 'UGX', planId: plan.id, planName: plan.name, amount: plan.price, days: plan.days, phone: number.local, reference, marzUuid: null, status: 'pending', granted: false, createdAt: new Date() };
   const inserted = await col.insertOne(doc);
   doc._id = inserted.insertedId;
   let result;
@@ -232,7 +236,9 @@ async function handleCallback(body, marz) {
 }
 
 function publicPayment(p) {
-  return { id: String(p._id), status: p.status, planName: p.planName, amount: p.amount, days: p.days, phone: p.phone, createdAt: p.createdAt, subscriptionUntil: p.grantedUntil || null, message: p.failureReason || '' };
+  const base = { id: String(p._id), status: p.status, method: p.method || 'mobile', currency: p.currency || 'UGX', planName: p.planName, amount: p.amount, days: p.days, phone: p.phone || '', createdAt: p.createdAt, subscriptionUntil: p.grantedUntil || null, message: p.failureReason || p.verifyNote || '' };
+  if (p.method === 'crypto') Object.assign(base, { asset: p.asset, coin: p.coin, network: p.network, networkLabel: p.networkLabel, address: p.address, cryptoAmount: p.cryptoAmountText, expiresAt: p.expiresAt, txid: p.txid || null, confirmations: p.confirmations || 0 });
+  return base;
 }
 async function userHistory(userId) {
   const rows = await getDb().collection('payments').find({ userId: String(userId) }).sort({ createdAt: -1 }).limit(50).toArray();
@@ -245,7 +251,7 @@ async function listPayments({ status, q, page, pageSize } = {}) {
   const size = Math.min(Math.max(parseInt(pageSize, 10) || 25, 1), 100);
   const current = Math.max(parseInt(page, 10) || 1, 1);
   const filter = {};
-  if (['pending', 'paid', 'failed', 'expired'].includes(status)) filter.status = status;
+  if (['pending', 'confirming', 'paid', 'failed', 'expired'].includes(status)) filter.status = status;
   const search = String(q || '').trim().slice(0, 40);
   if (search) {
     const digits = search.replace(/\D/g, '');
@@ -266,7 +272,7 @@ async function listPayments({ status, q, page, pageSize } = {}) {
     total, page: current, pageSize: size,
     payments: rows.map((r) => ({
       id: String(r._id), userId: r.userId, user: (byId[r.userId] && byId[r.userId].name) || 'Deleted user',
-      planName: r.planName, amount: r.amount, phone: r.phone, status: r.status, manual: !!r.manual,
+      planName: r.planName, amount: r.amount, currency: r.currency || 'UGX', method: r.method || 'mobile', asset: r.asset || '', txid: r.txid || '', verifyNote: r.verifyNote || '', phone: r.phone, status: r.status, manual: !!r.manual,
       createdAt: r.createdAt, paidAt: r.paidAt || null, subscriptionUntil: r.grantedUntil || null, needsAttention: r.status === 'paid' && r.granted === false,
       failureReason: r.failureReason || '', reference: r.reference || '',
     })),
@@ -275,11 +281,12 @@ async function listPayments({ status, q, page, pageSize } = {}) {
 async function paymentSummary(now = new Date()) {
   const rows = await getDb().collection('payments').find({ status: 'paid', manual: { $ne: true } }).toArray();
   const startOfDay = new Date(now); startOfDay.setHours(0, 0, 0, 0);
-  const sum = (since) => rows.filter((r) => !since || new Date(r.paidAt || r.createdAt) >= since).reduce((a, r) => a + (r.amount || 0), 0);
   const ago = (d) => new Date(now.getTime() - d * DAY);
-  const pending = await getDb().collection('payments').countDocuments({ status: 'pending' });
+  const sum = (cur, since) => rows.filter((r) => (r.currency || 'UGX') === cur && (!since || new Date(r.paidAt || r.createdAt) >= since)).reduce((a, r) => a + (r.amount || 0), 0);
+  const per = (cur) => ({ today: sum(cur, startOfDay), week: sum(cur, ago(7)), month: sum(cur, ago(30)), all: sum(cur, null) });
+  const pending = await getDb().collection('payments').countDocuments({ status: { $in: ['pending', 'confirming'] } });
   const subscribers = await getDb().collection('users').countDocuments({ subscriptionUntil: { $gt: now } });
-  return { today: sum(startOfDay), week: sum(ago(7)), month: sum(ago(30)), all: sum(null), paidCount: rows.length, pending, attention: rows.filter((r) => r.granted === false).length, subscribers };
+  return { UGX: per('UGX'), USD: per('USD'), paidCount: rows.length, pending, attention: rows.filter((r) => r.granted === false).length, subscribers };
 }
 // The owner gives days for free (a prize, an apology, testing). Stored as a payment of 0 so the history is complete.
 async function adminGiveDays(userId, days) {
@@ -289,7 +296,7 @@ async function adminGiveDays(userId, days) {
   const n = Number(days);
   if (!Number.isInteger(n) || n < 1 || n > 730) return { ok: false, status: 400, message: 'Choose from 1 to 730 days' };
   const g = await grantDays(user._id, n);
-  await getDb().collection('payments').insertOne({ userId: String(user._id), planId: 'manual', planName: 'Given by admin', amount: 0, days: n, phone: user.phone || '', reference: crypto.randomUUID(), status: 'paid', manual: true, granted: true, grantedUntil: g.until, createdAt: new Date(), paidAt: new Date() });
+  await getDb().collection('payments').insertOne({ userId: String(user._id), planId: 'manual', method: 'manual', currency: 'UGX', planName: 'Given by admin', amount: 0, days: n, phone: user.phone || '', reference: crypto.randomUUID(), status: 'paid', manual: true, granted: true, grantedUntil: g.until, createdAt: new Date(), paidAt: new Date() });
   return { ok: true, subscriptionUntil: g.until };
 }
 async function adminRemoveSubscription(userId) {
@@ -310,6 +317,7 @@ async function adminRecheck(paymentId, marz) {
 }
 
 module.exports = {
+  failPayment, ensureGranted, DAY,
   DEFAULT_PLANS, planList, activePlans, cleanPlans, hasSubscription, subscriptionUntil, grantDays,
   makeMarz, normalizeStatus, credentialsFor, mobileMoneyPhone,
   startPayment, refreshPayment, handleCallback, completePayment, publicPayment, userHistory,
