@@ -1,0 +1,43 @@
+// Drives the built website like a new user: landing, create account, pick a coin, pay (pretend chain), see the confirmation.
+const { chromium } = require('playwright');
+const fs = require('fs');
+const BASE = process.env.WEB_URL || 'http://localhost:4174';
+fs.mkdirSync('e2e-shots', { recursive: true });
+const PHONE = '07' + String(Math.floor(10000000 + Math.random() * 89999999));
+(async () => {
+  const browser = await chromium.launch();
+  const problems = [];
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => problems.push('page error: ' + e.message));
+  const shot = async (n) => { await page.waitForTimeout(450); await page.screenshot({ path: `e2e-shots/${n}.png` }); };
+  await page.goto(BASE + '/');
+  await page.waitForSelector('.hero'); await shot('01-landing');
+  if ((await page.locator('.chip').count()) < 8) problems.push('the landing page should list the eight symbols');
+  await page.screenshot({ path: 'e2e-shots/01b-landing-full.png', fullPage: true });
+  await page.click('text=Create your account'); await page.waitForSelector('.auth');
+  await page.click('button.gold.wide'); await page.waitForSelector('.note.bad'); await shot('02-auth-error');
+  await page.fill('input[autocomplete=name]', 'Amina Nakato'); await page.fill('input[inputmode=tel]', PHONE); await page.fill('input[autocomplete=new-password]', 'study2026');
+  await page.click('button.gold.wide'); await page.waitForSelector('.stepper'); await shot('03-activate');
+  await page.click('.tabs button:has-text("USDC")'); await shot('04-usdc-networks');
+  await page.click('.tabs button:has-text("USDT")');
+  await page.click('.seg.small button:has-text("TRON")');
+  await page.click('button.gold.wide:has-text("Pay with")'); await page.waitForSelector('.addr'); await shot('05-pay');
+  const amount = await page.locator('.amt b').innerText();
+  if (!/^120\.\d\d$/.test(amount)) problems.push('amount should be 120 plus cents, got ' + amount);
+  await page.fill('input[aria-label="Transaction ID"]', 'abc'); await page.click('form button.gold'); await page.waitForSelector('.note.bad'); 
+  await page.fill('input[aria-label="Transaction ID"]', 'a'.repeat(63) + '1'); await page.click('form button.gold'); await page.waitForSelector('.note.warn'); await shot('06-not-found');
+  await page.fill('input[aria-label="Transaction ID"]', 'b'.repeat(63) + '0'); await page.click('form button.gold');
+  await page.waitForSelector('.tick'); await shot('07-confirmed');
+  await page.click('text=Continue to connect MT5'); await page.waitForSelector('text=Connect your MT5 account'); await shot('08-connect');
+  await page.click('text=Log out'); await page.waitForSelector('.hero');
+  await page.click('button:has-text("Sign in")'); await page.waitForSelector('.auth');
+  await page.fill('input[inputmode=tel]', '+256' + PHONE.slice(1)); await page.fill('input[type=password]', 'study2026'); await page.click('button.gold.wide');
+  await page.waitForSelector('.stepper li.now:has-text("Connect")'); await shot('09-signed-back-in');
+  await ctx.close();
+  const d = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const dp = await d.newPage(); await dp.goto(BASE + '/'); await dp.waitForSelector('.hero'); await dp.waitForTimeout(500); await dp.screenshot({ path: 'e2e-shots/10-desktop.png' });
+  await browser.close();
+  if (problems.length) { console.error('PROBLEMS:\n' + problems.join('\n')); process.exit(1); }
+  console.log('the website works end to end');
+})().catch((e) => { console.error(e); process.exit(1); });
