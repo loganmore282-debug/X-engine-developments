@@ -26,6 +26,9 @@ MUT = [
  ('the number box is capped at 12 characters', M, swap('type="tel" inputmode="numeric" maxlength="34"', 'type="tel" inputmode="numeric" maxlength="12"')),
  ('a bank account number is shown like a phone number (zeros cut, 0 added)', M, swap("(shIsBankNet(w.network) ? String(w.phone || '') : walletLocalPhone(w.phone))", "walletLocalPhone(w.phone)")),
  ('a bank account number must be 9 digits like a phone', M, swap("shIsBankNet(_payNet) ? !/^[A-Za-z0-9]{6,34}$/.test(String(phone).replace(/[\\s-]/g, '')) : String(phone).replace(/\\D/g, '').length < 9", "String(phone).replace(/\\D/g, '').length < 9 || String(phone).replace(/\\D/g, '').length > 10")),
+ ('the WhatsApp card is gone', M, swap("      ${row('whatsapp', Tx('csWaTitle'), Tx('csWaText'))}\n", '')),
+ ('the WhatsApp card uses the Telegram icon', M, swap("<span class=\"cs-tg${kind === 'whatsapp' ? ' wa' : ''}\">", '<span class="cs-tg">')),
+ ('the WhatsApp card opens nothing', M, swap("kind === 'whatsapp' ? (s.whatsappGroup || '') : ", "")),
  ('Admin > Texts loses the agent photo upload', A, swap('<input type="file" id="csAgentFile" accept="image/*" hidden>', '<input type="file" id="csAgentFileX" accept="image/*" hidden>')),
 ]
 def main():

@@ -638,7 +638,7 @@ const DEFAULT_SETTINGS = {
   // nobody has set yet.
   // What every NEW mobile-money recharge / withdrawal reference starts with (ship2610111048053568). Admin > Settings; existing references never change.
   referencePrefix: 'S',
-  supportTelegram: '', telegramGroup: '',
+  supportTelegram: '', telegramGroup: '', whatsappGroup: '',   // whatsappGroup: the Customer service page's WhatsApp Group card
   // Owner: "l would like to also to edit the app name ship, so make it when
   // it can be editable everywhere." The platform's own name, previously
   // written into about a dozen strings across the client by hand. It has a
@@ -1284,17 +1284,24 @@ function genGiftCode() {
 // One flat block, no dashes -- the previous round's own reasoning for
 // referral codes (spoken aloud more often than typed) still holds; a
 // dash in a code someone is reading out over a phone call is one more
-// thing to mishear ("dash" vs "hyphen" vs a pause). Owner: capital letters and numbers, 5 characters, e.g. S62BV, GST3V. The unambiguous alphabet (no
-// I, L, O, 0, 1) in capitals: 31^5 = 28.6 million codes. A code typed in any case still finds its owner (referralCodeLower), and members who already
-// have an older (longer, lowercase) code keep it: it still works as a link and as a typed code.
-const REFERRAL_CHARS = GIFTCODE_UPPER;
+// thing to mishear ("dash" vs "hyphen" vs a pause). Owner (2026-12-27): CAPITAL LETTERS, 5 characters, at most ONE number from 1 to 9, e.g. TXAA9. Capitals
+// without I, L and O (they look like 1 and 0): 23 letters, so 23^5 + 5 x 23^4 x 9 = about 19 million codes. A code typed in any case still finds its owner
+// (referralCodeLower), and members who already have an older code (more numbers, or longer, or lowercase) keep it: it still works as a link and as a typed code.
+const REFERRAL_LETTERS = GIFTCODE_UPPER.replace(/[0-9]/g, '');
+const REFERRAL_DIGITS = '123456789';
+const REFERRAL_CHARS = REFERRAL_LETTERS + REFERRAL_DIGITS;
 const REFERRAL_LENGTH = 5;
 function randFromAlphabet(alphabet, n) {
   let s = '';
   for (let i = 0; i < n; i++) s += alphabet[crypto.randomInt(alphabet.length)];
   return s;
 }
-function randCode(n = REFERRAL_LENGTH) { return randFromAlphabet(REFERRAL_CHARS, n); }
+// Letters only, or letters with ONE number (1-9) in a random place (TXAA9, 4KQMD).
+function randCode(n = REFERRAL_LENGTH) {
+  const c = Array.from({ length: n }, () => REFERRAL_LETTERS[crypto.randomInt(REFERRAL_LETTERS.length)]);
+  if (crypto.randomInt(2) === 1) c[crypto.randomInt(n)] = REFERRAL_DIGITS[crypto.randomInt(REFERRAL_DIGITS.length)];
+  return c.join('');
+}
 // Finds the owner of a referral code, ignoring case. Safe precisely because
 // generateUniqueReferralCode() below refuses to issue two codes whose
 // lowercase forms match -- so at most one user can ever answer to a given
@@ -1335,7 +1342,7 @@ async function generateUniqueReferralCode(userId) {
       await db.collection('users').doc(userId).update({ referralCode: code, referralCodeLower: codeLower });
       return code;
     };
-    // No length-escalation fallback: every new referral code is 5 characters, always. The space (31^5, about 28.6 million) is crowded only
+    // No length-escalation fallback: every new referral code is 5 characters, always. The space (about 19 million) is crowded only
     // after millions of members, so a few collisions are simply drawn again; 50 in a row would mean something is actually broken, and that
     // case throws rather than silently handing out a longer code.
     for (let attempt = 0; attempt < 50; attempt++) {
@@ -5059,7 +5066,7 @@ const SETTINGS_BOOLEAN_FIELDS = ['maintenanceMode', 'requireInvestToWithdraw', '
 // scope) the instant any member taps it. Rejecting anything but a genuine
 // http(s) link at save time closes this for every place these fields are
 // ever rendered, in one spot, rather than patching each render site.
-const SETTINGS_URL_FIELDS = ['telegramGroup', 'supportTelegram', 'telegramChannel'];
+const SETTINGS_URL_FIELDS = ['telegramGroup', 'supportTelegram', 'telegramChannel', 'whatsappGroup'];
 function isSafeExternalUrl(v) {
   if (!v) return true; // blank clears the field -- always allowed
   try { const u = new URL(String(v)); return u.protocol === 'http:' || u.protocol === 'https:'; }

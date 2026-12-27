@@ -13,7 +13,7 @@ const near = (a, b, t) => Math.abs(a - b) <= t;
   const h = await h0.start({ env: { BANKPAY_MEMBER_ID: '10001', BANKPAY_KEY: 'test-key', BANKPAY_BASE: 'http://127.0.0.1:9' } });
   const { chromium } = require('playwright'); const br = await chromium.launch();
   try {
-    await h.A('/admin/settings/update', { settings: { welcomeBonus: 0, signupCaptcha: true, telegramGroup: 'https://t.me/shipgroup', telegramChannel: 'https://t.me/shipchan', supportTelegram: 'https://t.me/shipsupport' } });
+    await h.A('/admin/settings/update', { settings: { welcomeBonus: 0, signupCaptcha: true, telegramGroup: 'https://t.me/shipgroup', telegramChannel: 'https://t.me/shipchan', supportTelegram: 'https://t.me/shipsupport', whatsappGroup: 'https://chat.whatsapp.com/shipwa' } });
     const pg = await (await br.newContext({ viewport: { width: 360, height: 701 }, deviceScaleFactor: 2 })).newPage(); const errs = []; pg.on('pageerror', e => errs.push(String(e)));
     await pg.goto(h.front + '/');
     await pg.waitForSelector('#authWordsT', { state: 'attached', timeout: 20000 });
@@ -24,7 +24,15 @@ const near = (a, b, t) => Math.abs(a - b) <= t;
     await pg.click('.sa-forgot a'); await pg.waitForTimeout(900);
     const cs = await pg.evaluate(() => { const sb = document.getElementById('sheetBg'), au = document.getElementById('authScreen'); const top = document.elementFromPoint(180, 120);
       return { show: sb.classList.contains('show'), zs: +getComputedStyle(sb).zIndex, za: +getComputedStyle(au).zIndex, inSheet: !!top && sb.contains(top), cards: sb.querySelectorAll('.cs-card').length, title: (sb.querySelector('.sheet-head h2') || {}).textContent, hero: !!sb.querySelector('.cs-hero') }; });
-    ok(cs.show && cs.zs > cs.za && cs.inSheet && cs.cards === 3 && cs.hero, 'Forgot password? shows the Customer service page on top of Log in (hero + three cards)', cs);
+    ok(cs.show && cs.zs > cs.za && cs.inSheet && cs.cards === 4 && cs.hero, 'Forgot password? shows the Customer service page on top of Log in (hero + four cards)', cs);
+    // the WhatsApp Group card: the owner's WhatsApp icon, its own words, the group link, the size of the other cards
+    const wa = await pg.evaluate(() => { const c = [...document.querySelectorAll('.cs-card')], w = c[3], g = c[2], ic = w.querySelector('.cs-tg'); window.__opened = null; window.open = u => { window.__opened = u; };
+      const r = w.getBoundingClientRect(), gr = g.getBoundingClientRect(); const out = { title: w.querySelector('b').textContent, text: w.querySelector('i').textContent, bg: getComputedStyle(ic).backgroundImage, ih: ic.getBoundingClientRect().height, h: r.height, gh: gr.height, gap: r.top - gr.bottom };
+      w.click(); out.opened = window.__opened; return out; });
+    ok(wa.title === 'WhatsApp Group' && wa.text.length > 20 && /ic-cs-wa\.png/.test(wa.bg) && wa.ih > 44, 'the 4th card is the WhatsApp Group with its own words and the owner\'s WhatsApp icon', wa);
+    ok(Math.abs(wa.h - wa.gh) <= 3 && Math.abs(wa.gap - 14) <= 1, 'it is the size of the other cards, 14 px under the last one', wa);
+    ok(wa.opened === 'https://chat.whatsapp.com/shipwa', 'tapping it opens the WhatsApp group link', wa);
+    ok((await h.A('/admin/settings/update', { settings: { whatsappGroup: 'javascript:alert(1)' } })).status === 'error', 'a link that is not http(s) is refused in the admin');
     // ---- 2. the agent picture
     const ag = await pg.evaluate(async () => { const im = document.querySelector('.cs-agent'); await (im.decode ? im.decode().catch(() => {}) : 0); const r = im.getBoundingClientRect(), hr = document.querySelector('.cs-hero').getBoundingClientRect();
       const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight; const x = c.getContext('2d'); x.drawImage(im, 0, 0); const row = y => { const d = x.getImageData(0, y, c.width, 1).data; let k = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 128) k++; return k / c.width; };

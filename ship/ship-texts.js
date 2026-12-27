@@ -30,6 +30,8 @@ const TEXTS = [
   { key: 'csGroupText', group: 'Customer service page', label: 'Card 2 small words', def: 'Join our official group to participate in interesting discussions!' },
   { key: 'csChannelTitle', group: 'Customer service page', label: 'Card 3 title', def: 'Official Channel' },
   { key: 'csChannelText', group: 'Customer service page', label: 'Card 3 small words', def: 'Stay updated with the latest news and announcements!' },
+  { key: 'csWaTitle', group: 'Customer service page', label: 'Card 4 title (WhatsApp)', def: 'WhatsApp Group' },
+  { key: 'csWaText', group: 'Customer service page', label: 'Card 4 small words (WhatsApp)', def: 'Join our WhatsApp group for quick help and daily updates!' },
   // ── Recharge ──
   { key: 'rechargeRules', group: 'Recharge page', label: 'Recharge Instructions (one line per point)', rows: 6,
     def: 'Min. Recharge: {min} to {max}.\nPayment Channel: MTN Mobile Money & Airtel Money.\nInstant automatic account recharge via BankPay checkout.\nNeed assistance? Please contact customer support.' },

@@ -1,6 +1,6 @@
 'use strict';
 // BROWSER TEST of what the owner asked for on 2026-12-27 (money pages, after his screenshots):
-//  1. every figure on Home, Deposit, Withdraw, Invest, Team, Product details, the product cards and the records shows TWO decimals ("UGX 25,000.00"); Mine keeps whole figures;
+//  1. the balances on Home, Deposit, Withdraw, Invest, Team and every record show TWO decimals ("UGX 25,000.00"); the PRODUCT values (cards, Product details, owned cards) and Mine keep whole figures (the owner asked for them back as they were);
 //  2. the receipt icon on the Deposit page opens the DEPOSIT records, on the Withdraw page the WITHDRAW records;
 //  3. a product the admin marked Locked is a grey "Locked" button (not "Coming soon"); every card says "Quantity limit 0/3" (3 when no limit is set; the server holds the same limit);
 //  4. Buy turns the button into "Processing..." and then opens Product details;
@@ -43,8 +43,8 @@ let n = 0; const ok = (c, m, x) => { n++; assert.ok(c, m + (x ? ' ' + JSON.strin
       return { d1: dd('p1'), d2: dd('p2'), lockText: lk.textContent.trim(), lockBg: cs.backgroundColor, lockColor: cs.color, lockW: lk.getBoundingClientRect().width, buy: c('p1').querySelector('.sh-buy').textContent.trim(),
         bal: document.getElementById('homeWalletBalance').textContent.trim(), today: document.getElementById('homeTodayIncome').textContent.trim() }; });
     ok(home.d1[0] === '0/3' && home.d2[0] === '0/3', 'every card says Quantity limit 0/3 (also the one saved with no limit)', home);
-    ok(home.d1[3] === 'UGX 30,000.00' && home.d1[1] === 'UGX 11,250.00' && home.d1[2] === 'UGX 90,000.00', 'the card figures show two decimals (UGX 30,000.00 ...)', home.d1);
-    ok(home.d1.slice(1).every(x => /\.\d\d$/.test(x)) && home.d2.slice(1).every(x => /\.\d\d$/.test(x)), 'daily income, total income and price all have two decimals', home);
+    ok(home.d1[3] === 'UGX 30,000' && home.d1[1] === 'UGX 11,250' && home.d1[2] === 'UGX 90,000', 'the product card figures are whole numbers (UGX 30,000 ...)', home.d1);
+    ok(home.d1.slice(1).every(x => !/\.\d\d$/.test(x)) && home.d2.slice(1).every(x => !/\.\d\d$/.test(x)), 'daily income, total income and price carry no decimals', home);
     ok(home.bal === 'UGX 250,000.00' && /^UGX [\d,]+\.00$/.test(home.today), 'Home: total balance and today\'s income have two decimals', home);
     ok(home.lockText === 'Locked' && home.lockBg === 'rgb(136, 136, 136)' && home.lockColor === 'rgb(255, 255, 255)' && home.lockW > 290, 'a Locked product has a grey (#888) full-width "Locked" button', home);
     ok(!/Coming soon/i.test(await pg.evaluate(() => document.querySelector('#pageHost').textContent)), 'the word "Coming soon" is gone from Home');
@@ -57,7 +57,7 @@ let n = 0; const ok = (c, m, x) => { n++; assert.ok(c, m + (x ? ' ' + JSON.strin
     ok(await pg.evaluate(() => document.querySelector('.sh-card[data-key="p1"] .sh-buy').textContent.trim()) === 'Processing...', 'Buy turns into "Processing..."');
     await pg.waitForSelector('.pd-page', { timeout: 4000 });
     const pd = await pg.evaluate(() => [...document.querySelectorAll('.pd-stats b, .pd-price b')].map(x => x.textContent.trim()));
-    ok(pd[0] === 'UGX 11,250.00' && pd[1] === 'UGX 90,000.00' && pd[3] === '0/3' && pd[4] === 'UGX 30,000.00', 'Product details: two decimals and the purchase limit 0/3', pd);
+    ok(pd[0] === 'UGX 11,250' && pd[1] === 'UGX 90,000' && pd[3] === '0/3' && pd[4] === 'UGX 30,000', 'Product details: whole numbers and the purchase limit 0/3', pd);
     ok(await pg.evaluate(() => document.querySelector('.sh-card[data-key="p1"] .sh-buy').textContent.trim()) === 'Buy', 'the card button is back to "Buy" afterwards');
     await pg.evaluate(() => closeSheet()); await pg.waitForTimeout(700);
 
@@ -70,7 +70,7 @@ let n = 0; const ok = (c, m, x) => { n++; assert.ok(c, m + (x ? ' ' + JSON.strin
     // ── 1. Invest / Team / Mine
     await pg.evaluate(() => navigatePage('assets')); await pg.waitForTimeout(1200);
     const inv = await pg.evaluate(() => ({ bal: document.getElementById('homeWalletBalance').textContent.trim(), tot: document.querySelector('.sp-tot b').textContent.trim(), dd: [...document.querySelectorAll('.sh-own dd')].map(x => x.textContent.trim()).slice(0, 4) }));
-    ok(inv.bal === 'UGX 160,000.00' && /\.00$/.test(inv.tot) && /\.00$/.test(inv.dd[0]) && /\.00$/.test(inv.dd[1]) && /\.00$/.test(inv.dd[2]), 'Invest: the balance, total income and the owned card have two decimals', inv);
+    ok(inv.bal === 'UGX 160,000.00' && /\.00$/.test(inv.tot) && inv.dd.slice(0, 3).every(x => /^UGX [\d,]+$/.test(x)), 'Invest: the balance and total income have two decimals, the owned card\'s product values are whole', inv);
     await pg.evaluate(() => navigatePage('team')); await pg.waitForTimeout(1500);
     const tm = await pg.evaluate(() => [...document.querySelectorAll('.sp-tcard b, .sp-lvb .r b')].map(x => x.textContent.trim()).filter(x => /UGX/.test(x)));
     ok(tm.length >= 4 && tm.every(x => /\.\d\d$/.test(x)), 'Team: investment, commission and every level rebate have two decimals', tm);

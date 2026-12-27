@@ -115,7 +115,7 @@ function fmtUGXCents(n){ return fmtUGX(n); }
 // Whole numbers only: "20000.5" or "2e4" used to be read as 20000 and 2 (parseInt stops at the first non-digit); now they are not numbers.
 function parseMoneyInput(v){ const s = String(v||'').replace(/[,\s]/g,''); return /^\d+$/.test(s) ? parseInt(s, 10) : NaN; }
 // TEXTS-START (generated from ship-texts.js by build-core.js: edit that file, not this block)
-var SHIP_TEXT_DEFAULTS = {"authLoginTitle":"Smart investing for","authLoginText":"smarter living","authRegTitle":"Join us and earn money together!","authRegText":"","homeListTitle":"Investment list","homeNote":"income is paid to your balance","productDesc":"After purchase, your income is calculated automatically every 24 hours and added to your balance.","annTitle":"Platform announcement","annBody":"Welcome to {app}!\n\nInvest in a product, and its income is added to your balance every day.\n\nInvite friends with your link and earn a reward on every purchase they make.\n\nNeed help? Our customer service is online 24/7.","annJoinTitle":"Telegram group","annJoinText":"Join the official group","csHeroTitle":"Online service","csHeroHours":"24/7","csHeroText":"If you want to earn more money, join our official discussion group.","csServiceTitle":"Online customer service","csServiceText":"24/7","csGroupTitle":"Official Group","csGroupText":"Join our official group to participate in interesting discussions!","csChannelTitle":"Official Channel","csChannelText":"Stay updated with the latest news and announcements!","rechargeRules":"Min. Recharge: {min} to {max}.\nPayment Channel: MTN Mobile Money & Airtel Money.\nInstant automatic account recharge via BankPay checkout.\nNeed assistance? Please contact customer support.","withdrawRules":"Withdrawal Limit: {min} to {max}.\nWithdrawal Time: {from} to {to} (Daily).\nWithdrawal Fee: {fee}%. The charge will be deducted.\nProcessing Time: You will receive your payment within 1 to 24 hours.\nImportant: Please enter your account information carefully. We are not responsible for wrong numbers. You must use your own active device to withdraw.\nIf you face any issues, please contact our Customer Service immediately.","payoutNote":"Please carefully check your withdrawal account details.","usdtRules":"Send only USDT, on the network you chose above (TRON TRC20 or BNB Smart Chain BEP20). Any other coin or network cannot be recovered.\nSend exactly the amount shown, to the last digit. A different amount cannot be matched to you.\nYour request is valid for 1 hour. After you send, paste the transaction hash (TXID) and tap Submit.\nIf it is not credited within 15 minutes, contact customer support with your TXID.","wheelRules":"Get 1 spin on your first package purchase.\nFor each friend you invite who makes a recharge, you get one draw chance.","downloadText":"Add {app} to your home screen to open it like an app: full screen and one tap away.","teamAbout":"Our referral program rewards you across three levels.\nLevel 1: {l1}%\nLevel 2: {l2}%\nLevel 3: {l3}%\nEarning example: when someone you invited buys a product, you receive a percentage of the price straight to your balance.\nThe more people you invite, the more you earn."};
+var SHIP_TEXT_DEFAULTS = {"authLoginTitle":"Smart investing for","authLoginText":"smarter living","authRegTitle":"Join us and earn money together!","authRegText":"","homeListTitle":"Investment list","homeNote":"income is paid to your balance","productDesc":"After purchase, your income is calculated automatically every 24 hours and added to your balance.","annTitle":"Platform announcement","annBody":"Welcome to {app}!\n\nInvest in a product, and its income is added to your balance every day.\n\nInvite friends with your link and earn a reward on every purchase they make.\n\nNeed help? Our customer service is online 24/7.","annJoinTitle":"Telegram group","annJoinText":"Join the official group","csHeroTitle":"Online service","csHeroHours":"24/7","csHeroText":"If you want to earn more money, join our official discussion group.","csServiceTitle":"Online customer service","csServiceText":"24/7","csGroupTitle":"Official Group","csGroupText":"Join our official group to participate in interesting discussions!","csChannelTitle":"Official Channel","csChannelText":"Stay updated with the latest news and announcements!","csWaTitle":"WhatsApp Group","csWaText":"Join our WhatsApp group for quick help and daily updates!","rechargeRules":"Min. Recharge: {min} to {max}.\nPayment Channel: MTN Mobile Money & Airtel Money.\nInstant automatic account recharge via BankPay checkout.\nNeed assistance? Please contact customer support.","withdrawRules":"Withdrawal Limit: {min} to {max}.\nWithdrawal Time: {from} to {to} (Daily).\nWithdrawal Fee: {fee}%. The charge will be deducted.\nProcessing Time: You will receive your payment within 1 to 24 hours.\nImportant: Please enter your account information carefully. We are not responsible for wrong numbers. You must use your own active device to withdraw.\nIf you face any issues, please contact our Customer Service immediately.","payoutNote":"Please carefully check your withdrawal account details.","usdtRules":"Send only USDT, on the network you chose above (TRON TRC20 or BNB Smart Chain BEP20). Any other coin or network cannot be recovered.\nSend exactly the amount shown, to the last digit. A different amount cannot be matched to you.\nYour request is valid for 1 hour. After you send, paste the transaction hash (TXID) and tap Submit.\nIf it is not credited within 15 minutes, contact customer support with your TXID.","wheelRules":"Get 1 spin on your first package purchase.\nFor each friend you invite who makes a recharge, you get one draw chance.","downloadText":"Add {app} to your home screen to open it like an app: full screen and one tap away.","teamAbout":"Our referral program rewards you across three levels.\nLevel 1: {l1}%\nLevel 2: {l2}%\nLevel 3: {l3}%\nEarning example: when someone you invited buys a product, you receive a percentage of the price straight to your balance.\nThe more people you invite, the more you earn."};
 // TEXTS-END
 // A wording the owner can edit in Admin > Texts: the server's value (STATE.settings.texts) else the built-in default; {app}, {min}... are filled from `vars`.
 function Tx(key, vars){
@@ -2256,9 +2256,9 @@ function vProductCardHtml(p){
       <div class="sh-pic">${mgPicture(p)}</div>
       <dl>
         <dt>Quantity limit</dt><dd>${owned}/${limit}</dd>
-        <dt>Daily income</dt><dd>${esc(vMoney2(daily))}</dd>
-        <dt>Total income</dt><dd>${esc(vMoney2(expected))}</dd>
-        <dt>Price</dt><dd class="sh-price">${esc(vMoney2(p.price))}</dd>
+        <dt>Daily income</dt><dd>${esc(fmtUGX(daily))}</dd>
+        <dt>Total income</dt><dd>${esc(fmtUGX(expected))}</dd>
+        <dt>Price</dt><dd class="sh-price">${esc(fmtUGX(p.price))}</dd>
       </dl>
     </div>
     ${vBuyHtml(p)}
@@ -2289,8 +2289,8 @@ function mgUnread(){ return (STATE.messages || []).filter(m => !m.read).length; 
 // Channel = the Telegram group (or the WhatsApp group when there is none); Service = customer service.
 window.openContactLink = function(kind){
   const s = STATE.settings || {};
-  const url = kind === 'channel' ? (s.telegramChannel || s.telegramGroup || '') : kind === 'group' ? (s.telegramGroup || '') : (s.supportTelegram || '');
-  if (!/^https?:\/\//i.test(String(url))) return notify('No ' + (kind === 'channel' ? 'channel' : kind === 'group' ? 'group' : 'service') + ' link is set yet.');
+  const url = kind === 'channel' ? (s.telegramChannel || s.telegramGroup || '') : kind === 'group' ? (s.telegramGroup || '') : kind === 'whatsapp' ? (s.whatsappGroup || '') : (s.supportTelegram || '');
+  if (!/^https?:\/\//i.test(String(url))) return notify('No ' + (kind === 'channel' ? 'channel' : kind === 'group' || kind === 'whatsapp' ? 'group' : 'service') + ' link is set yet.');
   window.open(url, '_blank', 'noopener');
 };
 // ── Admin-uploaded cut-out icons and the flip clock (motion and look measured from the owner's screen recordings; CSS in index.html, PT-ANIM block) ──
@@ -4103,10 +4103,10 @@ window.openProductDetail = function(key){
       <h2>Product description</h2>
       <p class="pd-desc">${esc(desc)}</p>
       <div class="pd-stats">
-        <div><i>Daily income</i><b>${esc(vMoney2(daily))}</b></div><div><i>Total income</i><b>${esc(vMoney2(expected))}</b></div>
+        <div><i>Daily income</i><b>${esc(fmtUGX(daily))}</b></div><div><i>Total income</i><b>${esc(fmtUGX(expected))}</b></div>
         <div><i>Cycle</i><b>${cycle} days</b></div><div><i>Purchase limit</i><b>${owned}/${limit}</b></div>
       </div>
-      <div class="pd-price"><span>Price</span><b>${esc(vMoney2(p.price))}</b></div>
+      <div class="pd-price"><span>Price</span><b>${esc(fmtUGX(p.price))}</b></div>
       <button class="pd-buy" type="button" ${open ? `onclick="openInvestConfirm('${esc(p.key)}',this)"` : 'disabled'}>Buy</button>
     </div>`);
 };
@@ -4115,13 +4115,14 @@ var SH_TG = '<svg viewBox="4.2 5.6 13.6 12.4" aria-hidden="true"><path fill="#ff
 var SH_CHEV = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5.5 15.5 12 9 18.5"/></svg>';
 window.openCustomerService = function(){
   const s = STATE.settings || {};
-  const row = (kind, title, text) => `<a class="cs-card" href="#" onclick="openContactLink('${kind}');return false;"><span class="cs-tg">${SH_TG}</span><span class="cs-tx"><b>${esc(title)}</b><i>${esc(text)}</i></span><span class="cs-go">${SH_CHEV}</span></a>`;
+  const row = (kind, title, text) => `<a class="cs-card" href="#" onclick="openContactLink('${kind}');return false;"><span class="cs-tg${kind === 'whatsapp' ? ' wa' : ''}">${SH_TG}</span><span class="cs-tx"><b>${esc(title)}</b><i>${esc(text)}</i></span><span class="cs-go">${SH_CHEV}</span></a>`;
   openSheet('Customer service', `
     <div class="cs-page">
       <div class="cs-hero"><img class="cs-agent" src="${esc((STATE.icons && STATE.icons.csagent) || '/img/agent.png')}" alt=""><div class="cs-ht"><b>${esc(Tx('csHeroTitle'))}</b><b>${esc(Tx('csHeroHours'))}</b><p>${esc(Tx('csHeroText'))}</p></div></div>
       ${row('service', Tx('csServiceTitle'), Tx('csServiceText'))}
       ${row('group', Tx('csGroupTitle'), Tx('csGroupText'))}
       ${row('channel', Tx('csChannelTitle'), Tx('csChannelText'))}
+      ${row('whatsapp', Tx('csWaTitle'), Tx('csWaText'))}
     </div>`, { cls: 'sh-cs' });
   // "Forgot password?" opens this page from Log in, where the sign-in screen is still on top: lift the page above it (closeSheet puts it back).
   const au = $('authScreen'); document.body.classList.toggle('auth-sheet', !!au && au.style.display !== 'none');
@@ -5361,7 +5362,7 @@ function shOwnedCard(inv){
   const name = inv.tierLabel || p.name || 'Product';
   const pct = Math.max(0, Math.min(100, st.total ? Math.round(st.made / st.total * 100) : 0));
   return `<article class="sh-card sh-own"><h3>${esc(name)}<em class="${st.matured ? 'done' : ''}">${st.matured ? 'Completed' : 'Running'}</em></h3><div class="sh-cbody"><div class="sh-pic">${mgPicture(Object.assign({}, p, { name }))}</div><dl>
-    <dt>Price</dt><dd class="sh-price">${esc(vMoney2(st.amount))}</dd><dt>Daily income</dt><dd>${esc(vMoney2(st.daily))}</dd><dt>Total income</dt><dd>${esc(vMoney2(st.expected))}</dd><dt>${st.matured ? 'Collected' : 'Days left'}</dt><dd>${st.matured ? esc(vMoney2(st.earned)) : st.daysLeft}</dd></dl></div>
+    <dt>Price</dt><dd class="sh-price">${esc(fmtUGX(st.amount))}</dd><dt>Daily income</dt><dd>${esc(fmtUGX(st.daily))}</dd><dt>Total income</dt><dd>${esc(fmtUGX(st.expected))}</dd><dt>${st.matured ? 'Collected' : 'Days left'}</dt><dd>${st.matured ? esc(fmtUGX(st.earned)) : st.daysLeft}</dd></dl></div>
     <div class="sh-prog"><div class="sh-pbar"><i style="width:${pct}%"></i></div><span>Day ${st.made} of ${st.total}</span><b>${pct}%</b></div></article>`;
 }
 function paintAssets(){

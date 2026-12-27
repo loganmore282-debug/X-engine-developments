@@ -18,12 +18,13 @@ def swap(old, new, *more):
 M, U, A, S = 'user-src/original_module.js', 'user-src/index.html', 'admin-src/index.html', 'server.js'
 MUT = [
  ('control (no change)', M, lambda t: t),
- ('card figures lose their decimals', M, swap('<dt>Daily income</dt><dd>${esc(vMoney2(daily))}</dd>', '<dt>Daily income</dt><dd>${esc(fmtUGX(daily))}</dd>')),
+ ('card figures get decimals again', M, swap('<dt>Daily income</dt><dd>${esc(fmtUGX(daily))}</dd>', '<dt>Daily income</dt><dd>${esc(vMoney2(daily))}</dd>')),
  ('Home total balance loses its decimals', M, swap('<b id="homeWalletBalance">${esc(vMoney2(acc.walletBalance))}</b></div>', '<b id="homeWalletBalance">${esc(fmtUGX(acc.walletBalance))}</b></div>', "el.textContent = id === 'homeWalletBalance' ? vMoney2(account[key]) : fmtUGX(account[key]);", "el.textContent = fmtUGX(account[key]);")),
  ('Mine gets decimals', M, swap('el.textContent = fmtUGX(account[key]);   // Mine shows whole figures', 'el.textContent = vMoney2(account[key]);   // Mine shows whole figures')),
  ('Invest balance loses its decimals', M, swap('<b id="homeWalletBalance">${esc(shMoney(a.walletBalance))}</b><button', '<b id="homeWalletBalance">${esc(fmtUGX(a.walletBalance))}</b><button')),
  ('Team figures lose their decimals', M, swap('<b>${esc(vMoney2(t.teamDeposits))}</b>', '<b>${esc(fmtUGX(t.teamDeposits))}</b>')),
- ('Product details price loses its decimals', M, swap('<div class="pd-price"><span>Price</span><b>${esc(vMoney2(p.price))}</b>', '<div class="pd-price"><span>Price</span><b>${esc(fmtUGX(p.price))}</b>')),
+ ('Product details price gets decimals again', M, swap('<div class="pd-price"><span>Price</span><b>${esc(fmtUGX(p.price))}</b>', '<div class="pd-price"><span>Price</span><b>${esc(vMoney2(p.price))}</b>')),
+ ('the owned card gets decimals again', M, swap('<dt>Price</dt><dd class="sh-price">${esc(fmtUGX(st.amount))}</dd>', '<dt>Price</dt><dd class="sh-price">${esc(vMoney2(st.amount))}</dd>')),
  ('the records lose their decimals', M, swap('${esc(vMoney2(Math.abs(amt)))}</b></div></div>`;', '${esc(fmtUGX(Math.abs(amt)))}</b></div></div>`;')),
  ('the card shows Unlimited / 0 instead of 0/3', M, swap('return n > 0 ? n : 3; }', 'return n > 0 ? n : 0; }')),
  ('a Locked product says "Coming soon" again', M, swap("onclick=\"notify(\\'This product is locked.\\')\">Locked</button>';", "onclick=\"notify(\\'Coming soon, please wait\\')\">Coming soon</button>';")),
