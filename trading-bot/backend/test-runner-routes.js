@@ -32,6 +32,7 @@ let bad = 0; const ck = (ok, l) => { if (!ok) bad++; console.log((ok ? 'PASS  ' 
 
   ck((await call('POST', '/admin/settings/save', { rapidEnabled: false, scalperEnabled: false }, A)).status === 200 && (await get()).rapidEnabled === false && (await get()).turboEnabled !== false && (await call('POST', '/admin/settings/save', { engineMode: 'conservative' }, A)).status === 400, 'each quick mode has its own switch, and Careful is gone'); await call('POST', '/admin/settings/save', { rapidEnabled: true, scalperEnabled: true }, A);
 
+  ck((await get()).learningEnabled === true && (await call('POST', '/admin/settings/save', { learningEnabled: false }, A)).status === 200 && (await get()).learningEnabled === false, 'learning is on by default and has its own switch'); await call('POST', '/admin/settings/save', { learningEnabled: true }, A);
   await call('POST', '/admin/settings/save', { metaApiToken: fake.token }, A);
   const reg = await call('POST', '/auth/register', { name: 'Run Tester', phone: '0704000222', password: 'secret1', acceptRisk: true }); const U = reg.json.token;
   await db.collection('users').updateOne({ name: 'Run Tester' }, { $set: { subscriptionUntil: new Date(Date.now() + 86400000) } });

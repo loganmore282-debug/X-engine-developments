@@ -11,6 +11,7 @@ import { cx, supportOf, useLock } from '../../core/util';
 import type { ActivityItem, BotFeed, BotSettings, BrokerAccount, BrokerStatus, Config } from '../../core/types';
 import { Flight } from '../../components/Loader';
 import { Btn } from '../../components/Btn';
+import { Learning } from './Learning';
 import { Looks } from './Looks';
 import { STRATEGIES } from '../../core/strategies';
 
@@ -183,7 +184,7 @@ export function Connect({ cfg, b, onConnected }: { cfg: Config; b: ReturnType<ty
 // What the bot did and why: loaded once, then kept current by the live `activity` and `trade` events.
 export function useBotFeed(enabled: boolean) {
   const [feed, setFeed] = useState<BotFeed | null>(null);
-  const load = useCallback(() => api<BotFeed & { status: string }>('/broker/activity').then((r) => setFeed({ activity: r.activity, trades: r.trades, decisions: r.decisions || {}, lock: r.lock || null })).catch(() => {}), []);
+  const load = useCallback(() => api<BotFeed & { status: string }>('/broker/activity').then((r) => setFeed({ activity: r.activity, trades: r.trades, decisions: r.decisions || {}, lock: r.lock || null, learning: r.learning || null })).catch(() => {}), []);
   useEffect(() => { if (enabled) load(); }, [enabled, load]);
   useEffect(() => {
     if (!enabled) return;
@@ -312,6 +313,7 @@ export function Run({ b, subscribed, onManage, onPairs, stop }: { b: ReturnType<
     </div>
     <Settings a={a} b={b} />
     {a.botRunning && feed && !!b.data.limits?.engineOn && <Looks decisions={feed.decisions} pairs={looked} every={modeInfo(modeNow(a, b.data.limits)).every} />}
+    {feed?.learning && !!b.data.limits?.engineOn && <Learning data={feed.learning} />}
     <Plans on={b.data.limits?.strategies} mode={modeNow(a, b.data.limits)} />
     {results}
     </>

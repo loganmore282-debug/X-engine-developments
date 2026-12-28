@@ -248,3 +248,8 @@ label, .field > label { font-size: 14px; font-weight: 600; color: var(--ink-2); 
 .bset .mode.on em { color: var(--accent); }
 .pace { display: inline-flex; align-items: flex-end; gap: 2.5px; height: 14px; } .pace i { width: 3.5px; border-radius: 2px; background: var(--line-3); } .pace i.on { background: var(--muted); } .mode.on .pace i.on { background: var(--accent); }
 .pace i:nth-child(1) { height: 5px; } .pace i:nth-child(2) { height: 7px; } .pace i:nth-child(3) { height: 9px; } .pace i:nth-child(4) { height: 11.5px; } .pace i:nth-child(5) { height: 14px; }
+/* What the bot learned from past trades */
+.ln .x-card-h + p { margin: 0; } .ln-g { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.ln-s { display: grid; gap: 4px; align-content: space-between; padding: 14px 16px; border: 1px solid var(--line); border-radius: 16px; min-width: 0; } .ln-s span { font-size: 13.5px; line-height: 1.35; color: var(--muted); } .ln-s b { font: 700 24px/1.15 var(--num); } .ln-s small { font-size: 13px; color: var(--muted); }
+.ln-n { margin: 0; font-size: 13px; line-height: 1.45; color: var(--muted); }
+.ln-d { display: grid; margin: 0; } .ln-d > div { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 12px; padding: 11px 0; border-top: 1px solid var(--line); font-size: 14.5px; } .ln-d dt { color: var(--muted); } .ln-d dd { margin: 0; font-weight: 500; overflow-wrap: anywhere; }

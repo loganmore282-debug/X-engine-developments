@@ -33,25 +33,31 @@ const half = (trades, middle) => { const sum = (l) => l.reduce((x, t) => x + t.r
 const head = (name) => `${pad(name, 17)}${num('trades', 7)}${num('result', 7)}${num('older', 7)}${num('newer', 7)}`;
 const line = (name, trades, middle) => { const s = stats(trades); const [o, n] = half(trades, middle); return s.trades ? `${pad(name, 17)}${num(s.trades, 7)}${num(r1(s.totalR), 7)}${num(r1(o), 7)}${num(r1(n), 7)} ${verdict(s, o, n)}` : `${pad(name, 17)}${num(0, 7)}`; };
 
+/** One pair, ready to be replayed: its details at this broker, the candles with their spread, and careful costs. { problem } when it cannot be. */
+async function readPair({ connector, id, sym, broker, info, modes, days, now = Date.now(), pauseMs }) {
+  const bars = Math.round(days * 96); const price = await connector.getPrice(id, broker); const s = await connector.getSymbolSpec(id, broker);
+  const sp = engineSpec({ s, price, info, brokerSym: broker }); if (sp.problem) return { problem: sp.problem };
+  const [m15, h1, h4] = [await history(connector, id, broker, 'M15', bars + 300, pauseMs), await history(connector, id, broker, 'H1', Math.ceil(bars / 4) + 1000, pauseMs), await history(connector, id, broker, 'H4', Math.ceil(bars / 16) + 1000, pauseMs)];
+  if (m15.length < 1000) return { problem: `only ${m15.length} candles of history` };
+  const live = price.ask - price.bid; const priced = (l) => l.map((c) => ({ ...c, spread: c.spread > 0 ? c.spread * sp.point : live })); const data = { M15: priced(m15), H1: h1, H4: h4 };
+  // Accounts with almost no spread pay a commission instead, which MT5 does not tell. Every trade is charged at least a tenth of a normal candle.
+  const a = median(atr(m15, 14).filter((v) => v !== null)); const spread = median(data.M15.map((c) => c.spread)); const slippage = 0.1 * spread + Math.max(0, 0.1 * a - spread) / 2;
+  const small = {}; for (const tf of new Set(modes.map(smallest).filter(Boolean))) small[tf] = priced(await history(connector, id, broker, tf, Math.round(Math.min(days, FAST_DAYS[tf]) * (tf === 'M1' ? 1440 : 288)) + 400, pauseMs));
+  return { spec: sp.spec, data, small, slippage, start: m15[Math.min(300, m15.length - 1)].time };
+}
+
 async function strategyTest({ connector, account, settings, pairs, modes, days = 180, out = console.log, now = Date.now(), pauseMs }) {
-  const id = account.connectorAccountId; const info = await connector.getAccountInfo(id); const all = {}; const bars = Math.round(days * 96); let from = Infinity;
+  const id = account.connectorAccountId; const info = await connector.getAccountInfo(id); const all = {}; let from = Infinity;
   const own = modeOf(account.botSettings, settings); const list = modes || [own]; for (const m of list) all[m] = []; let k = 0; let read = 0; const since = {};
   for (const sym of pairs) {
     k += 1; const m = (account.mapping || {})[sym]; if (!m || m.status !== 'mapped') { out(`${sym}: your broker does not have it, skipped`); continue; }
     try {
-      const price = await connector.getPrice(id, m.broker); const s = await connector.getSymbolSpec(id, m.broker);
-      const sp = engineSpec({ s, price, info, brokerSym: m.broker }); if (sp.problem) { out(`${sym}: skipped, ${sp.problem}`); continue; }
-      const [m15, h1, h4] = [await history(connector, id, m.broker, 'M15', bars + 300, pauseMs), await history(connector, id, m.broker, 'H1', Math.ceil(bars / 4) + 1000, pauseMs), await history(connector, id, m.broker, 'H4', Math.ceil(bars / 16) + 1000, pauseMs)];
-      if (m15.length < 1000) { out(`${sym}: skipped, only ${m15.length} candles of history`); continue; }
-      const live = price.ask - price.bid; const data = { M15: m15.map((c) => ({ ...c, spread: c.spread > 0 ? c.spread * sp.point : live })), H1: h1, H4: h4 };
-      // Accounts with almost no spread pay a commission instead, which MT5 does not tell. Every trade is charged at least a tenth of a normal candle.
-      const a = median(atr(m15, 14).filter((v) => v !== null)); const spread = median(data.M15.map((c) => c.spread)); const slippage = 0.1 * spread + Math.max(0, 0.1 * a - spread) / 2;
-      const small = {}; for (const tf of new Set(list.map(smallest).filter(Boolean))) small[tf] = (await history(connector, id, m.broker, tf, Math.round(Math.min(days, FAST_DAYS[tf]) * (tf === 'M1' ? 1440 : 288)) + 400, pauseMs)).map((c) => ({ ...c, spread: c.spread > 0 ? c.spread * sp.point : live }));
-      const start = m15[Math.min(300, m15.length - 1)].time; from = Math.min(from, start);
+      const x = await readPair({ connector, id, sym, broker: m.broker, info, modes: list, days, now, pauseMs }); if (x.problem) { out(`${sym}: skipped, ${x.problem}`); continue; }
+      const { spec, data, small, slippage, start } = x; const m15 = data.M15; from = Math.min(from, start);
       for (const mode of list) {
         const tf = smallest(mode); const bars = tf ? small[tf] : m15; if (bars.length < 1000) { out(`${sym}: too few small candles, no ${MODE_NAMES[mode]}`); continue; }
         const first = tf ? bars[400].time : start; const quick = tf ? { ...data, M5: small.M5, [tf]: bars } : null; if (quick && !quick.M5) delete quick.M5; since[mode] = Math.min(since[mode] || Infinity, first);
-        all[mode].push(...runBacktest({ symbol: sym, spec: sp.spec, data: quick || data, config: engineConfigFor(settings.engineConfig, [sym]), mode, costs: { slippage }, account: { balance: 10000, leverage: info.leverage > 1 ? info.leverage : 100 }, risk: { riskPercent: 0.5 }, from: first }).trades);
+        all[mode].push(...runBacktest({ symbol: sym, spec, data: quick || data, config: engineConfigFor(settings.engineConfig, [sym]), mode, costs: { slippage }, account: { balance: 10000, leverage: info.leverage > 1 ? info.leverage : 100 }, risk: { riskPercent: 0.5 }, from: first }).trades);
       }
       read += 1; out(`${k} of ${pairs.length}  ${pad(sym, 8)} done, ${Math.round((now - start) / 86400000)} days`); await new Promise((x) => setImmediate(x));
     } catch (e) { out(`${sym}: skipped, ${String((e && e.message) || e).replace(/\d{6,}/g, '***').slice(0, 120)}`); }
@@ -70,7 +76,7 @@ async function strategyTest({ connector, account, settings, pairs, modes, days =
   if (lost.length) out(`RESULT: lost clearly in your mode: ${lost.join(', ')}`); else out('RESULT: no strategy lost clearly in your mode.');
   return all;
 }
-module.exports = { strategyTest, history, verdict };
+module.exports = { strategyTest, history, verdict, readPair, smallest, median };
 
 if (require.main === module) (async () => {
   const { MongoClient } = require('mongodb'); const { pairsOn } = require('./broker-link'); const { DEFAULTS } = require('./settings'); const { createOwnConnector } = require('./mt5-own-connector');

@@ -243,7 +243,9 @@ function metaConnector(s) {
 const connectorProxy = new Proxy({}, { get: (_, m) => async (...a) => { const c = await currentConnector(); if (!c) throw Object.assign(new Error('connector unavailable'), { code: 'connector_unavailable' }); return c[m](...a); } });
 const link = createLink({ getDb, connector: connectorProxy, vault, getSettings: settingsLib.getSettings, symbolNames: async () => symbolList(await settingsLib.getSettings()) });
 // The runner trades for every user whose bot is ON. It is OFF until the owner switches it on in admin > Settings, and it trades demo accounts only until real ones are allowed too.
-const runner = createRunner({ getDb, connector: connectorProxy, engine: engineLib, calendar, link, getSettings: settingsLib.getSettings });
+// What past trades teach (study.js, once a night). The study reads long price histories, which only our own MT5 can give.
+const learner = require('./learner').createLearner({ getDb, getSettings: settingsLib.getSettings, canStudy: () => !!ownMt5 && !brokerConnector });
+const runner = createRunner({ getDb, connector: connectorProxy, engine: engineLib, calendar, link, getSettings: settingsLib.getSettings, learner });
 // Wrong logins can lock a broker account, so connecting is slow on purpose: 6 attempts per 10 minutes per user.
 const brokerLimiter = [rateLimit({ windowMs: 10 * 60 * 1000, max: Number(process.env.BROKER_RATE_MAX) || 6, standardHeaders: true, legacyHeaders: false, keyGenerator: (req) => 'b:' + (req.userId || req.ip) })];
 const subscribed = async (userId) => billing.hasSubscription(await getDb().collection('users').findOne({ _id: toId(userId) }));
@@ -264,8 +266,9 @@ app.post('/broker/bot/settings', requireAuth, ah(async (req, res) => {
   const r = await link.setBotSettings(req.userId, req.body || {}, { maxRisk: st.riskMaxPercent == null ? 2 : st.riskMaxPercent, defaultRisk: (st.riskDefaults || {}).riskPercent || 0.5, defaultMode: modeOf(null, st), modes: modesOn(st), enabled: enabledSymbols(st).map((x) => x.name) });
   r.ok ? res.json({ status: 'success', account: r.account }) : fail(res, r.status, r.message);
 }));
+const learningOf = async (userId) => { const s = await settingsLib.getSettings(); const a = await getDb().collection('brokerAccounts').findOne({ userId: String(userId) }); return learner.summary(modeOf(a && a.botSettings, s), s); };
 // What the bot did and why (plain words), its trades, and its last decision per pair. Read-only.
-app.get('/broker/activity', requireAuth, ah(async (req, res) => res.json({ status: 'success', activity: await runner.activityOf(req.userId, 40), trades: await runner.tradesOf(req.userId, 30), ...(await runner.decisionsOf(req.userId)) })));
+app.get('/broker/activity', requireAuth, ah(async (req, res) => res.json({ status: 'success', activity: await runner.activityOf(req.userId, 40), trades: await runner.tradesOf(req.userId, 30), ...(await runner.decisionsOf(req.userId)), learning: await learningOf(req.userId) })));
 // Every pair the user's broker offers, and which ones the bot watches.
 app.get('/broker/pairs', requireAuth, ah(async (req, res) => res.json({ status: 'success', ...(await link.pairs(req.userId)) })));
 app.post('/broker/symbol', requireAuth, ah(async (req, res) => { const r = await link.chooseSymbol(req.userId, String((req.body || {}).symbol || ''), String((req.body || {}).broker || '')); r.ok ? res.json({ status: 'success', account: r.account }) : fail(res, r.status, r.message); }));
@@ -458,6 +461,7 @@ async function start() {
   calendar.startAutoRefresh(10 * 60 * 1000);
   // Every minute: close plans that ran out and switch their bots off (open trades keep their stop-loss and take-profit: this never touches the broker).
   setInterval(async () => { try { await subSweep.sweep({ getDb }); } catch (e) { console.error('subscription sweep failed:', e.message); } }, 60 * 1000).unref();
+  learner.begin();
   runner.start();   // does nothing at all until the owner switches the runner on
   // Every 5 seconds: rebuild MT5 links that dropped (back-off is inside; permanent errors such as a wrong password are NOT retried).
   setInterval(async () => { try { await link.tick(); } catch (e) { console.error('broker link tick failed:', e.message); } }, 5 * 1000).unref();

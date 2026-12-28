@@ -21,6 +21,7 @@ export function TradeSheet({ trade: r, currency, onClose }: { trade: TradeRow; c
     [t('Opened'), dt(r.openedAt) || '—'], [t('Closed'), dt(r.closedAt) || '—'], [t('Lasted'), lasted(r.openedAt, r.closedAt)],
     [t('Closed by'), reasonOf(r.closeReason) ? t(reasonOf(r.closeReason, r.profit)) : t('Not known')],
     ...(strategyName(r.strategy) ? [[t('Strategy'), t(strategyName(r.strategy))] as [string, string]] : []),
+    ...(r.grade ? [[t('Setup'), r.grade === 'strong' ? t('Strong') : t('Fair')] as [string, string]] : []),
     ...(r.confluence ? [[t('Signals'), r.confluence] as [string, string]] : []),
   ];
   return (

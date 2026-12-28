@@ -25,6 +25,7 @@ const { summarize, RETRY_WINDOW_MS } = require('./trade-results');
 const { symbolList } = require('./symbols'); const { isCrypto, engineConfigFor } = require('./instruments'); const { pairsOn } = require('./broker-link');
 const { engineSpec } = require('./engine-spec');
 const { rolling } = require('../engine/candles'); const { modeOf, stepOf, bellOf } = require('./modes'); const { commissionBySymbol, commissionFor } = require('./trade-costs');
+const { describe, marketTf } = require('./study');
 const live = require('./live');
 
 const MIN = 60000; const M15 = 15 * MIN; const M5 = 5 * MIN;
@@ -52,7 +53,7 @@ const LOOK_EVERY = 15 * 1000;         // the dashboard is told about new looks a
 const floorStep = (v, step) => Math.floor(v / step + 1e-9) * step;
 const fmt = (v, digits) => (isNum(v) ? Number(v).toFixed(Math.min(Math.max(digits == null ? 5 : digits, 0), 8)) : '?');
 
-function createRunner({ getDb, connector, engine, calendar, link, getSettings, publish = live.publish, now = () => Date.now(), log = console, tickMs = 5000, watchMs = 20000, concurrency = 4, entryDelayMs = 5000, notify = null }) {
+function createRunner({ getDb, connector, engine, calendar, link, getSettings, publish = live.publish, now = () => Date.now(), log = console, tickMs = 5000, watchMs = 20000, concurrency = 4, entryDelayMs = 5000, notify = null, learner = null }) {
   const col = (n) => getDb().collection(n);
   const locks = new Set();          // one cycle at a time per user
   const inflight = new Set();       // signals being sent right now
@@ -88,7 +89,7 @@ function createRunner({ getDb, connector, engine, calendar, link, getSettings, p
     try { await col('botActivity').insertOne(doc); } catch (_) { /* the feed is a convenience: never let it stop trading */ }
     try { publish('user:' + uid, 'activity', { at: doc.at, level, code, symbol: doc.symbol, message }); } catch (_) { /* ignore */ }
   }
-  const publicTrade = (r) => ({ id: String(r._id || ''), symbol: r.symbol, side: r.side, lots: r.lots, entry: r.entry, sl: r.sl, tp: r.tp, status: r.status, openedAt: r.openedAt || null, closedAt: r.closedAt || null, closePrice: isNum(r.closePrice) ? r.closePrice : null, profit: isNum(r.profit) ? r.profit : null, closeReason: r.closeReason || null, closeNote: r.closeNote || '', reasons: r.reasons || [], strategy: r.strategy || '', confluence: r.confluence || '' });
+  const publicTrade = (r) => ({ id: String(r._id || ''), symbol: r.symbol, side: r.side, lots: r.lots, entry: r.entry, sl: r.sl, tp: r.tp, status: r.status, openedAt: r.openedAt || null, closedAt: r.closedAt || null, closePrice: isNum(r.closePrice) ? r.closePrice : null, profit: isNum(r.profit) ? r.profit : null, closeReason: r.closeReason || null, closeNote: r.closeNote || '', grade: r.grade || null, reasons: r.reasons || [], strategy: r.strategy || '', confluence: r.confluence || '' });
 
   // ── data from the broker ────────────────────────────────────────────────
   // Candles are cached until the next candle of that timeframe has closed, then fetched again (and retried briefly while the broker catches up).
@@ -323,6 +324,11 @@ function createRunner({ getDb, connector, engine, calendar, link, getSettings, p
             if (resting.has(sym)) { st.decisions[sym].decision = 'wait'; st.decisions[sym].blockedBy = ['resting']; continue; }
             if (fast && today >= rules.maxPerDay) { st.decisions[sym].decision = 'wait'; st.decisions[sym].blockedBy = ['enough_today']; await activity(uid, 'info', 'enough_today', null, `${rules.maxPerDay} trades today. No new ones until tomorrow (UTC), because every trade also costs spread.`, { dedupeMs: 6 * 60 * MIN }); continue; }
 
+            // Does the record of past trades speak against this one? (engine/learning.js; it can only leave a trade out)
+            const seen = await secondOpinion({ a, s, sym, spec: sp.spec, d, mode, cfg, t, spread: price.ask - price.bid, candles: { [tHigh]: higher, [tSetup]: setup, [tTrig]: trig }, mapping, todo });
+            st.decisions[sym].grade = seen.grade;
+            if (seen.skip) { st.decisions[sym].decision = 'wait'; st.decisions[sym].blockedBy = ['weak_setup']; await activity(uid, 'info', 'weak_setup', sym, `${sym}: a ${d.side} signal was left out, because trades like it have done worse before.`, { dedupeMs: 60 * MIN, once: true }); continue; }
+
             let size = engine.sizeOrder({ decision: d, account, spec: sp.spec, risk: { riskPercent }, config: cfg });
             if (!size.ok) { await activity(uid, 'info', 'no_size', sym, `${sym}: a ${d.side} signal was skipped. ${(size.reasons || [])[0] || size.blockedBy[0]}.`, { dedupeMs: 60 * MIN, once: true }); continue; }
             const ask = () => engine.riskGate({ account, dayStart: st.dayStart, lockState: st.lockState, openPositions: live, candidate: { symbol: sym, side: d.side, riskAmount: size.riskAmount }, specs: { ...specs }, config: cfg, now: t });
@@ -338,7 +344,7 @@ function createRunner({ getDb, connector, engine, calendar, link, getSettings, p
               else await activity(uid, 'info', 'gate_' + gate.blockedBy[0], sym, `${sym}: a ${d.side} signal was skipped. ${gate.reasons[0]}.`, { dedupeMs: 60 * MIN, once: true });
               continue;
             }
-            const sent = await openTrade({ a, uid, sym, brokerSym, d, size, spec: sp.spec, t, quiet: bellOf(mode) !== 'all' });
+            const sent = await openTrade({ a, uid, sym, brokerSym, d, seen, size, spec: sp.spec, t, quiet: bellOf(mode) !== 'all' });
             if (sent) { out.orders += 1; today += 1; status.ordersTotal += 1; live.push({ id: sent.positionId || 'new', symbol: sym, side: d.side, entry: d.entry, sl: d.sl, lots: size.lots, riskAmount: size.riskAmount }); }
           } catch (e) { if (!st.decisions[sym] || st.decisions[sym].at !== t) st.decisions[sym] = { at: t, decision: 'wait', why: '', blockedBy: ['no_answer'] }; await tradeFailure(a, uid, e, sym, 'analysing ' + sym); mark = t >= boundary + MIN; }   // try again for a minute, then give this candle up
           finally { if (mark) st.lastM15[sym] = lastClosed; else waiting = true; }
@@ -353,13 +359,24 @@ function createRunner({ getDb, connector, engine, calendar, link, getSettings, p
     } finally { locks.delete(uid); }
   }
 
+  // The facts about a signal (kept with the trade, so that the nightly study can learn from its result) and what the record says about such trades.
+  // Nothing in here may stop trading: if something goes wrong there is simply no opinion.
+  async function secondOpinion({ a, s, sym, spec, d, mode, cfg, t, spread, candles: seen, mapping, todo }) {
+    if (!learner) return { skip: false, grade: null };
+    try {
+      const tf = marketTf(mode); const others = {}; for (const x of todo) { const c = mapping[x] && cache.get(`${a.connectorAccountId}|${mapping[x].broker}|${tf}`); if (c) others[x] = c.list.filter((k) => !k.forming); }
+      const facts = describe({ symbol: sym, spec, decision: d, candles: Object.fromEntries(Object.entries(seen).map(([k, l]) => [k, l.filter((c) => !c.forming)])), now: t, spread, config: cfg, market: { timeframe: tf, candles: others } });
+      return { ...(await learner.judge(mode, facts, s)), facts };
+    } catch (e) { try { log.warn('[runner] no second opinion: ' + (e && e.message)); } catch (_) { /* ignore */ } return { skip: false, grade: null }; }
+  }
+
   // Writes the record FIRST, then sends the order. A lost answer is resolved by the client id on the next pass, never by sending again.
-  async function openTrade({ a, uid, sym, brokerSym, d, size, spec, t, quiet = false }) {
+  async function openTrade({ a, uid, sym, brokerSym, d, seen = {}, size, spec, t, quiet = false }) {
     const key = `${uid}|${d.signalId}`; if (inflight.has(key)) return null; inflight.add(key);
     try {
       if (await col('botTrades').findOne({ userId: uid, signalId: d.signalId })) return null;
       const clientId = 'pp' + crypto.createHash('sha1').update(key).digest('hex').slice(0, 22);
-      const rec = { userId: uid, signalId: d.signalId, clientId, symbol: sym, brokerSymbol: brokerSym, side: d.side, lots: size.lots, entry: d.entry, sl: d.sl, initialSl: d.sl, tp: d.tp, riskAmount: size.riskAmount, riskPercent: size.riskPercent, status: 'pending', createdAt: new Date(t), openedAt: t, strategy: d.strategy, mode: d.mode, confluence: `${d.confluence.passed} of ${d.confluence.required}`, reasons: (d.reasons || []).slice(0, 4) };
+      const rec = { userId: uid, signalId: d.signalId, clientId, symbol: sym, brokerSymbol: brokerSym, side: d.side, lots: size.lots, entry: d.entry, sl: d.sl, initialSl: d.sl, tp: d.tp, riskAmount: size.riskAmount, riskPercent: size.riskPercent, status: 'pending', createdAt: new Date(t), openedAt: t, strategy: d.strategy, mode: d.mode, confluence: `${d.confluence.passed} of ${d.confluence.required}`, reasons: (d.reasons || []).slice(0, 4), ...(seen.facts ? { facts: seen.facts } : {}), ...(seen.grade ? { grade: seen.grade } : {}) };
       try { const r = await col('botTrades').insertOne(rec); rec._id = r && r.insertedId; } catch (e) { if (e && e.code === 11000) return null; throw e; }
       // The user may have pressed Stop (or the plan ended) since this pass began: re-read the switch right before sending, so a stopped bot opens nothing.
       const fresh = await col('brokerAccounts').findOne({ userId: uid });
