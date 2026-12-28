@@ -10,8 +10,7 @@ const configLib = require('./config');
 const { closedCandles, makeFrame, TF_MS } = require('./candles');
 const { findSwings, higherBias, buildZones, assignRoles, nearestZones, detectRange } = require('./levels');
 const { classifyRegime } = require('./regime');
-const { evaluateTrend } = require('./strategies/trend');
-const { evaluateRange } = require('./strategies/meanReversion');
+const { STRATEGIES, regimeIdea, eventIdeas } = require('./strategies');
 const { detectPatterns } = require('./patterns');
 const { buildConfluence } = require('./confluence');
 const { buildStops, specProblem } = require('./stops');
@@ -24,7 +23,7 @@ const { correlationMatrix } = require('./analysis/crossMarket');
 
 const SIGNALS = ['higher_timeframe', 'setup', 'momentum', 'price_action'];
 const empty = (symbol, mode) => ({
-  decision: 'wait', source: 'engine', symbol: symbol === undefined ? null : symbol, signalId: null, mode, strategy: null, side: null, entry: null, sl: null, tp: null, rr: null, reasons: [], blockedBy: [],
+  decision: 'wait', source: 'engine', symbol: symbol === undefined ? null : symbol, signalId: null, mode, strategy: null, strategies: [], agree: [], side: null, entry: null, sl: null, tp: null, rr: null, reasons: [], blockedBy: [],
   confluence: { passed: 0, required: 4, requiredWhy: 'nothing analysed', mandatory: ['setup', 'price_action'], ok: false, missingMandatory: ['setup', 'price_action'], signals: SIGNALS.map((name) => ({ name, ok: false, detail: 'not analysed' })) },
   regime: { state: 'unknown' }, htf: { timeframe: null, bias: 'neutral', zones: [] }, trigger: { timeframe: null, time: null, pattern: null, patterns: [] },
   filters: { session: null, spread: null, news: null }, atr: null, context: null,
@@ -96,29 +95,38 @@ function analyse({ symbol, spec, candles, now, spread, spreadHistory, config, mo
   const regime = classifyRegime(setup, trigger, cfg); out.regime = regime;
   const range = detectRange(setup, ss, cfg); out.regime.range = range;
   const ps = findSwings(trigger.candles, cfg.patterns.bosSwing, cfg.patterns.bosSwing); const patterns = detectPatterns(trigger.candles, j, atr, ps, cfg.patterns);
-  let idea;
-  if (regime.state === 'trending') idea = evaluateTrend({ setup, trigger, regime, cfg });
-  else if (regime.state === 'ranging') idea = evaluateRange({ setup, trigger, regime, range, cfg });
-  else { const d = { ok: false, detail: `standing aside: ${regime.why}` }; idea = { strategy: null, side: null, extreme: null, target: null, setup: d, momentum: { ...d } }; }
-
-  const sprd = checkSpread(spread, spreadHistory, atr, cfg); const conf = buildConfluence({ idea, bias, zones: major, patterns, regime, mode: usedMode, atrFraction: sprd.atrFraction, cfg });
-  const mine = patterns.filter((q) => q.side === idea.side);
-  out.strategy = idea.strategy; out.side = idea.side; out.confluence = conf;
+  const sprd = checkSpread(spread, spreadHistory, atr, cfg); const ctx = { higher, setup, trigger, regime, range, bias, zones: major, patterns, now, cfg };
+  /** One idea against all the rules. Nothing here depends on which strategy had the idea. */
+  const judge = (idea) => {
+    const r = { idea, codes: [], why: [], stops: null }; const no = (code, detail) => { r.codes.push(code); r.why.push(detail); };
+    r.conf = buildConfluence({ idea, bias, zones: major, patterns, regime, mode: usedMode, atrFraction: sprd.atrFraction, cfg });
+    if (idea.side) {
+      // Hard rule in every mode: never trade against the direction of the higher timeframe.
+      if (bias.bias === (idea.side === 'buy' ? 'down' : 'up')) no('against_higher_timeframe', `higher timeframe points ${bias.bias}`);
+      if (idea.extreme !== null) {
+        r.stops = buildStops({ side: idea.side, close, spread: sprd.atrFraction === null ? 0 : spread, atr, extreme: idea.extreme, zones: [...major, ...local, ...(idea.target ? [idea.target] : [])], cfg, spec });
+        r.why.push(...r.stops.notes); if (!r.stops.ok) no(r.stops.code, r.stops.detail);
+      }
+    }
+    r.conf.signals.forEach((q) => r.why.push(`${q.ok ? 'yes' : 'no'}: ${q.name}: ${q.detail}`));
+    for (const name of r.conf.missingMandatory) r.codes.push(`no_${name}`);
+    if (r.conf.passed < r.conf.required) no('confluence', `${r.conf.passed} of 4 signals, ${r.conf.required} needed (${r.conf.requiredWhy})`);
+    r.ready = !!idea.side && !r.codes.length && !!r.stops;
+    return r;
+  };
+  const main = judge(regimeIdea(ctx)); const events = eventIdeas(ctx).map(judge); const ready = [main, ...events].filter((r) => r.ready);
+  // Most signals first, then the better reward; the regime's own idea wins a tie. With nothing ready, show the one that came closest.
+  const better = (r, p) => r.conf.passed > p.conf.passed || (r.conf.passed === p.conf.passed && p !== main && r.stops.rr > p.stops.rr);
+  const pick = ready.length ? ready.reduce((p, r) => (better(r, p) ? r : p)) : events.filter((r) => r.conf.signals[1].ok).reduce((p, r) => (r.conf.passed > p.conf.passed ? r : p), main);
+  const { idea, conf } = pick; const mine = patterns.filter((q) => q.side === idea.side);
+  out.strategy = idea.strategy; out.side = idea.side; out.confluence = conf; out.strategies = [...new Set([main, ...events].filter((r) => r.idea.strategy).map((r) => r.idea.strategy))]; out.agree = ready.filter((r) => r !== pick && r.idea.side === idea.side).map((r) => r.idea.strategy);
   out.trigger = { timeframe: trigger.tf, time: trigger.candles[j].time, pattern: mine.length ? mine[0].name : null, patterns };
 
-  if (regime.state === 'spike') block('volatility_spike', regime.why); else if (regime.state === 'unclear') block('regime_unclear', regime.why); else out.reasons.push(regime.why);
-  if (idea.side) {
-    // Hard rule in every mode: never trade against the direction of the higher timeframe.
-    if (bias.bias === (idea.side === 'buy' ? 'down' : 'up')) block('against_higher_timeframe', `higher timeframe points ${bias.bias}`);
-    if (idea.extreme !== null) {
-      const st = buildStops({ side: idea.side, close, spread: sprd.atrFraction === null ? 0 : spread, atr, extreme: idea.extreme, zones: [...major, ...local, ...(idea.target ? [idea.target] : [])], cfg, spec });
-      Object.assign(out, { entry: st.entry, sl: st.sl, tp: st.tp, rr: st.rr }); out.reasons.push(...st.notes);
-      if (!st.ok) block(st.code, st.detail);
-    }
-  }
-  conf.signals.forEach((q) => out.reasons.push(`${q.ok ? 'yes' : 'no'}: ${q.name}: ${q.detail}`));
-  for (const name of conf.missingMandatory) out.blockedBy.push(`no_${name}`);
-  if (conf.passed < conf.required) block('confluence', `${conf.passed} of 4 signals, ${conf.required} needed (${conf.requiredWhy})`);
+  if (regime.state === 'spike') block('volatility_spike', regime.why); else if (regime.state === 'unclear' && pick === main) block('regime_unclear', regime.why); else out.reasons.push(regime.why);
+  if (ready.some((r) => r.idea.side !== idea.side)) block('strategies_disagree', 'two strategies point in opposite directions');
+  if (out.agree.length) out.reasons.push(`also seen by: ${out.agree.join(', ')}`);
+  if (pick.stops) Object.assign(out, { entry: pick.stops.entry, sl: pick.stops.sl, tp: pick.stops.tp, rr: pick.stops.rr });
+  out.blockedBy.push(...pick.codes); out.reasons.push(...pick.why);
 
   const ses = checkSession(now, cfg); if (!ses.ok) block(ses.code, ses.detail);
   if (!sprd.ok) block(sprd.code, sprd.detail);
@@ -158,7 +166,7 @@ function describeMarket(input) {
 }
 
 module.exports = {
-  describeMarket, resample, correlationMatrix, MODULES: configLib.MODULES,
+  describeMarket, resample, correlationMatrix, MODULES: configLib.MODULES, STRATEGIES: STRATEGIES.map(({ id, name }) => ({ id, name })),
   analyzeSymbol, sizeOrder, manageOpenTrade, riskGate, dailyLock,
   evaluateManualSignal: (input) => require('./manualSignals').evaluateManualSignal(input, analyzeSymbol),
   defaultConfig: configLib.defaultConfig, validateConfig: configLib.validateConfig, configSchema: configLib.configSchema, resolveMode: configLib.resolveMode, MODES: configLib.MODES,

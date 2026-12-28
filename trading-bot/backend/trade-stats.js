@@ -29,6 +29,9 @@ function byPair(trades) {
   return [...m.values()].map((r) => ({ symbol: r.symbol, trades: r.trades, wins: r.wins, profit: r2(r.profit), winRate: r.trades ? Math.round(r.wins / r.trades * 10000) / 10000 : null })).sort((a, b) => b.profit - a.profit || a.symbol.localeCompare(b.symbol));
 }
 
+/** The same per strategy, best first. Trades from before strategies were recorded are left out. */
+function byStrategy(trades) { return byPair(trades.filter((t) => t.strategy).map((t) => ({ ...t, symbol: t.strategy }))).map(({ symbol, ...r }) => ({ strategy: symbol, ...r })); }
+
 /**
  * totals(trades, { snapshots, open }) -> the `totals` / `summary` object of the API.
  *   closed   = trades with status 'closed' (also those whose result is still being looked up)
@@ -75,4 +78,4 @@ function downsample(list, max = 200) {
   return out;
 }
 
-module.exports = { totals, daily, weekly, monthly, cumulative, byPair, maxDrawdownPct, downsample, closedSince, startOfUtcDay, dayKey, weekKey, monthKey, known, closedMs, r2, isNum };
+module.exports = { totals, daily, weekly, monthly, cumulative, byPair, byStrategy, maxDrawdownPct, downsample, closedSince, startOfUtcDay, dayKey, weekKey, monthKey, known, closedMs, r2, isNum };

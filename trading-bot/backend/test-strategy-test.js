@@ -1,0 +1,25 @@
+#!/usr/bin/env node
+/** The server tool that plays past broker prices through the engine: pages of history, costs, honest words, and no trade ever sent. */
+'use strict';
+const sim = require('../engine/sim.testlib'); const { aggregate, TF_MS } = require('../engine/candles'); const { strategyTest, history, verdict } = require('./strategy-test'); const { byStrategy } = require('./trade-stats');
+let bad = 0; const ck = (ok, l) => { if (!ok) bad++; console.log((ok ? 'PASS  ' : 'FAIL  ') + l); };
+(async () => {
+  const m15 = sim.trending({ n: 5600 }); const all = { M15: m15, H1: aggregate(m15, 'H1'), H4: aggregate(m15, 'H4') }; const calls = []; const end = m15[m15.length - 1].time + 900000;
+  const connector = new Proxy({
+    getAccountInfo: async () => ({ currency: 'USD', leverage: 200, name: 'Private Person', login: 12345678 }),
+    getPrice: async () => ({ bid: 1.2, ask: 1.20008, lossTickValue: 1 }), getSymbolSpec: async (id, n) => { if (n === 'BADm') throw new Error('no symbol for 12345678'); return { digits: 5, point: 0.00001, tickSize: 0.00001, contractSize: 100000, minVolume: 0.01, maxVolume: 100, volumeStep: 0.01 }; },
+    getCandles: async (id, n, tf, { limit, before }) => all[tf].filter((c) => !before || c.time <= before).slice(-Math.min(limit, 1000)).map((c) => ({ ...c, spread: 8, forming: c.time + TF_MS[tf] > end })),
+  }, { get: (o, k) => { calls.push(k); return o[k] || (async () => { throw new Error('must not be called: ' + String(k)); }); } });
+  const h = await history(connector, 'own-1', 'EURUSDm', 'M15', 2500); ck(h.length === 2500 && h.every((c, i) => !i || c.time - h[i - 1].time >= 900000) && h[2499].time === m15[5599].time, 'history longer than one page is joined without gaps or repeats');
+  ck((await history(connector, 'own-1', 'EURUSDm', 'H4', 99999)).length === all.H4.length, 'it stops when the broker has no more');
+  const lines = []; const account = { connectorAccountId: 'own-1', botSettings: { mode: 'aggressive' }, mapping: { EURUSD: { status: 'mapped', broker: 'EURUSDm' }, XAUUSD: { status: 'missing' }, US30: { status: 'mapped', broker: 'BADm' } } };
+  const trades = await strategyTest({ connector, account, settings: {}, pairs: ['EURUSD', 'XAUUSD', 'US30'], days: 15, out: (x) => lines.push(x) }); const text = lines.join('\n');
+  ck(trades.length > 0 && /ALL TOGETHER/.test(text) && ['Trend pullback', 'Liquidity sweep', 'Divergence'].every((n) => text.includes(n)) && /mode aggressive/.test(text), `every strategy gets a line, in the user's own mode (${trades.length} trades)`);
+  ck(/XAUUSD: your broker does not have it/.test(text) && /US30: skipped/.test(text), 'pairs that cannot be tested are named and do not stop the rest');
+  ck(!/12345678|Private Person/.test(text) && lines.every((l) => l.length <= 125), 'no account number or name is printed');
+  ck(!calls.some((k) => /order|modify|close|position/i.test(String(k))), 'no order function is ever touched');
+  ck(verdict({ trades: 12 }) === 'too few to judge' && verdict({ trades: 50, expectancyR: 0.1, standardErrorR: 0.2 }) === 'could be luck' && verdict({ trades: 200, expectancyR: 0.4, standardErrorR: 0.1 }) === 'EARNED' && verdict({ trades: 200, expectancyR: -0.4, standardErrorR: 0.1 }) === 'LOST', 'the verdict is honest about small numbers and luck');
+  const b = byStrategy([{ symbol: 'EURUSD', strategy: 'zone', profit: 5 }, { symbol: 'XAUUSD', strategy: 'zone', profit: -2 }, { symbol: 'XAUUSD', strategy: 'sweep', profit: 9 }, { symbol: 'XAUUSD', profit: 1 }].map((t) => ({ ...t, status: 'closed' })));
+  ck(b.length === 2 && b[0].strategy === 'sweep' && b[1].trades === 2 && b[1].profit === 3 && b[1].winRate === 0.5 && !('symbol' in b[0]), 'results are added up per strategy');
+  console.log(bad ? bad + ' check(s) failed' : 'all strategy-test checks pass'); process.exit(bad ? 1 : 0);
+})();

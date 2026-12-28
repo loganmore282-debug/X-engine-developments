@@ -23,6 +23,7 @@ const { classify } = require('./broker-errors');
 const { isActive } = require('./subscription-sweep');
 const { summarize, RETRY_WINDOW_MS } = require('./trade-results');
 const { enabledSymbols } = require('./symbols');
+const { engineSpec } = require('./engine-spec');
 const live = require('./live');
 
 const MIN = 60000; const M15 = 15 * MIN;
@@ -91,15 +92,8 @@ function createRunner({ getDb, connector, engine, calendar, link, getSettings, p
     const key = `${a.connectorAccountId}|${brokerSym}`; let c = specCache.get(key);
     if (!c || t - c.at > SPEC_TTL) { c = { at: t, s: await connector.getSymbolSpec(a.connectorAccountId, brokerSym) }; specCache.set(key, c); if (specCache.size > 3000) specCache.delete(specCache.keys().next().value); }
     const s = c.s;
-    if (s.tradeMode && s.tradeMode !== 'SYMBOL_TRADE_MODE_FULL') return { problem: `your broker only allows ${String(s.tradeMode).replace('SYMBOL_TRADE_MODE_', '').toLowerCase()} on ${brokerSym}` };
-    const tickValue = isNum(price.lossTickValue) && price.lossTickValue > 0 ? price.lossTickValue : isNum(price.profitTickValue) && price.profitTickValue > 0 ? price.profitTickValue : null;
-    if (!tickValue) return { problem: `the broker did not give a tick value for ${brokerSym}, so a safe trade size cannot be worked out` };
-    if (![s.digits, s.tickSize, s.contractSize, s.minVolume, s.maxVolume, s.volumeStep].every(isNum)) return { problem: `the broker's details for ${brokerSym} are incomplete` };
-    const point = isNum(s.point) ? s.point : s.tickSize;
     const nc = calendar.check(sym, t, undefined);   // only for the currency list; the real check is done with the admin's settings
-    const spec = { digits: s.digits, tickSize: s.tickSize, tickValue, contractSize: s.contractSize, minLot: s.minVolume, maxLot: s.maxVolume, lotStep: s.volumeStep, accountCurrency: info.currency, leverage: info.leverage, currencies: nc.currencies };
-    if (isNum(s.stopsLevel) && s.stopsLevel > 0) spec.minStopDistance = s.stopsLevel * point;
-    return { spec, point };
+    return engineSpec({ s, price, info, brokerSym, currencies: nc.currencies });
   }
 
   // ── closed trades: record that they closed, then find out what they earned ──
@@ -225,7 +219,7 @@ function createRunner({ getDb, connector, engine, calendar, link, getSettings, p
       const bs = a.botSettings || {};
       const chosen = (bs.symbols && bs.symbols.length ? bs.symbols : enabled).filter((x) => enabled.includes(x));
       const todo = chosen.filter((x) => mapping[x] && mapping[x].status === 'mapped');
-      const riskPercent = Math.min(isNum(bs.riskPercent) ? bs.riskPercent : (s.riskDefaults || {}).riskPercent || 0.5, s.riskMaxPercent == null ? 1 : s.riskMaxPercent);
+      const riskPercent = Math.min(isNum(bs.riskPercent) ? bs.riskPercent : (s.riskDefaults || {}).riskPercent || 0.5, s.riskMaxPercent == null ? 2 : s.riskMaxPercent);
       const mode = bs.mode || s.engineMode || 'auto';
       const cfg = s.engineConfig || undefined;
 
@@ -323,7 +317,7 @@ function createRunner({ getDb, connector, engine, calendar, link, getSettings, p
         return null;
       }
       await col('botTrades').updateOne({ userId: uid, signalId: d.signalId }, { $set: { status: 'open', orderId: res.orderId, positionId: String(res.positionId || res.orderId || ''), openedAt: t } });
-      const why = (d.reasons || []).slice(0, 2).join(' ');
+      const plan = (engine.STRATEGIES || []).find((x) => x.id === d.strategy); const why = `${plan ? plan.name + ' strategy. ' : ''}${(d.reasons || []).slice(0, 1).join(' ')}`;
       await activity(uid, 'trade', 'opened', sym, `Opened ${d.side.toUpperCase()} ${sym}: ${size.lots} lots, stop-loss ${fmt(d.sl, spec.digits)}, take-profit ${fmt(d.tp, spec.digits)}, risk ${size.riskAmount.toFixed(2)} ${spec.accountCurrency || ''} (${size.riskPercent} percent). ${why}`.trim(), { dedupeMs: 0 });
       try { publish('user:' + uid, 'trade', publicTrade({ ...rec, status: 'open', openedAt: t })); } catch (_) { /* ignore */ }
       await tell(uid, { type: 'trade', title: `Trade opened: ${d.side.toUpperCase()} ${sym}`, body: `${size.lots} lots, stop-loss ${fmt(d.sl, spec.digits)}, take-profit ${fmt(d.tp, spec.digits)}, risk ${size.riskAmount.toFixed(2)} ${spec.accountCurrency || ''} (${size.riskPercent} percent).`, data: { tradeId: rec._id ? String(rec._id) : null, symbol: sym, side: d.side, lots: size.lots }, dedupeKey: 'trade_open:' + d.signalId });

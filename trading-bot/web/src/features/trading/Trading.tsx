@@ -1,6 +1,7 @@
 // The trading screens: the home dashboard, open positions, trade history, performance, and the emergency stop.
 // All figures come from the server (GET /broker/overview, /positions, /trades, /performance); nothing here is invented.
 // Live events (`trade`, `bot`, `broker`) and a short poll keep them fresh while the page is open.
+import { strategyName } from '../../core/strategies';
 import { navigate } from '../../core/route';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { api } from '../../core/api';
@@ -25,8 +26,8 @@ export interface Overview {
   bot: { running: boolean; since: string | null; runningSeconds: number | null; lastTrade: { symbol: string; side: string; profit: number | null; closedAt: string } | null; lastDecisionAt: string | null };
 }
 export interface Position { id: string; symbol: string; brokerSymbol: string; side: 'buy' | 'sell'; lots: number; entry: number; current: number | null; sl: number | null; tp: number | null; profit: number; swap: number; openedAt: string; source: 'bot' | 'other' }
-export interface TradeRow { id: string; symbol: string; side: 'buy' | 'sell'; lots: number; entry: number | null; sl: number | null; tp: number | null; status: 'open' | 'pending' | 'closed'; openedAt: string | null; closedAt: string | null; closePrice: number | null; profit: number | null; closeReason: string | null; resultPending: boolean; confluence: string; reasons?: string[] }
-interface Perf { range: string; daily: { date: string; profit: number; trades: number }[]; cumulative: { date: string; value: number }[]; equity: { t: string; equity: number }[]; byPair: { symbol: string; trades: number; wins: number; profit: number; winRate: number | null }[]; monthly: { month: string; profit: number; trades: number }[]; summary: Totals }
+export interface TradeRow { id: string; symbol: string; strategy?: string; side: 'buy' | 'sell'; lots: number; entry: number | null; sl: number | null; tp: number | null; status: 'open' | 'pending' | 'closed'; openedAt: string | null; closedAt: string | null; closePrice: number | null; profit: number | null; closeReason: string | null; resultPending: boolean; confluence: string; reasons?: string[] }
+interface Perf { range: string; daily: { date: string; profit: number; trades: number }[]; cumulative: { date: string; value: number }[]; equity: { t: string; equity: number }[]; byStrategy?: { strategy: string; trades: number; winRate: number | null; profit: number }[]; byPair: { symbol: string; trades: number; wins: number; profit: number; winRate: number | null }[]; monthly: { month: string; profit: number; trades: number }[]; summary: Totals }
 
 // One place that loads the account figures and open positions and keeps them current. Both come from the shared query cache:
 // a reload paints the last figures at once, a live `trade` / `bot` / `broker` event or a 15 s tick refreshes them, and every screen asking shares one request.
@@ -241,6 +242,13 @@ export function Performance({ currency }: { currency: string }) {
             <Card title="By pair">
               <ul className="x-rows">{p.byPair.map((r) => (
                 <li key={r.symbol} className="x-row"><div className="x-row-main"><b>{r.symbol}</b><small>{r.trades} {r.trades === 1 ? 'trade' : 'trades'}</small></div><div className="x-row-meta"><span>Win rate {pct(r.winRate)}</span></div><div className={cx('x-row-pl', tone(r.profit))}>{signed(r.profit)}</div></li>
+              ))}</ul>
+            </Card>
+          )}
+          {!!p.byStrategy?.length && (
+            <Card title="By strategy">
+              <ul className="x-rows">{p.byStrategy.map((r) => (
+                <li key={r.strategy} className="x-row"><div className="x-row-main"><b>{strategyName(r.strategy) || r.strategy}</b><small>{r.trades} {r.trades === 1 ? 'trade' : 'trades'}</small></div><div className="x-row-meta"><span>Win rate {pct(r.winRate)}</span></div><div className={cx('x-row-pl', tone(r.profit))}>{signed(r.profit)}</div></li>
               ))}</ul>
             </Card>
           )}

@@ -136,7 +136,10 @@ const CHOICES = [
   ...MODULES.map((m) => [`analysis.modules.${m}`, 'report', ['off', 'report', 'filter'], `Context module ${m}.`]),
   ['manage.trailMode', 'atr', ['atr', 'structure', 'off'], 'Chandelier (ATR) or behind the last confirmed swing.'],
 ];
+const STRATEGY_IDS = ['trend', 'range', 'breakout', 'session', 'pattern', 'sweep', 'zone', 'divergence'];
 const BOOLEANS = [
+  // All on: the owner wants every strategy to work. None has proven itself on real prices yet; results are kept per strategy so that a losing one can be switched off.
+  ...STRATEGY_IDS.map((id) => [`strategies.${id}`, true, `Let the ${id} strategy open trades.`]),
   ['analysis.report', false, 'Attach the context report to every analysis. It costs time and changes no decision.'],
   ['sessions.enabled', true, 'Trade only inside the windows below.'],
   ['sessions.always', false, 'True = around the clock and at weekends (meant for a per-symbol override such as BTCUSD). The rollover block still applies.'],
@@ -293,4 +296,4 @@ const MODES = CHOICES[0][2];
 /** The user's own mode if it is a real one, otherwise the admin's default. */
 const resolveMode = (userMode, cfg) => (MODES.includes(userMode) ? userMode : cfg.strategyMode);
 
-module.exports = { defaultConfig, validateConfig, resolveConfig, resolveMode, configSchema, MODES, MODULES, isObj };
+module.exports = { defaultConfig, validateConfig, resolveConfig, resolveMode, configSchema, MODES, MODULES, STRATEGY_IDS, isObj };

@@ -183,7 +183,7 @@ exports.mount = function mount(ctx) {
     res.json({
       status: 'success', range, daily: dailyRows, cumulative: stats.cumulative(dailyRows),
       equity: stats.downsample(snaps, 200).map((s) => ({ t: iso(s.t), equity: s.equity })),
-      byPair: stats.byPair(closed), weekly: stats.weekly(closed), monthly: stats.monthly(closed),
+      byPair: stats.byPair(closed), byStrategy: stats.byStrategy(closed), weekly: stats.weekly(closed), monthly: stats.monthly(closed),
       summary: stats.totals(closed, { snapshots: snaps, open }),
     });
   }));

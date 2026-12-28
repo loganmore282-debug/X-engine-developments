@@ -55,7 +55,8 @@
 .x-seg button:hover { color: var(--ink); }
 .x-seg button.on { background: var(--card-in); color: var(--ink); font-weight: 700; box-shadow: 0 1px 2px var(--shadow); }
 .x-seg em { font: 700 12px var(--num); font-style: normal; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--accent-fill); color: #fff; display: inline-grid; place-items: center; }
-.x-seg-top { position: sticky; top: 0; z-index: 5; }
+/* The ring in the page colour hides what scrolls past behind the rounded corners. */
+.x-seg-top { position: sticky; top: 8px; z-index: 5; box-shadow: 0 0 0 10px var(--bg); }
 
 /* Empty states */
 .x-empty { display: grid; justify-items: center; text-align: center; gap: 6px; padding: 22px 12px; color: var(--muted); }
@@ -133,6 +134,5 @@ nav.tabs .tabs-brand, nav.tabs .tabs-foot { display: none; }
 /* A phone: the bar stays at the bottom; leave room for it */
 @media (max-width: 1023px) {
   .x-hero .hc-big b { font-size: 46px; }
-  .x-botpage .x-seg-top { top: 57px; }
 }
 @media (prefers-reduced-motion: reduce) { .x-seg button { transition: none; } }

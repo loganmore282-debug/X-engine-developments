@@ -3,7 +3,9 @@
 /** The whole decision, on synthetic markets. Checks behaviour, not profit. */
 const E = require('./strategyEngine'); const { EXAMPLE_SPECS: S } = require('./symbolSpecs'); const sim = require('./sim.testlib'); const { closedCandles, aggregate } = require('./candles');
 const { ck, end } = sim.checker(); const sp = 0.00005; const hist = Array(20).fill(sp);
-const ask = (c, i, o = {}) => E.analyzeSymbol({ symbol: 'EURUSD', spec: S.EURUSD, ...sim.snapshot(c, i), spread: sp, spreadHistory: hist, ...o });
+// This file checks the shared rules through the two regime strategies; test-strategies.js runs all eight.
+const TWO = Object.fromEntries(E.STRATEGIES.map(({ id }) => [id, id === 'trend' || id === 'range']));
+const ask = (c, i, o = {}) => E.analyzeSymbol({ symbol: 'EURUSD', spec: S.EURUSD, ...sim.snapshot(c, i), spread: sp, spreadHistory: hist, ...o, config: o.config && typeof o.config === 'object' ? { strategies: TWO, ...o.config } : { strategies: TWO } });
 const scan = (c, o = {}, from = 3700, step = 1) => { const out = []; for (let i = from; i < c.length; i += step) out.push([i, ask(c, i, o)]); return out; };
 const up = sim.trending(); const down = sim.trending({ dir: -1, base: 2 }); const flat = sim.ranging(); const entries = (l) => l.filter(([, d]) => d.decision === 'enter'); const json = JSON.stringify;
 

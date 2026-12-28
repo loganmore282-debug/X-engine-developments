@@ -13,19 +13,28 @@ let bad = 0; const ck = (ok, l) => { if (!ok) bad++; console.log((ok ? 'PASS  ' 
   const call = (method, path, body, token) => new Promise((resolve) => { const d = body ? JSON.stringify(body) : ''; const r = http.request({ port, path, method, headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(d), ...(token ? { authorization: 'Bearer ' + token } : {}) } }, (res) => { let b = ''; res.on('data', (c) => (b += c)); res.on('end', () => { let j = {}; try { j = JSON.parse(b || '{}'); } catch (_) { j = {}; } resolve({ status: res.statusCode, json: j, raw: b }); }); }); r.write(d); r.end(); });
   const A = (await call('POST', '/admin/login', { key: process.env.ADMIN_KEY })).json.token;
   const get = async () => (await call('POST', '/admin/settings/get', {}, A)).json.settings;
-  let st = await get(); ck(st.runnerEnabled === false && st.runnerAllowReal === false && st.engineMode === 'auto' && st.riskMaxPercent === 1, 'the engine is OFF, demo-only, mode auto, max risk 1 percent by default');
+  let st = await get(); ck(st.runnerEnabled === false && st.runnerAllowReal === false && st.engineMode === 'auto' && st.riskMaxPercent === 2, 'the engine is OFF, demo-only, mode auto, max risk 2 percent by default');
   ck((await call('POST', '/admin/runner', {}, A)).json.runner.switchedOn === false, 'the admin status says it is off');
   ck((await call('POST', '/admin/settings/save', { engineMode: 'reckless' }, A)).status === 400, 'an unknown strategy mode is refused');
   const badCfg = await call('POST', '/admin/settings/save', { engineConfig: 'nonsense' }, A); ck(badCfg.status === 400, 'nonsense engine settings are refused');
-  ck((await call('POST', '/admin/settings/save', { riskMaxPercent: 9 }, A)).status === 200 && (await get()).riskMaxPercent === 1, 'a risk cap above 2 percent is not accepted (the old value stays)');
+  ck((await call('POST', '/admin/settings/save', { riskMaxPercent: 9 }, A)).status === 200 && (await get()).riskMaxPercent === 2, 'a risk cap above 2 percent is not accepted (the old value stays)');
   ck((await call('POST', '/admin/settings/save', { riskMaxPercent: 0.4, runnerEnabled: true }, A)).status === 200 && (await get()).riskMaxPercent === 0.4 && (await get()).runnerEnabled === true, 'the owner can switch the engine on and set the risk cap');
   ck((await call('POST', '/admin/runner', {}, A)).json.runner.switchedOn === true, 'and the status shows it');
+  // the limit was 1 before the owner raised it: an old saved 1 becomes 2, a 1 chosen afterwards stays 1
+  const lib = require('./settings'); const raw = async (set) => { await db.collection('settings').updateOne({ _id: 'app' }, { $set: set }, { upsert: true }); lib.invalidate(); return (await lib.getSettings()).riskMaxPercent; };
+  ck(await raw({ riskMaxPercent: 1, riskMaxSet: false }) === 2 && await raw({ riskMaxPercent: 0.7, riskMaxSet: false }) === 0.7, 'an old default limit of 1 percent is raised to 2, another old choice is kept');
+  await call('POST', '/admin/settings/save', { riskMaxPercent: 1 }, A); lib.invalidate(); ck((await get()).riskMaxPercent === 1, 'a limit of 1 percent chosen now stays 1');
+  await call('POST', '/admin/settings/save', { riskMaxPercent: 0.4 }, A);
+  // strategies on and off
+  st = await get(); ck(st.strategies.length === 8 && st.strategies.every((x) => x.on && x.name), 'all eight strategies are on by default');
+  ck((await call('POST', '/admin/settings/save', { strategies: { sweep: false } }, A)).status === 200 && (await get()).strategies.filter((x) => !x.on).map((x) => x.id).join() === 'sweep' && (await get()).engineConfig.strategies.sweep === false, 'one strategy can be switched off, the others stay on');
+  ck((await call('POST', '/admin/settings/save', { strategies: { magic: true } }, A)).status === 400 && (await call('POST', '/admin/settings/save', { strategies: { trend: 'no' } }, A)).status === 400 && (await call('POST', '/admin/settings/save', { strategies: Object.fromEntries(st.strategies.map((x) => [x.id, false])) }, A)).status === 400, 'unknown names, wrong values and "all off" are refused');
 
   await call('POST', '/admin/settings/save', { metaApiToken: fake.token }, A);
   const reg = await call('POST', '/auth/register', { name: 'Run Tester', phone: '0704000222', password: 'secret1', acceptRisk: true }); const U = reg.json.token;
   await db.collection('users').updateOne({ name: 'Run Tester' }, { $set: { subscriptionUntil: new Date(Date.now() + 86400000) } });
   ck((await call('POST', '/broker/bot/settings', { riskPercent: 0.3 }, U)).status === 409, 'bot settings need a linked account first');
-  const bs0 = await call('GET', '/broker/status', null, U); ck(bs0.json.limits.riskMax === 0.4 && bs0.json.limits.engineOn === true && bs0.json.limits.realAllowed === false, 'users are told the risk cap and whether the engine is on');
+  const bs0 = await call('GET', '/broker/status', null, U); ck(bs0.json.limits.riskMax === 0.4 && bs0.json.limits.engineOn === true && bs0.json.limits.realAllowed === false && bs0.json.limits.strategies.length === 7 && !bs0.json.limits.strategies.includes('sweep'), 'users are told the risk cap and whether the engine is on');
   await call('POST', '/broker/connect', { login: '12345678', password: 'RealPw#1', server: 'Pretend-Server' }, U);
   let r = await call('POST', '/broker/bot/settings', { riskPercent: 0.3, mode: 'conservative', symbols: ['EURUSD', 'XAUUSD'] }, U);
   ck(r.status === 200 && r.json.account.botSettings.riskPercent === 0.3 && r.json.account.botSettings.mode === 'conservative' && r.json.account.botSettings.symbols.length === 2, 'a user saves risk, mode and pairs');

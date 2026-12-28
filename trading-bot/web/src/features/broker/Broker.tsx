@@ -11,6 +11,7 @@ import type { ActivityItem, BotFeed, BotSettings, BrokerAccount, BrokerStatus, C
 import { Flight } from '../../components/Loader';
 import { Btn } from '../../components/Btn';
 import { Looks } from './Looks';
+import { STRATEGIES } from '../../core/strategies';
 
 // The MT5 link, from the shared query cache. The live `broker` and `bot` events patch it in place at once; `bot` and `subscription` also read it again.
 const BKEY = 'broker:status';
@@ -204,7 +205,7 @@ function Settings({ a, b }: { a: BrokerAccount; b: ReturnType<typeof useBroker> 
   const [risk, setRisk] = useState(String(cur?.riskPercent ?? lim?.riskDefault ?? 0.5));
   const [mode, setMode] = useState<BotSettings['mode']>(cur?.mode ?? ((lim?.mode as BotSettings['mode']) || 'auto'));
   const [busy, setBusy] = useState(false); const [msg, setMsg] = useState(''); const [err, setErr] = useState(''); const lock = useLock();
-  const max = lim?.riskMax ?? 1; const r = Number(risk);
+  const max = lim?.riskMax ?? 2; const r = Number(risk); const eq = a.account?.equity;
   const riskBad = !Number.isFinite(r) || r < 0.1 || r > max;
   async function save(e: FormEvent) {
     e.preventDefault(); if (riskBad) return;
@@ -220,7 +221,7 @@ function Settings({ a, b }: { a: BrokerAccount; b: ReturnType<typeof useBroker> 
       <div className={cx('field', riskBad && 'has-err')}>
         <label htmlFor="bs-risk">Risk per trade (percent of your account)</label>
         <input id="bs-risk" inputMode="decimal" value={risk} onChange={(e) => setRisk(e.target.value.replace(',', '.'))} aria-invalid={riskBad} />
-        <p className="hint"><Icon name="info" size={15} />Between 0.1 and {max}. At 0.5 percent a losing trade costs about 5 on a 1,000 account. Smaller is safer.</p>
+        <p className="hint"><Icon name="info" size={15} />{riskBad || !eq ? `Between 0.1 and ${max}. Smaller is safer.` : `Between 0.1 and ${max}. At ${r} percent a losing trade costs about ${money(eq * r / 100, a.account?.currency)}.`}</p>
         {riskBad && <p className="field-err" role="alert"><Icon name="warn" size={15} />Enter a number from 0.1 to {max}.</p>}
       </div>
       <fieldset className="modes"><legend>How picky should it be?</legend>
@@ -232,6 +233,17 @@ function Settings({ a, b }: { a: BrokerAccount; b: ReturnType<typeof useBroker> 
       {msg && <div className="note info" role="status"><Icon name="check" size={16} />{msg}</div>}
       <Btn busy={busy} disabled={riskBad}>Save settings</Btn>
     </form>
+  );
+}
+
+// The strategies this bot trades with. The best signal of all of them wins.
+function Plans({ on }: { on?: string[] }) {
+  const list = STRATEGIES.filter(([id]) => on?.includes(id)); if (!list.length) return null;
+  return (
+    <section className="x-card">
+      <header className="x-card-h"><h2>Strategies</h2><span className="lk-t">{list.length} working</span></header>
+      <ul className="pl-g">{list.map(([id, name]) => <li key={id}><Icon name="check" size={16} />{name}</li>)}</ul>
+    </section>
   );
 }
 
@@ -304,6 +316,7 @@ export function Run({ b, subscribed, onManage, onPairs, stop }: { b: ReturnType<
     {a.botRunning && feed && !!b.data.limits?.engineOn && <Looks decisions={feed.decisions} pairs={looked} />}
     {busyNow && results}
     <Settings a={a} b={b} />
+    <Plans on={b.data.limits?.strategies} />
     {!busyNow && results}
     </>
   );

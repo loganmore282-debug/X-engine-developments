@@ -5,6 +5,8 @@
  * (a confirmation candle). So 3 of 4 may only miss "higher timeframe" or "momentum".
  */
 const MANDATORY = ['setup', 'price_action'];
+// Strategies that need the higher timeframe behind them; the others react at a level and only must not fight it.
+const FOLLOW = new Set(['trend', 'breakout', 'session', 'pattern', 'zone']);
 
 /**
  * conservative: always 4. aggressive: always 3.
@@ -26,10 +28,12 @@ function requiredSignals({ mode, regime, atrFraction, cfg }) {
 function higherTimeframeSignal({ idea, bias, zones, regime, cfg }) {
   const side = idea.side; const want = side === 'buy' ? 'up' : 'down';
   if (!side) return { ok: false, detail: `higher timeframe is ${bias.bias}; no side to compare` };
-  if (idea.strategy === 'trend') return { ok: bias.bias === want, detail: `higher timeframe is ${bias.bias}, ${side} wants ${want}` };
+  if (FOLLOW.has(idea.strategy)) return { ok: bias.bias === want, detail: `higher timeframe is ${bias.bias}, ${side} wants ${want}` };
   // For a range: the direction must not be against it, and a higher-timeframe zone must back the edge.
   const against = bias.bias === (side === 'buy' ? 'down' : 'up'); const tol = cfg.range.toleranceAtr * regime.atr;
   const backed = zones.some((z) => z.role === (side === 'buy' ? 'support' : 'resistance') && idea.extreme !== null && idea.extreme <= z.high + tol && idea.extreme >= z.low - tol);
+  // A sweep or divergence may also simply go with the higher timeframe.
+  if (idea.strategy !== 'range' && bias.bias === want) return { ok: true, detail: `higher timeframe is ${bias.bias}, ${side} wants ${want}` };
   return { ok: !against && backed, detail: `higher timeframe is ${bias.bias}; the edge is ${backed ? '' : 'not '}backed by a higher-timeframe zone` };
 }
 

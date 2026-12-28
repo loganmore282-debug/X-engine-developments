@@ -28,7 +28,7 @@ const DEFAULTS = {
   runnerAllowReal: false,
   engineMode: 'auto',         // auto | conservative | aggressive: the default for users who did not pick one
   engineConfig: null,         // overrides for the strategy engine (validated by the engine itself); null = the engine's own defaults
-  riskMaxPercent: 1,          // the most a user may risk per trade (the engine itself never allows more than 2)
+  riskMaxPercent: 2,          // the most a user may risk per trade (the engine itself never allows more than 2)
   metaApiToken: '',           // MetaApi API token (secret: never sent back); the cloud MT5 bridge
   chartsFeedLogin: '',        // MT5 login of a linked account whose market prices feed the charts of people who have not linked one yet ('' = off)
   mt5Connector: 'auto',       // where MT5 runs: 'own' (this server, mt5/bridge.js), 'metaapi', or 'auto' = own server when it is set up
@@ -60,12 +60,20 @@ async function getSettings() {
   if (cached && Date.now() - cachedAt < TTL_MS) return cached;
   const doc = await getDb().collection('settings').findOne({ _id: 'app' });
   cached = { ...DEFAULTS, ...(doc || {}) };
+  // The limit was 1 until the owner raised it to 2. A 1 saved before that was only the old default; one saved since (riskMaxSet) is a choice and stays.
+  if (doc && !doc.riskMaxSet && doc.riskMaxPercent === 1) cached.riskMaxPercent = DEFAULTS.riskMaxPercent;
   cachedAt = Date.now();
   return cached;
 }
 function invalidate() { cached = null; cachedAt = 0; }
 
 const num = (v, lo, hi, fallback) => { const n = Number(v); return Number.isFinite(n) && n >= lo && n <= hi ? n : fallback; };
+
+// Every strategy the engine has, and whether it may trade.
+function strategyList(s) {
+  const engine = require('../engine/strategyEngine'); const set = ((s && s.engineConfig) || {}).strategies || {};
+  return engine.STRATEGIES.map((x) => ({ id: x.id, name: x.name, on: set[x.id] !== false }));
+}
 
 // What the browser may see before signing in.
 function publicConfig(s) {
@@ -127,6 +135,7 @@ async function saveSettings(input) {
   if (input.runnerEnabled !== undefined) next.runnerEnabled = !!input.runnerEnabled;
   if (input.runnerAllowReal !== undefined) next.runnerAllowReal = !!input.runnerAllowReal;
   if (input.engineMode !== undefined) { if (!['auto', 'conservative', 'aggressive'].includes(input.engineMode)) return { ok: false, message: 'Strategy mode must be auto, conservative or aggressive.' }; next.engineMode = input.engineMode; }
+  if (input.riskMaxPercent !== undefined) next.riskMaxSet = true;
   if (input.riskMaxPercent !== undefined) next.riskMaxPercent = num(input.riskMaxPercent, 0.1, 2, cur.riskMaxPercent == null ? DEFAULTS.riskMaxPercent : cur.riskMaxPercent);
   if (input.engineConfig !== undefined) {
     if (input.engineConfig === null) next.engineConfig = null;
@@ -135,6 +144,13 @@ async function saveSettings(input) {
       if (!v.ok) return { ok: false, message: 'The engine settings were refused: ' + (v.errors || []).slice(0, 3).join('; ') };
       next.engineConfig = input.engineConfig;
     }
+  }
+  if (input.strategies !== undefined) {   // { trend: true, sweep: false, ... }: which strategies may open trades
+    const g = input.strategies; const list = strategyList(cur);
+    if (!g || typeof g !== 'object' || Object.entries(g).some(([k, v]) => !list.some((x) => x.id === k) || typeof v !== 'boolean')) return { ok: false, message: 'The list of strategies is not valid.' };
+    const strategies = Object.fromEntries(list.map((x) => [x.id, g[x.id] === undefined ? x.on : g[x.id]]));
+    if (!Object.values(strategies).some(Boolean)) return { ok: false, message: 'Keep at least one strategy on. To stop all trading, switch the trading engine off.' };
+    next.engineConfig = { ...((next.engineConfig !== undefined ? next.engineConfig : cur.engineConfig) || {}), strategies };
   }
   const sup = require('./support');
   for (const [key, clean] of [['supportFaq', sup.cleanFaq], ['supportTroubleshooting', sup.cleanTroubleshooting], ['supportCanned', sup.cleanCanned]]) {
@@ -229,4 +245,4 @@ async function saveSettings(input) {
   invalidate();
   return { ok: true };
 }
-module.exports = { DEFAULTS, getSettings, invalidate, publicConfig, adminView, saveSettings };
+module.exports = { DEFAULTS, getSettings, invalidate, publicConfig, adminView, saveSettings, strategyList };

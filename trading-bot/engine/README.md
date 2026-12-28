@@ -22,7 +22,10 @@ Before any real money: (1) a backtest on several years of the user's own broker 
 | `config.js` | Every setting: default, limits, reason |
 | `candles.js`, `indicators.js` | Candle checks, timeframe boundaries, indicators |
 | `levels.js`, `regime.js`, `patterns.js` | Zones and direction, market state, confirmation candles |
-| `strategies/trend.js`, `strategies/meanReversion.js` | The two kinds of setup |
+| `strategies/index.js` | The eight strategies: names and which may look when |
+| `strategies/trend.js`, `strategies/meanReversion.js` | Regime strategies: trend pullback, range edges |
+| `strategies/breakouts.js` | Event strategies: breakout of a tight box, London breakout of the Asian range, chart patterns |
+| `strategies/reactions.js` | Event strategies: liquidity sweep, supply and demand (two methods must agree), divergence |
 | `confluence.js`, `stops.js` | The four signals and the modes; stop, target, room |
 | `risk.js`, `sessions.js` | Spread, size, daily lock, caps; sessions and news |
 | `tradeManagement.js`, `manualSignals.js` | Open trades; admin signals |
@@ -184,3 +187,12 @@ Reported: trades, win rate, average and expected R, standard error, profit facto
 - News protection is only as good as the event list the admin enters.
 - ATR uses Wilder's smoothing; the ATR shown in MT5 is a simple average and differs slightly.
 - The engine keeps no memory. The caller stores `lockState`, `initialSl`, `partialDone` and the used `signalId`s.
+
+## Eight strategies, one decision
+
+Every strategy that is switched on (`strategies.<id>`, all on by default) proposes an idea on the same closed candle. Each idea goes through the SAME
+four signals, higher-timeframe rule, stop, target, spread, session and news checks. The best ready one is taken (most signals, then most reward).
+If two ready ideas point in opposite directions nothing is traded (`strategies_disagree`). Nothing but a confirmed idea trades during a price spike.
+
+None of them is proven on real prices. The synthetic tests check behaviour, not profit. `backend/strategy-test.sh` plays the broker's real past prices
+through all of them and prints the result per strategy; a losing one can be switched off in admin.

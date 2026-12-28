@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react';
 import { dt, priceOf, reasonOf, signed, tone } from '../../core/fmt';
 import { useT } from '../../core/i18n';
 import { Icon } from '../../components/Icon';
+import { strategyName } from '../../core/strategies';
 import type { TradeRow } from './Trading';
 
 function lasted(a: string | null, b: string | null): string {
@@ -19,6 +20,7 @@ export function TradeSheet({ trade: r, currency, onClose }: { trade: TradeRow; c
     [t('Stop-loss'), priceOf(r.symbol, r.sl)], [t('Take-profit'), priceOf(r.symbol, r.tp)],
     [t('Opened'), dt(r.openedAt) || '—'], [t('Closed'), dt(r.closedAt) || '—'], [t('Lasted'), lasted(r.openedAt, r.closedAt)],
     [t('Closed by'), reasonOf(r.closeReason) ? t(reasonOf(r.closeReason)) : t('Not known')],
+    ...(strategyName(r.strategy) ? [[t('Strategy'), t(strategyName(r.strategy))] as [string, string]] : []),
     ...(r.confluence ? [[t('Signals'), r.confluence] as [string, string]] : []),
   ];
   return (

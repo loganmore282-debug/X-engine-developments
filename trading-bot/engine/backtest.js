@@ -132,7 +132,7 @@ function stats(trades) {
 }
 function report(trades) {
   const by = (k) => Object.fromEntries([...new Set(trades.map((t) => t[k]))].sort().map((v) => [v, stats(trades.filter((t) => t[k] === v))]));
-  return { ...stats(trades), byRegime: by('regime'), byMode: by('mode'), bySide: by('side'), byExit: by('exitReason') };
+  return { ...stats(trades), byRegime: by('regime'), byMode: by('mode'), bySide: by('side'), byExit: by('exitReason'), byStrategy: by('strategy') };
 }
 
 /** The same history in every mode. */
