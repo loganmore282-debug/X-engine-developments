@@ -187,7 +187,8 @@ Full contract for the web and admin UIs: `backend/API-TRADING.md` (every route, 
 ## Eight strategies, risk up to 2 percent (2026-12-28, owner request)
 - Before this only trend pullback and range edges could open trades. Now 8 do (`engine/strategies/`, list in `index.js`); website names in `web/src/core/strategies.ts`. Admin > Settings > Strategies switches each on/off (`engineConfig.strategies`).
 - `riskMaxPercent` default 2 (the engine's hard ceiling). An old saved 1 without `riskMaxSet` counts as the old default. The 3 percent total-risk and 3 percent daily-loss limits are unchanged, so at 2 percent only one trade fits and the day stops after about two losses.
-- `backend/strategy-test.sh [mode]` (root, on the server): real past prices of the connected demo account through all strategies, result per strategy and pair, opens no trade. Not yet run on real prices.
+- `backend/strategy-test.sh [new] [days]` (root, on the server): the last 180 days of the broker's real prices through all strategies in all three modes, results in halves (older/newer), opens no trade. Runs in the background (log `/var/log/pip-strategy-test.log`); the same command shows progress or the last result.
+- FIRST REAL RESULT (2026-12-28, 68 days, 12 pairs, mode aggressive, costs in): 120 trades, 48% won, total -13.3 R. Trend pullback 40 trades -17.3 R (LOST, about twice its error); all the others together 80 trades about +4 R, none provable. So: NO proven edge. No real money, no profit claim, no selling on results until a long test AND weeks of demo say otherwise. Do not tune settings to this sample and then quote the same sample.
 - Performance has `byStrategy`; History > Results shows it, and each trade shows its strategy.
 
 ## All pairs of the broker, two badges per pair (2026-12-28, owner request)
