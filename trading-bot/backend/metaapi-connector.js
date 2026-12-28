@@ -199,8 +199,18 @@ function createMetaApiConnector({
       } else {
         const where = pickRegion(await planRegions());
         if (where !== region) (log.warn || log.log).call(log, `[metaapi] region ${region} is not on this plan: using ${where}`);
-        const r = await prov('POST', '', { retryOn202: true, maxWaitMs: connectTimeoutMs, timeoutMs: createTimeoutMs, cancelled, where: 'create account', headers: { 'transaction-id': transactionId || crypto.randomBytes(16).toString('hex') },
-          body: { name: `${accountNamePrefix}-${login}`, login: String(login), password, server, platform: platform === 'mt4' ? 'mt4' : 'mt5', type: 'cloud-g2', magic, manualTrades: false, reliability, region: where, tags: ['pip-pilot'] } });
+        const tx = transactionId || crypto.randomBytes(16).toString('hex');
+        const make = (level, txId) => prov('POST', '', { retryOn202: true, maxWaitMs: connectTimeoutMs, timeoutMs: createTimeoutMs, cancelled, where: 'create account', headers: { 'transaction-id': txId },
+          body: { name: `${accountNamePrefix}-${login}`, login: String(login), password, server, platform: platform === 'mt4' ? 'mt4' : 'mt5', type: 'cloud-g2', magic, manualTrades: false, reliability: level, region: where, tags: ['pip-pilot'] } });
+        let r;
+        try { r = await make(reliability, tx); }
+        catch (e) {
+          // "To allow high reliability please top up your account": the paid level is chosen in the settings but not paid for. The regular level still works
+          // (it never costs more). It is a different request, so it gets its own id, made from the first so that a restart continues the same one.
+          if (reliability === 'regular' || e.status !== 403 || !/high reliability/i.test(e.message)) throw e;
+          log.warn('[metaapi] high reliability is not paid for: using regular');
+          r = await make('regular', crypto.createHash('md5').update(tx + ':regular').digest('hex'));
+        }
         id = accountId(r) ? String(accountId(r)) : null; created = true;
         if (!id) throw Object.assign(new Error('create account: no account id returned'), { code: 'connector_unavailable' });
         await report({ stage: 'starting', accountId: id });

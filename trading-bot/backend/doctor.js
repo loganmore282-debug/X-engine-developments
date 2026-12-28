@@ -39,6 +39,7 @@ async function report({ db, fetchImpl = fetch, out = console.log, base = 'https:
   } catch (e) { out('RESULT: this server could not reach MetaApi (' + clean((e.cause && e.cause.code) || e.name || e.message, token) + '). Check the server\'s internet connection.'); return; }
   out(`MetaApi accepts the token. Accounts there: ${list.length}`);
   for (const c of list.slice(0, 8)) out(`   ${short(c.login)} on ${c.server}: ${c.state} / ${c.connectionStatus} (${c.region || 'no region'}, ${c.reliability || '-'})`);
+  out(`Reliability chosen in admin: ${s.metaApiReliability === 'high' ? 'HIGH (costs more and needs money on the MetaApi account)' : 'regular'}`);
   const region = s.metaApiRegion || 'new-york';
   try {
     const r = await fetchImpl(base + '/users/current/regions', { headers: { 'auth-token': token, Accept: 'application/json' }, signal: AbortSignal.timeout(15000) }); const body = await r.json().catch(() => null);
