@@ -71,7 +71,7 @@ const post = async (path, body, token) => { const r = await fetch(API + path, { 
   await page.waitForTimeout(900); await page.screenshot({ path: 'e2e-shots/nav/390-home-overview.png' });
   await page.click('.hero-card >> text=Open the bot'); await page.waitForSelector('text=Start the bot'); if ((await page.locator('.tabs .tab.now .tab-l').innerText()).trim() !== 'Bot') problems.push('Open the bot should select the Bot tab');
   await page.waitForTimeout(900); await page.screenshot({ path: 'e2e-shots/nav/390-bot.png' });
-  // the trade history: day groups, totals, filters, a trade's details, paging, the spreadsheet, the results
+  // the trade history: day groups, totals, filters, a trade's details, paging, the PDF, the results
   await fetch('http://localhost:4012', { method: 'POST', body: JSON.stringify({ seedTrades: 45 }) });
   await tapTab(page, 'History'); await page.waitForSelector('.h-row'); await page.waitForTimeout(500); await page.screenshot({ path: 'e2e-shots/nav/390-history.png' });
   const tot = async () => (await page.locator('.h-sum dd').first().innerText()).trim();
@@ -80,7 +80,9 @@ const post = async (path, body, token) => { const r = await fetch(API + path, { 
   await page.click('.h-row >> nth=0'); await page.waitForSelector('.h-sheet[open]'); if (!/Stop-loss/.test(await page.locator('.h-sheet').innerText())) problems.push('the trade sheet should show the stop-loss'); await page.keyboard.press('Escape'); await page.waitForSelector('.h-sheet', { state: 'detached' });
   await page.click('.h-chip:text-is("XAUUSD")'); await page.waitForFunction(() => document.querySelector('.h-sum dd')?.textContent === '12' && [...document.querySelectorAll('.h-t b')].every((e) => e.textContent === 'XAUUSD'), null, { timeout: 5000 }).catch(() => problems.push('the pair filter should show only the 12 gold trades'));
   await page.click('.h-chip:text-is("BTCUSD")'); await page.waitForSelector('text=No trades match'); await page.click('text=Show all trades'); await page.waitForSelector('.h-row');
-  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('text=Download as a spreadsheet')]); const csv = fs.readFileSync(await dl.path(), 'utf8'); if (csv.split('\r\n').length !== 46) problems.push('the spreadsheet should have a heading and 45 trades');
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('text=Download as PDF')]); const file = fs.readFileSync(await dl.path(), 'latin1'); fs.writeFileSync('e2e-shots/nav/trade-history.pdf', file, 'latin1');
+  { const words = [...file.matchAll(/<([0-9a-f]+)> Tj/g)].map((m) => Buffer.from(m[1], 'hex').toString('latin1')); const rows = words.filter((x) => x === 'Buy' || x === 'Sell').length; const at = Number(/startxref\n(\d+)/.exec(file)[1]);
+    if (!/\.pdf$/.test(dl.suggestedFilename()) || !file.startsWith('%PDF-') || file.slice(at, at + 4) !== 'xref' || rows !== 45 || !words.includes('+182.55')) problems.push(`the PDF should hold all 45 trades and the net profit (${rows} rows)`); }
   await noSideways(page, '390 history'); await page.click('.h-tabs button:has-text("Results")'); await page.waitForSelector('text=Profit over time'); await noSideways(page, '390 results');
   // charts: all pairs, a real candle chart, timeframes, and tapping a pair
   await tapTab(page, 'Charts'); await page.waitForSelector('.ck-plot[data-state=ready]', { timeout: 10000 }).catch(() => problems.push('the candle chart never loaded'));

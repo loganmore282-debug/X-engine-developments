@@ -16,7 +16,8 @@ export const ago = (iso: string | number | null | undefined) => {
   if (iso == null) return ''; const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
   return s < 60 ? 'just now' : s < 3600 ? `${Math.floor(s / 60)} min ago` : s < 86400 ? `${Math.floor(s / 3600)} h ago` : new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 };
-export const reasonOf = (r: string | null | undefined) => (r === 'stop_loss' ? 'Stop-loss' : r === 'take_profit' ? 'Take-profit' : r === 'engine' ? 'Bot exit' : r === 'manual' ? 'Closed by hand' : '');
+// A stop that was moved into profit and then hit is not a loss, so it gets its own words.
+export const reasonOf = (r: string | null | undefined, profit?: number | null) => (r === 'stop_loss' ? ((profit || 0) > 0 ? 'Profit locked' : 'Stop-loss') : r === 'take_profit' ? 'Take-profit' : r === 'engine' ? 'Bot exit' : r === 'manual' ? 'Closed by hand' : '');
 export function agoT(t: typeof tr, iso: string | null | undefined): string {
   if (!iso) return ''; const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
   return s < 60 ? t('just now') : s < 3600 ? t('{n} min ago', { n: Math.floor(s / 60) }) : s < 86400 ? t('{n} h ago', { n: Math.floor(s / 3600) }) : new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });

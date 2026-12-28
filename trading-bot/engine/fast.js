@@ -34,11 +34,13 @@ const PROFILES = {
   scalper: {
     frames: ['M15', 'M5', 'M1'], from: 'M1', everyMs: 5000, live: true, maxRisk: 0.2, cooldownMs: MIN, maxPerDay: 200, signals: 1,
     over: {
-      // One-minute candles are hardly larger than the costs. So the stop spans several of them, and minCostMultiple widens stop and target further when needed.
-      stops: { slAtr: 3, maxSlAtr: 12, rewardRisk: 1.2, minRewardRisk: 1, minCostMultiple: 8 }, spread: { maxAtrFraction: 1, hardAtrFraction: 1.5 },
+      // In and out within a minute (owner's request). In that time price moves about half an M1 ATR, so only pairs whose spread and commission are
+      // much smaller than that can be scalped at all (maxCostAtr); on the others every trade would lose its costs. The target is near enough to be
+      // reached in that time; the stop is further away and is there for a sudden jump, the clock ends most trades.
+      stops: { slAtr: 2, maxSlAtr: 8, rewardRisk: 0.4, minRewardRisk: 0.4, minCostMultiple: 4, maxCostAtr: 0.35 }, spread: { maxAtrFraction: 0.35, hardAtrFraction: 0.5 },
       regime: { spikeAtrRatio: 3, spikeCandleAtr: 5 }, zones: { minTouches: 3, minDistanceAtr: 0.3 }, data: { maxStaleCandles: 5 },
       risk: { maxOpenTrades: 8, maxCorrelated: 2, maxOpenRiskPercent: 3 },
-      manage: { breakEvenR: 0.6, trailStartR: 0.8, trailAtr: 2.5, trailMode: 'atr', timeStopCandles: 20, timeStopMinR: 0.2, maxCandles: 45, lockFromR: 0.6, lockFraction: 0.5, turnExitR: 0.4 },
+      manage: { breakEvenR: 0.6, trailStartR: 1, trailAtr: 2.5, trailMode: 'atr', timeStopCandles: 0, maxSeconds: 45, maxCandles: 0, lockFraction: 0, turnExitR: 0 },
     },
   },
 };

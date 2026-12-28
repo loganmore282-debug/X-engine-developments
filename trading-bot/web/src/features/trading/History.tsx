@@ -1,5 +1,5 @@
 // The trade history: closed trades grouped by the day they closed, filtered by period, pair and direction, with the totals of the whole selection,
-// a detail sheet for each trade, and a CSV download. Works without an active plan too: your past trades stay yours.
+// a detail sheet for each trade, and a PDF statement. Works without an active plan too: your past trades stay yours.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../../core/api';
 import { n2, priceOf, reasonOf, signed, tone } from '../../core/fmt';
@@ -15,6 +15,8 @@ import { EmptyBlock, ErrorBlock } from '../../components/ui';
 import type { Symbol } from '../../core/types';
 import { TradeSheet } from './TradeSheet';
 import type { TradeRow } from './Trading';
+import type { PdfInfo } from './tradePdf';
+import { useDash } from '../dashboard/context';
 
 type Period = 'today' | '7d' | '30d' | 'all';
 type Side = '' | 'buy' | 'sell';
@@ -53,20 +55,18 @@ function useHistory(f: Filter) {
   return { rows, next, sum, failed, more, q, reload: () => load(true), loadMore };
 }
 
-// Spreadsheet file of everything the filter matches. A cell that starts like a formula is quoted so a spreadsheet never runs it.
-const cell = (v: unknown) => { const s = v == null ? '' : String(v); const safe = typeof v !== 'number' && /^[=+\-@]/.test(s) ? `'${s}` : s; return /[",\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe; };
-async function downloadCsv(q: string) {
-  const all: TradeRow[] = []; let cur: string | null = null;
-  for (let i = 0; i < 50; i += 1) { const r: Page = await api<Page>(`/broker/trades?${q}&limit=100${cur ? `&cursor=${encodeURIComponent(cur)}` : ''}`); all.push(...r.trades); cur = r.nextCursor; if (!cur) break; }
-  const head = ['Opened', 'Closed', 'Pair', 'Direction', 'Lots', 'Entry', 'Close price', 'Stop-loss', 'Take-profit', 'Profit', 'Closed by'];
-  const lines = [head.join(','), ...all.map((r) => [r.openedAt, r.closedAt, r.symbol, r.side, r.lots, r.entry, r.closePrice, r.sl, r.tp, r.profit, reasonOf(r.closeReason)].map(cell).join(','))];
-  const url = URL.createObjectURL(new Blob([lines.join('\r\n')], { type: 'text/csv' }));
-  const a = document.createElement('a'); a.href = url; a.download = `trade-history-${new Date().toISOString().slice(0, 10)}.csv`; document.body.appendChild(a); a.click(); a.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+// A PDF of everything the filter matches (the newest 5,000 trades at most). The page that draws it is only loaded when someone asks for one.
+async function downloadPdf(q: string, about: Omit<PdfInfo, 'rows' | 'summary' | 'cut'>) {
+  const rows: TradeRow[] = []; let cur: string | null = null; let summary: Summary | undefined;
+  for (let i = 0; i < 50; i += 1) { const r: Page = await api<Page>(`/broker/trades?${q}&limit=100${i ? '' : '&summary=1'}${cur ? `&cursor=${encodeURIComponent(cur)}` : ''}`); rows.push(...r.trades); if (r.summary) summary = r.summary; cur = r.nextCursor; if (!cur) break; }
+  if (!summary) throw new Error('The totals did not load. Please try again.');
+  const { tradePdf } = await import('./tradePdf'); const url = URL.createObjectURL(tradePdf({ ...about, rows, summary, cut: !!cur }));
+  const a = document.createElement('a'); a.href = url; a.download = `trade-history-${new Date().toLocaleDateString('sv-SE')}.pdf`; document.body.appendChild(a); a.click(); a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 
 export function TradeHistory({ symbols, currency }: { symbols: Symbol[]; currency: string }) {
-  const t = useT();
+  const t = useT(); const { cfg, user, broker } = useDash();
   const [f, setF] = useState<Filter>(() => remember<Filter>('history.filter', { period: '30d', symbol: '', side: '' }));
   const set = (p: Partial<Filter>) => { const n = { ...f, ...p }; setF(n); memorize('history.filter', n); };
   const h = useHistory(f); const [open, setOpen] = useState<TradeRow | null>(null); const [saving, setSaving] = useState(false);
@@ -78,7 +78,12 @@ export function TradeHistory({ symbols, currency }: { symbols: Symbol[]; currenc
   const filtered = f.period !== 'all' || !!f.symbol || !!f.side; const s = h.sum; const fresh = !!s && s.ever === 0;   // never traded: the filters would only be in the way
   // also pairs that were traded and are switched off now
   const chips = [...new Set([...symbols.map((x) => x.name), ...(h.rows || []).map((r) => r.symbol), ...(f.symbol ? [f.symbol] : [])])].map((name) => ({ name }));
-  const csv = async () => { if (saving) return; setSaving(true); try { await downloadCsv(h.q); } catch (e) { showToast({ text: (e as Error).message, tone: 'warn' }); } finally { setSaving(false); } };
+  const pdf = async () => {
+    if (saving) return; setSaving(true); const a = broker.data?.account;
+    const filter = [PERIODS.find((p) => p.k === f.period)?.l.replace(/^All$/, 'All dates').replace(/^(\d)/, 'Last $1'), f.symbol, f.side && `${f.side === 'buy' ? 'Buy' : 'Sell'} only`].filter(Boolean).join(', ');
+    try { await downloadPdf(h.q, { brand: cfg.brandName, holder: user.name, account: a?.login ? `${a.login}${a.accountType === 'demo' ? ' (Demo)' : a.accountType === 'real' ? ' (Real)' : ''}` : '', filter, currency }); }
+    catch (e) { showToast({ text: (e as Error).message, tone: 'warn' }); } finally { setSaving(false); }
+  };
   return (
     <div className="h-page">
       {!fresh && <div className="h-filters">
@@ -120,7 +125,7 @@ export function TradeHistory({ symbols, currency }: { symbols: Symbol[]; currenc
                     <li key={r.id}>
                       <button type="button" className="h-row" onClick={() => setOpen(r)} aria-label={t('{pair} {side}, result {profit}. Open details', { pair: r.symbol, side: r.side === 'buy' ? t('Buy') : t('Sell'), profit: r.profit == null ? t('not known yet') : signed(r.profit) })}>
                         <span className="h-l"><span className="h-t"><b>{r.symbol}</b><em className={r.side}>{r.side === 'buy' ? t('Buy') : t('Sell')} {r.lots}</em></span><small>{priceOf(r.symbol, r.entry)} → {priceOf(r.symbol, r.closePrice)}</small></span>
-                        <span className="h-r"><b className={tone(r.profit)}>{r.profit != null ? signed(r.profit) : r.resultPending ? t('Checking') : t('Unknown')}</b><small>{r.closedAt ? new Date(r.closedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : ''}{reasonOf(r.closeReason) ? ` · ${t(reasonOf(r.closeReason))}` : ''}</small></span>
+                        <span className="h-r"><b className={tone(r.profit)}>{r.profit != null ? signed(r.profit) : r.resultPending ? t('Checking') : t('Unknown')}</b><small>{r.closedAt ? new Date(r.closedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : ''}{reasonOf(r.closeReason) ? ` · ${t(reasonOf(r.closeReason, r.profit))}` : ''}</small></span>
                       </button>
                     </li>
                   ))}
@@ -129,7 +134,7 @@ export function TradeHistory({ symbols, currency }: { symbols: Symbol[]; currenc
             ))}
             <div className="h-foot">
               {h.next && <Btn type="button" className="wide" onClick={h.loadMore} busy={h.more}>{t('Load more')}</Btn>}
-              <Btn type="button" base="x-textbtn" onClick={csv} busy={saving}><Icon name="receipt" size={18} />{t('Download as a spreadsheet')}</Btn>
+              <Btn type="button" base="x-textbtn" onClick={pdf} busy={saving}><Icon name="receipt" size={18} />{t('Download as PDF')}</Btn>
             </div>
           </>
         )}

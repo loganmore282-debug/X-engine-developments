@@ -212,7 +212,7 @@ function createRunner({ getDb, connector, engine, calendar, link, getSettings, p
           } else if (act.type === 'close') {
             await connector.closePosition(a.connectorAccountId, p.id);
             await col('botTrades').updateOne({ _id: tr._id }, { $set: { status: 'closed', closedAt: t, closeNote: act.reason || act.code, closeReason: 'engine', closePrice: null, profit: null } }); tr.status = 'closed';
-            await activity(uid, 'trade', 'closed_by_bot', tr.symbol, `${tr.symbol}: trade closed (${act.reason || act.code}).`, { dedupeMs: 0 });
+            if (!(prof && prof.over.manage.maxSeconds)) await activity(uid, 'trade', 'closed_by_bot', tr.symbol, `${tr.symbol}: trade closed (${act.reason || act.code}).`, { dedupeMs: 0 });
             try { publish('user:' + uid, 'trade', publicTrade({ ...tr, status: 'closed', closedAt: t })); } catch (_) { /* ignore */ }
             break;
           } else if (act.type === 'partial') {

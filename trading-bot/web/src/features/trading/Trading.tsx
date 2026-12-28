@@ -205,7 +205,7 @@ export function TradeList({ limit = 20, compact, status = 'closed', filterBar }:
               <div className="x-row-meta">
                 <span>{priceOf(t.symbol, t.entry)}{t.status === 'closed' ? ` → ${priceOf(t.symbol, t.closePrice)}` : ''}</span>
                 {!compact && <span>{t.status === 'closed' ? `${dt(t.openedAt)} – ${dt(t.closedAt)}` : `Opened ${dt(t.openedAt)}`}</span>}
-                {t.status === 'closed' && reasonOf(t.closeReason) && <span>{reasonOf(t.closeReason)}</span>}
+                {t.status === 'closed' && reasonOf(t.closeReason) && <span>{reasonOf(t.closeReason, t.profit)}</span>}
               </div>
               <div className={cx('x-row-pl', tone(t.profit))}>{t.status !== 'closed' ? <span className="x-pill">{t.status === 'pending' ? 'Sending' : 'Open'}</span> : t.profit != null ? signed(t.profit) : <span className="x-pill" title="We are still reading the result from your broker">Pending</span>}</div>
             </li>

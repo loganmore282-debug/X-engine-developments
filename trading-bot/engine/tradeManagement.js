@@ -29,6 +29,8 @@ function manageOpenTrade({ position, candles, timeframe = 'M15', atr, config, no
   const cfg = fastConfig(rc.config, p.mode); const m = cfg.manage;
   const first = isNum(p.initialSl) ? p.initialSl : p.sl; const R = s * (p.entry - first);
   if (!(R > 0)) return alert('unknown_risk', 'the opening stop is not known, so profit cannot be measured in R');
+  // Before anything that needs candles: a trade that is only meant to last seconds must not stay open because a candle is missing.
+  if (m.maxSeconds > 0 && now - p.openedAt >= m.maxSeconds * 1000) return [{ type: 'close', code: 'max_time', reason: `closed after ${Math.round((now - p.openedAt) / 1000)} seconds` }];
   if (!['M15', 'M5', 'M1'].includes(timeframe)) return alert('bad_timeframe', 'management works on M15, M5 or M1 candles');
   const got = closedCandles(candles, timeframe, now, cfg.data.maxCandles); if (!got.ok) return alert(got.code, got.detail);
   const all = got.candles; if (!all.length) return [];

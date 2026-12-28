@@ -43,6 +43,7 @@ function buildStops({ side, close, spread, atr, extreme, zones, cfg, spec }) {
   }
   // Costs are the same for a small and a large move, so a small one is not worth them: widen stop and target together.
   const costs = spread + (isNum(spec.commissionPerLot) && spec.commissionPerLot > 0 ? spec.commissionPerLot * spec.tickSize / spec.tickValue : 0); const least = st.minCostMultiple * costs / st.rewardRisk;
+  if (st.maxCostAtr > 0 && costs > st.maxCostAtr * atr) return { ok: false, code: 'costs_too_high', detail: `spread and commission are ${(costs / atr).toFixed(2)} ATR, at most ${st.maxCostAtr} makes sense here`, entry, sl: null, tp: null, rr: null, notes };
   if (Math.abs(entry - sl) < least) {
     if (least > st.maxSlAtr * atr) return { ok: false, code: 'costs_too_high', detail: `spread and commission are ${(costs / atr).toFixed(2)} ATR, too much for a move this small`, entry, sl: null, tp: null, rr: null, notes };
     sl = entry - s * least; notes.push('stop and target widened to be worth the costs');
