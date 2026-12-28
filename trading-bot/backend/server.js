@@ -373,6 +373,11 @@ app.post('/admin/connector/test', ah(async (req, res) => {
 app.post('/admin/activity', ah(async (req, res) => res.json({ status: 'success', ...(await audit.list(req.body || {})) })));
 
 // Anything that slipped through: a clean JSON answer, never a stack trace or an HTML page.
+// Feature modules: each file adds its own routes (user routes need requireAuth; /admin routes are already behind the admin check above). See API-NEW.md.
+const notifier = require('./notifications').create({ getDb, live });
+const featureCtx = { app, ah, fail, toId, requireAuth, getDb, live, audit, settingsLib, link, runner, calendar, vault, authLib, billing, rateLimit, subscribed, currentConnector, connectorProxy, notifier, cleanName, publicUser };
+require('./routes-trading').mount(featureCtx);
+require('./routes-support').mount(featureCtx);
 app.use((req, res) => fail(res, 404, 'Not found'));
 app.use((err, req, res, next) => { // eslint-disable-line no-unused-vars
   if (res.headersSent) return res.destroy();
