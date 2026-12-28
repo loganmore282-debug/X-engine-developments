@@ -79,7 +79,8 @@ def start_file(password=None):
     p = os.path.join(BASE, 'start.ini')
     rows = ['[Common]', 'Login=%s' % me['login'], 'Server=%s' % me['server'], 'KeepPrivate=1', 'NewsEnable=0', 'CertInstall=0']
     if password: rows.append('Password=%s' % password)
-    rows += ['[Charts]', 'MaxBars=5000', '[Experts]', 'AllowLiveTrading=1', 'AllowDllImport=0', 'Enabled=1', 'Account=0', 'Profile=0', '']
+    # MaxBars: MT5 hands out no candle older than this many. 20000 = 200 days of M15, which strategy-test.js needs.
+    rows += ['[Charts]', 'MaxBars=20000', '[Experts]', 'AllowLiveTrading=1', 'AllowDllImport=0', 'Enabled=1', 'Account=0', 'Profile=0', '']
     with open(p, 'w', encoding='utf-16') as f: f.write('\r\n'.join(rows))
     return p
 

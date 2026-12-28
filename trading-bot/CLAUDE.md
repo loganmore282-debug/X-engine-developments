@@ -198,3 +198,4 @@ Full contract for the web and admin UIs: `backend/API-TRADING.md` (every route, 
 - `engineConfigFor`: coins trade round the clock, and one trade per currency, coins, metals, indices, oil/gas and direction.
 - `components/PairIcon.tsx`: two rounds for every pair (what is traded in front, the money it is priced in behind); indices have one flag. Coin pictures: `cryptocurrency-icons` (CC0), copied to `/coins/` by vite.config.ts; add new coins in `core/coins.ts`.
 - Tests: `backend/test-pairs.js`, `web/e2e/pairs-smoke.cjs`. The mock broker offers many pairs after POST http://localhost:4012 {"allPairs":true}. NOT seen yet: the owner's real broker list.
+- `MaxBars` in the terminal's start file (worker.py) is the oldest candle MT5 hands out. It was 5000, so the first 180-day test read only BTC and ETH (49 days) and is worthless; now 20000. After an update the terminals restart and the link comes back by itself.

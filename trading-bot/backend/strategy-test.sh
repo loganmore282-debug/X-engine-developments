@@ -13,6 +13,7 @@ main() {
     NODE_PATH="$here/node_modules:/opt/trading-bot/backend/node_modules" timeout 14400 nice -n 15 node "$here/strategy-test.js" "$days" >"$log" 2>&1 9>&- || echo "RESULT: stopped before the end. Start it again with: new" >>"$log"
     echo "FINISHED" >>"$log"; exit 0
   fi
+  if ! grep -q 'MaxBars=20000' /opt/pip-mt5/app/worker.py 2>/dev/null; then echo "The update is still being installed. Try again in 5 minutes."; return; fi
   if ( flock -n 8 ) 8>"$lock"; then
     if [ -z "$new" ] && grep -q '^FINISHED' "$log" 2>/dev/null; then cat "$log"; echo "This is the last result. For a new test add the word: new"; return; fi
     : >"$log"; chmod 600 "$log"; setsid nohup bash "$here/strategy-test.sh" run "$days" >/dev/null 2>&1 </dev/null &

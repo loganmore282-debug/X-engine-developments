@@ -7,11 +7,16 @@ const PAGE = 1000; const ENOUGH = 30;
 const median = (a) => { const b = [...a].sort((x, y) => x - y); return b.length ? b[Math.floor(b.length / 2)] : 0; };
 
 // The newest `want` closed candles, oldest first, read a page at a time.
-async function history(connector, id, sym, tf, want) {
+// MT5 may still be downloading older prices: then it answers with an error or with nothing, so it is asked again before that counts as the end.
+async function history(connector, id, sym, tf, want, pauseMs = 4000) {
   let all = []; let before;
   while (all.length < want) {
-    const page = (await connector.getCandles(id, sym, tf, { limit: PAGE, before })).filter((c) => !c.forming && (!all.length || c.time < all[0].time));
-    if (!page.length) break; all = [...page, ...all]; before = page[0].time - 1;
+    let page = []; let error = null;
+    for (let i = 0; i < 4 && !page.length; i++) {
+      if (i) await new Promise((r) => setTimeout(r, pauseMs)); error = null;
+      try { page = (await connector.getCandles(id, sym, tf, { limit: PAGE, before })).filter((c) => !c.forming && (!all.length || c.time < all[0].time)); } catch (e) { error = e; }
+    }
+    if (!page.length) { if (error && !all.length) throw error; break; } all = [...page, ...all]; before = page[0].time - 1;
   }
   return all.slice(-want);
 }
@@ -25,22 +30,22 @@ const half = (trades, middle) => { const sum = (l) => l.reduce((x, t) => x + t.r
 const head = (name) => `${pad(name, 17)}${num('trades', 7)}${num('result', 7)}${num('older', 7)}${num('newer', 7)}`;
 const line = (name, trades, middle) => { const s = stats(trades); const [o, n] = half(trades, middle); return s.trades ? `${pad(name, 17)}${num(s.trades, 7)}${num(r1(s.totalR), 7)}${num(r1(o), 7)}${num(r1(n), 7)} ${verdict(s, o, n)}` : `${pad(name, 17)}${num(0, 7)}`; };
 
-async function strategyTest({ connector, account, settings, pairs, modes, days = 180, out = console.log, now = Date.now() }) {
+async function strategyTest({ connector, account, settings, pairs, modes, days = 180, out = console.log, now = Date.now(), pauseMs }) {
   const id = account.connectorAccountId; const info = await connector.getAccountInfo(id); const all = {}; const bars = Math.round(days * 96); let from = Infinity;
-  const own = (account.botSettings || {}).mode || settings.engineMode || 'auto'; const list = modes || [own]; for (const m of list) all[m] = []; let k = 0;
+  const own = (account.botSettings || {}).mode || settings.engineMode || 'auto'; const list = modes || [own]; for (const m of list) all[m] = []; let k = 0; let read = 0;
   for (const sym of pairs) {
     k += 1; const m = (account.mapping || {})[sym]; if (!m || m.status !== 'mapped') { out(`${sym}: your broker does not have it, skipped`); continue; }
     try {
       const price = await connector.getPrice(id, m.broker); const s = await connector.getSymbolSpec(id, m.broker);
       const sp = engineSpec({ s, price, info, brokerSym: m.broker }); if (sp.problem) { out(`${sym}: skipped, ${sp.problem}`); continue; }
-      const [m15, h1, h4] = [await history(connector, id, m.broker, 'M15', bars + 300), await history(connector, id, m.broker, 'H1', Math.ceil(bars / 4) + 1000), await history(connector, id, m.broker, 'H4', Math.ceil(bars / 16) + 1000)];
+      const [m15, h1, h4] = [await history(connector, id, m.broker, 'M15', bars + 300, pauseMs), await history(connector, id, m.broker, 'H1', Math.ceil(bars / 4) + 1000, pauseMs), await history(connector, id, m.broker, 'H4', Math.ceil(bars / 16) + 1000, pauseMs)];
       if (m15.length < 1000) { out(`${sym}: skipped, only ${m15.length} candles of history`); continue; }
       const live = price.ask - price.bid; const data = { M15: m15.map((c) => ({ ...c, spread: c.spread > 0 ? c.spread * sp.point : live })), H1: h1, H4: h4 };
       // Accounts with almost no spread pay a commission instead, which MT5 does not tell. Every trade is charged at least a tenth of a normal candle.
       const a = median(atr(m15, 14).filter((v) => v !== null)); const spread = median(data.M15.map((c) => c.spread)); const slippage = 0.1 * spread + Math.max(0, 0.1 * a - spread) / 2;
       const start = m15[Math.min(300, m15.length - 1)].time; from = Math.min(from, start);
       for (const mode of list) all[mode].push(...runBacktest({ symbol: sym, spec: sp.spec, data, config: engineConfigFor(settings.engineConfig, [sym]), mode, costs: { slippage }, account: { balance: 10000, leverage: info.leverage || 100 }, risk: { riskPercent: 0.5 }, from: start }).trades);
-      out(`${k} of ${pairs.length}  ${pad(sym, 8)} done, ${Math.round((now - start) / 86400000)} days`); await new Promise((x) => setImmediate(x));
+      read += 1; out(`${k} of ${pairs.length}  ${pad(sym, 8)} done, ${Math.round((now - start) / 86400000)} days`); await new Promise((x) => setImmediate(x));
     } catch (e) { out(`${sym}: skipped, ${String((e && e.message) || e).replace(/\d{6,}/g, '***').slice(0, 120)}`); }
   }
   if (!Number.isFinite(from)) { out('RESULT: no price history could be read.'); return []; }
@@ -53,6 +58,7 @@ async function strategyTest({ connector, account, settings, pairs, modes, days =
   }
   const mine = all[list.includes(own) ? own : list[0]]; out(''); out(head('PAIRS')); for (const p of new Set(mine.map((t) => t.symbol))) out(line(p, mine.filter((t) => t.symbol === p), middle));
   out(''); out('+1.0 = won what one trade risks.'); out('older, newer = first and second half of the time.'); out('News pauses are not included.'); out('The past does not promise the future.');
+  if (read < pairs.length) out(`Only ${read} of ${pairs.length} pairs could be read.`);
   if (lost.length) out(`RESULT: lost clearly in your mode: ${lost.join(', ')}`); else out('RESULT: no strategy lost clearly in your mode.');
   return all;
 }
@@ -63,8 +69,10 @@ if (require.main === module) (async () => {
   if (!process.env.MT5_SOCKET) { console.log('RESULT: MT5 is not set up on this server.'); process.exit(0); }
   const client = new MongoClient(process.env.MONGODB_URI, { serverSelectionTimeoutMS: 8000 }); await client.connect(); const db = client.db();
   const settings = { ...DEFAULTS, ...((await db.collection('settings').findOne({ _id: 'app' })) || {}) };
-  const rows = await db.collection('brokerAccounts').find({ status: 'connected' }).sort({ updatedAt: -1 }).toArray(); const account = rows.find((a) => /^own-/.test(String(a.connectorAccountId || '')) && a.info && a.info.accountType === 'demo') || rows.find((a) => /^own-/.test(String(a.connectorAccountId || '')));
+  const find = async () => { const rows = await db.collection('brokerAccounts').find({ status: 'connected', connectorAccountId: /^own-/ }).sort({ updatedAt: -1 }).toArray(); return rows.find((a) => a.info && a.info.accountType === 'demo') || rows[0]; };
+  let account = await find(); if (!account) console.log('Waiting for the MT5 account to connect...');
+  for (let i = 0; i < 40 && !account; i++) { await new Promise((r) => setTimeout(r, 10000)); account = await find(); }   // it reconnects by itself after an update
   if (!account) console.log('RESULT: no connected MT5 account. Connect one in the app first.');
-  else { console.log('Testing on real past prices. No trade is opened.'); await strategyTest({ connector: createOwnConnector({ socketPath: process.env.MT5_SOCKET }), account, settings, pairs: pairsOn(account), modes: ['auto', 'conservative', 'aggressive'], days: Math.min(365, Math.max(20, Number(process.argv[2]) || 180)) }); }
+  else { console.log('Testing on real past prices. No trade is opened.'); await strategyTest({ connector: createOwnConnector({ socketPath: process.env.MT5_SOCKET }), account, settings, pairs: pairsOn(account), modes: ['auto', 'conservative', 'aggressive'], days: Math.min(200, Math.max(20, Number(process.argv[2]) || 180)) }); }
   await client.close(); process.exit(0);
 })().catch((e) => { console.log('RESULT: the test could not run: ' + String(e && e.message).replace(/mongodb(\+srv)?:\/\/\S+/g, '<database>').slice(0, 200)); process.exit(1); });
