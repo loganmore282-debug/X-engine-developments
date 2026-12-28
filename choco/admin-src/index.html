@@ -593,6 +593,7 @@ window.createChocoIdleSession = function(key, onExpire, onActivity){
         <button class="tab" data-tab="appsetup" id="appsetupTab"><svg class="ic" aria-hidden="true"><use href="#i-smartphone"/></svg>App setup</button>
         <button class="tab" data-tab="messages" id="messagesTab"><svg class="ic" aria-hidden="true"><use href="#i-bell"/></svg>Notifications</button>
         <button class="tab hidden" data-tab="paynumbers" id="payNumbersTab"><svg class="ic" aria-hidden="true"><use href="#i-coins"/></svg>Wave payments</button>
+        <button class="tab hidden" data-tab="ugpay" id="ugPayTab"><svg class="ic" aria-hidden="true"><use href="#i-coins"/></svg>Uganda Pay</button>
         <button class="tab hidden" data-tab="admins" id="adminsTab"><svg class="ic" aria-hidden="true"><use href="#i-shield-check"/></svg>Admins</button>
         <button class="tab hidden" data-tab="auditlog" id="auditLogTab"><svg class="ic" aria-hidden="true"><use href="#i-history"/></svg>Activity Log</button>
       </div>
@@ -1045,8 +1046,9 @@ function openShell(){ $('loginView').classList.add('hidden'); $('shell').classLi
   const isOwner = SESSION_ROLE === 'owner';
   ['adminsTab', 'auditLogTab', 'productsTab', 'settingsTab', 'bannersTab', 'promocodesTab', 'payNumbersTab', 'rewardsTab', 'appsetupTab']
     .forEach(id => $(id).classList.toggle('hidden', !isOwner));
-  if (!isOwner && ['products', 'settings', 'banners', 'promocodes', 'paynumbers', 'rewards', 'appsetup'].includes(lastTab)) lastTab = 'dashboard';
+  if (!isOwner && ['products', 'settings', 'banners', 'promocodes', 'paynumbers', 'ugpay', 'rewards', 'appsetup'].includes(lastTab)) lastTab = 'dashboard';
   if (ADMIN_REGION !== 'ci' && lastTab === 'paynumbers') lastTab = 'dashboard';
+  if (ADMIN_REGION !== 'ug' && lastTab === 'ugpay') lastTab = 'dashboard';
   paintRegionSwitch();
   // The country list is needed before anything renders: every money figure
   // in this panel is labelled from it (see ugx()/curOf()), and the region
@@ -1238,7 +1240,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('mess
 });
 
 // ── TABS ──
-const VALID_TABS = new Set(['dashboard','analytics','users','deposits','withdrawals','products','promocodes','transactions','referrals','settings','banners','rewards','appsetup','messages','paynumbers','admins','auditlog']);
+const VALID_TABS = new Set(['dashboard','analytics','users','deposits','withdrawals','products','promocodes','transactions','referrals','settings','banners','rewards','appsetup','messages','paynumbers','ugpay','admins','auditlog']);
 let _tab='dashboard', _tabSequence=0;
 function staleTab(name){ return _tab !== name; }
 document.querySelectorAll('.tab').forEach(t=>t.addEventListener('click',()=>{ if (t.dataset.tab==='users') _userFilter='all'; if (_tab !== t.dataset.tab) switchTab(t.dataset.tab); }));
@@ -1256,7 +1258,7 @@ function switchTab(name){
   const spinnerTimer = setTimeout(() => { if (sequence === _tabSequence) c.innerHTML=spinnerHtml(); }, 120);
   const fn = ({ dashboard:renderDashboard, analytics:renderAnalytics, users:renderUsers, deposits:renderDeposits, withdrawals:renderWithdrawals,
      products:renderProducts, promocodes:renderPromoCodes, transactions:renderTransactions,
-     referrals:renderReferrals, settings:renderSettings, banners:renderBanners, rewards:renderRewards, appsetup:renderAppSetup, messages:renderMessages, paynumbers:renderPayNumbers, admins:renderAdmins, auditlog:renderAuditLog }[name]);
+     referrals:renderReferrals, settings:renderSettings, banners:renderBanners, rewards:renderRewards, appsetup:renderAppSetup, messages:renderMessages, paynumbers:renderPayNumbers, ugpay:renderUgPay, admins:renderAdmins, auditlog:renderAuditLog }[name]);
   // The switch lives in the topbar, OUTSIDE #content, so a tab render can
   // never take it with it -- which is why this no longer waits for the tab
   // to paint. Only the note under the tabs depends on which tab is open, and
@@ -1280,6 +1282,8 @@ function paintRegionSwitch(){
   // Wave payments exist in Côte d'Ivoire only.
   const waveTab = document.querySelector('.tab[data-tab="paynumbers"]');
   if (waveTab) waveTab.classList.toggle('hidden', SESSION_ROLE !== 'owner' || ADMIN_REGION !== 'ci');
+  const ugTab = document.querySelector('.tab[data-tab="ugpay"]');   // Uganda Pay exists in Uganda only
+  if (ugTab) ugTab.classList.toggle('hidden', SESSION_ROLE !== 'owner' || ADMIN_REGION !== 'ug');
   if (!sel._wired) {
     sel._wired = true;
     sel.addEventListener('change', () => setAdminRegion(sel.value));
@@ -1290,6 +1294,7 @@ function setAdminRegion(key){
   try { localStorage.setItem('choco_admin_region', ADMIN_REGION); } catch (_) {}
   paintRegionSwitch();
   if (ADMIN_REGION !== 'ci' && _tab === 'paynumbers') _tab = 'dashboard';
+  if (ADMIN_REGION !== 'ug' && _tab === 'ugpay') _tab = 'dashboard';
   try { switchTab(_tab); refreshBadges(); } catch (_) {}
 }
 async function refreshBadges(){
@@ -2182,6 +2187,7 @@ function depCardHtml(d){
   }
   const method = isUsdt
     ? `USDT (TRC20)${d.autoVerified?' <span class="pill-tag t-ok" style="font-size:9.5px;padding:2px 6px">Auto</span>':d.autoDeclined?' <span class="pill-tag t-bad" style="font-size:9.5px;padding:2px 6px">Auto-declined</span>':''}<br><a href="https://tronscan.org/#/transaction/${esc(d.txid||'')}" target="_blank" rel="noopener" style="font-size:11px">${esc((d.txid||'').slice(0,12))}…</a>${d.exactMicros?`<br><span style="font-size:11px" title="The transfer must be exactly this amount">${esc((Number(d.exactMicros)/1e6).toFixed(6))} USDT</span>`:''}`
+    : isManual && d.ugpay ? `Uganda Pay<br><span data-no-i18n>${esc(d.network||'')}</span><br><span class="muted" style="font-size:12px" data-no-i18n>Merchant ID ${esc(d.merchantCode||d.assignedNumber||'')} · ${esc(d.assignedName||'')} · from ${esc(d.senderPhone||'')}</span>`
     : isManual ? `<span data-no-i18n>${esc(d.network||'Wave')}</span><br><span class="muted" style="font-size:12px" data-no-i18n>${esc(d.assignedName||'')}${d.assignedName?' · ':''}${esc(d.assignedNumber||'')}</span>`
     : esc(d.method||'Recharge');
   const checks = [];
@@ -2191,6 +2197,7 @@ function depCardHtml(d){
       <div style="font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;opacity:.7;margin-bottom:6px">Payment message from the member${d.pastedAt?` · ${fdate(d.pastedAt)}`:''}</div>
       <pre translate="no" data-no-i18n style="margin:0 0 8px;white-space:pre-wrap;word-break:break-word;font-size:12.5px;line-height:1.5;max-height:190px;overflow:auto;background:var(--card,#fff);border:1px solid rgba(0,0,0,.12);border-radius:8px;padding:10px">${esc(d.pastedSms)}</pre>
       ${checks.length?`<div style="font-size:12px;line-height:1.7">${checks.join('<br>')}</div>`:''}</div>`
+    : d.ugpay ? (d.reviewReason ? `<div style="margin-top:10px;background:rgba(0,0,0,.03);border-radius:10px;padding:10px;font-size:12.5px;line-height:1.5" data-no-i18n>${esc(d.reviewReason)}</div>` : '')
     : (waiting ? '<div class="muted" style="margin-top:8px;font-size:12px">The member has not sent a payment message yet.</div>' : '');
   const why = d.status==='failed' && d.failureReason ? `<div class="muted" style="margin-top:6px;font-size:12px" data-no-i18n>${esc(d.failureReason)}</div>` : '';
   return `<div class="panel-card dep-card${d.userId?' clickable':''}" ${d.userId?`data-uid="${esc(d.userId)}"`:''} style="margin-bottom:10px">
@@ -3421,6 +3428,47 @@ function drawPayNumbers(){
     toast(d.status === 'success' ? 'Saved' : (d.message || 'Could not save'), d.status === 'success' ? 'ok' : 'err');
     if (d.status === 'success') renderPayNumbers(); else save.disabled = false;
   };
+}
+const UGP_KINDS = [
+  { kind:'mtn', name:'MTN Mobile Money', dial:'*165*3*{merchant}*{amount}*1#' },
+  { kind:'airtel', name:'Airtel Money', dial:'*185*9#' },
+];
+async function renderUgPay(){
+  const r = await api('/admin/ugpay/list', {});
+  if (staleTab('ugpay')) return;
+  if (!r || r.status !== 'success') { $('content').innerHTML = '<h2 class="sec">Uganda Pay</h2><p class="muted">Could not load Uganda Pay.</p>'; return; }
+  const owner = SESSION_ROLE === 'owner';
+  const row = k => (r.channels || []).find(c => c.kind === k.kind) || null;
+  $('content').innerHTML = `<h2 class="sec">Uganda Pay</h2>
+    <p class="muted" style="margin:0 0 12px">The Uganda Pay page in the member app. The member picks MTN or Airtel, is shown the Merchant ID below, pays on their own phone and taps &ldquo;I have paid&rdquo;. That tap only files the payment under <b>Recharges</b> (To approve): nothing is added to a wallet until you check your merchant phone and tap <b>Approve</b>. Until a network has a Merchant ID, members are not offered it.</p>
+    ${UGP_KINDS.map(k => { const c = row(k) || {}; return `<div class="panel-card ugp-row" data-kind="${k.kind}" style="margin-bottom:12px">
+      <div style="font-weight:700;margin-bottom:8px">${esc(k.name)}${c.id ? '' : ' <span class="muted" style="font-weight:400">(not set up)</span>'}</div>
+      <div class="row">
+        <div><label>Merchant ID (3 to 12 digits)</label><input class="ugpCode" inputmode="numeric" maxlength="12" autocomplete="off" value="${esc(c.merchantCode || '')}" placeholder="e.g. 52654001"></div>
+        <div><label>Account name it is registered to</label><input class="ugpName" maxlength="60" autocomplete="off" value="${esc(c.accountName || '')}" placeholder="e.g. JULIET NABIFO"></div>
+        <div><label>Uganda Pay for this network</label><select class="ugpOn"><option value="true"${c.active === false ? '' : ' selected'}>On</option><option value="false"${c.active === false ? ' selected' : ''}>Off</option></select></div>
+      </div>
+      <div class="row" style="margin-top:6px"><div><label>Dial code (leave empty to use ${esc(k.dial)})</label><input class="ugpDial" maxlength="60" autocomplete="off" value="${esc(c.ussd || '')}" placeholder="${esc(k.dial)}"></div></div>
+      <p class="muted" style="margin:6px 0 0;font-size:11.5px">Write <code>{merchant}</code> where the Merchant ID goes and <code>{amount}</code> where the amount goes. Only digits, * and # are allowed, ending with #.${k.kind === 'airtel' ? ' The Airtel code is the plain menu until you have tested a one-line code on a real Airtel line.' : ''}</p>
+      ${owner ? `<div style="margin-top:8px;display:flex;gap:8px"><button class="btn ugpSave" type="button">Save ${esc(k.name)}</button>${c.id ? '<button class="btn danger ugpDel" type="button">Remove</button>' : ''}</div>` : ''}
+    </div>`; }).join('')}`;
+  $('content').querySelectorAll('.ugp-row').forEach(box => {
+    const kind = box.dataset.kind;
+    const sv = box.querySelector('.ugpSave'), del = box.querySelector('.ugpDel');
+    if (sv) sv.onclick = async () => {
+      sv.disabled = true;
+      const d = await api('/admin/ugpay/save', { kind, merchantCode: box.querySelector('.ugpCode').value.trim(), accountName: box.querySelector('.ugpName').value.trim(), ussd: box.querySelector('.ugpDial').value.trim(), active: box.querySelector('.ugpOn').value === 'true' });
+      sv.disabled = false;
+      toast(d.status === 'success' ? 'Uganda Pay saved' : (d.message || 'Failed'), d.status === 'success' ? 'ok' : 'err');
+      if (d.status === 'success') renderUgPay();
+    };
+    if (del) del.onclick = async () => {
+      if (!confirm('Remove this Merchant ID? Members will no longer be offered this network on Uganda Pay.')) return;
+      const d = await api('/admin/ugpay/delete', { kind });
+      toast(d.status === 'success' ? 'Removed' : (d.message || 'Failed'), d.status === 'success' ? 'ok' : 'err');
+      if (d.status === 'success') renderUgPay();
+    };
+  });
 }
 // Copies what is typed in the form back into the entry being edited, so a redraw (after choosing the QR picture) keeps it.
 function keepPayForm(){

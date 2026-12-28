@@ -257,6 +257,7 @@ window.navigatePage = function(name, params){
 };
 window.addEventListener('popstate', ev => {
   const st = ev.state || {};
+  if (window.ugpHandlePop && window.ugpHandlePop(ev)) return;   // Uganda Pay is on top of the Deposit page: Back closes only it
   if (st.mp || (typeof _mp !== 'undefined' && _mp.ignorePop)) return;   // the Wave pay pages own their history entries
   if (UI.skip) {
     if (--UI.skip) return;
