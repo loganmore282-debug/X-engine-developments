@@ -39,7 +39,6 @@ const P: Record<string, string> = {
   trade: '<path d="M4.5 17.5l5-6 3.5 3.5 6-7.5"/><circle cx="4.5" cy="17.5" r="1.7" fill="currentColor"/><circle cx="9.5" cy="11.5" r="1.7" fill="currentColor"/><circle cx="13" cy="15" r="1.7" fill="currentColor"/><circle cx="19" cy="7.5" r="1.7" fill="currentColor"/>',
   quotes: '<path d="M7 20V5M3.5 8.5L7 5l3.5 3.5"/><path d="M17 4v15M13.5 15.5L17 19l3.5-3.5"/>',
   history: '<path d="M3.5 12a8.5 8.5 0 1 0 2.5-6L3.5 8.5"/><path d="M3.5 4v4.5H8"/><path d="M12 7.5V12l3 2"/>',
-  home: '<path d="M4 11l8-7 8 7"/><path d="M6 9.5V20h12V9.5"/><path d="M10 20v-5h4v5"/>',
   user: '<circle cx="12" cy="8" r="3.8"/><path d="M4.5 20c.7-4 3.6-6.2 7.5-6.2s6.8 2.2 7.5 6.2"/>',
   logout: '<path d="M10 4H6.5A2.5 2.5 0 0 0 4 6.5v11A2.5 2.5 0 0 0 6.5 20H10"/><path d="M15 8l4 4-4 4M19 12H9"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M18.4 5.6L17 7M7 17l-1.4 1.4"/>',
