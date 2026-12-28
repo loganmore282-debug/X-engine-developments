@@ -14,7 +14,7 @@ const SP = 0.00005; const up = sim.trending();
 const runnerSpec = { ...S.EURUSD, currencies: ['EUR', 'USD'], leverage: 500, accountCurrency: 'USD' };
 let at = -1; for (let i = 3700; i < up.length; i += 1) { const d = E.analyzeSymbol({ symbol: 'EURUSD', spec: runnerSpec, ...sim.snapshot(up, i), spread: SP, spreadHistory: [], mode: 'auto' }); if (d.decision === 'enter') { at = i; break; } }
 if (at < 0) { console.log('FAIL  no entry found on the synthetic uptrend'); process.exit(1); }
-const snap = sim.snapshot(up, at); const T0 = snap.now + 6000;   // six seconds after that candle closed
+const snap = sim.snapshot(up, at); const fine = sim.withFine(snap.candles); const T0 = snap.now + 6000;   // six seconds after that candle closed
 
 function fakeBroker() {
   const b = { calls: [], positions: [], orders: [], seq: 0, now: T0, failPlace: null, lostAnswer: false, info: { balance: 10000, equity: 10000, margin: 0, freeMargin: 10000, currency: 'USD', leverage: 500 }, tickValue: 1, tradeMode: 'SYMBOL_TRADE_MODE_FULL', mid: snap.candles.M15[snap.candles.M15.length - 1].close };
@@ -24,7 +24,7 @@ function fakeBroker() {
     async getPositions() { rec('positions'); return b.positions.map((p) => ({ ...p })); },
     async getSymbolSpec(id, sym) { rec('spec'); return { symbol: sym, digits: 5, tickSize: 0.00001, point: 0.00001, contractSize: 100000, minVolume: 0.01, maxVolume: 100, volumeStep: 0.01, tradeMode: b.tradeMode, stopsLevel: 0 }; },
     async getPrice(id, sym) { rec('price'); return { symbol: sym, bid: b.mid, ask: b.mid + SP, spread: SP, lossTickValue: b.tickValue || undefined, profitTickValue: b.tickValue || undefined }; },
-    async getCandles(id, sym, tf, { limit }) { rec('candles:' + tf); return (snap.candles[tf] || []).slice(-limit); },
+    async getCandles(id, sym, tf, { limit, before }) { rec('candles:' + tf); return (fine[tf] || []).filter((c) => !before || c.time <= before).slice(-limit); },
     async placeOrder(id, o) {
       rec('place'); b.orders.push(o);
       if (b.failPlace) throw b.failPlace;

@@ -1,6 +1,6 @@
 'use strict';
 /**
- * The fast mode (`turbo`; people see it as "Aggressive"). One step quicker on every timeframe (H1 direction, M15 setup, M5 trigger), 2 of 4 signals,
+ * The fast mode (`turbo`; people see it as "Aggressive"). One step quicker on every timeframe (H1 direction, M15 setup, M5 trigger; the runner looks every minute, see rolling() in candles.js), 2 of 4 signals,
  * trades in unclear markets and against the bigger trend, smaller risk per trade, and quick exits. It lifts what makes the engine PATIENT and keeps
  * what makes it SAFE: stop loss, spread limits, abnormal spikes, news, rollover, weekend, daily loss lock.
  */

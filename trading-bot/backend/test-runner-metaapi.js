@@ -17,7 +17,7 @@ const wire = (list, tf) => list.map((c) => ({ symbol: 'EURUSD', timeframe: tf, t
   const f = await startFake({ connectAfterPolls: 1 });
   f.st.autoPositions = true; f.st.tickValue = 1; f.st.info.balance = 10000; f.st.info.equity = 10000; f.st.info.freeMargin = 10000; f.st.positions = [];
   const last = snap.candles.M15[snap.candles.M15.length - 1].close; f.st.price = { bid: last, ask: last + SP };
-  f.st.candlesByTf = { '15m': wire(snap.candles.M15, '15m'), '1h': wire(snap.candles.H1, '1h'), '4h': wire(snap.candles.H4, '4h') };
+  f.st.candlesByTf = { '5m': wire(sim.withFine(snap.candles).M5.slice(-1000), '5m'), '15m': wire(snap.candles.M15, '15m'), '1h': wire(snap.candles.H1, '1h'), '4h': wire(snap.candles.H4, '4h') };
   const connector = createMetaApiConnector({ token: f.token, hosts: f.hosts, sleep: async () => {}, log: quiet, pollMs: 1, now: () => T0 });
   const linked = await connector.connect({ login: '12345678', password: 'x', server: 'Pretend-Server', names: ['EURUSD'] });
   const userId = String(new ObjectId()); await db.collection('users').insertOne({ _id: new ObjectId(userId), subscriptionUntil: new Date(Date.UTC(2099, 0, 1)) });
@@ -32,7 +32,7 @@ const wire = (list, tf) => list.map((c) => ({ symbol: 'EURUSD', timeframe: tf, t
   const o = sent[0]; ck(o && o.actionType === 'ORDER_TYPE_BUY' && o.symbol === 'EURUSD' && o.stopLoss > 0 && o.takeProfit > o.stopLoss && /^pp/.test(o.clientId) && o.magic === 20260101 && o.volume >= 0.01, 'a BUY with stop-loss, take-profit, the bot\'s client id and magic number');
   const rec = await db.collection('botTrades').findOne({ userId }); ck(rec.status === 'open' && rec.positionId && rec.positionId === f.st.positions[0].id, 'the position id from the broker is stored');
   ck(r.analysed === 1 && (await runner.decisionsOf(userId)).decisions.EURUSD.decision === 'enter', 'the candles, spec and tick value the connector delivered were enough for the engine to decide');
-  const spreadSeen = f.st.requests.filter((x) => x.p.endsWith('/candles')).map((x) => x.query.limit); ck(spreadSeen.length >= 3 && spreadSeen.every((n) => Number(n) >= 300), 'it asked for enough history (H4, H1 and M15)');
+  const spreadSeen = f.st.requests.filter((x) => x.p.endsWith('/candles')).map((x) => x.query.limit); ck(spreadSeen.length >= 3 && spreadSeen.every((n) => Number(n) >= 300), 'it asked for enough history (H4, H1 and the small candles)');
   await cycle(); ck((f.st.trades || []).length === 1, 'a second pass sends nothing more');
   f.st.price = { bid: f.st.positions[0].openPrice + (f.st.positions[0].openPrice - o.stopLoss) * 1.3, ask: f.st.positions[0].openPrice + (f.st.positions[0].openPrice - o.stopLoss) * 1.3 + SP };
   await cycle(); const mod = (f.st.trades || []).find((x) => x.actionType === 'POSITION_MODIFY');

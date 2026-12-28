@@ -13,7 +13,7 @@ const SP = 0.00005; const up = sim.trending(); const MIN = 60000;
 const runnerSpec = { ...S.EURUSD, currencies: ['EUR', 'USD'], leverage: 500, accountCurrency: 'USD' };
 let at = -1; for (let i = 3700; i < up.length; i += 1) { const d = E.analyzeSymbol({ symbol: 'EURUSD', spec: runnerSpec, ...sim.snapshot(up, i), spread: SP, spreadHistory: [], mode: 'auto' }); if (d.decision === 'enter') { at = i; break; } }
 if (at < 0) { console.log('FAIL  no entry found on the synthetic uptrend'); process.exit(1); }
-const snap = sim.snapshot(up, at); const T0 = snap.now + 6000;
+const snap = sim.snapshot(up, at); const fine = sim.withFine(snap.candles); const T0 = snap.now + 6000;
 
 function fakeBroker() {
   const b = { calls: [], positions: [], orders: [], deals: [], seq: 0, dealsFail: false, info: { balance: 10000, equity: 10000, margin: 0, freeMargin: 10000, currency: 'USD', leverage: 500 }, mid: snap.candles.M15[snap.candles.M15.length - 1].close };
@@ -23,7 +23,7 @@ function fakeBroker() {
     async getPositions() { rec('positions'); return b.positions.map((p) => ({ ...p })); },
     async getSymbolSpec(id, sym) { rec('spec'); return { symbol: sym, digits: 5, tickSize: 0.00001, point: 0.00001, contractSize: 100000, minVolume: 0.01, maxVolume: 100, volumeStep: 0.01, tradeMode: 'SYMBOL_TRADE_MODE_FULL', stopsLevel: 0 }; },
     async getPrice(id, sym) { rec('price'); return { symbol: sym, bid: b.mid, ask: b.mid + SP, spread: SP, lossTickValue: 1, profitTickValue: 1 }; },
-    async getCandles(id, sym, tf, { limit }) { rec('candles:' + tf); return (snap.candles[tf] || []).slice(-limit); },
+    async getCandles(id, sym, tf, { limit, before }) { rec('candles:' + tf); return (fine[tf] || []).filter((c) => !before || c.time <= before).slice(-limit); },
     async placeOrder(id, o) { rec('place'); b.orders.push(o); const p = { id: 'P' + (++b.seq), symbol: o.symbol, side: o.side, volume: o.volume, openPrice: b.mid, stopLoss: o.stopLoss, takeProfit: o.takeProfit, profit: 0, clientId: o.clientId }; b.positions.push(p); return { orderId: p.id, positionId: p.id, code: 'TRADE_RETCODE_DONE' }; },
     async modifyPosition() { rec('modify'); return {}; },
     async closePosition(id, pid) { rec('close'); b.positions = b.positions.filter((x) => x.id !== pid); return {}; },

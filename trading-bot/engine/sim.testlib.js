@@ -42,6 +42,13 @@ function walk5({ n = 4000, seed = 1, step = 0.00018, start = MONDAY } = {}) {
   const r = rng(seed); let p = 1.1; const f = (v) => Number(v.toFixed(5));
   return times(n, start, 300000).map((time) => { const open = p; let high = p; let low = p; for (let k = 0; k < 12; k++) { p += (r() + r() + r() - 1.5) * step; high = Math.max(high, p); low = Math.min(low, p); } return { time, open: f(open), high: f(high), low: f(low), close: f(p), volume: 100 }; });
 }
+/** Every candle cut into n smaller ones that add up to exactly the same candle (open, then the far side, then the other, then the close). */
+function split(candles, n, ms) {
+  return candles.flatMap((c) => { const up = c.close >= c.open; const path = [c.open, up ? c.low : c.high, up ? c.high : c.low, c.close]; let p = c.open; const w = ms / n; const v = (c.volume || 0) / n;
+    return Array.from({ length: n }, (_, k) => { const to = k === n - 1 ? path.slice(n < 3 ? 1 : 3) : path.slice(k + 1, k + 2).concat(k >= 3 ? [c.close] : []); if (n === 3 && k === 1) to.length = 1; const all = [p, ...to]; const out = { ...c, time: c.time + k * w, open: p, high: Math.max(...all), low: Math.min(...all), close: to[to.length - 1], volume: v }; p = out.close; return out; }); });
+}
+/** Candles by timeframe with the small ones the runner puts together. */
+const withFine = (c) => { const M5 = c.M5 || split(c.M15, 3, M15); return { ...c, M5, M1: split(M5.slice(-420), 5, 300000) }; };
 /** What a live runner holds in the fast mode after 5-minute candle i. */
 function snapshot5(m5, i, keep = 400) {
   const upTo = m5.slice(Math.max(0, i + 1 - 12 * (keep + 1)), i + 1); const now = m5[i].time + 300000; const done = (tf, ms) => aggregate(upTo, tf).filter((c, k) => k > 0 && c.time + ms <= now).slice(-keep);
@@ -58,4 +65,4 @@ function snapshot(m15, i, keep = 1000) {
 /** Test helpers in the style of the other test files of this repo. */
 function checker() { let bad = 0; let n = 0; return { ck: (ok, label) => { n++; if (!ok) bad++; console.log((ok ? 'PASS  ' : 'FAIL  ') + label); }, near: (a, b, tol) => typeof a === 'number' && Math.abs(a - b) <= tol, end: (name) => { console.log(`\n${name}: ${n - bad} of ${n} passed`); process.exit(bad ? 1 : 0); } }; }
 
-module.exports = { rng, times, fromPath, trending, ranging, breakout, withSpike, randomWalk, walk5, snapshot5, snapshot, checker, M15, MONDAY, DEFAULT_N };
+module.exports = { rng, times, fromPath, trending, ranging, breakout, withSpike, randomWalk, walk5, split, withFine, snapshot5, snapshot, checker, M15, MONDAY, DEFAULT_N };

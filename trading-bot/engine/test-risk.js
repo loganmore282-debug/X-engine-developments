@@ -48,7 +48,8 @@ q = size({ decision: dec(150, 150.3), spec: S.USDJPY }); ck(near(q.lots, 0.5, 1e
 q = size({ spec: { ...S.EURUSD, commissionPerLot: 50 } }); ck(q.lots === 0.4, 'commission is part of the risk');
 q = size({ account: acc({ balance: 100, equity: 100, freeMargin: 100 }) }); ck(!q.ok && q.blockedBy[0] === 'min_lot_too_risky' && q.lots === 0, 'a 100 dollar account: smallest lot risks 2 percent when 1 is allowed, refused');
 q = size({ account: acc({ balance: 100, equity: 100, freeMargin: 100 }), risk: { riskPercent: 2 } }); ck(q.ok && q.lots === 0.01, 'the same trade is possible at exactly 2 percent');
-ck(size({ account: acc({ freeMargin: 600 }) }).blockedBy[0] === 'insufficient_margin', 'not enough free margin is refused');
+q = size({ account: acc({ freeMargin: 600 }) }); ck(q.ok && q.lots === 0.43 && q.marginRequired <= 480 && q.riskAmount < 100, 'little free margin: the trade is made smaller'); ck(size({ account: acc({ freeMargin: 5 }) }).blockedBy[0] === 'insufficient_margin', 'not enough for the smallest lot is refused');
+ck(near(size({ account: acc({ leverage: 1 }) }).marginRequired, 1833.33, 0.01), 'a reported leverage of 1:1 is not believed');
 q = size({ account: acc({ leverage: undefined }) }); ck(near(q.marginRequired, 1833.33, 0.01) && q.reasons.some((x) => /assumed/.test(x)), 'unknown leverage: 1:30 is assumed and said');
 ck(size({ risk: { riskPercent: 25 } }).riskPercent <= 2, 'more than 2 percent risk is impossible');
 ck(size({ account: acc({ equity: 5000 }) }).lots === 0.25, 'with open losses the equity counts');

@@ -65,6 +65,7 @@ async function reportOwn({ own, newest, out }) {
   for (const a of h.accounts) out(`   ${a.login} on ${a.server}: ${a.state}${a.stage ? ' (' + a.stage + ')' : ''}, ${a.memoryMb} MB${a.error ? ' | ' + clean(a.error.message) : ''}${a.terminal && (!a.terminal.algo || a.terminal.apiOff) ? ' | automated trading is OFF in this terminal' : ''}`);
   if (!newest) { out('RESULT: ready. Connect an MT5 account in the app.'); return; }
   const mine = h.accounts.find((a) => a.id === newest.connectorAccountId);
+  if (newest.info && newest.info.leverage) out(`   Leverage as MT5 reports it: 1:${newest.info.leverage}`);
   out('RESULT: ' + (newest.status === 'connected' ? `account ${short(newest.login)} is connected.` : newest.status === 'connecting' || (mine && mine.state === 'starting') ? `account ${short(newest.login)} is still being connected. Wait for it to finish.`
     : newest.error ? `account ${short(newest.login)}: ${newest.error.title}. ${newest.error.message}` : `account ${short(newest.login)} is ${newest.status}. Connect it again in the app.`));
 }

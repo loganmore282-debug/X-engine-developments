@@ -270,9 +270,14 @@ def tick(name, tries=12):
         time.sleep(0.25)
     raise Fail('no price for %s yet' % name, 'market_closed')
 
+def margin(name, t):
+    """What one lot really costs in margin, asked from the terminal: the leverage of the account is not the whole story (it differs per symbol and hour)."""
+    both = [mt5.order_calc_margin(k, name, 1.0, p) for k, p in ((mt5.ORDER_TYPE_BUY, t.ask), (mt5.ORDER_TYPE_SELL, t.bid))]
+    return max([m for m in both if m] or [0]) or None
+
 def price(a):
     t = tick(a['symbol']); clock(t.time); s = mt5.symbol_info(a['symbol'])
-    return {'symbol': a['symbol'], 'bid': t.bid, 'ask': t.ask, 'spread': t.ask - t.bid, 'time': utc(t.time), 'profitTickValue': s.trade_tick_value_profit, 'lossTickValue': s.trade_tick_value_loss}
+    return {'symbol': a['symbol'], 'bid': t.bid, 'ask': t.ask, 'spread': t.ask - t.bid, 'time': utc(t.time), 'profitTickValue': s.trade_tick_value_profit, 'lossTickValue': s.trade_tick_value_loss, 'marginPerLot': margin(a['symbol'], t)}
 
 def candles(a):
     s = symbol(a['symbol']); tf = getattr(mt5, TF[a['tf']]); n = max(1, min(int(a.get('limit', 500)), 1000)); before = a.get('before'); r = None

@@ -11,6 +11,7 @@ function engineSpec({ s, price, info, brokerSym, currencies }) {
   if (![s.digits, s.tickSize, s.contractSize, s.minVolume, s.maxVolume, s.volumeStep].every(isNum)) return { problem: `the broker's details for ${brokerSym} are incomplete` };
   const point = isNum(s.point) ? s.point : s.tickSize;
   const spec = { digits: s.digits, tickSize: s.tickSize, tickValue, contractSize: s.contractSize, minLot: s.minVolume, maxLot: s.maxVolume, lotStep: s.volumeStep, accountCurrency: info.currency, leverage: info.leverage, currencies };
+  if (isNum(price.marginPerLot) && price.marginPerLot > 0) spec.marginPerLot = price.marginPerLot;   // the broker's own answer beats any sum with the leverage
   if (isNum(s.stopsLevel) && s.stopsLevel > 0) spec.minStopDistance = s.stopsLevel * point;
   return { spec, point };
 }

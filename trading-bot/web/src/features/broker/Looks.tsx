@@ -28,7 +28,7 @@ export function Looks({ decisions, pairs, every }: { decisions: BotFeed['decisio
   return (
     <section className="x-card lk" aria-label={t('Last look at the market')}>
       <header className="x-card-h"><h2>{t('Last look')}</h2><span className="lk-t">{last ? `${clock(last)} · ` : ''}{t('next {time}', { time: clock(next) })}</span></header>
-      {!seen.length ? <p className="muted small">{t(every === 5 ? 'The first look comes when the next 5-minute candle closes.' : 'The first look comes when the next 15-minute candle closes.')}</p> : (
+      {!seen.length ? <p className="muted small">{t(every === 1 ? 'The first look comes within a minute or two.' : 'The first look comes within 5 minutes.')}</p> : (
         <ul>{pairs.map((p) => { const d = decisions[p]; const n = d?.passed; return (
           <li key={p}>
             <PairIcon symbol={p} size={36} />

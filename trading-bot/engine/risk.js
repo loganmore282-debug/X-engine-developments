@@ -28,7 +28,7 @@ const lossPerLot = (distance, spec) => distance / spec.tickSize * spec.tickValue
 /** Margin for one lot in account currency. tickValue/tickSize already converts from the quote currency. */
 function marginPerLot(price, spec, account, cfg) {
   if (isNum(spec.marginPerLot) && spec.marginPerLot > 0) return { value: spec.marginPerLot, assumed: false };
-  const lev = [spec.leverage, account.leverage].find((l) => isNum(l) && l > 0);
+  const lev = [spec.leverage, account.leverage].find((l) => isNum(l) && l > 1);   // some accounts report 1:1 although they trade with far more
   return { value: price * spec.tickValue / spec.tickSize / (lev || cfg.risk.assumedLeverage), assumed: !lev };
 }
 
@@ -57,13 +57,16 @@ function sizeOrder({ decision, account, spec, risk = {}, config } = {}) {
   if (!(base > 0)) return no('bad_account', 'the account is empty');
   const commission = isNum(spec.commissionPerLot) && spec.commissionPerLot > 0 ? spec.commissionPerLot : 0; // round turn, account currency
   const perLot = lossPerLot(Math.abs(decision.entry - decision.sl), spec) + commission; const allowed = base * pct / 100;
-  const steps = Math.floor(Math.min(allowed / perLot, spec.maxLot) / spec.lotStep + 1e-9); const lots = roundLots(steps * spec.lotStep, spec.lotStep);
+  let steps = Math.floor(Math.min(allowed / perLot, spec.maxLot) / spec.lotStep + 1e-9); let lots = roundLots(steps * spec.lotStep, spec.lotStep);
   if (lots < spec.minLot) return no('min_lot_too_risky', `the smallest lot (${spec.minLot}) would risk ${(perLot * spec.minLot).toFixed(2)}, that is ${(100 * perLot * spec.minLot / base).toFixed(1)} percent of the account; allowed is ${allowed.toFixed(2)} (${pct} percent)`);
   if (lots >= spec.maxLot) reasons.push('capped at the largest lot the broker allows');
-  const m = marginPerLot(decision.entry, spec, account, cfg); const margin = m.value * lots;
+  const m = marginPerLot(decision.entry, spec, account, cfg); let margin = m.value * lots; const most = account.freeMargin * cfg.risk.maxMarginUsePercent / 100;
+  if (margin > most && m.value * spec.minLot <= most) {   // a smaller trade is safer than the wanted one, so it is taken instead of skipped
+    steps = Math.floor(most / m.value / spec.lotStep + 1e-9); lots = roundLots(steps * spec.lotStep, spec.lotStep); margin = m.value * lots; reasons.push('made smaller to fit the free margin');
+  }
   if (m.assumed) reasons.push(`leverage is not known, 1:${cfg.risk.assumedLeverage} assumed`);
   out.marginRequired = Number(margin.toFixed(2));
-  if (margin > account.freeMargin * cfg.risk.maxMarginUsePercent / 100) return no('insufficient_margin', `needs ${margin.toFixed(2)} margin, ${account.freeMargin.toFixed(2)} is free`);
+  if (margin > most || lots < spec.minLot) return no('insufficient_margin', `needs ${margin.toFixed(2)} margin, ${account.freeMargin.toFixed(2)} is free`);
   reasons.push(`${lots} lots risk ${(perLot * lots).toFixed(2)} (${(100 * perLot * lots / base).toFixed(2)} percent)`);
   return { ...out, ok: true, lots, riskAmount: Number((perLot * lots).toFixed(2)), riskPercent: Number((100 * perLot * lots / base).toFixed(4)) };
 }

@@ -198,7 +198,7 @@ const MODES: { id: BotSettings['mode']; name: string; text: string }[] = [
   { id: 'auto', name: 'Auto', text: 'Trades when 3 of 4 signals agree in clean markets, and asks for all 4 otherwise.' },
   { id: 'conservative', name: 'Careful', text: 'Only trades when all 4 signals agree. Fewer trades.' },
   { id: 'aggressive', name: 'Active', text: 'Trades when 3 of 4 signals agree. More trades, more losing ones.' },
-  { id: 'turbo', name: 'Aggressive', text: 'Trades in almost any market and closes within hours, often with small profits. The most trades, and the most losing ones.' },
+  { id: 'turbo', name: 'Aggressive', text: 'Looks every minute and trades in almost any market. Closes within hours, often with small profits. The most trades, and the most losing ones.' },
 ];
 const FAST_RISK = 0.5;   // engine/turbo.js: the most the Aggressive mode risks on one trade
 // What the bot really runs: while the admin has Aggressive off, whoever chose it trades as Active.
@@ -317,7 +317,7 @@ export function Run({ b, subscribed, onManage, onPairs, stop }: { b: ReturnType<
       {toChoose > 0 && onPairs && <div className="note warn" role="status"><Icon name="info" size={16} /><div>{toChoose === 1 ? 'One pair needs' : `${toChoose} pairs need`} your choice. <button type="button" className="link" onClick={onPairs}>Open Pairs</button></div></div>}
       {stop}
     </div>
-    {a.botRunning && feed && !!b.data.limits?.engineOn && <Looks decisions={feed.decisions} pairs={looked} every={modeNow(a, b.data.limits) === 'turbo' ? 5 : 15} />}
+    {a.botRunning && feed && !!b.data.limits?.engineOn && <Looks decisions={feed.decisions} pairs={looked} every={modeNow(a, b.data.limits) === 'turbo' ? 1 : 5} />}
     {busyNow && results}
     <Settings a={a} b={b} />
     <Plans on={b.data.limits?.strategies} fast={modeNow(a, b.data.limits) === 'turbo'} />

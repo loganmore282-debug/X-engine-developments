@@ -69,4 +69,19 @@ function aggregate(candles, tf) {
   return out;
 }
 
-module.exports = { TF_MS, bucketStart, closeTime, closedCandles, makeFrame, aggregate };
+/**
+ * Candles of timeframe tf that end exactly at `end`, also between two full quarters: at 10:07 the last M5 candle runs from 10:02 to 10:07.
+ * Lets a runner look every minute without shrinking the candles (a 1-minute candle is hardly larger than the spread).
+ * At a full boundary the result is the same as aggregate().
+ */
+function rolling(candles, tf, end) {
+  const ms = TF_MS[tf]; const out = [];
+  for (const c of candles) {
+    if (c.time >= end) break;
+    const t = end - Math.ceil((end - c.time) / ms) * ms; const g = out[out.length - 1];
+    if (g && g.time === t) { g.high = Math.max(g.high, c.high); g.low = Math.min(g.low, c.low); g.close = c.close; g.volume += c.volume || 0; } else out.push({ time: t, open: c.open, high: c.high, low: c.low, close: c.close, volume: c.volume || 0 });
+  }
+  return out;
+}
+
+module.exports = { rolling, TF_MS, bucketStart, closeTime, closedCandles, makeFrame, aggregate };

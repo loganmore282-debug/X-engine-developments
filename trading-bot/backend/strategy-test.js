@@ -50,7 +50,7 @@ async function strategyTest({ connector, account, settings, pairs, modes, days =
       for (const mode of list) {
         if (mode === 'turbo' && fast.length < 1000) { out(`${sym}: no 5-minute prices, not in the AGGRESSIVE test`); continue; }
         const first = mode === 'turbo' ? fast[Math.min(400, fast.length - 1)].time : start; since[mode] = Math.min(since[mode] || Infinity, first);
-        all[mode].push(...runBacktest({ symbol: sym, spec: sp.spec, data: mode === 'turbo' ? quick : data, config: engineConfigFor(settings.engineConfig, [sym]), mode, costs: { slippage }, account: { balance: 10000, leverage: info.leverage || 100 }, risk: { riskPercent: 0.5 }, from: first }).trades);
+        all[mode].push(...runBacktest({ symbol: sym, spec: sp.spec, data: mode === 'turbo' ? quick : data, config: engineConfigFor(settings.engineConfig, [sym]), mode, costs: { slippage }, account: { balance: 10000, leverage: info.leverage > 1 ? info.leverage : 100 }, risk: { riskPercent: 0.5 }, from: first }).trades);
       }
       read += 1; out(`${k} of ${pairs.length}  ${pad(sym, 8)} done, ${Math.round((now - start) / 86400000)} days`); await new Promise((x) => setImmediate(x));
     } catch (e) { out(`${sym}: skipped, ${String((e && e.message) || e).replace(/\d{6,}/g, '***').slice(0, 120)}`); }
@@ -64,7 +64,7 @@ async function strategyTest({ connector, account, settings, pairs, modes, days =
     out(line('ALL TOGETHER', all[mode], middle)); out(`About ${perDay(mode).toFixed(1)} trades a day over ${Math.round((now - (since[mode] || from)) / 86400000)} days.`);
   }
   const shown = list.includes(own) ? own : list[0]; const mine = all[shown]; const middle = mid(shown); out(''); out(head('PAIRS')); for (const p of new Set(mine.map((t) => t.symbol))) out(line(p, mine.filter((t) => t.symbol === p), middle));
-  out(''); out('+1.0 = won what one trade risks.'); out('older, newer = first and second half of the time.'); out('News pauses are not included.'); out('The past does not promise the future.');
+  out(''); out('+1.0 = won what one trade risks.'); out('older, newer = first and second half of the time.'); out('Live it looks more often, so it trades more.'); out('News pauses are not included.'); out('The past does not promise the future.');
   if (read < pairs.length) out(`Only ${read} of ${pairs.length} pairs could be read.`);
   if (lost.length) out(`RESULT: lost clearly in your mode: ${lost.join(', ')}`); else out('RESULT: no strategy lost clearly in your mode.');
   return all;

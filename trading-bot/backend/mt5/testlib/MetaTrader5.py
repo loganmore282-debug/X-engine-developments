@@ -42,6 +42,7 @@ def symbols_total(): return len(SY)
 def symbols_get(): return tuple(SY.values())
 def symbol_info(n): return SY.get(n)
 def symbol_select(n, on): return n in SY
+def order_calc_margin(kind, n, lots, price): s = SY.get(n); return s and round(lots * s.trade_contract_size * price / 200, 2)
 def symbol_info_tick(n): s = SY.get(n); return s and N(bid=s.p, ask=round(s.p + 2 * s.point, s.digits), time=now())
 def bars(tf, end, n): k = SEC[tf]; e = end // k * k; return [dict(time=e - i * k, open=1.0, high=2.0, low=0.5, close=1.5, tick_volume=10, spread=2, real_volume=0) for i in range(n - 1, -1, -1)]
 def copy_rates_from_pos(s, tf, start, n):
