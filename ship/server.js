@@ -2638,13 +2638,15 @@ app.get('/public/settings', async (req, res) => {
     // minute later. The ETag still removes the bytes when nothing changed.
     // Manual recharge (the MTN / Airtel numbers and names the owner typed into the admin panel): on as soon as there is at least one.
     const manualPayOn = (await activePayChannels()).length > 0;
+    const ugpayKinds = (await activeUgPayChannels()).map(c => c.kind);   // Uganda Pay: the networks that have a Merchant ID
     publicJson(req, res, { status: 'success', settings: {
       ...rest,
       texts: shipTexts.merged(s.texts),
       maintenanceMsg: s.maintenanceMode ? maintenanceMsg : '',
       shareDomain: SHARE_DOMAIN,
       manualPay: manualPayOn,
-      depositAvailable: manualPayOn || !!bankpayCfg(s) || usdtPublic(s).enabled,
+      ugandaPay: ugpayKinds.length > 0, ugandaPayKinds: ugpayKinds,
+      depositAvailable: manualPayOn || ugpayKinds.length > 0 || !!bankpayCfg(s) || usdtPublic(s).enabled,
       usdt: usdtPublic(s),
       bankpayOn: !!bankpayCfg(s),
       wheel: { enabled: s.wheelEnabled !== false },
@@ -6972,8 +6974,14 @@ app.post('/admin/pay-channels/save', async (req, res) => {
     if (!kind) return res.status(400).json({ status: 'error', message: 'Choose MTN Mobile Money or Airtel Money.' });
     const name = PAY_CHANNEL_NETWORKS[kind];
     const accountNumber = ugLocalNumber(b.accountNumber);
+    // Uganda Pay: a Merchant ID (the code a member pays to) and the dial code that pays it. A row may carry a Merchant ID instead of a number.
+    const merchantCode = String(b.merchantCode == null ? '' : b.merchantCode).replace(/\s+/g, '');
+    const ussd = String(b.ussd == null ? '' : b.ussd).replace(/\s+/g, '');
+    if (merchantCode && !/^\d{3,12}$/.test(merchantCode)) return res.status(400).json({ status: 'error', message: 'The Merchant ID is 3 to 12 digits.' });
+    if (ussd && !ugpayDialOk(ussd)) return res.status(400).json({ status: 'error', message: 'The dial code may hold only digits, * and #, ending with #. Use {merchant} and {amount} where the Merchant ID and the amount go.' });
     if (!accountName || !/\p{L}/u.test(accountName)) return res.status(400).json({ status: 'error', message: 'Enter the account name.' });
-    if (!accountNumber) return res.status(400).json({ status: 'error', message: badPhoneMessage() });
+    if (!accountNumber && !merchantCode) return res.status(400).json({ status: 'error', message: badPhoneMessage() });
+    if (b.accountNumber && !accountNumber) return res.status(400).json({ status: 'error', message: badPhoneMessage() });
     const rows = await readPayChannels();
     const id = b.id ? String(b.id) : '';
     const existing = id ? rows.find(r => r.id === id) : null;
@@ -6987,7 +6995,7 @@ app.post('/admin/pay-channels/save', async (req, res) => {
       else return res.status(400).json({ status: 'error', message: 'That logo is not valid or is too large. Upload a smaller image.' });
     }
     const doc = {
-      name, kind, accountName, accountNumber, logo, active: b.active !== false,
+      name, kind, accountName, accountNumber, merchantCode, ussd, logo, active: b.active !== false,
       order: Number.isFinite(Number(b.order)) ? Math.max(0, Math.min(999, Math.round(Number(b.order)))) : (existing ? Number(existing.order) || 0 : rows.length),
       updatedAt: FieldValue.serverTimestamp(),
     };
@@ -7134,6 +7142,136 @@ async function sweepManualOrders() {
   } catch (e) { console.error('sweepManualOrders:', e.message); }
 }
 // END MANUAL MTN / AIRTEL RECHARGE
+// ═══════════════════════════════════════════
+// UGANDA PAY: the manual MTN / Airtel recharge, as a page of its own.
+// Owner: "put manual pay, here it will be called Uganda Pay" and "make when I can put merchant pay codes in admin panel". The member picks MTN or
+// Airtel, types the phone they pay from, and is shown the owner's MERCHANT ID (typed in Admin > Settings > Uganda Pay), the amount, the account name
+// and a dial code. They pay on their own phone and tap "I have paid". NOTHING here credits a wallet: that tap files the claim to the admin Recharges tab
+// (status 'review', with the evidence the owner needs: network, merchant ID, the number it was paid from) and the owner's Force-credit
+// (creditDeposit, the single writer every other recharge uses) is the only thing that ever moves money. Until then the page answers "Payment not
+// received yet". Same rule as the older manual recharge above: a manual payment is never credited by a guess.
+// A channel row (collection payChannels) reads: kind 'mtn' | 'airtel', accountName, merchantCode (3 to 12 digits), ussd (optional dial template), active.
+// ═══════════════════════════════════════════
+const UGPAY_DIAL_DEFAULT = Object.freeze({ mtn: '*165*3*{merchant}*{amount}*1#', airtel: '*185*9#' });
+const UGPAY_CLAIM_GRACE_MS = 30 * 60 * 1000;      // a claim is still taken for 30 minutes after the order's own 30
+const UGPAY_MAX_WAITING = 5;                        // payments one member may have waiting for the admin at once
+// A dial template: digits, * and #, with {merchant} and {amount} as the only holes. It is put in a tel: link, so nothing else may ever pass.
+function ugpayDialOk(t) { const s = String(t == null ? '' : t); return s.length > 0 && s.length <= 60 && /^\*[0-9*]*#$/.test(s.replace(/\{merchant\}|\{amount\}/g, '0')); }
+function ugpayDialString(ch, amount) {
+  const tpl = ch && ch.ussd && ugpayDialOk(ch.ussd) ? String(ch.ussd) : (UGPAY_DIAL_DEFAULT[ch && ch.kind] || '');
+  const s = tpl.replace(/\{merchant\}/g, String((ch && ch.merchantCode) || '')).replace(/\{amount\}/g, String(Math.round(Number(amount) || 0)));
+  return /^\*[0-9*]*#$/.test(s) ? s : '';
+}
+// The channels a member can pay to: active, with a Merchant ID and the account name it is registered to. One per network (the first by order).
+async function activeUgPayChannels() {
+  try {
+    const seen = new Set();
+    return (await readPayChannels()).filter(c => c.active !== false && /^\d{3,12}$/.test(String(c.merchantCode || '')) && c.accountName)
+      .filter(c => (seen.has(c.kind) ? false : (seen.add(c.kind), true)));
+  } catch (_) { return []; }
+}
+const _ugpayOrderAt = new Map(), _ugpayCheckAt = new Map();
+function ugpayOrderPublic(dep, id) {
+  return { depositId: id, reference: dep.ref, amount: dep.amount, expiresAt: tsMillis(dep.expiresAt) || 0, kind: dep.channelKind, network: dep.network,
+    merchantCode: dep.merchantCode, accountName: dep.assignedName, payer: dep.senderPhone,
+    dial: ugpayDialString({ kind: dep.channelKind, merchantCode: dep.merchantCode, ussd: dep.ugpayUssd }, dep.amount) };
+}
+// Step one: the member chose a network, typed their number and pressed Pay. Makes the order (30 minutes) and answers with what the transfer page shows.
+app.post('/deposit/ugpay/order', async (req, res) => {
+  const userId = await verifyAuth(req);
+  if (!userId) return res.status(401).json({ status: 'error', message: 'Please sign in again' });
+  try {
+    const b = req.body || {};
+    const amt = paymentAmount(b.amount);
+    if (isNaN(amt) || amt <= 0) return res.status(400).json({ status: 'error', message: 'Please enter the amount' });
+    if (amt > MAX_MONEY_AMOUNT) return res.status(400).json({ status: 'error', message: `Amount is too large (max ${fmtMoney(MAX_MONEY_AMOUNT)}).` });
+    const kind = String(b.kind || '');
+    if (!PAY_CHANNEL_KINDS.includes(kind)) return res.status(400).json({ status: 'error', message: 'Please select MTN or Airtel.' });
+    const payer = ugLocalNumber(b.payer);
+    if (!payer) return res.status(400).json({ status: 'error', code: 'BAD_PHONE', message: badPhoneMessage() });
+    const last = _ugpayOrderAt.get(userId) || 0;
+    if (Date.now() - last < 3000) return res.status(429).json({ status: 'error', message: 'Please wait a moment.' });
+    _ugpayOrderAt.set(userId, Date.now());
+    const [uSnap, sett, channels] = await Promise.all([db.collection('users').doc(userId).get(), getSettings(), activeUgPayChannels()]);
+    if (!uSnap.exists) return res.status(404).json({ status: 'error', message: 'User not found' });
+    if (uSnap.data().status === 'banned') return res.status(403).json({ status: 'error', code: 'BANNED', message: 'Account suspended. Contact customer service.' });
+    if (_userBeingDeleted.has(userId)) return res.status(400).json({ status: 'error', message: 'This account is currently being processed. Try again shortly.' });
+    if (uSnap.data().registrationDone === false) return res.status(403).json({ status: 'error', code: 'REGISTRATION_REQUIRED', message: 'Finish signing up before topping up.' });
+    const min = Number(sett.minDeposit) || 0, max = Number(sett.maxDeposit) || 0;
+    if (min && amt < min) return res.status(400).json({ status: 'error', message: 'Minimum recharge is ' + fmtMoney(min) });
+    if (max && amt > max) return res.status(400).json({ status: 'error', message: 'Maximum recharge is ' + fmtMoney(max) });
+    const ch = channels.find(c => c.kind === kind);
+    if (!ch) return res.status(400).json({ status: 'error', message: 'This payment option is not available right now.' });
+    const now = Date.now();
+    const openSnap = await db.collection('pendingDeposits').where('userId', '==', userId).where('status', '==', 'pending').get();
+    // Orders the member never paid (no "I have paid" yet) are closed when a new one starts, so they do not pile up. A claim already waiting for the admin stays.
+    for (const o of openSnap.docs) if (o.data().ugpay === true) await o.ref.updateIf({ status: 'pending' }, { status: 'failed', failureReason: 'Replaced by a newer payment order' }).catch(() => {});
+    const ref = await uniqueRef('U'), { date, time } = nowStr(), expiresMs = now + MANUAL_ORDER_MS;
+    const depRef = db.collection('pendingDeposits').doc();
+    await depRef.set({
+      userId, method: 'manual', provider: 'manual', ugpay: true, amount: amt, ref, status: 'pending',
+      network: ch.name || PAY_CHANNEL_NETWORKS[ch.kind], channelId: ch.id, channelKind: ch.kind,
+      merchantCode: String(ch.merchantCode), assignedNumber: String(ch.merchantCode), assignedName: ch.accountName, ugpayUssd: ch.ussd || '',
+      senderPhone: payer, phone: payer, regionKey: currentRegionKey(), date, time,
+      expiresAt: new Date(expiresMs), createdAt: FieldValue.serverTimestamp(),
+    });
+    const dep = (await depRef.get()).data();
+    res.json({ status: 'success', order: ugpayOrderPublic({ ...dep, expiresAt: new Date(expiresMs) }, depRef.id) });
+  } catch (e) { console.error('ugpay order:', e.message); res.status(500).json({ status: 'error', message: 'Could not start the payment. Please try again.' }); }
+});
+// "I have paid" (claim: true) and a quiet look at the order (claim: false, used when the page is opened again). The first claim files the payment to the admin
+// Recharges tab; every answer says where the order stands. Never credits.
+app.post('/deposit/ugpay/check', async (req, res) => {
+  const userId = await verifyAuth(req);
+  if (!userId) return res.status(401).json({ status: 'error', message: 'Please sign in again' });
+  try {
+    const b = req.body || {};
+    const depId = String(b.depositId || '');
+    if (!depId) return res.status(400).json({ status: 'error', message: 'depositId required' });
+    const claim = b.claim === true;
+    const depRef = db.collection('pendingDeposits').doc(depId);
+    const snap = await depRef.get();
+    if (!snap.exists || snap.data().userId !== userId || snap.data().ugpay !== true) return res.status(404).json({ status: 'error', message: 'Payment not found' });
+    let d = snap.data();
+    if (depositFullyCredited(d)) return res.json({ status: 'success', state: 'credited', amount: d.amount, reference: d.ref });
+    if (d.status === 'failed') {
+      const expired = /expired|replaced/i.test(String(d.failureReason || ''));
+      return res.json({ status: 'success', state: expired ? 'expired' : 'closed',
+        message: expired ? 'This payment order has closed. Please start again.' : 'Your payment could not be confirmed. Please contact customer service.' });
+    }
+    // A member who presses "I have paid" over and over is slowed down here, AFTER the credited / closed answers above: a payment the owner has approved is always told at once.
+    if (claim) {
+      const k = userId + '|' + depId, last = _ugpayCheckAt.get(k) || 0;
+      if (Date.now() - last < 4000) return res.json({ status: 'success', state: 'wait', message: 'Please wait a few seconds before checking again.' });
+      _ugpayCheckAt.set(k, Date.now());
+    }
+    if (d.status === 'matched') return res.json({ status: 'success', state: 'waiting', message: 'Your payment is being added. Please check again in a moment.' });   // credited a moment ago, wallet write still finishing
+    const exp = tsMillis(d.expiresAt) || 0;
+    if (d.status === 'pending' && Date.now() > exp + UGPAY_CLAIM_GRACE_MS) return res.json({ status: 'success', state: 'expired', message: 'This payment order has closed. Please start again.' });
+    if (d.status === 'pending' && claim) {
+      // At most a few payments waiting for the admin per member: a button pressed over and over cannot bury the owner's list.
+      const waiting = await db.collection('pendingDeposits').where('userId', '==', userId).where('status', '==', 'review').get();
+      if (waiting.docs.filter(x => x.id !== depId && x.data().ugpay === true).length >= UGPAY_MAX_WAITING)
+        return res.status(429).json({ status: 'error', message: 'You already have payments waiting to be checked. Please wait for them or contact customer service.' });
+      const reason = `Member says they paid ${fmtMoney(d.amount)} to the ${d.network} Merchant ID ${d.merchantCode} from ${d.senderPhone}. Look for it on your merchant phone, then approve or reject.`;
+      const updated = await depRef.updateIf({ status: 'pending' }, { status: 'review', reviewReason: reason, paidClaimedAt: FieldValue.serverTimestamp(), paidClaimedMs: Date.now() });
+      if (updated) {
+        const { date, time } = nowStr();
+        await db.collection('transactions').add({
+          userId, statementId: newStatementId(), type: 'deposit', description: `Deposit: Processing (${fmtMoney(d.amount)})`,
+          amount: d.amount, displayAmount: d.amount, status: 'pending', date, time, ref: d.ref, depositId: depId, createdAt: FieldValue.serverTimestamp()
+        }).catch(e => console.error(`Uganda Pay ledger row create failed for dep=${depId}:`, e.message));
+        sendAdminPush('Uganda Pay payment to check', `${fmtMoney(d.amount)} from ${d.senderPhone} (${d.network}). Check your merchant phone, then approve in Recharges.`, { type: 'deposit_review', depositId: depId }).catch(() => {});
+      }
+      d = (await depRef.get()).data();
+      if (depositFullyCredited(d)) return res.json({ status: 'success', state: 'credited', amount: d.amount, reference: d.ref });
+    }
+    const waitingNow = d.status === 'review';
+    res.json({ status: 'success', state: waitingNow ? 'waiting' : 'open', message: waitingNow && claim ? 'Payment not received yet. Please try again later.' : '', order: ugpayOrderPublic(d, depId) });
+  } catch (e) { console.error('ugpay check:', e.message); res.status(500).json({ status: 'error', message: 'Could not check the payment. Please try again.' }); }
+});
+setInterval(() => { const cut = Date.now() - 120000; for (const m of [_ugpayOrderAt, _ugpayCheckAt]) for (const [k, t] of m) if (t < cut) m.delete(k); }, 5 * 60 * 1000).unref();
+// END UGANDA PAY
 // ═══════════════════════════════════════════
 // BANKPAY (Uganda): recharges. Ported from Choco (see bankpay.js). Keys only in the server's environment (BANKPAY_MEMBER_ID, BANKPAY_KEY).
 // ═══════════════════════════════════════════
@@ -8128,7 +8266,8 @@ app.post('/admin/withdrawals/list', async (req, res) => {
     // Subagent-audit-caught: same missing-truncated-flag gap as the deposits
     // list above, fixed the same way.
     const truncated = snap.docs.length >= 5000 || unresolvedSnap.docs.length >= 5000;
-    res.json({ status: 'success', withdrawals: rows, counts, total: rows.length, processedByDay, processedAmount, truncated, regionKey: want || 'all' });
+    res.json({ status: 'success', withdrawals: rows, counts, total: rows.length, processedByDay, processedAmount, truncated, regionKey: want || 'all',
+      bankpay: { via: payoutViaBankpay(sett), wanted: String(sett.withdrawMethod || 'bankpay') !== 'manual', connected: !!bankpayCfg(sett), email: !!String(sett.bankpayPayoutEmail || '').trim() } });
   } catch (e) { res.status(500).json({ status: 'error', message: e.message }); }
 });
 app.post('/admin/withdraw/reject', async (req, res) => {

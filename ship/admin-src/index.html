@@ -2262,7 +2262,7 @@ function drawDeps(){
     const methodLabel = isUsdt
       ? `USDT (${d.network==='BEP20'?'BEP20':'TRC20'})<br><span class="muted" style="font-size:11px" data-no-i18n>${esc(String(d.amountUsdt||''))} USDT, exact ${esc(String(d.exactMicros||'').replace(/^(\d+)(\d{6})$/,'$1.$2'))}<br>TXID <span class="mono" style="word-break:break-all">${esc(d.txid||'')}</span>${d.autoVerified?'<br>Confirmed on-chain':''}</span>`
       : isManual
-      ? `Manual<br><span class="muted" style="font-size:11px" data-no-i18n>${esc(d.network||'')} · ${esc(d.assignedNumber||'')}</span>`
+      ? `${d.ugpay===true?'Uganda Pay':'Manual'}<br><span class="muted" style="font-size:11px" data-no-i18n>${esc(d.network||'')} · ${d.ugpay===true?'Merchant ID ':''}${esc(d.assignedNumber||'')}</span>`
       : 'Recharge';
     const reviewNote = (d.status==='review' && d.reviewReason ? `<br><span class="muted" style="font-size:11px">${esc(d.reviewReason)}</span>` : '')
       + (d.status==='failed' && d.failedVia ? `<br><span class="muted" style="font-size:11px">Closed as failed by: ${esc(d.failedVia)}</span>` : '')
@@ -2362,12 +2362,12 @@ async function quietRefreshDeposits(){
 }
 
 // ── WITHDRAWALS ──
-let _wits=[], _witFilter='pending';
+let _wits=[], _witFilter='pending', _witBp={};
 async function renderWithdrawals(){
   const r = await api('/admin/withdrawals/list', {});
   if(staleTab('withdrawals')) return;
   if(loadFailed(r,'withdrawals')) return;
-  _wits = r.withdrawals||[];
+  _wits = r.withdrawals||[]; _witBp = r.bankpay||{};
   const counts = r.counts || {};
   // subagent-audit-caught: 'sending' had no filter tab of its own, so an
   // admin could only ever find one via "All" -- added alongside the fix
@@ -2384,7 +2384,8 @@ async function renderWithdrawals(){
     <tbody>${rows.map(d=>`<tr><td>${dayLabel(d.day)}</td><td><b style="font-size:16px">${d.count}</b></td><td>${d.amount?ugx(d.amount):'Not set'}</td></tr>`).join('')}</tbody></table></div></div>` : '';
   $('content').innerHTML = `
     <h2 class="sec" style="margin:0 0 12px">Withdrawals</h2>
-    <p class="muted" style="margin:0 0 12px">Every withdraw request is listed here. Withdrawals set to <b>Through BankPay</b> in Settings are sent by BankPay to the member's wallet or bank; a request that needs you stays <b>Pending</b>. <b>Mark as paid</b> only records a payment you have already made yourself, it never sends anything.</p>
+    <p class="muted" style="margin:0 0 12px">Every withdraw request is listed here. ${_witBp.via?'Withdrawals are set to <b>Through BankPay</b>: <b>Send via BankPay</b> sends the money to the member\'s wallet or bank, and the row turns <b>Processed</b> when BankPay confirms it.':'Withdrawals are set to <b>By hand</b>: pay the member yourself from your own MTN or Airtel account, then press <b>Mark as paid</b>. It only records a payment you have already made, it never sends anything.'}</p>
+    <div id="witBpWarn">${witBpWarnHtml()}</div>
     ${r.truncated?'<div class="panel-card" style="margin-bottom:12px;color:var(--danger)">Showing the first '+_wits.length+' withdrawals only. The platform has more history than this list can currently display.</div>':''}
     ${procChart}
     <div class="panel-card" style="margin-bottom:12px"><input id="witSearch" placeholder="Search phone or referral code"></div>
@@ -2393,6 +2394,11 @@ async function renderWithdrawals(){
   document.querySelectorAll('[data-wf]').forEach(b=>b.addEventListener('click',()=>{ _witFilter=b.dataset.wf; drawWits(); document.querySelectorAll('[data-wf]').forEach(x=>x.classList.toggle('active',x.dataset.wf===_witFilter)); }));
   $('witSearch').addEventListener('input', drawWits);
   drawWits();
+}
+function witBpWarnHtml(){
+  if(!_witBp.wanted) return '';
+  const miss=[]; if(!_witBp.connected) miss.push('BankPay is not connected on this server (the merchant id and key are not saved)'); if(!_witBp.email) miss.push('the BankPay payout email is empty (set it in Settings, BankPay payout email)');
+  return miss.length ? `<div class="panel-card" style="margin-bottom:12px;border:1px solid var(--danger);color:var(--danger)"><b>Payouts cannot be sent yet:</b> ${miss.join('; and ')}. ${_witBp.connected?'Until then every Send via BankPay stays <b>Pending</b>.':'Until it is connected, <b>Mark as paid</b> only writes the payment down. It does not send any money.'}</div>` : '';
 }
 function witStatusPill(w){
   if(w.status==='pending') return `<span class="pill-tag t-warn">Awaiting approval</span>`;
@@ -2418,8 +2424,8 @@ function drawWits(){
     const dest = `${esc(w.network||'Not set')}<br><span class="muted" style="font-size:11px">${esc(w.phone||'')}</span>`;
     return `<tr class="clickable" data-uid="${esc(w.userId)}"><td>${fdate(w.createdAt)}</td><td>${who}${code?`<br><span class="muted">${esc(code)}</span>`:''}</td>
     <td>${ugx(w.amount, w.regionKey)}</td><td><b>${ugx(w.net, w.regionKey)}</b></td><td>${dest}</td>
-    <td>${witStatusPill(w)}${w.processedBy?`<br><span class="muted" style="font-size:11px">by ${esc(w.processedBy)} · ${fdate(w.processedAt)}</span>`:w.declinedBy?`<br><span class="muted" style="font-size:11px">declined by ${esc(w.declinedBy)} · ${fdate(w.declinedAt)}</span>`:''}</td>
-    <td>${w.status==='pending'?`<button class="btn ok sm" data-proc="${esc(w.id)}">Mark as paid</button> ${SESSION_ROLE==='owner'?`<button class="btn danger sm" data-rej="${esc(w.id)}">Reject</button>`:''}`
+    <td>${witStatusPill(w)}${w.bankpayNote&&(w.status==='pending'||w.status==='sending'||w.status==='processing')?`<br><span class="muted" style="font-size:11px;color:var(--danger)">${esc(w.bankpayNote)}</span>`:''}${w.processedBy?`<br><span class="muted" style="font-size:11px">by ${esc(w.processedBy)} · ${fdate(w.processedAt)}</span>`:w.declinedBy?`<br><span class="muted" style="font-size:11px">declined by ${esc(w.declinedBy)} · ${fdate(w.declinedAt)}</span>`:''}</td>
+    <td>${w.status==='pending'?`<button class="btn ok sm" data-proc="${esc(w.id)}">${_witBp.via?'Send via BankPay':'Mark as paid'}</button> ${SESSION_ROLE==='owner'?`<button class="btn danger sm" data-rej="${esc(w.id)}">Reject</button>`:''}`
       :w.status==='processing'?(SESSION_ROLE==='owner'?`<button class="btn danger sm" data-rej="${esc(w.id)}">Reject</button>`:'')
       :w.status==='sending'?(SESSION_ROLE==='owner'?`<button class="btn danger sm" data-rej="${esc(w.id)}" data-rej-sending="1">Reject</button>`:'<span class="muted" style="font-size:11px">Owner only</span>')
       :''}</td></tr>`;
@@ -2433,7 +2439,11 @@ function drawWits(){
     if(e.target.closest('button')) return;
     openUser(tr.dataset.uid);
   }));
-  document.querySelectorAll('[data-proc]').forEach(b=>b.addEventListener('click',async(e)=>{ e.stopPropagation(); if(!confirm('Only do this AFTER you have actually sent the money from your MTN or Airtel account to the number on this row.\n\nThis records the payout as paid and closes it. It does not send anything.'))return; b.disabled=true;b.textContent='…'; const d=await api('/admin/withdraw/process',{withdrawalId:b.dataset.proc}); toast(d.message||d.status,d.status==='success'?'ok':'err'); renderWithdrawals(); refreshBadges(); }));
+  document.querySelectorAll('[data-proc]').forEach(b=>b.addEventListener('click',async(e)=>{ e.stopPropagation(); const via=!!_witBp.via; const wr=_wits.find(x=>x.id===b.dataset.proc)||{};
+    if(!confirm(via ? ('Send UGX '+Number(wr.net||0).toLocaleString('en-US')+' to '+(wr.network||'')+' '+(wr.phone||'')+' through BankPay?\n\nBankPay pays it from your BankPay balance. The row turns Processed when BankPay confirms it.') : 'Only do this AFTER you have actually sent the money from your MTN or Airtel account to the number on this row.\n\nThis records the payout as paid and closes it. It does not send anything.'))return;
+    b.disabled=true;b.textContent=via?'Sending…':'…'; const d=await api('/admin/withdraw/process',{withdrawalId:b.dataset.proc});
+    if(d.status==='success') toast(d.message||d.status,'ok'); else { toast(d.message||d.status,'err'); if(via) alert((d.message||'The payout was not sent.')+'\n\nThe withdrawal is still waiting. Nothing was sent unless it says so above.'); }
+    renderWithdrawals(); refreshBadges(); }));
   document.querySelectorAll('[data-rej]').forEach(b=>b.addEventListener('click',async(e)=>{ e.stopPropagation();
     const reason=prompt(b.dataset.rejSending
       ? 'Only reject this if you have CONFIRMED that this payout was NOT actually sent. If you already paid it, do nothing here -- rejecting now would refund the member on top of a real payout.\n\nReason for rejection?'
@@ -2446,7 +2456,7 @@ async function quietRefreshWithdrawals(){
   const r = await api('/admin/withdrawals/list', {});
   if(staleTab('withdrawals') || !$('witRows')) return;
   if(r.status!=='success') return;
-  _wits = r.withdrawals||[];
+  _wits = r.withdrawals||[]; _witBp = r.bankpay||{};
   const counts = r.counts || {};
   // subagent-audit-caught: 'sending' had no filter tab of its own, so an
   // admin could only ever find one via "All" -- added alongside the fix
@@ -3355,6 +3365,49 @@ function wheelCollect(){
   return { wheelEnabled:$('wOn').value==='true', wheelFirstPurchase:$('wFirst').value==='true', wheelInviteRecharge:$('wInv').value==='true', wheelPerDeposit:$('wDep').value==='true', wheelPerPurchase:$('wBuy').value==='true', wheelDailyFree:$('wDay').value==='true',
     wheelSlices:a.map((x,i)=>({reward:+x.value||0, weight:+w[i].value||0})) };
 }
+// ── UGANDA PAY: the owner's MTN and Airtel Merchant IDs ──
+// A member pays to the Merchant ID on their own phone and taps "I have paid"; the claim lands in Recharges and only the owner's Force-credit adds money.
+const UGP_KINDS = [
+  { kind:'mtn', name:'MTN Mobile Money', dial:'*165*3*{merchant}*{amount}*1#' },
+  { kind:'airtel', name:'Airtel Money', dial:'*185*9#' },
+];
+async function ugpLoad(){
+  const el = $('ugpPanel'); if(!el) return;
+  const r = await api('/admin/pay-channels/list', {}); if(!$('ugpPanel')) return;
+  if(r.status!=='success' || !Array.isArray(r.channels)){ el.innerHTML='<p class="muted">Could not load Uganda Pay.</p>'; return; }
+  const owner = SESSION_ROLE==='owner';
+  const row = k => (r.channels.filter(c=>c.kind===k.kind && c.merchantCode)[0]) || null;
+  el.innerHTML = `<p class="muted" style="margin:0 0 10px;font-size:12px">The Uganda Pay page on the member app. The member picks MTN or Airtel, is shown the Merchant ID below, pays on their own phone and taps &ldquo;I have paid&rdquo;. That tap only files the payment under <b>Recharges</b> as &ldquo;Uganda Pay&rdquo;, with the number it was paid from. <b>Money is added only when you press Force-credit there</b>, after you have seen it on your merchant phone. A network with no Merchant ID, or switched Off, is not offered to members.${owner?'':' Only the owner can change these.'}</p>
+    ${UGP_KINDS.map(k=>{ const c=row(k)||{}; return `<div class="ugp-row" data-kind="${k.kind}" data-id="${esc(c.id||'')}" style="border:1px solid rgba(0,0,0,.1);border-radius:10px;padding:12px;margin-bottom:10px">
+      <div style="font-weight:700;margin-bottom:8px">${esc(k.name)}${c.id?'':' <span class="muted" style="font-weight:400">(not set up)</span>'}</div>
+      <div class="row">
+        <div><label>Merchant ID (3 to 12 digits)</label><input class="ugpCode" inputmode="numeric" maxlength="12" autocomplete="off" value="${esc(c.merchantCode||'')}" placeholder="e.g. 52654001"></div>
+        <div><label>Account name it is registered to</label><input class="ugpName" maxlength="80" autocomplete="off" value="${esc(c.accountName||'')}" placeholder="e.g. JULIET NABIFO"></div>
+        <div><label>Uganda Pay for this network</label><select class="ugpOn"><option value="true"${c.active===false?'':' selected'}>On</option><option value="false"${c.active===false?' selected':''}>Off</option></select></div>
+      </div>
+      <div class="row" style="margin-top:6px"><div><label>Dial code (leave empty to use ${esc(k.dial)})</label><input class="ugpDial" maxlength="60" autocomplete="off" value="${esc(c.ussd||'')}" placeholder="${esc(k.dial)}"></div></div>
+      <p class="muted" style="margin:6px 0 0;font-size:11.5px">Write <code>{merchant}</code> where the Merchant ID goes and <code>{amount}</code> where the amount goes. Only digits, * and # are allowed, ending with #.${k.kind==='airtel'?' The Airtel code <code>*185*9#</code> opens the Airtel merchant-payment menu; if your Airtel line accepts a longer one-line code, type it here and members will dial it straight.':''}</p>
+      ${owner?`<div style="margin-top:8px;display:flex;gap:8px"><button class="btn ugpSave">Save ${esc(k.name)}</button>${c.id?'<button class="btn danger ugpDel">Remove</button>':''}</div>`:''}
+    </div>`; }).join('')}`;
+  el.querySelectorAll('.ugp-row').forEach(box=>{
+    const kind = box.dataset.kind, id = box.dataset.id, old = r.channels.find(c=>c.id===id) || {};
+    const sv = box.querySelector('.ugpSave'), del = box.querySelector('.ugpDel');
+    if(sv) sv.onclick = async()=>{
+      sv.disabled = true;
+      const d = await api('/admin/pay-channels/save', { id: id||undefined, kind, merchantCode: box.querySelector('.ugpCode').value.trim(), accountName: box.querySelector('.ugpName').value.trim(),
+        ussd: box.querySelector('.ugpDial').value.trim(), active: box.querySelector('.ugpOn').value==='true', accountNumber: old.accountNumber||'' });
+      sv.disabled = false;
+      toast(d.status==='success'?'Uganda Pay saved':(d.message||'Failed'), d.status==='success'?'ok':'err');
+      if(d.status==='success') ugpLoad();
+    };
+    if(del) del.onclick = async()=>{
+      if(!confirm('Remove this Merchant ID? Members will no longer be offered this network on Uganda Pay.')) return;
+      const d = await api('/admin/pay-channels/delete', { id });
+      toast(d.status==='success'?'Removed':(d.message||'Failed'), d.status==='success'?'ok':'err');
+      if(d.status==='success') ugpLoad();
+    };
+  });
+}
 async function renderSettings(){
   // Image/banner uploads all moved to their own tab, see renderBanners() --
   // this fetch only needs what Rates/Payments/Support/App name/About
@@ -3368,6 +3421,7 @@ async function renderSettings(){
   applyAdminBrandName(s.brandName);
   const v = (k,d)=> (s[k]!=null? s[k] : (d!=null?d:''));
   setTimeout(wheelLoad, 30);
+  setTimeout(ugpLoad, 30);
   setTimeout(async()=>{ const b = await api('/admin/bankpay', {}); const el=$('bpStatus'); if(!el) return; el.innerHTML = b.status==='success' ? (b.configured ? 'BankPay is <b>connected</b>. Recharge notice address: <code>'+esc(b.notifyUrl)+'</code> &middot; Payout notice address: <code>'+esc(b.payoutNotifyUrl)+'</code>' : 'BankPay is <b>not connected</b>: the merchant id and key are set on the server with <code>set-secret.sh</code> (BANKPAY_MEMBER_ID, BANKPAY_KEY).') : 'Could not read BankPay.'; }, 50);
   $('content').innerHTML = `
     ${ADMIN_REGIONS.length > 1 ? `<p class="muted" style="margin:0 0 12px;font-size:12px">Rates and payment methods apply to <b>${esc(regionByKeyAdmin(adminOneRegion()).name)}</b> above; the app name, domain list and images apply everywhere.</p>` : ''}
@@ -3395,6 +3449,8 @@ async function renderSettings(){
         <div><label>Rate: money for 1 USDT</label><input id="sUsdtRate" type="number" step="any" value="${v('usdtRate',0)}"></div>
       </div>
     </div>
+    <h2 class="sec">Uganda Pay (merchant codes)</h2>
+    <div class="panel-card" id="ugpPanel"><p class="muted">Loading Uganda Pay...</p></div>
     <h2 class="sec">Lucky wheel</h2>
     <div class="panel-card" id="wheelPanel"><p class="muted">Loading the wheel...</p></div>
     <h2 class="sec">Rates &amp; limits${ADMIN_REGIONS.length > 1 ? ' &middot; ' + esc(regionByKeyAdmin().name) : ''}</h2>

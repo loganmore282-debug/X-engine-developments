@@ -202,7 +202,7 @@ const LOGO = 'data:image/png;base64,iVBORw0KGgo=';
   r = await call(H['POST /admin/pay-channels/list'], {}); eq(r.body.channels.length, 2, 'it is gone');
   ok(!db.col('payChannels').has(c3), 'removed from the database');
   // wiring
-  ok(/manualPay: manualPayOn,\s+depositAvailable: manualPayOn/.test(src), 'public settings publish manualPay and open Recharge when numbers exist');
+  ok(/manualPay: manualPayOn,[\s\S]{0,160}depositAvailable: manualPayOn/.test(src), 'public settings publish manualPay and open Recharge when numbers exist');   // Uganda Pay adds its own flags between the two lines
   ok(/setInterval\(sweepManualOrders, 5 \* 60 \* 1000\)/.test(src), 'unpaid orders are closed on a timer');
   ok(/'\/admin\/pay-channels\/save'/.test((src.match(/const IMAGE_BODY_ROUTES = new Set\(\[[^\]]*\]\)/) || [''])[0]), 'saving a payment number may carry a logo (big body)');
   console.log('PASS: manual MTN / Airtel recharge (' + checks + ' checks)');

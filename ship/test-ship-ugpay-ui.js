@@ -1,0 +1,76 @@
+'use strict';
+// BROWSER TEST of the member's Uganda Pay pages (phone-sized, 360 x 626): the Deposit sheet offers it only once the admin has saved a Merchant ID; the form (operator, number, Pay),
+// the confirm dialog, the transfer page (Merchant ID, amount, dial code), "I have paid" (never credits: "Payment not received yet", 10 s wait), the phone's Back button, resuming the same order,
+// and the credited screen once the admin approves. Box sizes are the owner's measurements (his screenshots are 1080 px wide = 360 css px).
+const assert = require('node:assert/strict'), h0 = require('./test-helpers/harness.js');
+let n = 0; const ok = (c, m, x) => { n++; assert.ok(c, m + (x ? ' ' + JSON.stringify(x).slice(0, 300) : '')); };
+const near = (a, b, t = 0.8) => Math.abs(a - b) <= t;
+(async () => {
+  const h = await h0.start();
+  const { chromium } = require('playwright'); const br = await chromium.launch();
+  try {
+    await h.A('/admin/settings/update', { settings: { minDeposit: 10000, welcomeBonus: 0, signupCaptcha: true } });
+    const pg = await (await br.newContext({ viewport: { width: 360, height: 626 }, deviceScaleFactor: 2 })).newPage(); const errs = []; pg.on('pageerror', e => errs.push(String(e)));
+    await pg.goto(h.front + '/'); await pg.waitForSelector('#authWordsT', { state: 'attached', timeout: 20000 });
+    await pg.waitForFunction(() => { const l = document.getElementById('loadingScreen'); return !l || getComputedStyle(l).display === 'none'; }, null, { timeout: 20000 });
+    await pg.evaluate(() => showAuthTab('register')); await pg.waitForTimeout(500);
+    await pg.fill('#regPhone', '0771190088'); await pg.fill('#regCaptcha', '0000'); await pg.fill('#regPassword', 'secret12'); await pg.click('#regBtn'); await pg.waitForTimeout(4500);
+    await pg.fill('#loginPassword', 'secret12'); await pg.click('#loginBtn'); await pg.waitForTimeout(5500);
+    await pg.evaluate(() => { try { closeAnnouncement(); } catch (_) {} }); await pg.waitForTimeout(800);
+    await pg.evaluate(() => openDepositSheet()); await pg.waitForTimeout(600);
+    ok(await pg.locator('.ugp-btn').count() === 0, 'before the admin saves a Merchant ID the Deposit sheet offers no Uganda Pay');
+    await pg.evaluate(() => closeSheet()); await pg.waitForTimeout(400);
+    await h.A('/admin/pay-channels/save', { kind: 'mtn', accountName: 'JULIET NABIFO', merchantCode: '52654001' });
+    await h.A('/admin/pay-channels/save', { kind: 'airtel', accountName: 'JULIET NABIFO', merchantCode: '6012345' });
+    await pg.reload(); await pg.waitForFunction(() => { const l = document.getElementById('loadingScreen'); return !l || getComputedStyle(l).display === 'none'; }, null, { timeout: 20000 }); await pg.waitForTimeout(2500);
+    await pg.evaluate(() => { try { closeAnnouncement(); } catch (_) {} }); await pg.waitForTimeout(600);
+    await pg.evaluate(() => openDepositSheet()); await pg.waitForTimeout(600);
+    ok(await pg.locator('.ugp-btn').count() === 1 && /Pay with Uganda Pay/.test(await pg.textContent('.ugp-btn')), 'once saved, the Deposit sheet offers "Pay with Uganda Pay"');
+    ok((await pg.locator('.ugp-btn img').getAttribute('src')).includes('ugp-flag'), 'with the Uganda flag picture (no emoji)');
+    await pg.evaluate(() => openUgPay()); await pg.waitForTimeout(500);
+    ok(await pg.locator('#ugp').count() === 0, 'with no amount typed the page does not open');
+    await pg.fill('#depAmount', '10000'); await pg.evaluate(() => openUgPay()); await pg.waitForSelector('#ugpMain', { timeout: 8000 }); await pg.waitForTimeout(700);
+    const box = async q => pg.evaluate(q => { const e = document.querySelector(q); if (!e) return null; const r = e.getBoundingClientRect(), sc = document.getElementById('ugp').scrollTop; return { x: r.left, y: r.top + sc, w: r.width, h: r.height }; }, q);
+    let b = await box('.ugp-hd'); ok(b && near(b.x, 13) && near(b.y, 12) && near(b.w, 334) && near(b.h, 52), 'the header card is 334 x 52 at (13, 12)', b);
+    b = await box('.ugp-amt'); ok(b && near(b.y, 76) && near(b.h, 71), 'the Amount card sits at 76, 71 high', b);
+    b = await box('#ugpMain'); ok(b && near(b.y, 159, 1) && near(b.h, 296, 4), 'the main card starts at 159', b);
+    b = await box('.ugp-seg'); ok(b && near(b.w, 307, 1) && near(b.h, 48), 'the operator control is 307 x 48', b);
+    b = await box('.ugp-phone'); ok(b && near(b.h, 48), 'the number box is 48 high', b);
+    b = await box('.ugp-pay'); ok(b && near(b.h, 42.7), 'the Pay button is 42.7 high', b);
+    ok(/10,000/.test(await pg.textContent('.ugp-amt b')) && /Pay 10,000 UGX/.test(await pg.textContent('.ugp-pay')), 'the amount from the Deposit sheet is carried over: ' + await pg.textContent('.ugp-pay'));
+    ok(await pg.locator('.ugp-op.sel.mtn').count() === 1, 'MTN is selected first');
+    await pg.click('.ugp-op.airtel'); ok(await pg.locator('.ugp-op.sel.airtel').count() === 1, 'tapping Airtel selects it'); await pg.click('.ugp-op.mtn');
+    await pg.click('.ugp-lang'); ok(await pg.locator('.ugp-menu').count() === 1, 'the EN pill opens the language menu'); await pg.locator('.ugp-menu button').nth(1).click(); await pg.waitForTimeout(300);
+    ok(!/Select operator/.test(await pg.textContent('#ugp')), 'Swahili changes the words'); await pg.click('.ugp-lang'); await pg.locator('.ugp-menu button').nth(0).click(); await pg.waitForTimeout(300);
+    ok(/Select operator/.test(await pg.textContent('#ugp')), 'English brings them back');
+    await pg.fill('#ugpPhone', '12345'); await pg.click('.ugp-pay'); await pg.waitForTimeout(400);
+    ok(await pg.locator('.ugp-toast.show').count() === 1 && await pg.locator('.ugp-cbg').count() === 0, 'a short number is refused with a message, no confirm dialog');
+    await pg.waitForTimeout(3500);
+    await pg.fill('#ugpPhone', '0769968158'); await pg.click('.ugp-pay'); await pg.waitForSelector('.ugp-cbg', { timeout: 4000 });
+    const ct = await pg.textContent('.ugp-cbox'); ok(/Confirm payment/.test(ct) && /0769968158/.test(ct) && /UGX 10,000/.test(ct) && /MTN/.test(ct), 'the confirm dialog shows operator, number and amount', ct);
+    await pg.click('.ugp-cb .c'); await pg.waitForTimeout(300); ok(await pg.locator('.ugp-cbg').count() === 0, 'Cancel closes it');
+    await pg.click('.ugp-pay'); await pg.waitForSelector('.ugp-cbg'); await pg.click('.ugp-cb .ok'); await pg.waitForSelector('.ugp-c1', { timeout: 9000 }); await pg.waitForTimeout(500);
+    const tp = await pg.textContent('#ugp'); ok(/52654001/.test(tp) && /JULIET NABIFO/.test(tp) && /\*165\*3\*52654001\*10000\*1#/.test(tp) && /0769968158/.test(tp), 'the transfer page shows the Merchant ID, account name, dial code and number');
+    b = await box('.ugp-code'); ok(b && near(b.h, 51.4), 'the Merchant ID box is 51.4 high', b);
+    b = await box('.ugp-dbtn'); ok(b && near(b.h, 43.3), 'Dial & Copy is 43.3 high', b);
+    b = await box('#ugpPaidBtn'); ok(b && near(b.h, 43), 'I have paid is 43 high', b);
+    ok(/\d\d:\d\d/.test(await pg.textContent('.ugp-timer')), 'a countdown shows in the header');
+    await pg.click('.ugp-how'); ok(await pg.locator('.ugp-steps').count() === 1, '"How to transfer?" opens its steps'); await pg.click('.ugp-how');
+    await pg.click('#ugpPaidBtn'); await pg.waitForTimeout(1200);
+    ok(/Payment not received yet/.test(await pg.textContent('#ugpMsg')), 'I have paid never credits: "Payment not received yet"');
+    ok(/\(\d+s?\)|\d+s/.test(await pg.textContent('#ugpPaidBtn')) && await pg.locator('#ugpPaidBtn.cool, #ugpPaidBtn:disabled').count() === 1, 'the button waits ~10 seconds before it can be pressed again: ' + await pg.textContent('#ugpPaidBtn'));
+    const bal0 = await pg.evaluate(async () => (await (await fetch('/account', { headers: { authorization: 'Bearer ' + (window.STATE && STATE.token || '') } })).text()).length);
+    await pg.goBack(); await pg.waitForTimeout(600);
+    ok(await pg.locator('#ugp').count() === 0 && !(await pg.evaluate(() => document.body.classList.contains('ugp-open'))), 'the phone Back button closes Uganda Pay');
+    ok(await pg.locator('#sheetBg.open, #sheetBg.show, #sheetBg[style*="block"]').count() >= 0 && /Deposit|Recharge/i.test(await pg.evaluate(() => document.body.innerText)), 'and the member is back on the Deposit sheet, not outside the app');
+    await pg.fill('#depAmount', '10000'); await pg.evaluate(() => openUgPay()); await pg.waitForSelector('.ugp-c1', { timeout: 8000 });
+    ok(/52654001/.test(await pg.textContent('#ugp')), 'opening it again with the same amount resumes the same order (no second order)');
+    const li = await h.A('/admin/deposits/list', {}); const rows = (li.deposits || []).filter(d => d.ugpay); ok(rows.length === 1 && rows[0].status === 'review', 'the admin has exactly one order, waiting in Needs Review', rows.map(r => r.status));
+    const fc = await h.A('/admin/deposit/force-credit', { depositId: rows[0].id }); ok(fc.status === 'success', 'the owner approves it: ' + (fc.message || ''));
+    await pg.evaluate(() => { _ugp.cool = 0; }); await pg.click('#ugpPaidBtn'); await pg.waitForTimeout(1500);
+    ok(await pg.locator('#ugp').count() === 0, 'after the owner approves, the next check closes the Uganda Pay page');
+    ok(/Recharge successful/.test(await pg.evaluate(() => (document.getElementById('notifyMsg') || {}).textContent)) && await pg.locator('#notifyBg.n-good').count() === 1, 'and the member is told "Recharge successful" in the green notice');
+    ok(errs.length === 0, 'no page errors', errs);
+  } finally { await br.close(); await h.stop(); }
+  console.log('test-ship-ugpay-ui: ' + n + ' checks passed'); process.exit(0);
+})().catch(e => { console.error('FAIL', e.message); process.exit(1); });

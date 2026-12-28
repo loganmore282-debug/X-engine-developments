@@ -20,7 +20,7 @@ const bad = (label, t) => ACCENTS.test(t) ? 'accent in ' + label + ': ' + t.slic
     const lines = txt.split('\n'); const accentHits = [];
     lines.forEach((l, i) => { if (ACCENTS.test(l) && !/^\s*(\/\/|\*|\/\*)/.test(l)) accentHits.push((i + 1) + ': ' + l.trim().slice(0, 120)); });
     ok(!accentHits.length, f + ' has no French letters in its code or text', accentHits.slice(0, 5));
-    const code = txt.replace(/(^|[^:\\'"`])\/\/[^\n]*/g, '$1').replace(/\/\*[\s\S]*?\*\//g, '');
+    const code = txt.replace(/\/\/ UGP-SW-START[\s\S]*?\/\/ UGP-SW-END/, '').replace(/(^|[^:\\'"`])\/\/[^\n]*/g, '$1').replace(/\/\*[\s\S]*?\*\//g, '');   // the Uganda Pay Kiswahili strings are English-checked elsewhere: "la" is Swahili for "of"
     const strs = (code.match(/'(?:[^'\\\n]|\\.){4,}'|"(?:[^"\\\n]|\\.){4,}"|`(?:[^`\\]|\\.){4,}`/g) || []).filter(s => /\s/.test(s));
     const hits = strs.map(s => frWords(s) && s.slice(0, 120)).filter(Boolean);
     ok(!hits.length, f + ' has no French words in its strings', hits.slice(0, 5));

@@ -4,7 +4,7 @@
 referral, product and payout engine), but NOTHING of Potato's look stays: every screen was rebuilt from the owner's screenshots, one batch at a
 time, and must match them exactly (sizes, colours, fonts, icons, copy). The owner's rules:
 - Build exactly what the screenshots show. A Potato feature that is not in the screenshots is NOT brought back (no Trade Password, no Google
-  Authenticator step, no promo/salary tab, no five-tab bar, no manual MTN/Airtel number payment screen ...). Do not invent screens.
+  Authenticator step, no promo/salary tab, no five-tab bar, no manual MTN/Airtel number payment screen EXCEPT Uganda Pay, which the owner asked for later (see "Uganda Pay" below) ...). Do not invent screens.
 - Money is shown as `UGX 23,000` (full numbers, never `23k`). Phone numbers are +256, nine digits.
 - Every word the owner may want to change is editable in Admin > **Texts**; every picture in Admin > Banners / Icons.
 - No separate notes file: notes go here. Push finished work to `claude/ship-build` without asking (no force push, no PR unless asked).
@@ -161,3 +161,14 @@ Preview by IP: `http://161.97.98.107:8130/` and `http://161.97.98.107:8130/Wd4k7
 - The old Potato tests that assert Potato's look were removed from `test:audit`; new Ship tests are `test-ship-*.js`.
 - Dead Potato code (old page painters renamed `...Old`, the old CSS blocks, manual-pay routes, TavuPay/PesaJet leftovers, Trade Password and
   Authenticator routes) is still in the files and should be pruned once the owner confirms every screen.
+
+## Uganda Pay (manual merchant-code payment, built from the owner's 13 screenshots)
+- **What it is:** a third way to recharge, next to BankPay and USDT. The member picks MTN or Airtel, types the number that will pay, sees the shop's Merchant ID, dials the code (MTN `*165*3*{merchant}*{amount}*1#`; Airtel default `*185*9#`, the chained one-liner is UNVERIFIED, the template is editable) and presses "I have paid".
+- **It NEVER credits by itself.** "I have paid" files the order as `review` (Admin > Recharges > Needs Review, "Uganda Pay · Merchant ID ..."); only the owner's Force-credit credits (single writer `creditDeposit`); Reject closes it. Until then the member sees "Payment not received yet. Please try again later."
+- **Admin:** Settings > "Uganda Pay (merchant codes)": one block per network (Merchant ID 3-12 digits, account name, On/Off, optional dial template with `{merchant}` `{amount}`). The Merchant ID is never in the public settings; members only get `ugandaPay` / `ugandaPayKinds`.
+- **Server:** `POST /deposit/ugpay/order` and `/deposit/ugpay/check` (after `// END MANUAL MTN / AIRTEL RECHARGE` in server.js): 30-minute orders, a newer order closes the older one, 3 s debounce on ordering, 4 s throttle on "I have paid" (applied AFTER the credited / closed answers so an approved payment is told at once), at most 5 waiting claims per member, admin push on a claim.
+- **Member app:** overlay `#ugp` (module `UGP_*` / `ugp*` in `original_module.js`, CSS block `#ugp-css` in `user-src/index.html`), opened from the Deposit sheet's "Pay with Uganda Pay"; English + Kiswahili (Kiswahili wording not yet reviewed by the owner); the phone Back button closes only it (`ugpHandlePop`); the order resumes after a reload (`localStorage ship_ugp_order`). Pictures: `user/img/ugp-*.png` cut from the owner's screenshots. Tests: `test-ship-ugpay.js`, `test-ship-ugpay-admin.js`, `test-ship-ugpay-ui.js`, mutation check `verify-ship-ugpay-discriminates.py`.
+
+## Admin Withdrawals tab (BankPay)
+- With payouts "Through BankPay" the row button says **Send via BankPay** (confirm names BankPay, the amount and the number); with payouts "By hand" it says **Mark as paid** (record only). `/admin/withdrawals/list` returns `bankpay: {via, wanted, connected, email}` so the tab can warn when BankPay is chosen but not ready (no keys, or the payout email empty). A refused payout shows its reason in a dialog and the row stays Pending. Owner's report: "I selected BankPay but it still says Mark as paid". Test `test-ship-withdraw-admin.js`, mutation check `verify-ship-withdraw-admin-discriminates.py`.
+
