@@ -18,9 +18,9 @@ let py = null; try { execFileSync('python3', ['--version']); py = 'python3'; } c
   if (!py) { console.log('SKIP: no python3 on this computer, the terminal part was not tested'); process.exit(bad ? 1 : 0); }
 
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mt5t-')); const sock = path.join(root, 's.sock'); const kids = []; let out = '';
-  for (const b of ['default', 'exness']) { fs.mkdirSync(path.join(root, 'brokers', b), { recursive: true }); fs.writeFileSync(path.join(root, 'brokers', b, 'terminal64.exe'), '#!/bin/sh\nexec sleep 300 # $0\n', { mode: 0o755 }); fs.writeFileSync(path.join(root, 'brokers', b, 'which'), b); }
+  for (const b of ['default', 'exness']) { fs.mkdirSync(path.join(root, 'brokers', b), { recursive: true }); fs.writeFileSync(path.join(root, 'brokers', b, 'terminal64.exe'), '#!/bin/sh\ntrap "mkdir -p logs; [ -f pending ] && cat pending >> logs/x.log; exit 0" TERM\nwhile :; do sleep 0.2; done\n', { mode: 0o755 }); fs.writeFileSync(path.join(root, 'brokers', b, 'which'), b); }
   fs.writeFileSync(path.join(root, 'brokers.json'), JSON.stringify([{ prefix: 'Exness-', dir: 'exness' }]));
-  const boot = async (more = {}) => { const c = spawn(process.execPath, [path.join(__dirname, 'mt5/bridge.js')], { env: { ...process.env, PYTHONDONTWRITEBYTECODE: '1', PYTHONPATH: path.join(__dirname, 'mt5/testlib'), MT5_ROOT: root, MT5_SOCKET: sock, MT5_WORKER: JSON.stringify([py, '-u', path.join(__dirname, 'mt5/worker.py')]), MT5_WINROOT: '', MT5_MAX_ACCOUNTS: '2', MT5_MIN_FREE_MB: '0', MT5_HEALTH_MS: '250', MT5_START_MS: '9000', MT5_FIRST_MS: '4000', MT5_PAUSE: '0.2', ...more } });
+  const boot = async (more = {}) => { const c = spawn(process.execPath, [path.join(__dirname, 'mt5/bridge.js')], { env: { ...process.env, PYTHONDONTWRITEBYTECODE: '1', PYTHONPATH: path.join(__dirname, 'mt5/testlib'), MT5_ROOT: root, MT5_SOCKET: sock, MT5_WORKER: JSON.stringify([py, '-u', path.join(__dirname, 'mt5/worker.py')]), MT5_WINROOT: '', MT5_MAX_ACCOUNTS: '2', MT5_MIN_FREE_MB: '0', MT5_HEALTH_MS: '250', MT5_START_MS: '9000', MT5_FIRST_MS: '4000', MT5_PAUSE: '0.12', ...more } });
     kids.push(c); c.stdout.on('data', (d) => (out += d)); c.stderr.on('data', (d) => (out += d)); for (let i = 0; i < 100 && !fs.existsSync(sock); i += 1) await wait(50); return c; };
   const end = (c) => new Promise((r) => { c.on('exit', r); c.kill('SIGTERM'); });
   const K = createOwnConnector({ socketPath: sock, pollMs: 60, listTtlMs: 0, reconnectTimeoutMs: 15000 }); const raw = socketCall(sock);
@@ -52,8 +52,11 @@ let py = null; try { execFileSync('python3', ['--version']); py = 'python3'; } c
     // Limits, wrong details
     const [wp, inv] = await Promise.all([go({ login: '12345001', password: 'wrong', transactionId: 'tx2' }).catch((e) => e), wait(1500).then(() => go({ login: '12345002', password: 'view', transactionId: 'tx3' }).catch((e) => e))]);
     ck(classify(wp).code === 'invalid_credentials' && !/12345001/.test(wp.message), 'wrong password: said so, without the account number'); ck(classify(inv).code === 'investor_password' || classify(inv).code === 'connector_capacity', 'view-only password: ' + classify(inv).code);
+    const lc = await go({ login: '12345020', server: 'LogOnClose-Demo', transactionId: 'tx4b' }).catch((e) => e); ck(classify(lc).code === 'invalid_credentials', 'the reason is found in the log that MetaTrader writes when it closes');
+    const sl = await go({ login: '12345021', server: 'Slow-Demo', transactionId: 'tx4c' }).catch((e) => e); ck(sl.info && sl.info.balance === 10000, 'a new terminal that first refuses a few times still connects'); if (sl.accountId) await K.remove(sl.accountId);
     const [ns, nf] = [await go({ server: 'Nowhere-Real', transactionId: 'tx4' }).catch((e) => e), await go({ login: '12345009', server: 'NoFile-Demo', transactionId: 'tx5' }).catch((e) => e)];
-    ck(classify(ns).code === 'invalid_server', 'unknown broker server'); ck(nf.accountId && nf.info && !fs.existsSync(path.join(root, 'a', nf.accountId, 'start.ini')), 'a terminal that stays silent is started the other way, and the start file is gone');
+    ck(classify(ns).code === 'broker_refused' && classify(ns).retry === 'never', 'refused without a reason: says so, and does not blame the server name');
+    ck(nf.accountId && nf.info && !fs.existsSync(path.join(root, 'a', nf.accountId, 'start.ini')), 'a terminal that stays silent is started the other way, and the start file is gone');
     ck(fs.existsSync(path.join(root, 'file-last')), 'the way that worked is remembered');
     const full = await go({ login: '12345010', transactionId: 'tx6' }).catch((e) => e); ck(classify(full).code === 'connector_capacity', 'the server never takes more accounts than it may');
     await K.remove(nf.accountId); ck(!fs.existsSync(path.join(root, 'a', nf.accountId)) && !(nf.accountId in await raw('list')), 'removing an account deletes its terminal');

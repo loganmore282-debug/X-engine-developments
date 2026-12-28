@@ -14,9 +14,9 @@ const SOCKET = env.MT5_SOCKET || '/run/pip-mt5/bridge.sock';
 const WORKER = JSON.parse(env.MT5_WORKER);                             // command that starts worker.py; the account's folder is added at the end
 const WIN = env.MT5_WINROOT || 'C:\\mt5';
 const MAX = Number(env.MT5_MAX_ACCOUNTS) || 3; const MIN_FREE_MB = env.MT5_MIN_FREE_MB == null ? 700 : Number(env.MT5_MIN_FREE_MB);
-const START_MS = Number(env.MT5_START_MS) || 360000; const FIRST_MS = Number(env.MT5_FIRST_MS) || 150000; const HEALTH_MS = Number(env.MT5_HEALTH_MS) || 10000; const PARALLEL = 2;
+const START_MS = Number(env.MT5_START_MS) || 325000; const FIRST_MS = Number(env.MT5_FIRST_MS) || 200000; const HEALTH_MS = Number(env.MT5_HEALTH_MS) || 10000; const PARALLEL = 2;
 const LOST_MS = env.MT5_LOST_MS == null ? 180000 : Number(env.MT5_LOST_MS);
-const DEFINITE = new Set(['invalid_credentials', 'investor_password', 'invalid_server', 'account_disabled', 'no_trading_permission', 'autotrading_off_server']);
+const DEFINITE = new Set(['invalid_credentials', 'investor_password', 'invalid_server', 'broker_refused', 'account_disabled', 'no_trading_permission', 'autotrading_off_server']);
 const ID = /^own-[a-f0-9]{12,40}$/;
 const log = (...a) => console.log('[mt5]', ...a); const tail = (l) => '***' + String(l).slice(-3);
 const err = (code, message, retcode) => Object.assign(new Error(message), { code, retcode });
@@ -33,9 +33,9 @@ function pidsOf(id) {
 }
 // Real share of the memory (Pss: what several programs use together is counted once).
 const memoryMb = (id) => Math.round(pidsOf(id).reduce((n, p) => { try { return n + Number(/^Pss:\s+(\d+)/m.exec(fs.readFileSync(`/proc/${p}/smaps_rollup`, 'utf8'))[1]); } catch (_) { return n; } }, 0) / 1024);
+const mask = (t) => t.replace(/\d{5,}/g, (x) => '***' + x.slice(-3)).replace(/\s+/g, ' ').trim().slice(0, 260);
 // After a failed start: the last lines of MetaTrader's own log and the titles of its windows, for doctor.sh. Long numbers are shortened.
 function explain(a) {
-  const mask = (t) => t.replace(/\d{5,}/g, (x) => '***' + x.slice(-3)).replace(/\s+/g, ' ').trim().slice(0, 220);
   try {
     const d = path.join(dirOf(a.id), 'logs'); const f = fs.readdirSync(d).filter((x) => /\.log$/i.test(x)).sort().pop();
     for (const l of fs.readFileSync(path.join(d, f)).toString('utf16le').split(/\r?\n/).filter((x) => x.trim()).slice(-7)) log(tail(a.login), 'MT5 log:', mask(l));
@@ -70,6 +70,7 @@ function startWorker(a) {
   a.child = child; a.pending = new Map(); a.seq = 0; child.stdin.on('error', () => {});
   readline.createInterface({ input: child.stdout }).on('line', (l) => {
     let m; try { m = JSON.parse(l); } catch (_) { return; }
+    if (m.note) { log(tail(a.login), mask(String(m.note))); return; }
     if (m.stage) { if (a.child === child) a.stage = m.stage; return; }
     const p = a.pending.get(m.i); if (!p) return; a.pending.delete(m.i); clearTimeout(p.t);
     if (m.ok) p.ok(m.r); else p.no(err((m.e && m.e.code) || undefined, (m.e && m.e.message) || 'failed', (m.e && m.e.retcode) || undefined));
@@ -121,7 +122,7 @@ function open({ id, login, password, server }) {
       if (r.terminal && (!r.terminal.algo || r.terminal.apiOff)) log(tail(login), 'NOTE: algo trading is switched off in this terminal, so orders will be refused');
     } catch (e) {
       password = null; if (!current()) return;
-      Object.assign(mine, { state: 'failed', error: { code: e.code || null, message: String(e.message).slice(0, 300) } }); log(tail(login), 'did not connect:', e.code || '-', '|', e.message); if (!['invalid_credentials', 'investor_password'].includes(e.code)) await explain(mine);
+      Object.assign(mine, { state: 'failed', error: { code: e.code || null, message: String(e.message).slice(0, 300) } }); log(tail(login), 'did not connect:', e.code || '-', '|', e.message); if (!['invalid_credentials', 'investor_password', 'broker_refused'].includes(e.code)) await explain(mine);
       await stop(mine); if (DEFINITE.has(e.code)) await fs.promises.rm(dirOf(id), { recursive: true, force: true });
     }
   });

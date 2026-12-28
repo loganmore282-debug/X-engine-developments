@@ -14,6 +14,7 @@ import MetaTrader5 as mt5
 BASE = sys.argv[1]                               # C:\mt5\a\own-...   (this account's own copy of the terminal)
 EXE = os.path.join(BASE, 'terminal64.exe')
 MAGIC = 20260101
+TRIES = (3, 5)                                     # refused sign-ins before the terminal is closed to read why, in the first and the second round
 PAUSE = float(os.environ.get('MT5_PAUSE', '3'))    # between two tries to reach a terminal that is still starting (tests use less)
 CLIENT = re.compile(r'^pp[0-9a-f]{22}$')          # the runner's order id; MT5 has no field for it, so it travels in the comment
 TF = {'M1': 'TIMEFRAME_M1', 'M5': 'TIMEFRAME_M5', 'M15': 'TIMEFRAME_M15', 'M30': 'TIMEFRAME_M30', 'H1': 'TIMEFRAME_H1', 'H4': 'TIMEFRAME_H4', 'D1': 'TIMEFRAME_D1', 'W1': 'TIMEFRAME_W1', 'MN': 'TIMEFRAME_MN1'}
@@ -24,6 +25,8 @@ RET = {10004: 'REQUOTE', 10006: 'REJECT', 10007: 'CANCEL', 10008: 'PLACED', 1000
 DEAL_TYPE = {0: 'BUY', 1: 'SELL', 2: 'BALANCE', 3: 'CREDIT', 4: 'CHARGE', 5: 'CORRECTION', 6: 'BONUS', 7: 'COMMISSION'}
 DEAL_ENTRY = {0: 'IN', 1: 'OUT', 2: 'INOUT', 3: 'OUT_BY'}
 DEAL_REASON = {0: 'CLIENT', 1: 'MOBILE', 2: 'WEB', 3: 'EXPERT', 4: 'SL', 5: 'TP', 6: 'SO', 7: 'ROLLOVER', 8: 'VMARGIN', 9: 'SPLIT'}
+
+FINAL = ('invalid_credentials', 'investor_password', 'account_disabled')
 
 class Fail(Exception):
     def __init__(self, message, code=None, retcode=None):
@@ -48,7 +51,7 @@ def lost(what):
     raise Fail('%s: %s (%s)' % (what, t, c))
 
 # ── starting and signing in ───────────────────────────────────────────────
-def journal(since):
+def journal(since, everything=False):
     """The newest lines of the terminal's own log (it is UTF-16): the only place that says WHY a sign-in failed."""
     out = []
     try:
@@ -60,7 +63,7 @@ def journal(since):
             if len(raw) % 2: raw = raw[1:]
             out += raw.decode('utf-16-le', 'ignore').splitlines()
     except OSError: pass
-    return [l for l in out if str(me.get('login')) in l][-12:]
+    return [l for l in out if l.strip()][-40:] if everything else [l for l in out if str(me.get('login')) in l][-12:]
 
 def reason(since):
     lines = journal(since); text = '\n'.join(lines).lower()
@@ -86,14 +89,52 @@ def launch(password=None):
     term = subprocess.Popen([EXE, '/portable', '/config:' + ini], cwd=BASE)
     return ini
 
+def windows():
+    """Every window of our terminal: its number, and the words on it and in it (never what is typed in a box)."""
+    if os.name != 'nt' or not term: return []
+    import ctypes; from ctypes import wintypes as w
+    u = ctypes.windll.user32; found = []; kind = ctypes.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
+    def words(h):
+        c = ctypes.create_unicode_buffer(64); u.GetClassNameW(h, c, 64)
+        if 'edit' in c.value.lower() or not u.IsWindowVisible(h): return ''
+        t = ctypes.create_unicode_buffer(200); u.InternalGetWindowText(h, t, 200); return t.value.strip()
+    def top(h, _):
+        pid = w.DWORD(); u.GetWindowThreadProcessId(h, ctypes.byref(pid))
+        if pid.value == term.pid and u.IsWindowVisible(h):
+            inside = []; child = kind(lambda c, _: inside.append(words(c)) or True); u.EnumChildWindows(h, child, 0)
+            found.append((h, words(h), [x for x in dict.fromkeys(inside) if x][:14]))
+        return True
+    u.EnumWindows(kind(top), 0); return found
+
 def stop_terminal():
+    """Asks the terminal to close first: only then does it write its log and its list of broker servers to disk."""
     global term
     try: mt5.shutdown()
     except Exception: pass
     if term and term.poll() is None:
-        try: term.terminate(); term.wait(10)
+        try:
+            if os.name == 'nt':
+                import ctypes
+                for h, _, _ in windows(): ctypes.windll.user32.PostMessageW(h, 0x0010, 0, 0)       # WM_CLOSE
+                try: term.wait(12)
+                except subprocess.TimeoutExpired: pass
+            if term.poll() is None: term.terminate(); term.wait(10)
         except Exception: pass
     term = None
+
+def close_and_explain(began, pw):
+    """After a refused sign-in: what is on the screen, then (once closed) what the log says. Returns (code, words) like `reason`."""
+    clean = lambda t: str(t).replace(pw, '***') if pw else str(t)
+    try:
+        for _, title, inside in windows(): say({'note': clean('window: %s | %s' % (title, ' / '.join(inside)))})
+    except Exception as e: say({'note': 'windows could not be read: %s' % e})
+    stop_terminal()
+    rows = journal(began, True)
+    for l in rows[-14:]: say({'note': clean('MT5 log: ' + ' '.join(l.split()))})
+    if not rows: say({'note': 'MT5 log: empty'})
+    try: say({'note': 'config: ' + ', '.join('%s %d' % (f, os.path.getsize(os.path.join(BASE, 'config', f))) for f in sorted(os.listdir(os.path.join(BASE, 'config'))))})
+    except OSError: say({'note': 'config: no folder'})
+    return reason(began)
 
 def forget(ini):
     try: os.remove(ini)
@@ -104,30 +145,40 @@ def signed_in():
     return bool(t and a and t.connected and int(a.login) == int(me['login']))
 
 def start(a):
+    """A brand-new terminal says "authorization failed" at once, while it is still fetching the broker's servers, so that answer alone proves nothing.
+    Round 1: a few spaced tries, then close it properly and read its log. Only a reason found THERE is final; otherwise round 2 starts it the other way."""
     me.update(login=int(a['login']), server=str(a['server'])); pw = a.get('password') or None
-    end = time.time() + float(a.get('timeoutMs', 420000)) / 1000; began = time.time(); refused = 0
-    ini = launch(pw if a.get('withFile') else None); time.sleep(PAUSE * 3)      # a head start: the library starts a second terminal when it cannot reach the first
+    end = time.time() + float(a.get('timeoutMs', 420000)) / 1000; ini = None; words = ''; text = ''
     try:
         said = False
-        while time.time() < end:
-            left = int(max(5, min(60, end - time.time())) * 1000)
-            args = dict(path=EXE, portable=True, timeout=left)
-            if pw: args.update(login=me['login'], password=pw, server=me['server'])
-            ok = mt5.initialize(**args); c, text = last()
-            if not said and (ok or c == -6): said = True; say({'stage': 'signing_in'})
-            if ok:
-                for _ in range(30):
-                    if signed_in(): return ready()
-                    time.sleep(1)
-            code, words = reason(began)
-            if code in ('invalid_credentials', 'investor_password', 'account_disabled'): raise Fail(words or text, code)
-            if c == -6:                                       # the terminal runs and says "authorization failed" without a reason in its log
-                refused += 1
-                if refused >= 3 and code != 'connection_lost': raise Fail('%s | %s' % (text, words), 'invalid_server')
-            time.sleep(PAUSE)
+        for n, tries in enumerate(TRIES):
+            began = time.time(); refused = 0
+            ini = launch(pw if bool(a.get('withFile')) == (n == 0) else None); time.sleep(PAUSE * 3)      # a head start: the library starts a second terminal when it cannot reach the first
+            while time.time() < end:
+                left = int(max(5, min(60, end - time.time())) * 1000)
+                args = dict(path=EXE, portable=True, timeout=left)
+                if pw: args.update(login=me['login'], password=pw, server=me['server'])
+                ok = mt5.initialize(**args); c, text = last()
+                if not said and (ok or c == -6): said = True; say({'stage': 'signing_in'})
+                if ok:
+                    for _ in range(30):
+                        if signed_in(): return ready()
+                        time.sleep(1)
+                code, words = reason(began)
+                if code in FINAL: raise Fail(words or text, code)
+                if c == -6:
+                    refused += 1; say({'note': 'sign-in refused (%d), %d s after the start' % (refused, time.time() - began)})
+                    if refused >= tries: break
+                    time.sleep(PAUSE * (3 + 2 * n))
+                time.sleep(PAUSE)
+            if refused < tries: break                                     # out of time
+            code, words = close_and_explain(began, pw); forget(ini)
+            if code in FINAL: raise Fail(words or text, code)
+        else: raise Fail('%s | %s' % (text, words), 'broker_refused')
         code, words = reason(began); c, text = last()
         raise Fail('The terminal did not finish signing in: %s (%s) %s' % (text, c, words), code if code == 'connection_lost' else 'timeout')
-    finally: forget(ini)
+    finally:
+        if ini: forget(ini)
 
 def ready():
     for _ in range(20):

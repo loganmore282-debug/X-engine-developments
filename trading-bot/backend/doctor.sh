@@ -9,7 +9,7 @@ for x in backend web admin; do
   if [ -n "$a" ] && [ "$a" = "$b" ]; then echo "$x: up to date"; else echo "$x: OLD version is running"; fi
 done
 if ! flock -n $W/lock true 2>/dev/null; then echo "An update is being installed right now. Run this again in a few minutes."; fi
-echo "Last finished update: $(grep 'live now:' $W/deploy.log 2>/dev/null | tail -n 1 | cut -c1-120)"
+echo "Last backend update: $(date -u -r $W/backend.tree '+%F %H:%M UTC' 2>/dev/null) (code on this server: $(runuser -u tbdeploy -- git -C $W/repo rev-parse --short HEAD 2>/dev/null))"
 # what stopped an update, if something did (looked for in the part of the log after the last finished one)
 awk '/live now:/{n=0; next} {l[++n]=$0} END{for(i=1;i<=n;i++) print l[i]}' $W/deploy.log 2>/dev/null | grep -aE '^FAIL|✗|npm (ERR|error)|[Ee]rror:|Killed|No space|did not start' | tail -n 8 | cut -c1-260
 echo "== 2. Server =="; systemctl is-active trading-bot
@@ -22,6 +22,6 @@ echo "== 4. Last messages from the broker service =="
 journalctl -u trading-bot --since "6 hours ago" --no-pager -o cat 2>/dev/null | grep -E '^\[(broker|metaapi)\]' | tail -n 8 | sed -E 's/user [0-9a-f]{24}/user/; s/\b[0-9]{3,}([0-9]{3})\b/***\1/g' | cut -c1-330
 if [ -n "$MT5_SOCKET" ]; then
   echo "== 5. MT5 on this server =="; echo "service: $(systemctl is-active pip-mt5)"
-  journalctl -u pip-mt5 --since "6 hours ago" --no-pager -o cat 2>/dev/null | grep -E '^\[mt5\]' | tail -n 24 | sed -E 's/\b[0-9]{3,}([0-9]{3})\b/***\1/g' | cut -c1-300
+  journalctl -u pip-mt5 --since "6 hours ago" --no-pager -o cat 2>/dev/null | grep -E '^\[mt5\]' | tail -n 45 | sed -E 's/\b[0-9]{3,}([0-9]{3})\b/***\1/g' | cut -c1-300
 fi
 echo "== End =="
