@@ -18,5 +18,5 @@ here=$(cd "$(dirname "$0")" && pwd); live=/opt/trading-bot/backend
 export MONGODB_URI="$(grep -m1 '^MONGODB_URI=' /etc/trading-bot/.env | cut -d= -f2- | sed "s/^[\"']//; s/[\"']\$//")"
 NODE_PATH="$here/node_modules:$live/node_modules" timeout 90 node "$here/doctor.js"
 echo "== 4. Last messages from the broker service =="
-journalctl -u trading-bot --since "6 hours ago" --no-pager -o cat 2>/dev/null | grep -E '^\[(broker|metaapi)\]' | tail -n 8 | cut -c1-330
+journalctl -u trading-bot --since "6 hours ago" --no-pager -o cat 2>/dev/null | grep -E '^\[(broker|metaapi)\]' | tail -n 8 | sed -E 's/user [0-9a-f]{24}/user/; s/\b[0-9]{3,}([0-9]{3})\b/***\1/g' | cut -c1-330
 echo "== End =="

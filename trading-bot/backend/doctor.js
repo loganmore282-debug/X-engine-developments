@@ -48,6 +48,9 @@ async function report({ db, fetchImpl = fetch, out = console.log, base = 'https:
   } catch (_) { out(`Region: ${region} (could not be checked).`); }
   const newest = rows[0]; if (!newest) return;
   const mine = list.find((c) => String(c._id || c.id) === String(newest.connectorAccountId)) || list.find((c) => String(c.login) === String(newest.login));
+  const blocked = newest.error && newest.error.code === 'credentials_blocked';
+  if (!mine && blocked) { const at = new Date(new Date(newest.error.at || newest.updatedAt).getTime() + 65 * 60000); const left = Math.ceil((at - Date.now()) / 60000);
+    out(`RESULT: MetaApi has paused account ${short(newest.login)} after too many refused checks. ${left > 0 ? `Do not connect it for another ${left} minutes.` : 'The hour is over: it can be tried once more.'} First sign in to the MT5 app with the same login, trading password and server.`); return; }
   out('RESULT: ' + (mine ? meaning({ state: mine.state, connection: mine.connectionStatus }) : `MetaApi has no terminal for account ${short(newest.login)}. The account could not be created, or it was removed after the failed tries. The problem line above says why.`));
 }
 module.exports = { report, meaning };

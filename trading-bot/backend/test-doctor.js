@@ -18,6 +18,9 @@ let bad = 0; const ck = (ok, l) => { if (!ok) bad++; console.log((ok ? 'PASS  ' 
   ck(/token/.test((await run(ans(401, { message: 'bad token ' + TOKEN }))).split('RESULT')[1]) && !lines.join().includes(TOKEN), 'a refused token is explained and not echoed');
   ck(/plan or balance/.test(await run(ans(403, { message: 'Please top up your account' }))), 'an empty MetaApi balance is explained');
   ck(/has no terminal/.test(await run(ans(200, { items: [] }))), 'a missing cloud account is explained');
+  const row = await db.collection('brokerAccounts').findOne({ userId: 'u1' }); await db.collection('brokerAccounts').updateOne({ userId: 'u1' }, { $set: { error: { code: 'credentials_blocked', title: 'Login paused', at: new Date(Date.now() - 5 * 60000) } } });
+  t = await run(ans(200, [])); ck(/another (59|60) minutes/.test(t) && !/12345678/.test(t), 'a paused login says how long to wait');
+  await db.collection('brokerAccounts').updateOne({ userId: 'u1' }, { $set: { error: row.error } });
   ck(/could not reach MetaApi/.test(await run(async () => { throw Object.assign(new Error('x'), { cause: { code: 'ENOTFOUND' } }); })), 'no internet is explained');
   ck(/10 minutes/.test(meaning({ state: 'DEPLOYED', connection: 'DISCONNECTED' })) && /still starting/.test(meaning({ state: 'DEPLOYING' })), 'a slow start is not called a failure');
   // copying the two blockchain keys from Smart AI
