@@ -64,7 +64,7 @@ export default function App() {
   if (!cfg || !ready) return <div className="splash" role="status" aria-label="Loading"><Logo name="" size={48} />{slow && <p className="splash-note">Still loading. Your connection looks slow, so this can take a moment.</p>}</div>;
   const visitor = !user; const onLanding = visitor && !route;
   return (
-    <div className="app">
+    <div className={`app${user ? ' has-tabs' : ''}`}>
       <a className="skip" href="#main" onClick={(e) => { e.preventDefault(); document.getElementById('main')?.focus(); }}>Skip to content</a>
       <header className="top">
         <div className="wrap top-in">
@@ -84,7 +84,7 @@ export default function App() {
         </div>
       </header>
       <main id="main" tabIndex={-1} className="wrap">
-        {user ? <Dashboard cfg={cfg} user={user} setUser={setUser} plans={plans} symbols={symbols} />
+        {user ? <Dashboard cfg={cfg} user={user} setUser={setUser} plans={plans} symbols={symbols} onLogout={logout} />
           : route ? <AuthCard mode={route} setMode={(m) => toRoute(m)} cfg={cfg} plans={plans} flash={flash} onDone={signedIn} />
             : <Landing cfg={cfg} plans={plans} symbols={symbols} onStart={(m) => toRoute(m)} />}
       </main>

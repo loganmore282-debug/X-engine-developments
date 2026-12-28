@@ -106,8 +106,12 @@ const textScale = (z) => { const sc = (css) => { const px = (t) => t.replace(/([
       (j) => { j.lock = { day: 'x', locked: true }; j.trades = [{ id: '1', symbol: 'BTCUSD', side: 'buy', lots: 0.01, sl: 100000.12345, tp: 123456.12345, status: 'open', closeNote: '', confluence: '4 of 4' }, { id: '2', symbol: 'XAUUSD', side: 'sell', lots: 12.34, sl: 2651.4, tp: 2618.9, status: 'closed', closeNote: LONG, confluence: '3 of 4' }]; j.activity = [{ at: new Date().toISOString(), level: 'warn', code: 'x', symbol: null, message: 'x'.repeat(140) }, { at: new Date().toISOString(), level: 'trade', code: 'x', symbol: null, message: LONG }]; });
     await state('run-reconnecting', (j) => { j.account.status = 'reconnecting'; j.account.botRunning = true; j.account.error = { code: 'conn', title: 'Connection to your broker was lost', message: LONG }; j.account.nextRetryAt = new Date(Date.now() + 60000).toISOString(); });
     if (w === WIDTHS[0] || w === 390) {
-      if ((await page.locator('.stepper li.now').innerText()).trim() === '' && false) {}
+      // the bar on every screen: Home stays on step 5, and MT5 carries a warning dot while the link is down
+      await page.click('.tabs .tab:has-text("Home")'); await page.waitForSelector('.stepper li[aria-current=step]');
       if (!/Run the bot/.test(await page.locator('.stepper li[aria-current=step]').innerText())) problems.push(`${w}: while the MT5 link is reconnecting the dashboard must stay on step 5 (Run the bot)`);
+      if (!(await page.locator('.tabs .tab:has-text("MT5") .tab-flag.warn').count())) problems.push(`${w}: the MT5 tab should show a warning dot while the link is reconnecting`);
+      await check('home-reconnecting');
+      await page.click('.tabs .tab:has-text("Bot")'); await page.waitForSelector('button:has-text("Stop the bot")');
       if (!(await page.locator('button:has-text("Stop the bot")').isEnabled())) problems.push(`${w}: Stop the bot must stay usable while the MT5 link is reconnecting`);
       if (!(await page.locator('button:has-text("Start the bot")').count() === 0)) problems.push(`${w}: Start the bot must not be offered while the bot is running`);
     }

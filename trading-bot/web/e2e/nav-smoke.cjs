@@ -1,0 +1,86 @@
+// Checks the signed-in main navigation (bottom bar on phones, bar under the header on computers) against the REAL backend + a pretend MetaApi (mock server with MOCK_METAAPI=1).
+const { chromium } = require('playwright');
+const fs = require('fs');
+const BASE = process.env.WEB_URL || 'http://localhost:4174'; const API = 'http://localhost:4011';
+fs.mkdirSync('e2e-shots/nav', { recursive: true });
+const post = async (path, body, token) => { const r = await fetch(API + path, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) }, body: JSON.stringify(body) }); return { status: r.status, json: await r.json().catch(() => ({})) }; };
+(async () => {
+  const problems = [];
+  const adm = await post('/admin/login', { key: 'a-long-test-admin-key-with-lots-of-characters-123' }); const A = adm.json.token || adm.json.adminToken;
+  const mk = async (name, withPlan) => {
+    const phone = '07' + String(Math.floor(10000000 + Math.random() * 89999999));
+    const reg = await post('/auth/register', { name, phone, password: 'study2026!', acceptRisk: true });
+    const users = await post('/admin/users/list', { q: name.split(' ')[0] }, A); const uid = (users.json.users || []).find((u) => u.phone && phone.endsWith(String(u.phone).slice(-9))).id;
+    if (withPlan) await post('/admin/users/give-days', { id: uid, days: 365 }, A);
+    return { token: reg.json.token, uid };
+  };
+  const browser = await chromium.launch();
+  const open = async (token, vp, mobile = true) => {
+    const ctx = await browser.newContext({ viewport: vp, deviceScaleFactor: 2, isMobile: mobile, hasTouch: mobile });
+    await ctx.addInitScript((t) => { try { localStorage.setItem('tb_token', t); } catch (e) {} }, token);
+    const page = await ctx.newPage();
+    page.on('pageerror', (e) => problems.push('page error: ' + e.message));
+    page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) problems.push('console error: ' + m.text()); });
+    return { ctx, page };
+  };
+  const tabNames = ['Home', 'Bot', 'MT5', 'Plan', 'Profile'];
+  const noSideways = async (page, label) => { const w = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]); if (w[0] > w[1]) problems.push(`${label}: page scrolls sideways (${w[0]} > ${w[1]})`); };
+  const tapTab = async (page, name) => { await page.click(`.tabs .tab:has-text("${name}")`); await page.waitForTimeout(350); };
+
+  // ---------- a paying user with no MT5 account yet, on a phone
+  const u1 = await mk('Nav Tester', true);
+  let { ctx, page } = await open(u1.token, { width: 390, height: 844 });
+  await page.goto(BASE + '/'); await page.waitForSelector('.tabs');
+  const names = await page.locator('.tabs .tab .tab-l').allInnerTexts();
+  if (names.join(',') !== tabNames.join(',')) problems.push('the bar should have ' + tabNames.join(', ') + ', got ' + names.join(', '));
+  if ((await page.locator('.tabs .tab.now .tab-l').innerText()).trim() !== 'Home') problems.push('Home should be selected after sign-in');
+  const box = await page.locator('.tabs').boundingBox(); if (Math.abs(box.y + box.height - 844) > 1) problems.push('the bar must sit at the bottom of the phone, it ends at ' + (box.y + box.height));
+  for (const t of await page.locator('.tabs .tab').all()) { const b = await t.boundingBox(); if (b.height < 44 || b.width < 44) problems.push('a tab is smaller than a fingertip: ' + Math.round(b.width) + 'x' + Math.round(b.height)); }
+  await page.waitForSelector('text=Continue to connect MT5').catch(() => {});
+  await page.waitForTimeout(900); await page.screenshot({ path: 'e2e-shots/nav/390-home-setup.png' });
+  await tapTab(page, 'Bot'); await page.waitForSelector('text=Connect your MT5 account first');
+  if (!page.url().endsWith('#/bot')) problems.push('the address should end with #/bot, got ' + page.url());
+  await page.waitForTimeout(900); await page.screenshot({ path: 'e2e-shots/nav/390-bot-locked.png' });
+  await page.reload(); await page.waitForSelector('.tabs'); if ((await page.locator('.tabs .tab.now .tab-l').innerText()).trim() !== 'Bot') problems.push('a reload should keep the Bot tab');
+  await page.goBack(); await page.waitForTimeout(400); if ((await page.locator('.tabs .tab.now .tab-l').innerText()).trim() !== 'Home') problems.push('the phone Back button should go back to Home, it is on ' + (await page.locator('.tabs .tab.now .tab-l').innerText()));
+  await tapTab(page, 'MT5'); await page.waitForSelector('text=Connect your MT5 account'); await page.waitForTimeout(900); await page.screenshot({ path: 'e2e-shots/nav/390-mt5.png' });
+  await tapTab(page, 'Plan'); await page.waitForSelector('text=Subscription'); await page.waitForTimeout(900); await page.screenshot({ path: 'e2e-shots/nav/390-plan.png' });
+  await tapTab(page, 'Profile'); await page.waitForSelector('text=Your details'); await page.waitForTimeout(900); await page.screenshot({ path: 'e2e-shots/nav/390-profile.png' });
+  for (const n of tabNames) { await tapTab(page, n); await noSideways(page, '390 ' + n); }
+  // link an account through the API, then the Home page becomes the overview
+  const linked = await post('/broker/connect', { login: '12345678', server: 'Exness-MT5Real8', password: 'RealPw#77', platform: 'mt5' }, u1.token);
+  if (linked.status !== 200) problems.push('could not link the pretend account: ' + linked.status + ' ' + JSON.stringify(linked.json).slice(0, 120));
+  await page.goto(BASE + '/#/home'); await page.reload(); await page.waitForSelector('.overview', { timeout: 15000 }).catch(() => problems.push('Home should show the overview once an account is linked'));
+  await page.waitForTimeout(900); await page.screenshot({ path: 'e2e-shots/nav/390-home-overview.png' });
+  await page.click('.overview >> text=Open the bot'); await page.waitForSelector('text=Start the bot'); if ((await page.locator('.tabs .tab.now .tab-l').innerText()).trim() !== 'Bot') problems.push('Open the bot should select the Bot tab');
+  await page.waitForTimeout(900); await page.screenshot({ path: 'e2e-shots/nav/390-bot.png' });
+  await tapTab(page, 'Profile'); await page.click('button:has-text("Log out")'); await page.waitForSelector('.hero'); if (await page.locator('.tabs').count()) problems.push('the bar must disappear after logging out');
+  await ctx.close();
+
+  // ---------- a user who has not paid: Bot and MT5 are locked, Plan has the payment screen and a warning dot
+  const u2 = await mk('Free Tester', false);
+  ({ ctx, page } = await open(u2.token, { width: 390, height: 844 }));
+  await page.goto(BASE + '/'); await page.waitForSelector('.tabs');
+  if (!(await page.locator('.tabs .tab:has-text("Plan") .tab-flag.warn').count())) problems.push('Plan should carry a warning dot while the account is not active');
+  await tapTab(page, 'Bot'); await page.waitForSelector('text=Locked'); await page.waitForTimeout(900); await page.screenshot({ path: 'e2e-shots/nav/390-locked.png' });
+  await page.click('button:has-text("Activate your account")'); await page.waitForSelector('text=Pay with'); if ((await page.locator('.tabs .tab.now .tab-l').innerText()).trim() !== 'Plan') problems.push('the Activate button should open the Plan tab');
+  await ctx.close();
+
+  // ---------- narrow phone, big text, and a computer
+  const u3 = await mk('Wide Tester', true); await post('/broker/connect', { login: '87654321', server: 'Exness-MT5Real8', password: 'RealPw#77', platform: 'mt5' }, u3.token);
+  ({ ctx, page } = await open(u3.token, { width: 320, height: 640 }));
+  await page.goto(BASE + '/'); await page.waitForSelector('.tabs');
+  for (const n of tabNames) { await tapTab(page, n); await noSideways(page, '320 ' + n); }
+  const labelsOk = await page.evaluate(() => [...document.querySelectorAll('.tab-l')].every((e) => e.scrollWidth <= e.clientWidth + 1)); if (!labelsOk) problems.push('a tab label is cut off at 320px');
+  await ctx.close();
+  ({ ctx, page } = await open(u3.token, { width: 1366, height: 800 }, false));
+  await page.goto(BASE + '/'); await page.waitForSelector('.tabs');
+  const db = await page.locator('.tabs').boundingBox(); if (db.y < 50 || db.y > 64) problems.push('on a computer the bar should sit under the header, it starts at ' + db.y);
+  await page.waitForTimeout(900); await page.screenshot({ path: 'e2e-shots/nav/1366-home.png' });
+  await tapTab(page, 'Plan'); await page.waitForTimeout(900); await page.screenshot({ path: 'e2e-shots/nav/1366-plan.png' });
+  await tapTab(page, 'Profile'); await page.waitForTimeout(900); await page.screenshot({ path: 'e2e-shots/nav/1366-profile.png' });
+  await ctx.close();
+  await browser.close();
+  if (problems.length) { console.error('PROBLEMS:\n- ' + problems.join('\n- ')); process.exit(1); }
+  console.log('the main navigation works end to end');
+})().catch((e) => { console.error(e); process.exit(1); });

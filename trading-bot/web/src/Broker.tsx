@@ -48,7 +48,7 @@ function ErrorCard({ a }: { a: BrokerAccount }) {
   );
 }
 
-function Stats({ a }: { a: BrokerAccount }) {
+export function Stats({ a }: { a: BrokerAccount }) {
   const x = a.account;
   return (
     <div className="acct">

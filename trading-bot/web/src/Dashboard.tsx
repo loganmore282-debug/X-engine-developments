@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { api } from './api';
 import { onLive } from './live';
 import { Activate } from './Activate';
-import { Connect, Run, useBroker } from './Broker';
+import { Connect, Run, Stats, useBroker } from './Broker';
 import { Icon } from './components/Icon';
-import { cx, daysLeft, fmtDate, isYearly, shortTx } from './util';
+import { cx, daysLeft, fmtDate, isYearly, shortTx, supportOf } from './util';
 import type { Config, Payment, Plan, Symbol, User } from './types';
 
 type StepKey = 'account' | 'activate' | 'confirmed' | 'connect' | 'run';
@@ -120,9 +121,107 @@ function SideNext({ at }: { at: StepKey }) {
   );
 }
 
-export function Dashboard({ cfg, user, setUser, plans, symbols }: { cfg: Config; user: User; setUser: (u: User) => void; plans: Plan[]; symbols: Symbol[] }) {
+// The five places a signed-in user can go. The bar sits at the bottom of the phone (and under the header on a computer); the address hash keeps the place on reload and makes the phone's Back button work.
+type Tab = 'home' | 'bot' | 'mt5' | 'plan' | 'me';
+const TABS: { key: Tab; label: string; icon: 'home' | 'gauge' | 'plug' | 'wallet' | 'user' }[] = [
+  { key: 'home', label: 'Home', icon: 'home' }, { key: 'bot', label: 'Bot', icon: 'gauge' }, { key: 'mt5', label: 'MT5', icon: 'plug' }, { key: 'plan', label: 'Plan', icon: 'wallet' }, { key: 'me', label: 'Profile', icon: 'user' },
+];
+const tabOf = (): Tab => { const m = location.hash.match(/^#\/(home|bot|mt5|plan|me)$/); return (m ? m[1] : 'home') as Tab; };
+
+function TabBar({ tab, go, flags }: { tab: Tab; go: (t: Tab) => void; flags: Partial<Record<Tab, 'on' | 'warn'>> }) {
+  return createPortal(
+    <nav className="tabs" aria-label="Main">
+      <ul>
+        {TABS.map((t) => (
+          <li key={t.key}>
+            <button type="button" className={cx('tab', tab === t.key && 'now')} aria-current={tab === t.key ? 'page' : undefined} onClick={() => go(t.key)}>
+              <span className="tab-ic"><Icon name={t.icon} size={22} />{flags[t.key] && <i className={`tab-flag ${flags[t.key]}`} aria-hidden="true" />}</span>
+              <span className="tab-l">{t.label}</span>
+              {flags[t.key] === 'warn' && <span className="sr-only"> needs attention</span>}
+              {flags[t.key] === 'on' && <span className="sr-only"> running</span>}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </nav>, document.body);
+}
+
+function PageHead({ title, sub }: { title: string; sub?: string }) { return <div className="hello rise"><h1>{title}</h1>{sub && <p>{sub}</p>}</div>; }
+
+function Locked({ title, text, onGo }: { title: string; text: string; onGo: () => void }) {
+  return (
+    <div className="panel">
+      <div className="panel-head"><h2 className="panel-h">{title}</h2><span className="state idle"><Icon name="lock" size={14} />Locked</span></div>
+      <p className="muted">{text}</p>
+      <div className="row-actions"><button className="btn primary" onClick={onGo}>Activate your account<Icon name="arrow" size={16} /></button></div>
+    </div>
+  );
+}
+
+// Home once everything is set up: the one-glance picture. The bot's own controls live on the Bot tab.
+function Overview({ b, user, go }: { b: ReturnType<typeof useBroker>; user: User; go: (t: Tab) => void }) {
+  const a = b.data?.account; if (!a) return null;
+  const bad = a.status === 'error' || a.status === 'reconnecting';
+  return (
+    <div className="panel overview">
+      <div className="panel-head"><h2 className="panel-h">Your bot</h2><span className={cx('state', a.botRunning ? 'ok' : 'idle')}><i className={cx('dot', a.botRunning && 'live')} aria-hidden="true" />{a.botRunning ? 'Running' : 'Stopped'}</span></div>
+      <Stats a={a} />
+      {bad && <div className="note warn" role="status"><Icon name="warn" size={16} />{a.status === 'reconnecting' ? 'The MT5 link dropped and is reconnecting by itself.' : 'Your MT5 link needs attention.'}</div>}
+      <dl className="dl-rows">
+        <div><dt>Plan</dt><dd>{daysLeft(user.subscriptionUntil)} days left</dd></div>
+        <div><dt>Active until</dt><dd>{fmtDate(user.subscriptionUntil)}</dd></div>
+      </dl>
+      <div className="row-actions"><button className="btn primary" onClick={() => go('bot')}>Open the bot<Icon name="arrow" size={16} /></button><button className="btn ghost" onClick={() => go('mt5')}>MT5 account</button></div>
+    </div>
+  );
+}
+
+function Profile({ cfg, user, onLogout }: { cfg: Config; user: User; onLogout: () => void }) {
+  const s = supportOf(cfg.support);
+  return (
+    <div className="dash-grid">
+      <div className="dash-main">
+        <section className="panel" aria-labelledby="me-h">
+          <div className="panel-head"><h2 className="panel-h" id="me-h">Your details</h2><span className={cx('state', user.subscribed ? 'ok' : 'idle')}><i className="dot" aria-hidden="true" />{user.subscribed ? 'Active' : 'Not active'}</span></div>
+          <dl className="dl-rows">
+            <div><dt>Name</dt><dd>{user.name}</dd></div>
+            {user.phone && <div><dt>Phone</dt><dd className="num">{user.phone}</dd></div>}
+            <div><dt>Plan</dt><dd>{user.subscribed ? `Active until ${fmtDate(user.subscriptionUntil)}` : 'Not active'}</dd></div>
+          </dl>
+          <div className="row-actions"><button className="btn" onClick={onLogout}><Icon name="logout" size={16} />Log out</button></div>
+        </section>
+      </div>
+      <div className="dash-side">
+        {s.any && (
+          <section className="sum" aria-labelledby="sup-h">
+            <h3 id="sup-h">Support</h3>
+            <ul className="sup-list">
+              {s.whatsapp && <li><a href={s.whatsapp.href} target="_blank" rel="noreferrer">WhatsApp {s.whatsapp.text}</a></li>}
+              {s.email && <li><a href={s.email.href}>{s.email.text}</a></li>}
+              {s.phone && <li><a href={s.phone.href}>{s.phone.text}</a></li>}
+              {s.hours && <li className="muted">{s.hours}</li>}
+            </ul>
+          </section>
+        )}
+        <section className="sum" aria-labelledby="risk-h">
+          <h3 id="risk-h">Trading Risk Warning</h3>
+          <p className="muted small">{cfg.riskWarning?.text || 'Trading carries a high risk of loss and you can lose some or all of your money. This is not financial advice or a promise of profit.'}</p>
+        </section>
+      </div>
+    </div>
+  );
+}
+
+export function Dashboard({ cfg, user, setUser, plans, symbols, onLogout }: { cfg: Config; user: User; setUser: (u: User) => void; plans: Plan[]; symbols: Symbol[]; onLogout: () => void }) {
   const [history, setHistory] = useState<Payment[] | null>(null);
   const [view, setView] = useState<StepKey | null>(null);
+  const [tab, setTab] = useState<Tab>(tabOf);
+  useEffect(() => {
+    const on = () => setTab(tabOf());
+    window.addEventListener('hashchange', on); window.addEventListener('popstate', on);
+    return () => { window.removeEventListener('hashchange', on); window.removeEventListener('popstate', on); };
+  }, []);
+  const goTab = useCallback((t: Tab) => { if (t !== tabOf()) { location.hash = `#/${t}`; } setTab(t); window.scrollTo({ top: 0 }); }, []);
   const load = useCallback(() => api<{ payments: Payment[] }>('/payments/mine').then((r) => setHistory(r.payments)).catch(() => setHistory([])), []);
   useEffect(() => { load(); }, [load]);
   // Any change to a payment or the plan refreshes the list straight away.
@@ -139,35 +238,85 @@ export function Dashboard({ cfg, user, setUser, plans, symbols }: { cfg: Config;
   const shown: StepKey = view || STEPS[stepIndex].key;
   const lastPaid = history?.find((p) => p.status === 'paid') || null;
   const endedOn = !user.subscribed && user.subscriptionUntil ? user.subscriptionUntil : null;
-  const manage = user.subscribed ? () => setView('connect') : undefined;
+  const acct = broker.data?.account;
+  const flags: Partial<Record<Tab, 'on' | 'warn'>> = {
+    ...(acct?.botRunning ? { bot: 'on' as const } : {}),
+    ...(user.subscribed && acct && acct.hasAccount && (acct.status === 'error' || acct.status === 'reconnecting') ? { mt5: 'warn' as const } : {}),
+    ...(!user.subscribed ? { plan: 'warn' as const } : {}),
+  };
+  const activate = (
+    <Activate key={open?.id || 'new'} cfg={cfg} plans={plans} user={user} existing={open} endedOn={endedOn} onPaid={(u) => { setUser(u); setView('confirmed'); goTab('home'); load(); }} />
+  );
+  const firstName = user.name.split(' ')[0];
+  const lockedText = 'Pay the activation fee first. Then this opens and you can link your MT5 account and run the bot.';
+
+  let body: ReactNode;
+  if (tab === 'home') {
+    body = (
+      <>
+        <div className="hello rise"><h1>Hi, {firstName}</h1><p>Signed in as {user.name}{user.phone ? ` · ${user.phone}` : ''}</p></div>
+        <Stepper current={shown === 'confirmed' ? 2 : stepIndex} />
+        <div className="dash-grid">
+          <div className="dash-main">
+            {history === null ? <div className="panel" aria-busy="true"><span className="shimmer tall" /></div> : (
+              <>
+                {shown === 'activate' && !user.subscribed && activate}
+                {shown === 'confirmed' && <Confirmed user={user} last={lastPaid} onNext={() => setView('connect')} />}
+                {shown === 'connect' && <Connect cfg={cfg} b={broker} onConnected={() => { setView(null); goTab('bot'); }} />}
+                {shown === 'run' && <Overview b={broker} user={user} go={goTab} />}
+              </>
+            )}
+          </div>
+          <div className="dash-side"><SideNext at={shown} /></div>
+        </div>
+      </>
+    );
+  } else if (tab === 'bot') {
+    body = (
+      <>
+        <PageHead title="Bot" sub="Start, stop and watch what the bot is doing." />
+        {user.subscribed
+          ? <Run b={broker} subscribed={user.subscribed} support={cfg.support} symbols={symbols} onManage={() => goTab('mt5')} />
+          : <Locked title="Run the bot" text={lockedText} onGo={() => goTab('plan')} />}
+      </>
+    );
+  } else if (tab === 'mt5') {
+    body = (
+      <>
+        <PageHead title="MT5 account" sub="Link your broker account. The bot trades on it for you." />
+        {user.subscribed
+          ? <Connect cfg={cfg} b={broker} onConnected={() => goTab('bot')} />
+          : <Locked title="Connect MT5" text={lockedText} onGo={() => goTab('plan')} />}
+      </>
+    );
+  } else if (tab === 'plan') {
+    body = (
+      <>
+        <PageHead title="Plan" sub={user.subscribed ? 'Your activation and payment history.' : 'Pay the activation fee on the blockchain.'} />
+        <div className="dash-grid">
+          <div className="dash-main">
+            {history === null ? <div className="panel" aria-busy="true"><span className="shimmer tall" /></div> : (user.subscribed ? <Subscription user={user} history={history} /> : activate)}
+            {user.subscribed && history && history.length > 0 && <History history={history} />}
+          </div>
+          <div className="dash-side">
+            {!user.subscribed && <section className="sum" aria-labelledby="sub-h"><div className="sum-top"><h3 id="sub-h">Subscription</h3><span className="state idle"><i className="dot" />{endedOn ? 'Ended' : 'Not active'}</span></div><p className="muted small">{endedOn ? `Your plan ended on ${fmtDate(endedOn)}. Renew to switch your account back on.` : 'Pay the activation fee to switch your account on.'}</p></section>}
+            {symbols.length > 0 && (
+              <Disclosure id="sym-h2" title="Pairs the bot may trade" meta={String(symbols.length)}>
+                <ul className="pairs-grid">{symbols.map((s) => <li key={s.name} title={s.label}>{s.name}</li>)}</ul>
+              </Disclosure>
+            )}
+            {!user.subscribed && history && history.length > 0 && <History history={history} />}
+          </div>
+        </div>
+      </>
+    );
+  } else {
+    body = (<><PageHead title="Profile" sub="Your details, support and the risk warning." /><Profile cfg={cfg} user={user} onLogout={onLogout} /></>);
+  }
   return (
     <div className="dash">
-      <div className="hello rise"><h1>Hi, {user.name.split(' ')[0]}</h1><p>Signed in as {user.name}{user.phone ? ` · ${user.phone}` : ''}</p></div>
-      <Stepper current={shown === 'confirmed' ? 2 : stepIndex} />
-      <div className="dash-grid">
-        <div className="dash-main">
-          {history === null ? <div className="panel" aria-busy="true"><span className="shimmer tall" /></div> : (
-            <>
-              {shown === 'activate' && !user.subscribed && <Activate key={open?.id || 'new'} cfg={cfg} plans={plans} user={user} existing={open} endedOn={endedOn} onPaid={(u) => { setUser(u); setView('confirmed'); load(); }} />}
-              {shown === 'confirmed' && <Confirmed user={user} last={lastPaid} onNext={() => setView('connect')} />}
-              {shown === 'connect' && <Connect cfg={cfg} b={broker} onConnected={() => setView('run')} />}
-              {shown === 'run' && <Run b={broker} subscribed={user.subscribed} support={cfg.support} symbols={symbols} onManage={manage} />}
-            </>
-          )}
-        </div>
-        <div className="dash-side">
-          <SideNext at={shown} />
-          {user.subscribed
-            ? <Subscription user={user} history={history || []} />
-            : <section className="sum" aria-labelledby="sub-h"><div className="sum-top"><h3 id="sub-h">Subscription</h3><span className="state idle"><i className="dot" />{endedOn ? 'Ended' : 'Not active'}</span></div><p className="locked"><Icon name="lock" size={16} />{endedOn ? `Your plan ended on ${fmtDate(endedOn)}. Renew to switch your account back on.` : 'Pay the activation fee to switch your account on.'}</p></section>}
-          {symbols.length > 0 && shown !== 'run' && (
-            <Disclosure id="sym-h2" title="Pairs the bot may trade" meta={String(symbols.length)}>
-              <ul className="pairs-grid">{symbols.map((s) => <li key={s.name} title={s.label}>{s.name}</li>)}</ul>
-            </Disclosure>
-          )}
-          {history && history.length > 0 && <History history={history} />}
-        </div>
-      </div>
+      {body}
+      <TabBar tab={tab} go={goTab} flags={flags} />
     </div>
   );
 }
