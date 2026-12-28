@@ -4,18 +4,19 @@
  * them would break a rule of the system: "setup" (price is at the pullback area or range edge) and "price action"
  * (a confirmation candle). So 3 of 4 may only miss "higher timeframe" or "momentum".
  */
+const { profileOf } = require('./fast');
 const MANDATORY = ['setup', 'price_action'];
 // Strategies that need the higher timeframe behind them; the others react at a level and only must not fight it.
 const FOLLOW = new Set(['trend', 'breakout', 'session', 'pattern', 'zone']);
 
 /**
- * conservative: always 4. aggressive: always 3. turbo: 2, the two mandatory ones.
+ * conservative: always 4. aggressive: always 3. turbo and rapid: 2, the two mandatory ones. scalper: 1, the candle.
  * auto: 3 while conditions are clean (clear regime, normal volatility, cheap spread), otherwise 4.
  */
 function requiredSignals({ mode, regime, atrFraction, cfg }) {
   if (mode === 'conservative') return { required: 4, why: 'conservative mode' };
   if (mode === 'aggressive') return { required: 3, why: 'aggressive mode' };
-  if (mode === 'turbo') return { required: 2, why: 'fast mode' };
+  const p = profileOf(mode); if (p) return { required: p.signals, why: 'fast mode' };
   const a = cfg.auto; const doubts = [];
   if (regime.state === 'trending' && regime.adx < a.strongAdx) doubts.push('trend not strong');
   if (regime.state === 'ranging' && regime.adx > a.quietAdx) doubts.push('range not quiet');
@@ -46,6 +47,7 @@ function priceActionSignal(side, patterns) {
   return { ok: mine.length > 0, detail: mine.length ? mine.map((p) => p.name).join(' and ') : 'no confirmation candle' };
 }
 
+const mandatoryFor = (mode) => (mode === 'scalper' ? ['price_action'] : MANDATORY);
 function buildConfluence({ idea, bias, zones, patterns, regime, mode, atrFraction, cfg }) {
   const signals = [
     { name: 'higher_timeframe', ...higherTimeframeSignal({ idea, bias, zones, regime, cfg }) },
@@ -53,9 +55,9 @@ function buildConfluence({ idea, bias, zones, patterns, regime, mode, atrFractio
     { name: 'momentum', ...idea.momentum },
     { name: 'price_action', ...(idea.candle && idea.candle.ok ? idea.candle : priceActionSignal(idea.side, patterns)) },
   ];
-  const need = requiredSignals({ mode, regime, atrFraction, cfg });
-  const passed = signals.filter((s) => s.ok).length; const missing = signals.filter((s) => !s.ok && MANDATORY.includes(s.name)).map((s) => s.name);
-  return { passed, required: need.required, requiredWhy: need.why, mandatory: [...MANDATORY], ok: passed >= need.required && !missing.length, missingMandatory: missing, signals };
+  const must = mandatoryFor(mode); const need = requiredSignals({ mode, regime, atrFraction, cfg });
+  const passed = signals.filter((s) => s.ok).length; const missing = signals.filter((s) => !s.ok && must.includes(s.name)).map((s) => s.name);
+  return { passed, required: need.required, requiredWhy: need.why, mandatory: [...must], ok: passed >= need.required && !missing.length, missingMandatory: missing, signals };
 }
 
 module.exports = { buildConfluence, requiredSignals, MANDATORY };

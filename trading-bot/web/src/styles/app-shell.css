@@ -20,7 +20,7 @@
 .x-hero .hc-big span { font: 500 16px var(--num); color: var(--muted); }
 .x-hero-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 4px; }
 .x-chip { display: inline-flex; align-items: center; min-height: 30px; padding: 0 12px; border-radius: 15px; background: var(--card-in); font: 600 14px var(--num); color: var(--ink-2); }
-.x-chip.pos { background: var(--ok-tint); color: var(--ok); } .x-chip.neg { background: var(--bad-tint); color: var(--bad); }
+.x-chip.pos { background: var(--up-tint); color: var(--up); } .x-chip.neg { background: var(--down-tint); color: var(--down); }
 .x-hero-spark { margin: 8px -4px 4px; min-height: 72px; }
 .x-hero-rows { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 20px; margin-top: 10px; border-top: 1px solid var(--line); }
 .x-hero-rows > div { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 14px 0 4px; min-width: 0; }
@@ -33,8 +33,8 @@
 .x-tile { background: var(--card); border-radius: 18px; padding: 14px 16px; display: grid; gap: 3px; min-width: 0; }
 .x-tile span { font-size: 13px; color: var(--muted); font-weight: 500; }
 .x-tile b { font: 700 28px/1.1 var(--num); letter-spacing: -0.01em; overflow-wrap: anywhere; }
-.x-tile small { font-size: 12.5px; color: var(--muted); }
-.pos { color: var(--ok); } .neg { color: var(--bad); }
+.x-tile small { font-size: 12.5px; color: var(--muted); } .x-tile small.pos { color: var(--up); } .x-tile small.neg { color: var(--down); }
+.pos { color: var(--up); } .neg { color: var(--down); }
 
 /* Rows used by open trades, history, pairs, months */
 .x-rows { display: grid; }
@@ -43,7 +43,7 @@
 .x-row-main { grid-area: main; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; min-width: 0; }
 .x-row-main b { font: 700 16px var(--num); letter-spacing: 0.01em; }
 .x-row-main small { color: var(--muted); font-size: 13px; }
-.x-side { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; } .x-side.buy { color: var(--ok); } .x-side.sell { color: var(--bad); }
+.x-side { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; } .x-side.buy { color: var(--up); } .x-side.sell { color: var(--down); }
 .x-row-meta { grid-area: meta; display: flex; flex-wrap: wrap; gap: 2px 12px; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; min-width: 0; }
 .x-row-pl { grid-area: pl; font: 700 20px var(--num); text-align: right; white-space: nowrap; }
 .x-pill { display: inline-block; padding: 3px 9px; border-radius: 12px; background: var(--card-in); color: var(--ink-2); font: 600 12px var(--sans); }
@@ -66,9 +66,9 @@
 /* Charts */
 .x-area, .x-bars { display: block; width: 100%; overflow: visible; }
 .x-area .zero, .x-bars .zero { stroke: var(--line-2); stroke-width: 1; stroke-dasharray: 3 4; vector-effect: non-scaling-stroke; }
-.x-area .stroke { fill: none; stroke: var(--ok); stroke-width: 2.25; stroke-linecap: round; stroke-linejoin: round; } .x-area .fill { fill: var(--ok-tint); stroke: none; }
-.x-area.down .stroke { stroke: var(--bad); } .x-area.down .fill { fill: var(--bad-tint); }
-.x-bars rect.p { fill: var(--ok); } .x-bars rect.l { fill: var(--bad); }
+.x-area .stroke { fill: none; stroke: var(--up); stroke-width: 2.25; stroke-linecap: round; stroke-linejoin: round; } .x-area .fill { fill: var(--up-tint); stroke: none; }
+.x-area.down .stroke { stroke: var(--down); } .x-area.down .fill { fill: var(--down-tint); }
+.x-bars rect.p { fill: var(--up); } .x-bars rect.l { fill: var(--down); }
 .x-chart-empty { display: grid; place-items: center; color: var(--muted); font-size: 14px; border: 1px dashed var(--line-2); border-radius: 12px; }
 .x-axis { display: flex; justify-content: space-between; color: var(--muted); font-size: 12px; margin-top: -6px; }
 .x-note { text-align: center; padding: 4px 8px 0; }
@@ -81,7 +81,7 @@
 .x-feed { display: grid; gap: 12px; }
 .x-feed li { display: grid; grid-template-columns: 10px minmax(0, 1fr); gap: 10px; align-items: start; }
 .x-feed li i { width: 8px; height: 8px; border-radius: 50%; background: var(--dot-idle); margin-top: 6px; }
-.x-feed li.trade i { background: var(--ok); } .x-feed li.warn i { background: var(--warn-dot); } .x-feed li.error i { background: var(--bad); }
+.x-feed li.trade i { background: var(--up); } .x-feed li.warn i { background: var(--warn-dot); } .x-feed li.error i { background: var(--bad); }
 .x-feed span { font-size: 14px; overflow-wrap: anywhere; } .x-feed small { display: block; color: var(--muted); font-size: 12.5px; }
 
 /* Emergency stop */

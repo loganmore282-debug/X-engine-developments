@@ -10,7 +10,7 @@ const stats = require('./trade-stats');
 const paging = require('./paging');
 const subSweep = require('./subscription-sweep');
 const { RETRY_WINDOW_MS } = require('./trade-results');
-const { classify } = require('./broker-errors');
+const { classify } = require('./broker-errors'); const { equityOf } = require('./broker-link');
 
 const DAY = 86400000;
 const LIVE_TTL_MS = 5000;          // broker figures are cached this long per user, so many tabs never hammer MetaApi
@@ -85,10 +85,7 @@ exports.mount = function mount(ctx) {
   }
   const TRADE_FIELDS = { symbol: 1, side: 1, status: 1, profit: 1, closedAt: 1, openedAt: 1, createdAt: 1, positionId: 1 };
 
-  async function snapshots(uid, sinceMs) {
-    const rows = await col('equitySnapshots').find({ userId: String(uid), ...(sinceMs ? { t: { $gte: new Date(sinceMs) } } : {}) }, { projection: { t: 1, equity: 1 } }).sort({ t: -1 }).limit(20000).toArray();
-    return rows.reverse().map((r) => ({ t: new Date(r.t).getTime(), equity: r.equity }));
-  }
+  const snapshots = (uid, a, sinceMs) => equityOf(getDb(), uid, a, sinceMs);
 
   const linkSummary = (a) => !a ? { state: 'disconnected', hasAccount: false, accountType: null, botRunning: false, botStoppedReason: '', botNote: '', error: null, connectedAt: null }
     : { state: a.status, hasAccount: true, accountType: (a.info || {}).accountType || null, botRunning: !!a.botRunning, botStoppedReason: a.botStoppedReason || '', botNote: a.botNote || '',
@@ -102,7 +99,7 @@ exports.mount = function mount(ctx) {
     const floating = positions ? Math.round(positions.reduce((n, p) => n + (num(p.profit) !== null ? p.profit : 0), 0) * 100) / 100 : null;
     const trades = await userTrades(uid, {}, TRADE_FIELDS);
     const closed = trades.filter((x) => x.status === 'closed'); const open = trades.filter((x) => x.status === 'open' || x.status === 'pending').length;
-    const totals = stats.totals(closed, { snapshots: await snapshots(uid), open });
+    const totals = stats.totals(closed, { snapshots: await snapshots(uid, a), open });
     const todayClosed = stats.closedSince(closed, stats.startOfUtcDay(t));
     const st = await col('botState').findOne({ userId: String(uid) });
     const decisionTimes = st && st.decisions ? Object.values(st.decisions).map((d) => d && d.at).filter((v) => typeof v === 'number') : [];
@@ -178,7 +175,7 @@ exports.mount = function mount(ctx) {
     const uid = String(req.userId);
     const closed = (await col('botTrades').find({ userId: uid, status: 'closed', ...(since ? { closedAt: { $gte: since } } : {}) }, { projection: { symbol: 1, side: 1, status: 1, profit: 1, closedAt: 1 } }).toArray());
     const open = await col('botTrades').countDocuments({ userId: uid, status: { $in: ['open', 'pending'] } });
-    const snaps = await snapshots(uid, since);
+    const snaps = await snapshots(uid, await acctOf(uid), since);
     const dailyRows = stats.daily(closed);
     res.json({
       status: 'success', range, daily: dailyRows, cumulative: stats.cumulative(dailyRows),
@@ -399,7 +396,7 @@ exports.adminUserExtras = async function adminUserExtras(user) {
   const a = await getDb().collection('brokerAccounts').findOne({ userId: uid });
   const closed = await getDb().collection('botTrades').find({ userId: uid, status: 'closed' }, { projection: { symbol: 1, status: 1, profit: 1, closedAt: 1 } }).toArray();
   const open = await getDb().collection('botTrades').countDocuments({ userId: uid, status: { $in: ['open', 'pending'] } });
-  const snaps = (await getDb().collection('equitySnapshots').find({ userId: uid }, { projection: { t: 1, equity: 1 } }).sort({ t: -1 }).limit(20000).toArray()).reverse().map((r) => ({ t: new Date(r.t).getTime(), equity: r.equity }));
+  const snaps = await equityOf(getDb(), uid, a);
   const view = a ? link.publicView(a) : null;
   return {
     broker: view ? { hasAccount: true, state: view.status, accountType: view.accountType, login: view.login, server: view.server, botRunning: view.botRunning, botStoppedReason: view.botStoppedReason, error: view.error ? { detail: (a.error && a.error.detail) || '', code: view.error.code, title: view.error.title } : null, lastTradeError: view.lastTradeError ? { code: view.lastTradeError.code, title: view.lastTradeError.title, at: iso(view.lastTradeError.at) } : null, connectedAt: iso(view.connectedAt), balance: view.account ? view.account.balance : null, equity: view.account ? view.account.equity : null, currency: view.account ? view.account.currency : null, botSince: a.botRunning && a.botSince ? iso(a.botSince) : null }

@@ -5,14 +5,14 @@
  * four signals, the same stop and target rules and the same filters.
  */
 const { evaluateTrend } = require('./trend'); const { evaluateRange } = require('./meanReversion');
-const { evaluateBreakout, evaluateSession, evaluatePattern } = require('./breakouts'); const { evaluateSweep, evaluateZone, evaluateDivergence } = require('./reactions'); const { evaluateQuick } = require('./quick');
+const { evaluateBreakout, evaluateSession, evaluatePattern } = require('./breakouts'); const { evaluateSweep, evaluateZone, evaluateDivergence } = require('./reactions'); const { evaluateQuick } = require('./quick'); const { evaluateBurst } = require('./burst');
 
 const STRATEGIES = [
   { id: 'trend', name: 'Trend pullback' }, { id: 'range', name: 'Range edges' },
   { id: 'breakout', name: 'Breakout', run: evaluateBreakout }, { id: 'session', name: 'London breakout', run: evaluateSession },
   { id: 'pattern', name: 'Chart patterns', run: evaluatePattern }, { id: 'sweep', name: 'Liquidity sweep', run: evaluateSweep },
   { id: 'zone', name: 'Supply and demand', run: evaluateZone }, { id: 'divergence', name: 'Divergence', run: evaluateDivergence },
-  { id: 'quick', name: 'Quick moves', run: evaluateQuick, turbo: true },
+  { id: 'quick', name: 'Quick moves', run: evaluateQuick, modes: ['turbo', 'rapid', 'scalper'] }, { id: 'burst', name: 'Momentum bursts', run: evaluateBurst, modes: ['rapid', 'scalper'] },
 ];
 const aside = (why) => { const d = { ok: false, detail: why }; return { strategy: null, side: null, extreme: null, target: null, setup: d, momentum: { ...d } }; };
 
@@ -25,8 +25,8 @@ function regimeIdea(ctx) {
 }
 /** The event strategies. Without a confirmation candle none of them could trade, so then the search is skipped. */
 function eventIdeas(ctx) {
-  if (ctx.regime.state === 'spike' || !(ctx.regime.atr > 0) || (!ctx.patterns.length && !ctx.turbo)) return [];
-  return STRATEGIES.filter((x) => x.run && ctx.cfg.strategies[x.id] && (!x.turbo || ctx.turbo)).map((x) => x.run(ctx)).filter((i) => i && (i.candle ? i.candle.ok : ctx.patterns.some((p) => p.side === i.side)));
+  if (ctx.regime.state === 'spike' || !(ctx.regime.atr > 0) || (!ctx.patterns.length && !ctx.fast)) return [];
+  return STRATEGIES.filter((x) => x.run && ctx.cfg.strategies[x.id] && (!x.modes || x.modes.includes(ctx.mode))).map((x) => x.run(ctx)).filter((i) => i && (i.candle ? i.candle.ok : ctx.patterns.some((p) => p.side === i.side)));
 }
 
 module.exports = { STRATEGIES, regimeIdea, eventIdeas };

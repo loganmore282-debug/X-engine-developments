@@ -1,6 +1,7 @@
 /* ===== Newest layer: MT5-like neutral theme details, fixed-size busy buttons, sign-in, connecting, charts ===== */
-:root { --up: #0f9d8a; --down: #e5484d; --grid: #e6e7e9; }
-:root[data-theme='dark'] { --up: #26a69a; --down: #ef5350; --grid: #26282b; }
+/* Money and prices, as in MT5: blue is up or profit, red is down or loss. Green (--ok) only says that something works: running, connected. */
+:root { --up: #1464e0; --up-tint: rgba(20, 100, 224, 0.1); --down: #d3302a; --down-tint: rgba(211, 48, 42, 0.09); --grid: #e6e7e9; }
+:root[data-theme='dark'] { --up: #4a95ff; --up-tint: rgba(74, 149, 255, 0.17); --down: #ff5a52; --down-tint: rgba(255, 90, 82, 0.15); --grid: #26282b; }
 
 /* A busy button never changes size: the label keeps its place, the spinner lies on top. */
 .btn { position: relative; } .btn-l { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; } .btn-w { position: absolute; inset: 0; display: grid; place-items: center; }
@@ -63,11 +64,11 @@ body:has(.conn) .auth-wrap { padding-bottom: 92px; }   /* the offline line must 
 .ck { border-radius: 24px; background: var(--card); box-shadow: var(--edge); padding: 16px 0 6px; overflow: hidden; }
 .ck-h { display: flex; align-items: center; gap: 12px; padding: 0 16px 12px; } .ck-id { min-width: 0; flex: 1; } .ck-id h2 { font-size: 19px; line-height: 1.2; } .ck-id small { display: block; color: var(--muted); font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ck-now { display: grid; justify-items: end; gap: 2px; } .ck-now b { font: 700 25px/1.1 var(--num); font-variant-numeric: tabular-nums; }
-.ck-ch { display: inline-flex; align-items: center; gap: 4px; font: 600 14px var(--num); color: var(--muted); white-space: nowrap; } .ck-ch i { border: 4.5px solid transparent; border-top-width: 0; border-bottom: 7px solid currentColor; } .ck-ch.dn i { transform: rotate(180deg); } .ck-ch.up { color: var(--ok); } .ck-ch.dn { color: var(--bad); }
+.ck-ch { display: inline-flex; align-items: center; gap: 4px; font: 600 14px var(--num); color: var(--muted); white-space: nowrap; } .ck-ch i { border: 4.5px solid transparent; border-top-width: 0; border-bottom: 7px solid currentColor; } .ck-ch.dn i { transform: rotate(180deg); } .ck-ch.up { color: var(--up); } .ck-ch.dn { color: var(--down); }
 .ck-tf { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(44px, 1fr); padding: 0 2px; overflow-x: auto; scrollbar-width: none; } .ck-tf::-webkit-scrollbar { display: none; }
 .ck-tf button { min-height: 46px; padding: 0; border: 4px solid transparent; border-radius: 16px; background: none; background-clip: padding-box; color: var(--muted); font: 600 14px var(--num); } .ck-tf button.on { background-color: var(--accent-fill); color: #fff; }
 .ck-plot { position: relative; height: clamp(300px, 46dvh, 480px); margin-top: 4px; } .ck-canvas { position: absolute; inset: 0; }
-.ck-ohlc { position: absolute; z-index: 3; top: 4px; inset-inline-start: 14px; display: flex; flex-wrap: wrap; gap: 0 10px; font: 500 12px var(--num); color: var(--muted); pointer-events: none; } .ck-ohlc b { font-weight: 600; font-variant-numeric: tabular-nums; } .ck-ohlc.up b { color: var(--ok); } .ck-ohlc.dn b { color: var(--bad); }
+.ck-ohlc { position: absolute; z-index: 3; top: 4px; inset-inline-start: 14px; display: flex; flex-wrap: wrap; gap: 0 10px; font: 500 12px var(--num); color: var(--muted); pointer-events: none; } .ck-ohlc b { font-weight: 600; font-variant-numeric: tabular-nums; } .ck-ohlc.up b { color: var(--up); } .ck-ohlc.dn b { color: var(--down); }
 .ck-over { position: absolute; inset: 0; z-index: 4; display: grid; place-content: center; justify-items: center; gap: 14px; padding: 20px; text-align: center; background: var(--card); } .ck-over .spin { width: 28px; height: 28px; border-color: var(--line-2); border-top-color: var(--accent); }
 .ck-q { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid var(--line); margin: 8px 16px 0; } .ck-q > div { padding: 10px 0; display: grid; gap: 1px; } .ck-q > div:nth-child(2) { justify-items: center; } .ck-q > div:nth-child(3) { justify-items: end; } .ck-q dt { font-size: 13px; color: var(--muted); } .ck-q dd { margin: 0; font: 700 17px var(--num); font-variant-numeric: tabular-nums; }
 .ck-all-t { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; margin-bottom: 12px; } .ck-all h2 { font-size: 19px; margin: 0; } .ck-all-t .btn { background: var(--card); } .ck-all ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }

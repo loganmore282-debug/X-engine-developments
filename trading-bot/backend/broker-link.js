@@ -12,6 +12,7 @@
 // Stored in `brokerAccounts` (one per user): login, server, platform, passwordEnc (AES-256-GCM via vault.js, bound to the user id; never returned by
 // any route and never logged), connectorAccountId, status, error, account info, symbol mapping, botRunning.
 'use strict';
+const { MODES, NAMES, modesOn, nameOf } = require('./modes');
 const crypto = require('crypto');
 const { classify } = require('./broker-errors');
 const { mapSymbols, mapOne } = require('./symbol-mapper'); const { identify, byRank } = require('./instruments'); const { MAX_ON } = require('./symbols');
@@ -28,6 +29,16 @@ function pairsOn(a) {
   return (mine && mine.length ? mine.filter((k) => map[k]) : def).slice(0, MAX_ON);
 }
 
+// Which MT5 account a stored equity figure came from. A short fingerprint, so no account number is kept after the account is unlinked.
+const acctKey = (a) => crypto.createHash('sha256').update([a.userId, a.login, a.server].join('|')).digest('hex').slice(0, 16);
+// Equity rows of the account that is linked now, oldest first. Someone who changes from one MT5 account to another must not see both joined into one line
+// (a huge false drop or jump). Rows from before the fingerprint existed count from the moment this account was linked.
+async function equityOf(db, userId, a, sinceMs) {
+  const rows = await db.collection('equitySnapshots').find({ userId: String(userId), ...(sinceMs ? { t: { $gte: new Date(sinceMs) } } : {}) }, { projection: { t: 1, equity: 1, acct: 1 } }).sort({ t: -1 }).limit(20000).toArray();
+  const key = a ? acctKey(a) : null; const from = a && a.createdAt ? new Date(a.createdAt).getTime() : 0;
+  return rows.reverse().map((r) => ({ t: new Date(r.t).getTime(), equity: r.equity, acct: r.acct })).filter((r) => !key || (r.acct ? r.acct === key : r.t >= from)).map(({ t, equity }) => ({ t, equity }));
+}
+
 function createLink({ getDb, connector, vault, getSettings, symbolNames, now = () => Date.now(), publish = live.publish, log = console, notify = null, graceMs = 8000 }) {
   const col = () => getDb().collection('brokerAccounts');
   // Notifications (the bell): `notify(userId, { type, title, body, data, dedupeKey })`. Optional, and never allowed to break a connection: errors are swallowed.
@@ -38,18 +49,18 @@ function createLink({ getDb, connector, vault, getSettings, symbolNames, now = (
   const TEN = 10 * 60 * 1000;
   // Equity history for the performance chart: at most one row per user per 15 minutes (plus one forced at bot start/stop). TTL 400 days (db.js).
   const lastSnap = new Map();
-  async function snapshot(userId, info, { force = false } = {}) {
+  async function snapshot(userId, account, { force = false } = {}) {
     try {
-      const uid = String(userId); const ok = (v) => typeof v === 'number' && Number.isFinite(v);
+      const uid = String(userId); const info = account && account.info; const ok = (v) => typeof v === 'number' && Number.isFinite(v);
       if (!info || !ok(info.equity)) return false;
-      const t = now(); const snaps = getDb().collection('equitySnapshots');
+      const t = now(); const acct = acctKey(account); const slot = uid + acct; const snaps = getDb().collection('equitySnapshots');
       if (!force) {
-        let last = lastSnap.get(uid);
-        if (last == null) { const prev = await snaps.find({ userId: uid }).sort({ t: -1 }).limit(1).toArray(); last = prev[0] ? new Date(prev[0].t).getTime() : 0; }
-        if (t - last < 15 * 60 * 1000) { lastSnap.set(uid, last); return false; }
+        let last = lastSnap.get(slot);
+        if (last == null) { const prev = await snaps.find({ userId: uid, acct }).sort({ t: -1 }).limit(1).toArray(); last = prev[0] ? new Date(prev[0].t).getTime() : 0; }
+        if (t - last < 15 * 60 * 1000) { lastSnap.set(slot, last); return false; }
       }
-      await snaps.insertOne({ userId: uid, t: new Date(t), equity: info.equity, balance: ok(info.balance) ? info.balance : null });
-      lastSnap.set(uid, t);
+      await snaps.insertOne({ userId: uid, acct, t: new Date(t), equity: info.equity, balance: ok(info.balance) ? info.balance : null });
+      lastSnap.set(slot, t);
       return true;
     } catch (_) { return false; }
   }
@@ -198,7 +209,7 @@ function createLink({ getDb, connector, vault, getSettings, symbolNames, now = (
     if (!ready) return { ok: false, status: 409, message: 'None of the pairs that are on can be traded at your broker. Switch on another pair first.' };
     const wasRunning = !!a.botRunning;
     const next = await save(uid, { botRunning: true, botStoppedReason: '', botSince: wasRunning && a.botSince ? a.botSince : new Date(now()), error: a.error && a.error.fixBy === 'user' ? a.error : null });
-    if (!wasRunning) { await snapshot(uid, next.info, { force: true }); await tell(uid, { type: 'bot', title: 'Bot started', body: 'The bot is running and will look for trades on your chosen pairs.', data: { running: true } }); }
+    if (!wasRunning) { await snapshot(uid, next, { force: true }); await tell(uid, { type: 'bot', title: 'Bot started', body: 'The bot is running and will look for trades on your chosen pairs.', data: { running: true } }); }
     return { ok: true, status: 200, account: publicView(next) };
   }
   async function stopBot(userId, reason = 'user') {
@@ -207,7 +218,7 @@ function createLink({ getDb, connector, vault, getSettings, symbolNames, now = (
     const was = !!a.botRunning;
     const next = await save(uid, { botRunning: false, botStoppedReason: reason, ...(was ? { botStoppedAt: new Date(now()) } : {}) });
     if (was) {
-      await snapshot(uid, next.info, { force: true });
+      await snapshot(uid, next, { force: true });
       const T = { user: ['Bot stopped', 'You stopped the bot. Trades you already have keep their stop-loss and take-profit.'], emergency_stop: ['Emergency stop', 'The bot was stopped at once. No new trades will open.'], subscription_expired: ['Bot stopped: your plan ended', 'Your activation has expired, so the bot stopped. Trades you already have keep their stop-loss and take-profit.'] }[reason] || ['Bot stopped', 'The bot stopped opening new trades. Trades you already have keep their stop-loss and take-profit.'];
       if (reason !== 'emergency_stop') await tell(uid, { type: 'bot', title: T[0], body: T[1], data: { running: false, reason } });
     }
@@ -291,7 +302,7 @@ function createLink({ getDb, connector, vault, getSettings, symbolNames, now = (
   async function updateInfo(userId, info) {
     const uid = String(userId); const a = await col().findOne({ userId: uid }); if (!a) return null;
     const next = await save(uid, { info: { ...(a.info || {}), balance: info.balance, equity: info.equity, margin: info.margin, freeMargin: info.freeMargin }, infoAt: new Date(now()) });
-    await snapshot(uid, next.info);
+    await snapshot(uid, next);
     return next;
   }
   // A short sentence for the dashboard about why the bot is idle (for example "real accounts are not open yet"). '' clears it.
@@ -300,7 +311,7 @@ function createLink({ getDb, connector, vault, getSettings, symbolNames, now = (
     return save(uid, { botNote: note || '' });
   }
   // What the user chose for their bot: risk per trade, strategy mode, which pairs. Limits come from the admin; the engine caps risk at 2 percent anyway.
-  async function setBotSettings(userId, input, { maxRisk = 1, defaultRisk = 0.5, defaultMode = 'auto', enabled = [], turbo = true } = {}) {
+  async function setBotSettings(userId, input, { maxRisk = 1, defaultRisk = 0.5, defaultMode = 'auto', enabled = [], modes = modesOn({}) } = {}) {
     const uid = String(userId); const a = await col().findOne({ userId: uid });
     if (!a) return { ok: false, status: 409, message: 'Connect your MT5 account first.' };
     const cur = a.botSettings || {}; const next = { riskPercent: cur.riskPercent == null ? defaultRisk : cur.riskPercent, mode: cur.mode || defaultMode, symbols: cur.symbols || null };
@@ -310,7 +321,7 @@ function createLink({ getDb, connector, vault, getSettings, symbolNames, now = (
       if (r > maxRisk + 1e-9) return { ok: false, status: 400, message: `The most you can risk per trade is ${maxRisk} percent.` };
       next.riskPercent = Math.round(r * 100) / 100;
     }
-    if (input.mode !== undefined) { if (!['auto', 'conservative', 'aggressive', 'turbo'].includes(input.mode)) return { ok: false, status: 400, message: 'Choose Auto, Careful, Active or Aggressive.' }; if (input.mode === 'turbo' && !turbo) return { ok: false, status: 400, message: 'Aggressive is switched off at the moment. Choose another one.' }; next.mode = input.mode; }
+    if (input.mode !== undefined) { if (!MODES.some((m) => m.id === input.mode)) return { ok: false, status: 400, message: NAMES }; if (!modes.includes(input.mode)) return { ok: false, status: 400, message: `${nameOf(input.mode)} is switched off at the moment. Choose another one.` }; next.mode = input.mode; }
     if (input.symbols !== undefined) {
       if (!Array.isArray(input.symbols)) return { ok: false, status: 400, message: 'Choose which pairs to trade.' };
       const want = [...new Set(input.symbols.map((x) => String(x).toUpperCase()))]; const ok = new Set([...enabled.map((x) => String(x).toUpperCase()), ...Object.keys(a.mapping || {})]);
@@ -322,4 +333,4 @@ function createLink({ getDb, connector, vault, getSettings, symbolNames, now = (
   }
   return { connect, status, disconnect, startBot, stopBot, recordTradeError, chooseSymbol, pairs, tick, publicView, updateInfo, setBotNote, setBotSettings, setNotifier, snapshot, STATUS };
 }
-module.exports = { pairsOn, createLink, WAITS, SLOW_WAIT, MANY_FAILS, STATUS };
+module.exports = { pairsOn, acctKey, equityOf, createLink, WAITS, SLOW_WAIT, MANY_FAILS, STATUS };

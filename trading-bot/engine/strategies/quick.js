@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Quick moves: only for the fast mode (`turbo`). It needs no trend and no range, so it also trades in untidy markets: price dips to its
+ * Quick moves: only for the quick modes (fast.js). It needs no trend and no range, so it also trades in untidy markets: price dips to its
  * short average, turns, and the trade joins for a short move. Many small trades, so costs matter more here than anywhere else.
  */
 const { sign, farPoint, turning } = require('./common');

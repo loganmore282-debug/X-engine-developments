@@ -26,21 +26,23 @@ let bad = 0; const ck = (ok, l) => { if (!ok) bad++; console.log((ok ? 'PASS  ' 
   await call('POST', '/admin/settings/save', { riskMaxPercent: 1 }, A); lib.invalidate(); ck((await get()).riskMaxPercent === 1, 'a limit of 1 percent chosen now stays 1');
   await call('POST', '/admin/settings/save', { riskMaxPercent: 0.4 }, A);
   // strategies on and off
-  st = await get(); ck(st.strategies.length === 9 && st.strategies.every((x) => x.on && x.name), 'all nine strategies are on by default');
+  st = await get(); ck(st.strategies.length === 10 && st.strategies.every((x) => x.on && x.name), 'all ten strategies are on by default');
   ck((await call('POST', '/admin/settings/save', { strategies: { sweep: false } }, A)).status === 200 && (await get()).strategies.filter((x) => !x.on).map((x) => x.id).join() === 'sweep' && (await get()).engineConfig.strategies.sweep === false, 'one strategy can be switched off, the others stay on');
   ck((await call('POST', '/admin/settings/save', { strategies: { magic: true } }, A)).status === 400 && (await call('POST', '/admin/settings/save', { strategies: { trend: 'no' } }, A)).status === 400 && (await call('POST', '/admin/settings/save', { strategies: Object.fromEntries(st.strategies.map((x) => [x.id, false])) }, A)).status === 400, 'unknown names, wrong values and "all off" are refused');
+
+  ck((await call('POST', '/admin/settings/save', { rapidEnabled: false, scalperEnabled: false }, A)).status === 200 && (await get()).rapidEnabled === false && (await get()).turboEnabled !== false && (await call('POST', '/admin/settings/save', { engineMode: 'conservative' }, A)).status === 400, 'each quick mode has its own switch, and Careful is gone'); await call('POST', '/admin/settings/save', { rapidEnabled: true, scalperEnabled: true }, A);
 
   await call('POST', '/admin/settings/save', { metaApiToken: fake.token }, A);
   const reg = await call('POST', '/auth/register', { name: 'Run Tester', phone: '0704000222', password: 'secret1', acceptRisk: true }); const U = reg.json.token;
   await db.collection('users').updateOne({ name: 'Run Tester' }, { $set: { subscriptionUntil: new Date(Date.now() + 86400000) } });
   ck((await call('POST', '/broker/bot/settings', { riskPercent: 0.3 }, U)).status === 409, 'bot settings need a linked account first');
-  const bs0 = await call('GET', '/broker/status', null, U); ck(bs0.json.limits.riskMax === 0.4 && bs0.json.limits.engineOn === true && bs0.json.limits.realAllowed === false && bs0.json.limits.strategies.length === 8 && bs0.json.limits.turbo === true && !bs0.json.limits.strategies.includes('sweep'), 'users are told the risk cap and whether the engine is on');
+  const bs0 = await call('GET', '/broker/status', null, U); ck(bs0.json.limits.riskMax === 0.4 && bs0.json.limits.engineOn === true && bs0.json.limits.realAllowed === false && bs0.json.limits.strategies.length === 9 && bs0.json.limits.modes.join() === 'auto,aggressive,turbo,rapid,scalper' && !bs0.json.limits.strategies.includes('sweep'), 'users are told the risk cap and whether the engine is on');
   await call('POST', '/broker/connect', { login: '12345678', password: 'RealPw#1', server: 'Pretend-Server' }, U);
-  let r = await call('POST', '/broker/bot/settings', { riskPercent: 0.3, mode: 'conservative', symbols: ['EURUSD', 'XAUUSD'] }, U);
-  ck(r.status === 200 && r.json.account.botSettings.riskPercent === 0.3 && r.json.account.botSettings.mode === 'conservative' && r.json.account.botSettings.symbols.length === 2, 'a user saves risk, mode and pairs');
+  let r = await call('POST', '/broker/bot/settings', { riskPercent: 0.3, mode: 'scalper', symbols: ['EURUSD', 'XAUUSD'] }, U);
+  ck(r.status === 200 && r.json.account.botSettings.riskPercent === 0.3 && r.json.account.botSettings.mode === 'scalper' && r.json.account.botSettings.symbols.length === 2, 'a user saves risk, mode and pairs');
   ck((await call('POST', '/broker/bot/settings', { riskPercent: 0.5 }, U)).status === 400, 'more risk than the owner allows is refused');
   ck((await call('POST', '/broker/bot/settings', { riskPercent: 0.01 }, U)).status === 400 && (await call('POST', '/broker/bot/settings', { riskPercent: 'abc' }, U)).status === 400, 'too little or not a number is refused');
-  ck((await call('POST', '/broker/bot/settings', { mode: 'yolo' }, U)).status === 400 && (await call('POST', '/broker/bot/settings', { symbols: ['DOGEUSD'] }, U)).status === 400, 'an unknown mode or pair is refused');
+  ck((await call('POST', '/broker/bot/settings', { mode: 'yolo' }, U)).status === 400 && (await call('POST', '/broker/bot/settings', { mode: 'conservative' }, U)).status === 400 && (await call('POST', '/broker/bot/settings', { symbols: ['DOGEUSD'] }, U)).status === 400, 'an unknown mode or pair is refused');
   r = await call('POST', '/broker/bot/settings', { symbols: [] }, U); ck(r.json.account.botSettings.symbols === null && r.json.account.botSettings.riskPercent === 0.3, 'choosing no pair means all pairs, and the other settings stay');
   ck(!(await call('GET', '/broker/status', null, U)).raw.includes('passwordEnc'), 'nothing secret in the status');
   await db.collection('botActivity').insertOne({ userId: (await db.collection('brokerAccounts').findOne({ connectorAccountId: { $exists: true } })).userId, at: new Date(), level: 'trade', code: 'opened', symbol: 'EURUSD', message: 'Opened BUY EURUSD' });

@@ -60,9 +60,9 @@ label, .field > label { font-size: 14px; font-weight: 600; color: var(--ink-2); 
 .x-lt b { font-weight: 600; } .x-ic { border-radius: 13px; } .x-ic.muted { background: var(--sunk); color: var(--ink-2); } .x-empty-ic { border-radius: 16px; background: var(--sunk); }
 .x-grp-b > .x-lr + .x-lr::before, .x-grp-b > * + .x-langrow::before, .x-grp-b > * + .x-lr::before { inset-inline: 62px 8px; }
 .x-hero { padding: 20px; } .x-tile { border-radius: 18px; padding: 16px; gap: 5px; } .x-tile b { font-size: 26px; }
-.x-chip { background: var(--sunk); border-radius: 10px; } .x-chip.pos { background: var(--ok-tint); } .x-chip.neg { background: var(--bad-tint); }
+.x-chip { background: var(--sunk); border-radius: 10px; } .x-chip.pos { background: var(--up-tint); } .x-chip.neg { background: var(--down-tint); }
 .x-count, .x-pill { background: var(--sunk); }
-.x-side { text-transform: none; letter-spacing: 0; font-size: 13.5px; font-weight: 600; } .x-side.buy { color: var(--accent); }
+.x-side { text-transform: none; letter-spacing: 0; font-size: 13.5px; font-weight: 600; } .x-side.buy { color: var(--up); }
 
 /* account figures: two by two */
 .acct-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
@@ -240,3 +240,11 @@ label, .field > label { font-size: 14px; font-weight: 600; color: var(--ink-2); 
 .pr-find { position: relative; margin-bottom: 12px; } .pr-find svg { position: absolute; left: 16px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; } .pr-find input:not([type='checkbox']):not([type='radio']) { padding-left: 46px; }
 .pr-tabs { margin: 0 0 6px; padding: 0; scroll-padding: 0; } .pr-tabs .h-chip { background: var(--sunk); } .pr-tabs .h-chip.on { background: var(--ink); color: var(--bg); } .pr-tabs small { font-size: 13px; font-weight: 500; color: inherit; }
 .pr-more { margin: 12px 0 0; } .pr-none { padding: 28px 0; text-align: center; }
+
+/* The five modes: name and pace on the first line, how often it looks at the end, one short line below. */
+.modes { gap: 8px; } .modes .hint { margin: 4px 2px 0; }
+.bset .mode { grid-template-columns: 20px minmax(0, 1fr) auto; gap: 2px 12px; padding: 13px 14px; } .bset .mode b { display: flex; align-items: center; gap: 10px; font-size: 16px; font-weight: 650; }
+.bset .mode em { font-style: normal; font-size: 13px; font-weight: 500; color: var(--muted); white-space: nowrap; } .bset .mode span { grid-column: 2 / -1; font-size: 14px; }
+.bset .mode.on em { color: var(--accent); }
+.pace { display: inline-flex; align-items: flex-end; gap: 2.5px; height: 14px; } .pace i { width: 3.5px; border-radius: 2px; background: var(--line-3); } .pace i.on { background: var(--muted); } .mode.on .pace i.on { background: var(--accent); }
+.pace i:nth-child(1) { height: 5px; } .pace i:nth-child(2) { height: 7px; } .pace i:nth-child(3) { height: 9px; } .pace i:nth-child(4) { height: 11.5px; } .pace i:nth-child(5) { height: 14px; }

@@ -34,7 +34,7 @@ input:not([type='checkbox']):not([type='radio']):focus { outline: 0; border-bott
 .hc-acct i { background: var(--ok); box-shadow: 0 0 0 4px var(--ok-tint); } .hc-acct i.off { background: var(--warn-dot); box-shadow: 0 0 0 4px var(--warn-tint); }
 .hc-pill { background: var(--sunk); color: var(--muted); } .hc-pill.on { background: var(--ok-tint); color: var(--ok); }
 .hc-big b { font: 700 52px/1 var(--num); letter-spacing: -0.01em; color: var(--ink); } .hc-big span { font-size: 16px; }
-.hc-delta { padding: 0; background: none !important; font: 700 19px/1 var(--num); color: var(--muted); } .hc-delta.up { color: var(--ok); } .hc-delta.down { color: var(--bad); }
+.hc-delta { padding: 0; background: none !important; font: 700 19px/1 var(--num); color: var(--muted); } .hc-delta.up { color: var(--up); } .hc-delta.down { color: var(--down); }
 .hc-tiles { grid-template-columns: 1fr; gap: 0; margin-top: 20px; border-top: 1px solid var(--line); }
 .hc-tile { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 13px 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
 .hc-tile span { font-size: 14px; color: var(--muted); } .hc-tile b { margin: 0; font: 700 20px/1.1 var(--num); letter-spacing: 0; }

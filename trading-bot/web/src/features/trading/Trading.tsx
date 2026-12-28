@@ -48,12 +48,12 @@ function Card({ title, aside, children, className }: { title?: string; aside?: R
 }
 
 // ---------- Home: the account at a glance ----------
-function Spark({ values }: { values: number[] }) { return values.length < 2 ? null : <div className="x-hero-spark"><AreaLine values={values} height={72} label="Equity over the last 7 days" /></div>; }
+function Spark({ values }: { values: number[] }) { return values.length < 2 ? null : <div className="x-hero-spark"><AreaLine level values={values} height={72} label="Equity over the last 7 days" /></div>; }
 
 export function HomeDash({ b, tr, user, go }: { b: ReturnType<typeof useBroker>; tr: Trading; user: User; go: (t: 'bot' | 'mt5' | 'history' | 'me') => void }) {
   const a = b.data?.account; const ov = tr.ov;
   const perf = useQuery<Perf>('broker:perf:7d', () => api('/broker/performance?range=7d'), { staleMs: 60000, live: ['trade'] });
-  const spark = perf.data ? perf.data.equity.map((e) => e.equity) : [];
+  const eq = ov?.account?.equity; const spark = perf.data ? [...perf.data.equity.map((e) => e.equity), ...(typeof eq === 'number' ? [eq] : [])] : [];   // ends at this moment, so its colour and the figure above it agree
   if (!a || !ov) return tr.failed ? <div className="x-card"><ErrorBlock text="We could not load your account figures." onRetry={tr.reload} /></div> : <HomeSkeleton title={false} />;
   const x = ov.account; const cur = x?.currency || ''; const bad = a.status === 'error' || a.status === 'reconnecting';
   const type = (x?.type || a.accountType) === 'demo' ? 'Demo' : (x?.type || a.accountType) === 'real' ? 'Real' : '';
@@ -86,7 +86,7 @@ export function HomeDash({ b, tr, user, go }: { b: ReturnType<typeof useBroker>;
 
       <div className="x-tiles">
         <div className="x-tile"><span>Closed profit</span><b className={tone(t.closedProfit)}>{signed(t.closedProfit)}</b><small>{t.closed} {t.closed === 1 ? 'trade' : 'trades'}</small></div>
-        <div className="x-tile"><span>Open trades</span><b>{tr.pos ? tr.pos.length : t.open}</b><small>{ov.floating != null ? `${signed(ov.floating)} floating` : 'right now'}</small></div>
+        <div className="x-tile"><span>Open trades</span><b>{tr.pos ? tr.pos.length : t.open}</b><small className={tone(ov.floating)}>{ov.floating != null ? `${signed(ov.floating)} floating` : 'right now'}</small></div>
         <div className="x-tile"><span>Win rate</span><b>{pct(t.winRate)}</b><small>{t.wins} won · {t.losses} lost</small></div>
         <div className="x-tile"><span>Profit factor</span><b>{t.profitFactor != null ? n2(t.profitFactor) : '—'}</b><small>{t.profitFactor != null ? 'wins ÷ losses' : 'needs a win and a loss'}</small></div>
       </div>

@@ -3,7 +3,8 @@
 'use strict';
 const engine = require('../engine/strategyEngine'); const { runBacktest, stats } = require('../engine/backtest'); const { atr } = require('../engine/indicators');
 const { engineSpec } = require('./engine-spec'); const { engineConfigFor } = require('./instruments');
-const FAST_DAYS = 60;   // the Aggressive mode reads 5-minute candles, and MT5 keeps about 70 days of those here
+const { MODES, modeOf } = require('./modes'); const { profileOf } = require('../engine/fast');
+const FAST_DAYS = { M5: 60, M1: 13 };   // the quick modes read small candles, and MT5 keeps about 70 days (5 minutes) and 14 days (1 minute) of those here
 const PAGE = 1000; const ENOUGH = 30;
 const median = (a) => { const b = [...a].sort((x, y) => x - y); return b.length ? b[Math.floor(b.length / 2)] : 0; };
 
@@ -23,7 +24,8 @@ async function history(connector, id, sym, tf, want, pauseMs = 4000) {
 }
 
 const pad = (s, n) => String(s).padEnd(n); const num = (s, n) => String(s).padStart(n); const r1 = (v) => (v > 0.05 ? '+' : '') + (Math.abs(v) < 0.05 ? 0 : v).toFixed(1);
-const MODE_NAMES = { auto: 'AUTO', conservative: 'CAREFUL', aggressive: 'ACTIVE', turbo: 'AGGRESSIVE' };   // as the website calls them
+const MODE_NAMES = Object.fromEntries(MODES.map((m) => [m.id, m.name.toUpperCase()]));   // as the website calls them
+const smallest = (mode) => { const p = profileOf(mode); return p ? p.frames[2] : null; };
 // Judged on all trades; to count as earned both halves of the time must be up, because one lucky stretch is not proof.
 const verdict = (s, older = 1, newer = 1) => (s.trades < ENOUGH ? 'too few' : Math.abs(s.expectancyR) < 2 * s.standardErrorR ? 'unclear' : s.expectancyR < 0 ? 'LOST' : older > 0 && newer > 0 ? 'EARNED' : 'unclear');
 const half = (trades, middle) => { const sum = (l) => l.reduce((x, t) => x + t.r, 0); return [sum(trades.filter((t) => t.openedAt < middle)), sum(trades.filter((t) => t.openedAt >= middle))]; };
@@ -33,7 +35,7 @@ const line = (name, trades, middle) => { const s = stats(trades); const [o, n] =
 
 async function strategyTest({ connector, account, settings, pairs, modes, days = 180, out = console.log, now = Date.now(), pauseMs }) {
   const id = account.connectorAccountId; const info = await connector.getAccountInfo(id); const all = {}; const bars = Math.round(days * 96); let from = Infinity;
-  const own = (account.botSettings || {}).mode || settings.engineMode || 'auto'; const list = modes || [own]; for (const m of list) all[m] = []; let k = 0; let read = 0; const since = {};
+  const own = modeOf(account.botSettings, settings); const list = modes || [own]; for (const m of list) all[m] = []; let k = 0; let read = 0; const since = {};
   for (const sym of pairs) {
     k += 1; const m = (account.mapping || {})[sym]; if (!m || m.status !== 'mapped') { out(`${sym}: your broker does not have it, skipped`); continue; }
     try {
@@ -44,13 +46,12 @@ async function strategyTest({ connector, account, settings, pairs, modes, days =
       const live = price.ask - price.bid; const data = { M15: m15.map((c) => ({ ...c, spread: c.spread > 0 ? c.spread * sp.point : live })), H1: h1, H4: h4 };
       // Accounts with almost no spread pay a commission instead, which MT5 does not tell. Every trade is charged at least a tenth of a normal candle.
       const a = median(atr(m15, 14).filter((v) => v !== null)); const spread = median(data.M15.map((c) => c.spread)); const slippage = 0.1 * spread + Math.max(0, 0.1 * a - spread) / 2;
-      const fast = list.includes('turbo') ? await history(connector, id, m.broker, 'M5', Math.round(Math.min(days, FAST_DAYS) * 288) + 400, pauseMs) : [];
+      const small = {}; for (const tf of new Set(list.map(smallest).filter(Boolean))) small[tf] = (await history(connector, id, m.broker, tf, Math.round(Math.min(days, FAST_DAYS[tf]) * (tf === 'M1' ? 1440 : 288)) + 400, pauseMs)).map((c) => ({ ...c, spread: c.spread > 0 ? c.spread * sp.point : live }));
       const start = m15[Math.min(300, m15.length - 1)].time; from = Math.min(from, start);
-      const quick = { M5: fast.map((c) => ({ ...c, spread: c.spread > 0 ? c.spread * sp.point : live })), M15: data.M15, H1: h1, H4: h4 };
       for (const mode of list) {
-        if (mode === 'turbo' && fast.length < 1000) { out(`${sym}: no 5-minute prices, not in the AGGRESSIVE test`); continue; }
-        const first = mode === 'turbo' ? fast[Math.min(400, fast.length - 1)].time : start; since[mode] = Math.min(since[mode] || Infinity, first);
-        all[mode].push(...runBacktest({ symbol: sym, spec: sp.spec, data: mode === 'turbo' ? quick : data, config: engineConfigFor(settings.engineConfig, [sym]), mode, costs: { slippage }, account: { balance: 10000, leverage: info.leverage > 1 ? info.leverage : 100 }, risk: { riskPercent: 0.5 }, from: first }).trades);
+        const tf = smallest(mode); const bars = tf ? small[tf] : m15; if (bars.length < 1000) { out(`${sym}: too few small candles, no ${MODE_NAMES[mode]}`); continue; }
+        const first = tf ? bars[400].time : start; const quick = tf ? { ...data, M5: small.M5, [tf]: bars } : null; if (quick && !quick.M5) delete quick.M5; since[mode] = Math.min(since[mode] || Infinity, first);
+        all[mode].push(...runBacktest({ symbol: sym, spec: sp.spec, data: quick || data, config: engineConfigFor(settings.engineConfig, [sym]), mode, costs: { slippage }, account: { balance: 10000, leverage: info.leverage > 1 ? info.leverage : 100 }, risk: { riskPercent: 0.5 }, from: first }).trades);
       }
       read += 1; out(`${k} of ${pairs.length}  ${pad(sym, 8)} done, ${Math.round((now - start) / 86400000)} days`); await new Promise((x) => setImmediate(x));
     } catch (e) { out(`${sym}: skipped, ${String((e && e.message) || e).replace(/\d{6,}/g, '***').slice(0, 120)}`); }
@@ -80,6 +81,6 @@ if (require.main === module) (async () => {
   let account = await find(); if (!account) console.log('Waiting for the MT5 account to connect...');
   for (let i = 0; i < 40 && !account; i++) { await new Promise((r) => setTimeout(r, 10000)); account = await find(); }   // it reconnects by itself after an update
   if (!account) console.log('RESULT: no connected MT5 account. Connect one in the app first.');
-  else { console.log('Testing on real past prices. No trade is opened.'); await strategyTest({ connector: createOwnConnector({ socketPath: process.env.MT5_SOCKET }), account, settings, pairs: pairsOn(account), modes: ['auto', 'conservative', 'aggressive', 'turbo'], days: Math.min(200, Math.max(20, Number(process.argv[2]) || 180)) }); }
+  else { console.log('Testing on real past prices. No trade is opened.'); await strategyTest({ connector: createOwnConnector({ socketPath: process.env.MT5_SOCKET }), account, settings, pairs: pairsOn(account), modes: MODES.map((m) => m.id), days: Math.min(200, Math.max(20, Number(process.argv[2]) || 180)) }); }
   await client.close(); process.exit(0);
 })().catch((e) => { console.log('RESULT: the test could not run: ' + String(e && e.message).replace(/mongodb(\+srv)?:\/\/\S+/g, '<database>').slice(0, 200)); process.exit(1); });

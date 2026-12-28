@@ -11,7 +11,7 @@ const WHY: [RegExp, string][] = [
   [/^resting$/, 'Resting after its last trade'], [/^enough_today$/, 'Enough trades for today'], [/^news/, 'Paused for big news'], [/^(weekend|friday_cutoff)$/, 'Market closing or closed'], [/^off_session$/, 'Quiet hours, not trading'], [/^rollover$/, 'Broker\'s daily changeover'],
   [/^(no_answer|stale_data)$/, 'Waiting for fresh prices'], [/^(missing_timeframe|not_enough_candles|bad_candles)$/, 'Loading price history'], [/^(pair_problem|bad_spec|bad_config)$/, 'Broker details incomplete'],
   [/^(spread)/, 'Spread is too wide'], [/^volatility_spike$/, 'Price is jumping too much'], [/^regime_unclear$/, 'No clear direction yet'], [/^no_volatility$/, 'Price is not moving'],
-  [/^against_higher_timeframe$/, 'Against the bigger trend'], [/^(into_opposing_zone|no_room_to_target|stop_|bad_stop|bad_target)/, 'Too little room for profit'],
+  [/^against_higher_timeframe$/, 'Against the bigger trend'], [/^(into_opposing_zone|no_room_to_target|stop_|bad_stop|bad_target)/, 'Too little room for profit'], [/^costs_too_high$/, 'Costs too high for a small move'],
 ];
 function why(d: Look): string {
   if (d.decision === 'enter') return 'Signal found';
@@ -21,14 +21,14 @@ function why(d: Look): string {
 const clock = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
 export function Looks({ decisions, pairs, every }: { decisions: BotFeed['decisions']; pairs: string[]; every: number }) {
-  const step = every * 60000;
+  const step = every * 1000;
   const t = useT(); const [now, setNow] = useState(Date.now());
   useEffect(() => { const id = window.setInterval(() => setNow(Date.now()), 20000); return () => window.clearInterval(id); }, []);
   const seen = pairs.filter((p) => decisions[p]); const last = Math.max(0, ...seen.map((p) => decisions[p].at)); const next = (Math.floor(now / step) + 1) * step;
   return (
     <section className="x-card lk" aria-label={t('Last look at the market')}>
-      <header className="x-card-h"><h2>{t('Last look')}</h2><span className="lk-t">{last ? `${clock(last)} · ` : ''}{t('next {time}', { time: clock(next) })}</span></header>
-      {!seen.length ? <p className="muted small">{t(every === 1 ? 'The first look comes within a minute or two.' : 'The first look comes within 5 minutes.')}</p> : (
+      <header className="x-card-h"><h2>{t('Last look')}</h2><span className="lk-t">{last ? `${clock(last)} · ` : ''}{every < 60 ? t('every {n} seconds', { n: every }) : t('next {time}', { time: clock(next) })}</span></header>
+      {!seen.length ? <p className="muted small">{t(every <= 60 ? 'The first look comes within a minute or two.' : 'The first look comes within 5 minutes.')}</p> : (
         <ul>{pairs.map((p) => { const d = decisions[p]; const n = d?.passed; return (
           <li key={p}>
             <PairIcon symbol={p} size={36} />

@@ -21,7 +21,7 @@ const { analyzeContext, contextBlocks } = require('./analysis/context');
 const { resample } = require('./analysis/timeframes');
 const { correlationMatrix } = require('./analysis/crossMarket');
 
-const { turboConfig, FRAMES, MAX_RISK, COOLDOWN_MS, MAX_PER_DAY } = require('./turbo');
+const { PROFILES, profileOf, fastConfig } = require('./fast');
 
 const SIGNALS = ['higher_timeframe', 'setup', 'momentum', 'price_action'];
 const empty = (symbol, mode) => ({
@@ -33,8 +33,8 @@ const empty = (symbol, mode) => ({
 
 /** Pick H4/H1/M15, with the fallbacks H1 for direction and M5 for the trigger. */
 function loadFrames(candles, now, cfg, fast) {
-  // The fast mode reads everything one step quicker; without 5-minute candles it works on the usual ones.
-  const [T1, T2, T3, T3b] = fast && candles && Array.isArray(candles.M5) && candles.M5.length ? [FRAMES.H4, FRAMES.H1, FRAMES.M15, FRAMES.M15] : ['H4', 'H1', 'M15', 'M5'];
+  // The quick modes read smaller candles; without those they work on the usual ones.
+  const [T1, T2, T3, T3b] = fast && candles && Array.isArray(candles[fast.frames[2]]) && candles[fast.frames[2]].length ? [...fast.frames, fast.frames[2]] : ['H4', 'H1', 'M15', 'M5'];
   const d = cfg.data; const src = candles && typeof candles === 'object' ? candles : {}; const notes = [];
   const load = (tf, min) => {
     if (src[tf] === undefined || src[tf] === null || (Array.isArray(src[tf]) && !src[tf].length)) return { missing: true, code: 'missing_timeframe', detail: `${tf} candles are missing` };
@@ -73,13 +73,13 @@ function staleProblem({ higher, setup, trigger }, now, cfg) {
 }
 
 function analyse({ symbol, spec, candles, now, spread, spreadHistory, config, mode, newsEvents, market }) {
-  const rc = configLib.resolveConfig(config, symbol); const usedMode = configLib.resolveMode(mode, rc.config); const turbo = usedMode === 'turbo'; const cfg = turbo && rc.ok ? turboConfig(rc.config) : rc.config;
+  const rc = configLib.resolveConfig(config, symbol); const usedMode = configLib.resolveMode(mode, rc.config); const fast = profileOf(usedMode); const cfg = fast && rc.ok ? fastConfig(rc.config, usedMode) : rc.config;
   const out = empty(symbol, usedMode); const block = (code, why) => { out.blockedBy.push(code); out.reasons.push(why); return out; };
   if (!rc.ok) return block('bad_config', rc.errors[0]);
   if (typeof symbol !== 'string' || !symbol) return block('bad_symbol', 'no symbol given');
   if (typeof now !== 'number' || !Number.isFinite(now) || now < 1e11 || now > 8e15) return block('bad_time', 'now must be UTC milliseconds');
   const sp = specProblem(spec); if (sp) return block('bad_spec', sp);
-  const frames = loadFrames(candles, now, cfg, turbo); if (!frames.ok) return block(frames.code, frames.detail);
+  const frames = loadFrames(candles, now, cfg, fast); if (!frames.ok) return block(frames.code, frames.detail);
   const stale = staleProblem(frames, now, cfg); if (stale) return block('stale_data', stale);
   const { higher, setup, trigger } = frames; out.reasons.push(...frames.notes);
   if (mode !== undefined && mode !== null && mode !== usedMode) out.reasons.push(`mode "${mode}" is not known, ${usedMode} used`);
@@ -99,16 +99,18 @@ function analyse({ symbol, spec, candles, now, spread, spreadHistory, config, mo
   const regime = classifyRegime(setup, trigger, cfg); out.regime = regime;
   const range = detectRange(setup, ss, cfg); out.regime.range = range;
   const ps = findSwings(trigger.candles, cfg.patterns.bosSwing, cfg.patterns.bosSwing); const patterns = detectPatterns(trigger.candles, j, atr, ps, cfg.patterns);
-  const sprd = checkSpread(spread, spreadHistory, atr, cfg); const ctx = { higher, setup, trigger, regime, range, bias, zones: major, patterns, now, cfg, turbo };
+  const sprd = checkSpread(spread, spreadHistory, atr, cfg); const ctx = { higher, setup, trigger, regime, range, bias, zones: major, patterns, now, cfg, fast, mode: usedMode };
+  // The quickest modes trade through a single recent high or low; only levels that held several times stand in their way.
+  const walls = fast && fast.live ? major.filter((q) => q.touches >= z.minTouches) : major;
   /** One idea against all the rules. Nothing here depends on which strategy had the idea. */
   const judge = (idea) => {
     const r = { idea, codes: [], why: [], stops: null }; const no = (code, detail) => { r.codes.push(code); r.why.push(detail); };
     r.conf = buildConfluence({ idea, bias, zones: major, patterns, regime, mode: usedMode, atrFraction: sprd.atrFraction, cfg });
     if (idea.side) {
-      // Hard rule in every mode but the fast one: never trade against the direction of the higher timeframe.
-      if (!turbo && bias.bias === (idea.side === 'buy' ? 'down' : 'up')) no('against_higher_timeframe', `higher timeframe points ${bias.bias}`);
+      // Hard rule in every mode but the quick ones: never trade against the direction of the higher timeframe.
+      if (!fast && bias.bias === (idea.side === 'buy' ? 'down' : 'up')) no('against_higher_timeframe', `higher timeframe points ${bias.bias}`);
       if (idea.extreme !== null) {
-        r.stops = buildStops({ side: idea.side, close, spread: sprd.atrFraction === null ? 0 : spread, atr, extreme: idea.extreme, zones: [...major, ...local, ...(idea.target ? [idea.target] : [])], cfg, spec });
+        r.stops = buildStops({ side: idea.side, close, spread: sprd.atrFraction === null ? 0 : spread, atr, extreme: idea.extreme, zones: [...walls, ...local, ...(idea.target ? [idea.target] : [])], cfg, spec });
         r.why.push(...r.stops.notes); if (!r.stops.ok) no(r.stops.code, r.stops.detail);
       }
     }
@@ -127,7 +129,7 @@ function analyse({ symbol, spec, candles, now, spread, spreadHistory, config, mo
   out.trigger = { timeframe: trigger.tf, time: trigger.candles[j].time, pattern: mine.length ? mine[0].name : null, patterns };
 
   if (regime.state === 'spike') block('volatility_spike', regime.why); else if (regime.state === 'unclear' && pick === main) block('regime_unclear', regime.why); else out.reasons.push(regime.why);
-  if (!turbo && ready.some((r) => r.idea.side !== idea.side)) block('strategies_disagree', 'two strategies point in opposite directions');
+  if (!fast && ready.some((r) => r.idea.side !== idea.side)) block('strategies_disagree', 'two strategies point in opposite directions');
   if (out.agree.length) out.reasons.push(`also seen by: ${out.agree.join(', ')}`);
   if (pick.stops) Object.assign(out, { entry: pick.stops.entry, sl: pick.stops.sl, tp: pick.stops.tp, rr: pick.stops.rr });
   out.blockedBy.push(...pick.codes); out.reasons.push(...pick.why);
@@ -171,7 +173,7 @@ function describeMarket(input) {
 
 module.exports = {
   describeMarket, resample, correlationMatrix, MODULES: configLib.MODULES, STRATEGIES: STRATEGIES.map(({ id, name }) => ({ id, name })),
-  turbo: { maxRisk: MAX_RISK, cooldownMs: COOLDOWN_MS, maxPerDay: MAX_PER_DAY }, modeConfig: (config, mode) => { const r = configLib.resolveConfig(config); return r.ok && configLib.resolveMode(mode, r.config) === 'turbo' ? turboConfig(r.config) : config; },
+  PROFILES, profileOf, modeConfig: (config, mode) => { const r = configLib.resolveConfig(config); return r.ok && profileOf(mode) ? fastConfig(r.config, mode) : config; },
   analyzeSymbol, sizeOrder, manageOpenTrade, riskGate, dailyLock,
   evaluateManualSignal: (input) => require('./manualSignals').evaluateManualSignal(input, analyzeSymbol),
   defaultConfig: configLib.defaultConfig, validateConfig: configLib.validateConfig, configSchema: configLib.configSchema, resolveMode: configLib.resolveMode, MODES: configLib.MODES,

@@ -78,7 +78,7 @@ async function world({ broker = fakeBroker(), engine = HOLD, acct = {}, s = {} }
   console.log('— the 30 minute window —');
   w = await world(); await w.addOpen(); w.broker.positions = []; await w.run(); w.broker.calls.length = 0;
   w.clock.t += 29 * MIN; await w.run(); ck(w.broker.calls.includes('deals'), '29 minutes later it still looks');
-  w.broker.calls.length = 0; w.clock.t += 2 * MIN; await w.run(); ck(!w.broker.calls.includes('deals') && (await w.rows())[0].profit === null && (await w.rows())[0].status === 'closed', 'after 30 minutes it gives up: stays closed with profit null, no more broker calls');
+  w.clock.t += 1 * MIN; await w.run(); w.broker.calls.length = 0; w.clock.t += 1 * MIN; await w.run(); ck(!w.broker.calls.includes('deals') && (await w.rows())[0].profit === null && (await w.rows())[0].status === 'closed', 'after 30 minutes it gives up: stays closed with profit null, no more broker calls');
   w = await world({ broker: Object.assign(fakeBroker(), { dealsFail: true }) }); await w.addOpen(); w.broker.positions = []; await w.run(); ck((await w.rows())[0].status === 'closed', 'deal history down: the trade is still recorded as closed, nothing crashes');
 
   console.log('— reasons —');

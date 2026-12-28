@@ -1,6 +1,7 @@
 // Settings the owner changes from the admin panel without touching the server. One document, read through a 15 s cache.
 // Secret keys (MarzPay now; the cloud MT5 connector and Telegram later) are stored here, written from the panel, and NEVER sent back.
 'use strict';
+const { MODES, NAMES } = require('./modes');
 const { getDb } = require('./db');
 const { cleanPlans } = require('./billing');
 const { cleanSymbols } = require('./symbols');
@@ -27,7 +28,9 @@ const DEFAULTS = {
   runnerEnabled: false,
   runnerAllowReal: false,
   turboEnabled: true,         // may people choose the fast mode ("Aggressive" on the screens)? Off = those who chose it trade as Active
-  engineMode: 'auto',         // auto | conservative | aggressive | turbo (shown as Auto, Careful, Active, Aggressive): the default for users who did not pick one
+  rapidEnabled: true,         // the same for "Turbo" (looks every 15 seconds); off = its users trade as Aggressive
+  scalperEnabled: true,       // the same for "Scalper" (looks every 5 seconds); off = its users trade as Turbo
+  engineMode: 'auto',         // an id from modes.js: the default for users who did not pick one
   engineConfig: null,         // overrides for the strategy engine (validated by the engine itself); null = the engine's own defaults
   riskMaxPercent: 2,          // the most a user may risk per trade (the engine itself never allows more than 2)
   metaApiToken: '',           // MetaApi API token (secret: never sent back); the cloud MT5 bridge
@@ -135,8 +138,8 @@ async function saveSettings(input) {
   if (input.metaApiReliability !== undefined) next.metaApiReliability = input.metaApiReliability === 'high' ? 'high' : 'regular';
   if (input.runnerEnabled !== undefined) next.runnerEnabled = !!input.runnerEnabled;
   if (input.runnerAllowReal !== undefined) next.runnerAllowReal = !!input.runnerAllowReal;
-  if (input.turboEnabled !== undefined) next.turboEnabled = !!input.turboEnabled;
-  if (input.engineMode !== undefined) { if (!['auto', 'conservative', 'aggressive', 'turbo'].includes(input.engineMode)) return { ok: false, message: 'Choose Auto, Careful, Active or Aggressive.' }; next.engineMode = input.engineMode; }
+  for (const k of ['turboEnabled', 'rapidEnabled', 'scalperEnabled']) if (input[k] !== undefined) next[k] = !!input[k];
+  if (input.engineMode !== undefined) { if (!MODES.some((m) => m.id === input.engineMode)) return { ok: false, message: NAMES }; next.engineMode = input.engineMode; }
   if (input.riskMaxPercent !== undefined) next.riskMaxSet = true;
   if (input.riskMaxPercent !== undefined) next.riskMaxPercent = num(input.riskMaxPercent, 0.1, 2, cur.riskMaxPercent == null ? DEFAULTS.riskMaxPercent : cur.riskMaxPercent);
   if (input.engineConfig !== undefined) {

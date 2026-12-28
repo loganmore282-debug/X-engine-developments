@@ -12,7 +12,7 @@
  */
 const { analyzeSymbol, sizeOrder, riskGate, manageOpenTrade } = require('./strategyEngine');
 const { resolveConfig, validateConfig, configSchema, resolveMode, MODES, MODULES } = require('./config');
-const { turboConfig, COOLDOWN_MS } = require('./turbo');
+const { profileOf, fastConfig } = require('./fast');
 const { TF_MS, aggregate, closeTime } = require('./candles');
 const { resample } = require('./analysis/timeframes');
 const { utcDay } = require('./sessions');
@@ -31,10 +31,10 @@ function runBacktest({ symbol, spec, data, config, mode, costs = {}, account = {
   const rc = resolveConfig(config, symbol); if (!rc.ok) throw new Error('config: ' + rc.errors.join('; '));
   // The written report changes no decision, so it is switched off here; so are modules that could not block anything.
   const A = rc.config.analysis; const filtering = A.minScore > -100 || Object.values(A.modules).includes('filter');
-  const turbo = resolveMode(mode, rc.config) === 'turbo'; const lean = validateConfig({ ...rc.config, analysis: { ...A, report: false, modules: Object.fromEntries(Object.entries(A.modules).map(([k, v]) => [k, v === 'report' && A.minScore === -100 ? 'off' : v])) } }).config;
-  const cfg = turbo ? turboConfig(lean) : lean; const tf = data.M15 && !(turbo && data.M5) ? 'M15' : 'M5'; const bars = data[tf]; if (!Array.isArray(bars) || !bars.length) throw new Error('M15 or M5 candles are needed');
+  const used = resolveMode(mode, rc.config); const fast = profileOf(used); const lean = validateConfig({ ...rc.config, analysis: { ...A, report: false, modules: Object.fromEntries(Object.entries(A.modules).map(([k, v]) => [k, v === 'report' && A.minScore === -100 ? 'off' : v])) } }).config;
+  const cfg = fastConfig(lean, used); const tf = fast && data[fast.frames[2]] ? fast.frames[2] : data.M15 ? 'M15' : 'M5'; const bars = data[tf]; if (!Array.isArray(bars) || !bars.length) throw new Error('M15 or M5 candles are needed');
   const ms = TF_MS[tf]; const keep = Math.min(historyBars || cfg.data.maxCandles, cfg.data.maxCandles);
-  const series = { H1: data.H1 || aggregate(bars, 'H1'), H4: data.H4 || aggregate(bars, 'H4') }; if (turbo && tf === 'M5') series.M15 = data.M15 || aggregate(bars, 'M15');
+  const series = { H1: data.H1 || aggregate(bars, 'H1'), H4: data.H4 || aggregate(bars, 'H4') }; if (fast) for (const k of fast.frames) if (k !== tf && TF_MS[k] > ms && !series[k]) series[k] = data[k] || aggregate(bars, k);
   if (filtering) for (const k of ['D1', 'W1']) series[k] = data[k] || resample(bars, tf, k, { sessionOpenUtc: A.dayOpenUtcHour }).filter((c) => !c.partial);
   const ptr = Object.fromEntries(Object.keys(series).map((k) => [k, 0])); const mTf = (market && market.timeframe) || 'H1'; const others = filtering && market ? Object.keys(market.candles) : []; const mPtr = Object.fromEntries(others.map((k) => [k, 0]));
   const slip = costs.slippage || 0; const commission = costs.commissionPerLot || 0; const fullSpec = { ...spec, commissionPerLot: commission };
@@ -94,7 +94,7 @@ function runBacktest({ symbol, spec, data, config, mode, costs = {}, account = {
     for (const k of Object.keys(series)) while (ptr[k] < series[k].length && closeTime(series[k][ptr[k]].time, k) <= closeAt) ptr[k]++;
     for (const k of others) while (mPtr[k] < market.candles[k].length && market.candles[k][mPtr[k]].time + TF_MS[mTf] <= closeAt) mPtr[k]++;
     // One trade at a time on one symbol, as riskGate's default demands. While a trade is open there is nothing to decide.
-    if (pos || closeAt < from || closeAt >= to || i === bars.length - 1 || (turbo && closeAt - closedAt < COOLDOWN_MS)) continue;
+    if (pos || closeAt < from || closeAt >= to || i === bars.length - 1 || (fast && closeAt - closedAt < fast.cooldownMs)) continue;
     const slice = (a, end, k = keep) => a.slice(Math.max(0, end - k), end); analysed++;
     const mk = others.length ? { timeframe: mTf, candles: Object.fromEntries(others.map((k) => [k, slice(market.candles[k], mPtr[k], 300)])) } : undefined;
     const d = analyzeSymbol({ symbol, spec, candles: { [tf]: slice(bars, i + 1), ...Object.fromEntries(Object.keys(series).map((k) => [k, slice(series[k], ptr[k])])) }, now: closeAt, spread: sp, spreadHistory: spreads, config: cfg, mode, newsEvents, market: mk });

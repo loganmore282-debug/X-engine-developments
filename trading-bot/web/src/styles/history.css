@@ -31,7 +31,7 @@
 .h-l, .h-r { display: grid; gap: 3px; min-width: 0; } .h-r { justify-items: end; }
 .h-t { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 9px; } .h-t b { font: 700 17px var(--num); }
 .h-row small { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; } .h-r b { font: 700 19px var(--num); }
-.h-row em, .h-sheet em { font-style: normal; font-weight: 600; font-size: 14px; } :is(.h-row, .h-sheet) em.buy { color: var(--accent); } :is(.h-row, .h-sheet) em.sell { color: var(--bad); }
+.h-row em, .h-sheet em { font-style: normal; font-weight: 600; font-size: 14px; } :is(.h-row, .h-sheet) em.buy { color: var(--up); } :is(.h-row, .h-sheet) em.sell { color: var(--down); }
 .h-foot { display: grid; gap: 6px; justify-items: center; padding-bottom: 6px; } .h-foot .btn { width: 100%; }
 
 .h-sheet { width: 100%; max-width: 520px; max-height: min(86dvh, 760px); margin: auto auto 0; padding: 0; border: 0; border-radius: 24px 24px 0 0; background: var(--surface); color: var(--ink); overflow-y: auto; overscroll-behavior: contain; }

@@ -160,5 +160,5 @@
 .feed-i { display: grid; grid-template-columns: 8px minmax(0, 1fr); gap: 12px; align-items: start; padding: 10px 12px; border-top: 1px solid var(--line); } .feed-i:first-child { border-top: 0; }
 .feed-i > div { display: grid; gap: 2px; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; } .feed-i small { font: 12px var(--mono); color: var(--muted); }
 .feed-dot { width: 8px; height: 8px; border-radius: 50%; margin-top: 7px; background: var(--dot-idle); }
-.feed-i.trade .feed-dot { background: var(--ok); } .feed-i.warn .feed-dot { background: var(--warn-dot); } .feed-i.error .feed-dot { background: var(--bad); }
+.feed-i.trade .feed-dot { background: var(--up); } .feed-i.warn .feed-dot { background: var(--warn-dot); } .feed-i.error .feed-dot { background: var(--bad); }
 

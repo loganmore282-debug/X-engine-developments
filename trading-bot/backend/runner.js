@@ -3,7 +3,7 @@
 //   every few seconds -> for each user whose bot is ON and whose plan is active:
 //     read the account and its open positions from the broker (through the connector)
 //     look after the trades the bot opened (break-even, trailing stop, optional partial, time stop) with the ENGINE's manageOpenTrade
-//     every 5 minutes (every minute in the fast mode): for each of the user's pairs ask the ENGINE (analyzeSymbol), size the trade (sizeOrder),
+//     every 5 minutes (the quick modes: every minute, 15 seconds or 5 seconds): for each of the user's pairs ask the ENGINE (analyzeSymbol), size the trade (sizeOrder),
 //       pass the safety gate (riskGate: daily loss lock, open-trade and risk caps, correlation) and send ONE order with its stop-loss and take-profit
 //   everything it does is written to the user's activity feed in plain words.
 //
@@ -24,12 +24,12 @@ const { isActive } = require('./subscription-sweep');
 const { summarize, RETRY_WINDOW_MS } = require('./trade-results');
 const { symbolList } = require('./symbols'); const { isCrypto, engineConfigFor } = require('./instruments'); const { pairsOn } = require('./broker-link');
 const { engineSpec } = require('./engine-spec');
-const { rolling } = require('../engine/candles');
+const { rolling } = require('../engine/candles'); const { modeOf, stepOf, bellOf } = require('./modes'); const { commissionBySymbol, commissionFor } = require('./trade-costs');
 const live = require('./live');
 
 const MIN = 60000; const M15 = 15 * MIN; const M5 = 5 * MIN;
 const TF_MS = { M1: MIN, M5, M15, H1: 60 * MIN, H4: 240 * MIN };
-const LIMITS = { H4: 300, H1: 400, M15: 400, M5: 400 };
+const LIMITS = { M1: 400, H4: 300, H1: 400, M15: 400, M5: 400 };
 const SPEC_TTL = 60 * MIN;
 const PENDING_GIVE_UP = 10 * MIN;
 const RECONCILE_EVERY = 60 * 1000;   // how often trades of users whose bot is OFF are checked (read-only)
@@ -42,23 +42,27 @@ function marketClosed(sym, t) {
   const d = new Date(t); const w = d.getUTCDay(); const h = d.getUTCHours();
   return w === 6 || (w === 5 && h >= 22) || (w === 0 && h < 21);
 }
-// The strategy mode that counts for this user. `turbo` is the fast mode, called "Aggressive" on the screens; while the admin has it off, those users trade as Active.
-const modeOf = (botSettings, s) => { const m = (botSettings || {}).mode || s.engineMode || 'auto'; return m === 'turbo' && s.turboEnabled === false ? 'aggressive' : m; };
-// How often it looks for a trade. The candles stay as large as before (M15, or M5 in the fast mode): they are put together from smaller ones so that they
-// end at the moment of the look. Really using 1-minute candles would not work, because they are hardly larger than the spread.
-const stepOf = (mode) => (mode === 'turbo' ? MIN : M5);
-const FINE = { true: { tf: 'M1', of: 'M5', keep: 2000 }, false: { tf: 'M5', of: 'M15', keep: 1200 } };   // by `fast`
-const REST = M15;                     // a pair rests this long after a trade on it closed or was refused
+// How often it looks for a trade is in modes.js and engine/fast.js. The trigger candles are put together from smaller ones, so that they end at the moment of the
+// look. The quick modes that look several times a minute also count the unfinished candle, built from the prices seen so far (`liveCandle`).
+const USUAL = { frames: ['H4', 'H1', 'M15'], from: 'M5', live: false, cooldownMs: M15 };
+const KEEP = { M1: 2000, M5: 1200 };  // how many small candles are kept
+const REST = M15;                     // a pair rests this long after a refused order (after a closed trade: cooldownMs)
+const COSTS_EVERY = 30 * MIN;         // how often the commission is read again from the deal history
+const LOOK_EVERY = 15 * 1000;         // the dashboard is told about new looks at most this often
 const floorStep = (v, step) => Math.floor(v / step + 1e-9) * step;
 const fmt = (v, digits) => (isNum(v) ? Number(v).toFixed(Math.min(Math.max(digits == null ? 5 : digits, 0), 8)) : '?');
 
-function createRunner({ getDb, connector, engine, calendar, link, getSettings, publish = live.publish, now = () => Date.now(), log = console, tickMs = 20000, concurrency = 4, entryDelayMs = 5000, notify = null }) {
+function createRunner({ getDb, connector, engine, calendar, link, getSettings, publish = live.publish, now = () => Date.now(), log = console, tickMs = 5000, watchMs = 20000, concurrency = 4, entryDelayMs = 5000, notify = null }) {
   const col = (n) => getDb().collection(n);
   const locks = new Set();          // one cycle at a time per user
   const inflight = new Set();       // signals being sent right now
   const cache = new Map();          // candles per account+symbol+timeframe
   const specCache = new Map();      // static symbol facts per account+symbol
   const recent = new Map();         // activity de-duplication
+  const costs = new Map();          // commission per lot, per account
+  const forming = new Map();        // the unfinished 1-minute candle, per account+symbol
+  const visited = new Map();        // when each user was last visited
+  const toldLook = new Map();
   const status = { enabled: false, lastTickAt: null, lastTickMs: null, usersLastTick: 0, ordersTotal: 0, errorsTotal: 0, lastError: null, running: false };
   let ticking = false; let lastReconcileAt = 0;
   const ObjectId = () => require('mongodb').ObjectId;
@@ -104,10 +108,26 @@ function createRunner({ getDb, connector, engine, calendar, link, getSettings, p
   async function fineCandles(a, brokerSym, { tf, keep }, t) {
     const key = `${a.connectorAccountId}|${brokerSym}|fine-${tf}`; const ms = TF_MS[tf]; let list = cache.get(key) || []; const read = async (o) => (await connector.getCandles(a.connectorAccountId, brokerSym, tf, o)).filter((c) => !c.forming && c.time + ms <= t);
     const last = list.length ? list[list.length - 1].time : 0; const missing = Math.ceil((t - last) / ms) + 3;
+    if (last && last + 2 * ms > t) return list;   // no newer candle can have closed yet
     if (!last || missing > 1000) { list = await read({ limit: 1000 }); if (list.length) { const first = list[0].time; const older = await read({ limit: 1000, before: first - 1 }); list = [...older.filter((c) => c.time < first), ...list]; } }
     else { const fresh = await read({ limit: Math.max(10, missing) }); if (fresh.length) list = [...list.filter((c) => c.time < fresh[0].time), ...fresh]; }
     list = list.slice(-keep); cache.set(key, list); if (cache.size > 2000) cache.delete(cache.keys().next().value);
     return list;
+  }
+
+  // The minute that is still running, from the prices the bot has seen in it. Its true high and low can be a little wider.
+  function liveCandle(a, brokerSym, fine, bid, t) {
+    const key = `${a.connectorAccountId}|${brokerSym}`; const time = Math.floor(t / MIN) * MIN; const last = fine[fine.length - 1]; let c = forming.get(key);
+    if (!c || c.time !== time) { const open = last && last.time === time - MIN ? last.close : bid; c = { time, open, high: Math.max(open, bid), low: Math.min(open, bid), close: bid, volume: 0 }; forming.set(key, c); if (forming.size > 5000) forming.delete(forming.keys().next().value); }
+    c.high = Math.max(c.high, bid); c.low = Math.min(c.low, bid); c.close = bid;
+    return [...fine.filter((x) => x.time < time), { ...c }];
+  }
+
+  // Commission per lot from the last week's deals. Unknown stays unknown: then only the spread counts.
+  async function learnCosts(a, t) {
+    if (typeof connector.getDeals !== 'function') return; const k = a.connectorAccountId; const c = costs.get(k); if (c && t - c.at < COSTS_EVERY) return;
+    const next = { at: t, by: (c && c.by) || {} }; costs.set(k, next); if (costs.size > 3000) costs.delete(costs.keys().next().value);
+    try { next.by = { ...next.by, ...commissionBySymbol(await connector.getDeals(k, new Date(t - 7 * 86400000).toISOString(), new Date(t + MIN).toISOString())) }; } catch (_) { /* asked again later */ }
   }
 
   // The engine needs the broker's own numbers. tickValue comes from the LIVE price (it moves with exchange rates) and is the value for a LOSING trade,
@@ -117,7 +137,8 @@ function createRunner({ getDb, connector, engine, calendar, link, getSettings, p
     if (!c || t - c.at > SPEC_TTL) { c = { at: t, s: await connector.getSymbolSpec(a.connectorAccountId, brokerSym) }; specCache.set(key, c); if (specCache.size > 3000) specCache.delete(specCache.keys().next().value); }
     const s = c.s;
     const nc = calendar.check(sym, t, undefined);   // only for the currency list; the real check is done with the admin's settings
-    return engineSpec({ s, price, info, brokerSym, currencies: nc.currencies });
+    const known = (costs.get(a.connectorAccountId) || {}).by; const sizes = {}; if (known) for (const x of Object.keys(known)) { const q = specCache.get(`${a.connectorAccountId}|${x}`); if (q) sizes[x] = q.s.contractSize; }
+    return engineSpec({ s, price, info, brokerSym, currencies: nc.currencies, commission: commissionFor(known, brokerSym, s.contractSize, sizes) });
   }
 
   // ── closed trades: record that they closed, then find out what they earned ──
@@ -147,7 +168,7 @@ function createRunner({ getDb, connector, engine, calendar, link, getSettings, p
       const done = { ...row, profit: sum.profit, closePrice: sum.closePrice, closedAt: sum.closedAt || row.closedAt, closeReason: reason };
       await activity(uid, 'trade', 'result', row.symbol, `${row.symbol} ${row.side} trade result: ${money(sum.profit, cur)}${reason === 'stop_loss' ? ' (stop-loss)' : reason === 'take_profit' ? ' (take-profit)' : ''}.`, { dedupeMs: 0 });
       try { publish('user:' + uid, 'trade', publicTrade(done)); } catch (_) { /* ignore */ }
-      await tell(uid, { type: 'trade', title: `${row.symbol} trade closed: ${money(sum.profit, cur)}`, body: `Your ${String(row.side).toUpperCase()} ${row.symbol} trade closed${reason === 'stop_loss' ? ' at its stop-loss' : reason === 'take_profit' ? ' at its take-profit' : ''} with a result of ${money(sum.profit, cur)}.`, data: { tradeId: String(row._id), symbol: row.symbol, profit: sum.profit, closeReason: reason }, dedupeKey: 'trade_closed:' + String(row._id) });
+      if (bellOf(row.mode) !== 'none') await tell(uid, { type: 'trade', title: `${row.symbol} trade closed: ${money(sum.profit, cur)}`, body: `Your ${String(row.side).toUpperCase()} ${row.symbol} trade closed${reason === 'stop_loss' ? ' at its stop-loss' : reason === 'take_profit' ? ' at its take-profit' : ''} with a result of ${money(sum.profit, cur)}.`, data: { tradeId: String(row._id), symbol: row.symbol, profit: sum.profit, closeReason: reason }, dedupeKey: 'trade_closed:' + String(row._id) });
     }
     return settled;
   }
@@ -178,8 +199,8 @@ function createRunner({ getDb, connector, engine, calendar, link, getSettings, p
       try {
         const price = await connector.getPrice(a.connectorAccountId, tr.brokerSymbol);
         const sp = await specFor(a, info, tr.symbol, tr.brokerSymbol, price, t); if (sp.problem) continue;
-        const tf = tr.mode === 'turbo' ? 'M5' : 'M15'; const bars = await candles(a, tr.brokerSymbol, tf, t);   // a trade keeps the exits of the mode that opened it
-        const position = { id: String(p.id), symbol: tr.symbol, side: p.side, entry: p.openPrice, sl: p.stopLoss, initialSl: tr.initialSl, lots: p.volume, openedAt: tr.openedAt, partialDone: !!tr.partialDone, mode: tr.mode };
+        const prof = engine.profileOf ? engine.profileOf(tr.mode) : null; const tf = prof ? prof.frames[2] : 'M15'; const bars = await candles(a, tr.brokerSymbol, tf, t);   // a trade keeps the exits of the mode that opened it
+        const position = { id: String(p.id), symbol: tr.symbol, side: p.side, entry: p.openPrice, sl: p.stopLoss, initialSl: tr.initialSl, lots: p.volume, openedAt: tr.openedAt, partialDone: !!tr.partialDone, mode: tr.mode, commissionPrice: sp.spec.commissionPerLot ? sp.spec.commissionPerLot * sp.spec.tickSize / sp.spec.tickValue : undefined };
         const actions = engine.manageOpenTrade({ position, candles: bars, timeframe: tf, config: s.engineConfig || undefined, now: t, spread: price.ask - price.bid, price: { bid: price.bid, ask: price.ask }, spec: sp.spec, newsEvents });
         for (const act of actions) {
           if (act.type === 'moveStop') {
@@ -187,7 +208,7 @@ function createRunner({ getDb, connector, engine, calendar, link, getSettings, p
             if (!better || !isNum(act.sl) || !(act.sl > 0)) continue;   // the runner NEVER loosens a stop, whatever it is told
             await connector.modifyPosition(a.connectorAccountId, p.id, { stopLoss: act.sl, takeProfit: p.takeProfit || undefined });
             await col('botTrades').updateOne({ _id: tr._id }, { $set: { sl: act.sl } }); tr.sl = act.sl; p.stopLoss = act.sl;
-            await activity(uid, 'trade', 'stop_moved', tr.symbol, `${tr.symbol}: stop-loss moved to ${fmt(act.sl, sp.spec.digits)} (${act.reason || act.code}).`, { dedupeMs: 0 });
+            await activity(uid, 'trade', 'stop_moved', tr.symbol, `${tr.symbol}: stop-loss moved to ${fmt(act.sl, sp.spec.digits)} (${act.reason || act.code}).`, prof ? { dedupeMs: 5 * MIN, once: true } : { dedupeMs: 0 });
           } else if (act.type === 'close') {
             await connector.closePosition(a.connectorAccountId, p.id);
             await col('botTrades').updateOne({ _id: tr._id }, { $set: { status: 'closed', closedAt: t, closeNote: act.reason || act.code, closeReason: 'engine', closePrice: null, profit: null } }); tr.status = 'closed';
@@ -242,9 +263,9 @@ function createRunner({ getDb, connector, engine, calendar, link, getSettings, p
       const bs = a.botSettings || {};
       const closed = new Set(symbolList(s).filter((x) => x.enabled === false).map((x) => x.name));      // the admin's switch works at once, before the mapping is renewed
       const todo = pairsOn(a).filter((x) => mapping[x].status === 'mapped' && !closed.has(x));
-      const mode = modeOf(bs, s); const fast = mode === 'turbo'; const rules = fast ? engine.turbo : null;
+      const mode = modeOf(bs, s); const fast = engine.profileOf ? engine.profileOf(mode) : null; const rules = fast || USUAL;
       let riskPercent = Math.min(isNum(bs.riskPercent) ? bs.riskPercent : (s.riskDefaults || {}).riskPercent || 0.5, s.riskMaxPercent == null ? 2 : s.riskMaxPercent);
-      if (fast) riskPercent = Math.min(riskPercent, rules.maxRisk);
+      if (fast) riskPercent = Math.min(riskPercent, fast.maxRisk);
       const base = configFor(s.engineConfig, [...new Set([...todo, ...positions.map((p) => symbolsByBroker[p.symbol]).filter(Boolean)])]);
       const cfg = fast ? engine.modeConfig(base, mode) : base;
 
@@ -254,22 +275,25 @@ function createRunner({ getDb, connector, engine, calendar, link, getSettings, p
       // keep our record of the real fill price (R is measured from it)
       for (const tr of trades) if (tr.status === 'open') { const p = positions.find((x) => String(x.id) === String(tr.positionId)); if (p && isNum(p.openPrice) && p.openPrice !== tr.entry) { tr.entry = p.openPrice; await col('botTrades').updateOne({ _id: tr._id }, { $set: { entry: p.openPrice } }); } }
 
+      await learnCosts(a, t);
+
       // 2. look after them
       await manageTrades({ a, s, uid, trades, positions, info, st, t, symbolsByBroker });
       try { await settleResults(a, uid, t); } catch (e) { try { log.warn('[runner] could not record closed-trade results: ' + (e && e.message)); } catch (_) { /* ignore */ } }
 
-      // 3. new trades, every 5 minutes (every minute in the fast mode)
+      // 3. new trades, as often as the mode looks
       const step = stepOf(mode); const boundary = Math.floor(t / step) * step; const lastClosed = boundary - step;
       const due = todo.filter((x) => !marketClosed(x, t) && (st.lastM15[x] || 0) < lastClosed);
       let waiting = false;   // true while some pair still waits for the broker to deliver the newest candle
-      if (due.length && t >= boundary + entryDelayMs) {
+      const delay = rules.live ? 0 : entryDelayMs;
+      if (due.length && t >= boundary + delay) {
         const live = positions.map((p) => ({ id: String(p.id), symbol: symbolsByBroker[p.symbol] || p.symbol, side: p.side, entry: p.openPrice, sl: p.stopLoss, lots: p.volume, riskAmount: (trades.find((x) => String(x.positionId) === String(p.id)) || {}).riskAmount }));
         const account = { balance: info.balance, equity: info.equity, freeMargin: info.freeMargin, currency: info.currency, leverage: info.leverage, floatingPnl: positions.reduce((n, p) => n + (isNum(p.profit) ? p.profit : 0), 0), realisedToday: await realisedToday(uid, t) };
         // Looking this often, the same move would be traded again at once: after a loss, after a refused order, or while an order's answer is still missing.
         const resting = new Set(trades.filter((x) => x.status === 'pending').map((x) => x.symbol)); let today = 0;
-        for (const x of await col('botTrades').find({ userId: uid, status: { $in: ['closed', 'failed'] }, closedAt: { $gt: t - (fast ? rules.cooldownMs : REST) } }).toArray()) resting.add(x.symbol);
+        for (const x of await col('botTrades').find({ userId: uid, status: { $in: ['closed', 'failed'] }, closedAt: { $gt: t - REST } }).toArray()) if (x.status === 'failed' || x.closedAt > t - rules.cooldownMs) resting.add(x.symbol);
         if (fast) {
-          today = (await col('botTrades').find({ userId: uid, mode: 'turbo', openedAt: { $gte: Date.parse(day(t)) } }).toArray()).filter((x) => x.status !== 'failed').length;
+          today = (await col('botTrades').find({ userId: uid, mode, openedAt: { $gte: Date.parse(day(t)) } }).toArray()).filter((x) => x.status !== 'failed').length;
         }
         const specs = {}; const newsEvents = calendar.eventsForEngine(s.news);
         for (const sym of due) {
@@ -279,19 +303,21 @@ function createRunner({ getDb, connector, engine, calendar, link, getSettings, p
             if (nc.blocked) {
               st.decisions[sym] = { at: t, decision: 'wait', why: 'news', blockedBy: ['news_pause'] };
               const ev = nc.event ? ` ${nc.event.currency} ${nc.event.title}${nc.minutesUntil >= 0 ? ' in ' + nc.minutesUntil : ', ' + Math.abs(nc.minutesUntil) + ' minutes ago,'} min.` : '';
-              await activity(uid, 'warn', 'news_pause', sym, `Paused due to High-Impact News: ${sym}.${ev}${nc.resumesAt ? ' New trades resume at ' + new Date(nc.resumesAt).toISOString().slice(11, 16) + ' UTC.' : ''}${nc.event ? '' : ' ' + nc.reason}`, { dedupeMs: 45 * MIN });
+              await activity(uid, 'warn', 'news_pause', sym, `Paused due to High-Impact News: ${sym}.${ev}${nc.resumesAt ? ' New trades resume at ' + new Date(nc.resumesAt).toISOString().slice(11, 16) + ' UTC.' : ''}${nc.event ? '' : ' ' + nc.reason}`, { dedupeMs: 45 * MIN, once: true });
               continue;
             }
             const price = await connector.getPrice(id, brokerSym);
             const sp = await specFor(a, info, sym, brokerSym, price, t);
             if (sp.problem) { st.decisions[sym] = { at: t, decision: 'wait', why: String(sp.problem).slice(0, 200), blockedBy: ['pair_problem'] }; await activity(uid, 'warn', 'skip_symbol', sym, `${sym} is skipped: ${sp.problem}.`, { dedupeMs: 6 * 60 * MIN }); continue; }
             specs[sym] = sp.spec;
-            const f = FINE[fast]; const fine = await fineCandles(a, brokerSym, f, t); const newest = fine.length ? fine[fine.length - 1].time : 0;
-            const h1 = await candles(a, brokerSym, 'H1', t); const more = await candles(a, brokerSym, fast ? 'M15' : 'H4', t); const trig = rolling(fine, f.of, boundary);
-            if (newest < boundary - TF_MS[f.tf] && t < boundary + (fast ? 25000 : MIN)) { mark = false; continue; }   // the broker has not sent the newest candle yet: look again shortly
+            const [tHigh, tSetup, tTrig] = rules.frames; const ms = TF_MS[rules.from]; const edge = Math.floor(boundary / ms) * ms;
+            const fine = await fineCandles(a, brokerSym, { tf: rules.from, keep: KEEP[rules.from] }, t); const newest = fine.length ? fine[fine.length - 1].time : 0;
+            const higher = await candles(a, brokerSym, tHigh, t); const setup = await candles(a, brokerSym, tSetup, t);
+            if (newest < edge - ms && t < edge + (fast ? 25000 : MIN)) { mark = false; continue; }   // the broker has not sent the newest candle yet: look again shortly
+            const trig = rolling(rules.live ? liveCandle(a, brokerSym, fine, price.bid, t) : fine, tTrig, boundary);
             const history = fine.slice(-100).map((c) => (isNum(c.spread) ? c.spread * sp.point : null)).filter((v) => v > 0);
             out.analysed += 1;
-            const d = engine.analyzeSymbol({ symbol: sym, spec: sp.spec, candles: fast ? { H1: h1, M15: more, M5: trig } : { H4: more, H1: h1, M15: trig }, now: t, spread: price.ask - price.bid, spreadHistory: history, config: cfg, mode, newsEvents });
+            const d = engine.analyzeSymbol({ symbol: sym, spec: sp.spec, candles: { [tHigh]: higher, [tSetup]: setup, [tTrig]: trig }, now: t, spread: price.ask - price.bid, spreadHistory: history, config: cfg, mode, newsEvents });
             st.decisions[sym] = { at: t, decision: d.decision, regime: d.regime && d.regime.state, why: (d.reasons || [])[0] || '', blockedBy: d.blockedBy || [], side: d.side || null, passed: d.confluence ? d.confluence.passed : null, needed: d.confluence ? d.confluence.required : null };
             if (d.decision !== 'enter') continue;
             if (resting.has(sym)) { st.decisions[sym].decision = 'wait'; st.decisions[sym].blockedBy = ['resting']; continue; }
@@ -312,23 +338,23 @@ function createRunner({ getDb, connector, engine, calendar, link, getSettings, p
               else await activity(uid, 'info', 'gate_' + gate.blockedBy[0], sym, `${sym}: a ${d.side} signal was skipped. ${gate.reasons[0]}.`, { dedupeMs: 60 * MIN, once: true });
               continue;
             }
-            const sent = await openTrade({ a, uid, sym, brokerSym, d, size, spec: sp.spec, t });
+            const sent = await openTrade({ a, uid, sym, brokerSym, d, size, spec: sp.spec, t, quiet: bellOf(mode) !== 'all' });
             if (sent) { out.orders += 1; today += 1; status.ordersTotal += 1; live.push({ id: sent.positionId || 'new', symbol: sym, side: d.side, entry: d.entry, sl: d.sl, lots: size.lots, riskAmount: size.riskAmount }); }
           } catch (e) { if (!st.decisions[sym] || st.decisions[sym].at !== t) st.decisions[sym] = { at: t, decision: 'wait', why: '', blockedBy: ['no_answer'] }; await tradeFailure(a, uid, e, sym, 'analysing ' + sym); mark = t >= boundary + MIN; }   // try again for a minute, then give this candle up
           finally { if (mark) st.lastM15[sym] = lastClosed; else waiting = true; }
         }
       }
       // This candle is fully dealt with (also when the market is closed and there was nothing to look at): idle users are not visited again until the next one.
-      if (!waiting && t >= boundary + entryDelayMs) st.checkedM15 = lastClosed;
+      if (!waiting && t >= boundary + delay) st.checkedM15 = lastClosed;
       st.updatedAt = new Date(t);
       const { _id, ...rest } = st; await col('botState').updateOne({ userId: uid }, { $set: rest }, { upsert: true });
-      if (due.length && t >= boundary + entryDelayMs) { try { publish('user:' + uid, 'look', { at: t }); } catch (_) { /* ignore */ } }      // the dashboard shows what was decided for each pair
+      if (due.length && t >= boundary + delay && t - (toldLook.get(uid) || 0) >= Math.min(LOOK_EVERY, step)) { toldLook.set(uid, t); try { publish('user:' + uid, 'look', { at: t }); } catch (_) { /* ignore */ } }      // the dashboard shows what was decided for each pair
       return out;
     } finally { locks.delete(uid); }
   }
 
   // Writes the record FIRST, then sends the order. A lost answer is resolved by the client id on the next pass, never by sending again.
-  async function openTrade({ a, uid, sym, brokerSym, d, size, spec, t }) {
+  async function openTrade({ a, uid, sym, brokerSym, d, size, spec, t, quiet = false }) {
     const key = `${uid}|${d.signalId}`; if (inflight.has(key)) return null; inflight.add(key);
     try {
       if (await col('botTrades').findOne({ userId: uid, signalId: d.signalId })) return null;
@@ -360,7 +386,7 @@ function createRunner({ getDb, connector, engine, calendar, link, getSettings, p
       const plan = (engine.STRATEGIES || []).find((x) => x.id === d.strategy); const why = `${plan ? plan.name + ' strategy. ' : ''}${(d.reasons || []).slice(0, 1).join(' ')}`;
       await activity(uid, 'trade', 'opened', sym, `Opened ${d.side.toUpperCase()} ${sym}: ${size.lots} lots, stop-loss ${fmt(d.sl, spec.digits)}, take-profit ${fmt(d.tp, spec.digits)}, risk ${size.riskAmount.toFixed(2)} ${spec.accountCurrency || ''} (${size.riskPercent} percent). ${why}`.trim(), { dedupeMs: 0 });
       try { publish('user:' + uid, 'trade', publicTrade({ ...rec, status: 'open', openedAt: t })); } catch (_) { /* ignore */ }
-      await tell(uid, { type: 'trade', title: `Trade opened: ${d.side.toUpperCase()} ${sym}`, body: `${size.lots} lots, stop-loss ${fmt(d.sl, spec.digits)}, take-profit ${fmt(d.tp, spec.digits)}, risk ${size.riskAmount.toFixed(2)} ${spec.accountCurrency || ''} (${size.riskPercent} percent).`, data: { tradeId: rec._id ? String(rec._id) : null, symbol: sym, side: d.side, lots: size.lots }, dedupeKey: 'trade_open:' + d.signalId });
+      if (!quiet) await tell(uid, { type: 'trade', title: `Trade opened: ${d.side.toUpperCase()} ${sym}`, body: `${size.lots} lots, stop-loss ${fmt(d.sl, spec.digits)}, take-profit ${fmt(d.tp, spec.digits)}, risk ${size.riskAmount.toFixed(2)} ${spec.accountCurrency || ''} (${size.riskPercent} percent).`, data: { tradeId: rec._id ? String(rec._id) : null, symbol: sym, side: d.side, lots: size.lots }, dedupeKey: 'trade_open:' + d.signalId });
       return { positionId: String(res.positionId || res.orderId || '') };
     } finally { inflight.delete(key); }
   }
@@ -395,7 +421,8 @@ function createRunner({ getDb, connector, engine, calendar, link, getSettings, p
   }
 
   // ── the clock ───────────────────────────────────────────────────────────
-  async function tick() {
+  // paced: the clock ticks every few seconds for the quickest mode; users of the calmer modes with open trades are still visited every 20 seconds only.
+  async function tick({ paced = false } = {}) {
     if (ticking) return { skipped: 'busy' }; ticking = true; const t0 = now();
     try {
       const s = await getSettings(); status.enabled = !!s.runnerEnabled; status.lastTickAt = t0;
@@ -407,9 +434,10 @@ function createRunner({ getDb, connector, engine, calendar, link, getSettings, p
       // a trade that closed but whose result is still being looked up also needs a visit (up to 30 minutes)
       for (const x of await col('botTrades').find({ userId: { $in: ids }, status: 'closed', profit: null, closedAt: { $gt: t0 - RETRY_WINDOW_MS } }).toArray()) open.add(x.userId);
       const states = new Map((await col('botState').find({ userId: { $in: ids } }).toArray()).map((x) => [x.userId, x]));
-      const newest = (x) => Math.floor(t0 / stepOf(modeOf(x.botSettings, s))) * stepOf(modeOf(x.botSettings, s));
+      const often = (step) => Math.min(watchMs, step) - 1000;
       // Users with open trades are visited every pass; the others only when a new candle has closed since their last full pass.
-      const todo = accts.filter((x) => { const uid = String(x.userId); if (open.has(uid)) return true; const st = states.get(uid); const boundary = newest(x); return t0 >= boundary + entryDelayMs && (!st || (st.checkedM15 || 0) < boundary - stepOf(modeOf(x.botSettings, s))); });
+      const todo = accts.filter((x) => { const uid = String(x.userId); const mode = modeOf(x.botSettings, s); const step = stepOf(mode); if (open.has(uid) && (!paced || t0 - (visited.get(uid) || 0) >= often(step))) return true; const p = engine.profileOf ? engine.profileOf(mode) : null; const st = states.get(uid); const boundary = Math.floor(t0 / step) * step; return t0 >= boundary + (p && p.live ? 0 : entryDelayMs) && (!st || (st.checkedM15 || 0) < boundary - step); });
+      if (visited.size > 5000) visited.clear(); for (const x of todo) visited.set(String(x.userId), t0);
       status.usersLastTick = todo.length;
       let i = 0; const worker = async () => { while (i < todo.length) { const a = todo[i++]; try { await cycle(a, s, now()); } catch (e) { await tradeFailure(a, String(a.userId), e, null, 'a pass'); } } };
       await Promise.all(Array.from({ length: Math.min(concurrency, todo.length) }, worker));
@@ -418,7 +446,7 @@ function createRunner({ getDb, connector, engine, calendar, link, getSettings, p
     } finally { status.lastTickMs = now() - t0; ticking = false; }
   }
   let timer = null;
-  const start = () => { if (timer) return; timer = setInterval(() => { tick().catch((e) => { status.errorsTotal += 1; status.lastError = { at: now(), message: String(e && e.message).slice(0, 200) }; console.error('runner tick failed:', e && e.message); }); }, tickMs); if (timer.unref) timer.unref(); };
+  const start = () => { if (timer) return; timer = setInterval(() => { tick({ paced: true }).catch((e) => { status.errorsTotal += 1; status.lastError = { at: now(), message: String(e && e.message).slice(0, 200) }; console.error('runner tick failed:', e && e.message); }); }, tickMs); if (timer.unref) timer.unref(); };
   const stop = () => { if (timer) clearInterval(timer); timer = null; };
 
   // For the dashboard.
@@ -428,4 +456,4 @@ function createRunner({ getDb, connector, engine, calendar, link, getSettings, p
 
   return { tick, cycle, start, stop, status: () => ({ ...status }), activityOf: recent_, tradesOf, decisionsOf, setNotifier, logActivity: activity, settleResults, reconcileIdle, _cache: cache, _specCache: specCache };
 }
-module.exports = { modeOf, createRunner, marketClosed };
+module.exports = { createRunner, marketClosed };

@@ -5,7 +5,7 @@
  */
 const { resolveConfig } = require('./config');
 const { closedCandles } = require('./candles');
-const { turboConfig } = require('./turbo');
+const { fastConfig } = require('./fast');
 const { atr: atrOf, ema } = require('./indicators');
 const { findSwings } = require('./levels');
 const { checkNews } = require('./sessions');
@@ -13,7 +13,7 @@ const { roundPrice, isNum } = require('./stops');
 
 /**
  * position = { id, symbol, side, entry, sl, initialSl, lots, openedAt, partialDone?, commissionPrice?, mode? }
- *   mode: 'turbo' = opened by the fast mode, so its quick exits apply.
+ *   mode: the mode that opened it; the quick modes have their own exits (fast.js).
  *   initialSl: the stop at opening; 1R is measured from it, so it must be stored and never changed.
  *   commissionPrice: round-turn commission expressed as a price distance (optional).
  * candles = trigger-timeframe candles. timeframe defaults to M15. price = { bid, ask } live quote (optional).
@@ -26,10 +26,10 @@ function manageOpenTrade({ position, candles, timeframe = 'M15', atr, config, no
   if (!isNum(p.sl) || !(p.sl > 0)) return alert('missing_stop', 'the position has no stop loss');
   if (!isNum(now) || now < 1e11) return alert('bad_time', 'the time is not known');
   const rc = resolveConfig(config, p.symbol); if (!rc.ok) return alert('bad_config', rc.errors[0]);
-  const cfg = p.mode === 'turbo' ? turboConfig(rc.config) : rc.config; const m = cfg.manage;
+  const cfg = fastConfig(rc.config, p.mode); const m = cfg.manage;
   const first = isNum(p.initialSl) ? p.initialSl : p.sl; const R = s * (p.entry - first);
   if (!(R > 0)) return alert('unknown_risk', 'the opening stop is not known, so profit cannot be measured in R');
-  if (timeframe !== 'M15' && timeframe !== 'M5') return alert('bad_timeframe', 'management works on M15 or M5 candles');
+  if (!['M15', 'M5', 'M1'].includes(timeframe)) return alert('bad_timeframe', 'management works on M15, M5 or M1 candles');
   const got = closedCandles(candles, timeframe, now, cfg.data.maxCandles); if (!got.ok) return alert(got.code, got.detail);
   const all = got.candles; if (!all.length) return [];
   const A = isNum(atr) && atr > 0 ? atr : atrOf(all, cfg.stops.atrPeriod)[all.length - 1];

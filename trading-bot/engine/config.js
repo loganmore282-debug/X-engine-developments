@@ -82,6 +82,7 @@ const NUMBERS = [
   ['stops.bufferAtr', 0.25, 0, 2, 'Extra distance beyond the wick or zone, because obvious levels get overshot.'],
   ['stops.rewardRisk', 2, 1, 10, 'Target distance as a multiple of risk, when no zone is in the way.'],
   ['stops.minRewardRisk', 1.5, 1, 10, 'Least free room (in R) to the next opposing zone.'],
+  ['stops.minCostMultiple', 4, 0, 20, 'The full target must be at least this many times the spread plus commission. Stop and target are widened (and the lots get smaller) until it is. 0 = off.'],
 
   ['spread.maxAtrFraction', 0.15, 0.01, 1, 'Spread above this fraction of ATR is expensive.'],
   ['spread.maxMedianMultiple', 2, 1, 20, 'Spread above this multiple of its recent median is abnormal. Entry is blocked when BOTH are exceeded.'],
@@ -134,13 +135,13 @@ const INTEGERS = new Set(NUMBERS.filter((n) => /(Candles|Period|Lookback|lookbac
 
 const MODULES = ['trendMap', 'levels', 'chartPatterns', 'candles', 'momentum', 'smartMoney', 'volatility', 'crossMarket'];
 const CHOICES = [
-  ['strategyMode', 'auto', ['auto', 'conservative', 'aggressive', 'turbo'], 'Admin default; each user may choose another.'],
+  ['strategyMode', 'auto', ['auto', 'conservative', 'aggressive', 'turbo', 'rapid', 'scalper'], 'Admin default; each user may choose another.'],
   // off = not computed; report = shown and part of the context score; filter = may also BLOCK entries.
   // Default is report for all: no module has shown on real data that it improves results, so none may touch a trade.
   ...MODULES.map((m) => [`analysis.modules.${m}`, 'report', ['off', 'report', 'filter'], `Context module ${m}.`]),
   ['manage.trailMode', 'atr', ['atr', 'structure', 'off'], 'Chandelier (ATR) or behind the last confirmed swing.'],
 ];
-const STRATEGY_IDS = ['trend', 'range', 'breakout', 'session', 'pattern', 'sweep', 'zone', 'divergence', 'quick'];
+const STRATEGY_IDS = ['trend', 'range', 'breakout', 'session', 'pattern', 'sweep', 'zone', 'divergence', 'quick', 'burst'];
 const BOOLEANS = [
   // All on: the owner wants every strategy to work. None has proven itself on real prices yet; results are kept per strategy so that a losing one can be switched off.
   ...STRATEGY_IDS.map((id) => [`strategies.${id}`, true, `Let the ${id} strategy open trades.`]),

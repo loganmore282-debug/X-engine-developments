@@ -1,6 +1,7 @@
 // Step 4 and 5 of the dashboard: link the user's MT5 account, see it live, and start or stop the bot.
 // Everything shown here comes from the server (GET /broker/status) and is kept fresh by the live events `broker` and `bot`.
 // The user's MT5 password is typed once, sent to our server over HTTPS, and never shown or stored in the browser.
+import { MODES, modeInfo, modeNow, type ModeId } from '../../core/modes';
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { api } from '../../core/api';
 import { onLive } from '../../core/live';
@@ -194,23 +195,13 @@ export function useBotFeed(enabled: boolean) {
   return feed;
 }
 
-const MODES: { id: BotSettings['mode']; name: string; text: string }[] = [
-  { id: 'auto', name: 'Auto', text: 'Trades when 3 of 4 signals agree in clean markets, and asks for all 4 otherwise.' },
-  { id: 'conservative', name: 'Careful', text: 'Only trades when all 4 signals agree. Fewer trades.' },
-  { id: 'aggressive', name: 'Active', text: 'Trades when 3 of 4 signals agree. More trades, more losing ones.' },
-  { id: 'turbo', name: 'Aggressive', text: 'Looks every minute and trades in almost any market. Closes within hours, often with small profits. The most trades, and the most losing ones.' },
-];
-const FAST_RISK = 0.5;   // engine/turbo.js: the most the Aggressive mode risks on one trade
-// What the bot really runs: while the admin has Aggressive off, whoever chose it trades as Active.
-const modeNow = (a: BrokerAccount, lim?: BrokerStatus['limits']): BotSettings['mode'] => { const m = a.botSettings?.mode ?? ((lim?.mode as BotSettings['mode']) || 'auto'); return m === 'turbo' && lim?.turbo === false ? 'aggressive' : m; };
-
 function Settings({ a, b }: { a: BrokerAccount; b: ReturnType<typeof useBroker> }) {
   const lim = b.data?.limits; const cur = a.botSettings;
   const [risk, setRisk] = useState(String(cur?.riskPercent ?? lim?.riskDefault ?? 0.5));
-  const [mode, setMode] = useState<BotSettings['mode']>(modeNow(a, lim)); const fast = mode === 'turbo';
+  const [mode, setMode] = useState<ModeId>(modeNow(a, lim)); const now = modeInfo(mode); const cap = now.risk;
   const [busy, setBusy] = useState(false); const [msg, setMsg] = useState(''); const [err, setErr] = useState(''); const lock = useLock();
   const max = lim?.riskMax ?? 2; const r = Number(risk); const eq = a.account?.equity;
-  const real = fast ? Math.min(r, FAST_RISK) : r; const riskBad = !Number.isFinite(r) || r < 0.1 || r > max;
+  const real = cap ? Math.min(r, cap) : r; const riskBad = !Number.isFinite(r) || r < 0.1 || r > max;
   async function save(e: FormEvent) {
     e.preventDefault(); if (riskBad) return;
     await lock(async () => {
@@ -225,13 +216,15 @@ function Settings({ a, b }: { a: BrokerAccount; b: ReturnType<typeof useBroker> 
       <div className={cx('field', riskBad && 'has-err')}>
         <label htmlFor="bs-risk">Risk per trade (percent of your account)</label>
         <input id="bs-risk" inputMode="decimal" value={risk} onChange={(e) => setRisk(e.target.value.replace(',', '.'))} aria-invalid={riskBad} />
-        <p className="hint"><Icon name="info" size={15} />{riskBad || !eq ? `Between 0.1 and ${max}. Smaller is safer.` : `Between 0.1 and ${max}. ${fast && r > FAST_RISK ? `Aggressive makes many trades, so it uses ${FAST_RISK} percent at most` : `At ${r} percent`}: a losing trade costs about ${money(eq * real / 100, a.account?.currency)}.`}</p>
+        <p className="hint"><Icon name="info" size={15} />{riskBad || !eq ? `Between 0.1 and ${max}. Smaller is safer.` : `Between 0.1 and ${max}. ${cap && r > cap ? `${now.name} makes many trades, so it uses ${cap} percent at most` : `At ${r} percent`}: a losing trade costs about ${money(eq * real / 100, a.account?.currency)}.`}</p>
         {riskBad && <p className="field-err" role="alert"><Icon name="warn" size={15} />Enter a number from 0.1 to {max}.</p>}
       </div>
-      <fieldset className="modes"><legend>How picky should it be?</legend>
-        {MODES.filter((m) => m.id !== 'turbo' || lim?.turbo !== false).map((m) => (
-          <label key={m.id} className={cx('mode', mode === m.id && 'on')}><input type="radio" name="bs-mode" checked={mode === m.id} onChange={() => setMode(m.id)} /><b>{m.name}</b><span>{m.text}</span></label>
+      <fieldset className="modes"><legend>Mode</legend>
+        {MODES.filter((m) => !lim?.modes || lim.modes.includes(m.id)).map((m) => (
+          <label key={m.id} className={cx('mode', mode === m.id && 'on')}><input type="radio" name="bs-mode" checked={mode === m.id} onChange={() => setMode(m.id)} />
+            <b>{m.name}<i className="pace" aria-hidden="true">{MODES.map((x, i) => <i key={x.id} className={cx(i <= MODES.indexOf(m) && 'on')} />)}</i></b><em>{m.look}</em><span>{m.text}</span></label>
         ))}
+        {cap && <p className="hint"><Icon name="info" size={15} />{mode === 'scalper' ? 'Every trade pays the spread, so many small ones can lose money even when half of them win. Try it on a demo account first.' : 'More trades also means more losing ones, and each one pays the spread.'}</p>}
       </fieldset>
       {err && <div className="note bad" role="alert"><Icon name="warn" size={16} />{err}</div>}
       {msg && <div className="note info" role="status"><Icon name="check" size={16} />{msg}</div>}
@@ -241,8 +234,9 @@ function Settings({ a, b }: { a: BrokerAccount; b: ReturnType<typeof useBroker> 
 }
 
 // The strategies this bot trades with. The best signal of all of them wins.
-function Plans({ on, fast }: { on?: string[]; fast: boolean }) {
-  const list = STRATEGIES.filter(([id]) => on?.includes(id) && (fast || id !== 'quick'));   // quick moves belong to the Aggressive mode if (!list.length) return null;
+function Plans({ on, mode }: { on?: string[]; mode: ModeId }) {
+  const list = STRATEGIES.filter(([id]) => on?.includes(id) && (id === 'quick' ? !!modeInfo(mode).risk : id === 'burst' ? mode === 'rapid' || mode === 'scalper' : true));   // two of them belong to the quick modes
+  if (!list.length) return null;
   return (
     <section className="x-card">
       <header className="x-card-h"><h2>Strategies</h2><span className="lk-t">{list.length} working</span></header>
@@ -307,7 +301,7 @@ export function Run({ b, subscribed, onManage, onPairs, stop }: { b: ReturnType<
       <div className="control">
         <div>
           <b>{a.botRunning ? 'The bot is running' : 'The bot is stopped'}</b>
-          <p className="muted small">{a.botRunning ? 'Stopping only stops NEW trades. Trades you already have keep their stop-loss and take-profit.' : why || 'Check your settings below, then start. It looks at the market when each 15-minute candle closes.'}</p>
+          <p className="muted small">{a.botRunning ? 'Stopping only stops NEW trades. Trades you already have keep their stop-loss and take-profit.' : why || 'Check your settings below, then start. It then looks at the market as often as its mode says.'}</p>
         </div>
         {a.botRunning
           ? <Btn className="lg" onClick={() => toggle(false)} busy={busy}>Stop the bot</Btn>
@@ -317,10 +311,10 @@ export function Run({ b, subscribed, onManage, onPairs, stop }: { b: ReturnType<
       {toChoose > 0 && onPairs && <div className="note warn" role="status"><Icon name="info" size={16} /><div>{toChoose === 1 ? 'One pair needs' : `${toChoose} pairs need`} your choice. <button type="button" className="link" onClick={onPairs}>Open Pairs</button></div></div>}
       {stop}
     </div>
-    {a.botRunning && feed && !!b.data.limits?.engineOn && <Looks decisions={feed.decisions} pairs={looked} every={modeNow(a, b.data.limits) === 'turbo' ? 1 : 5} />}
+    {a.botRunning && feed && !!b.data.limits?.engineOn && <Looks decisions={feed.decisions} pairs={looked} every={modeInfo(modeNow(a, b.data.limits)).every} />}
     {busyNow && results}
     <Settings a={a} b={b} />
-    <Plans on={b.data.limits?.strategies} fast={modeNow(a, b.data.limits) === 'turbo'} />
+    <Plans on={b.data.limits?.strategies} mode={modeNow(a, b.data.limits)} />
     {!busyNow && results}
     </>
   );

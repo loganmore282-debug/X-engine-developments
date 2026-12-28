@@ -40,7 +40,10 @@ const DAY = 86400000;
   ];
   for (const x of rows) await db.collection('botTrades').insertOne(x);
   await db.collection('botTrades').insertOne({ userId: V.id, status: 'closed', symbol: 'EURUSD', profit: 999, closedAt: now - 1000, createdAt: new Date(), signalId: 'other-user' });
-  for (let i = 0; i < 6; i += 1) await db.collection('equitySnapshots').insertOne({ userId: U.id, t: new Date(now - (6 - i) * 3600000), equity: [1000, 1100, 1050, 880, 950, 1005][i], balance: 1000 });
+  const { acctKey } = require('./broker-link'); const mine = acctKey(await db.collection('brokerAccounts').findOne({ userId: U.id }));
+  // the MT5 account this user had before: with and without the fingerprint. It must never be joined to the line of the account linked now.
+  await db.collection('equitySnapshots').insertOne({ userId: U.id, acct: 'another-account', t: new Date(now - 3 * 3600000 - 60000), equity: 90000, balance: 90000 }); await db.collection('equitySnapshots').insertOne({ userId: U.id, t: new Date(now - 2 * 3600000 - 60000), equity: 3, balance: 3 });
+  for (let i = 0; i < 6; i += 1) await db.collection('equitySnapshots').insertOne({ userId: U.id, acct: mine, t: new Date(now - (6 - i) * 3600000), equity: [1000, 1100, 1050, 880, 950, 1005][i], balance: 1000 });
 
   r = await call('GET', '/broker/overview', null, U.token);
   const o = r.json;
@@ -99,6 +102,7 @@ const DAY = 86400000;
   ck(p7.cumulative.length === 2 && p7.cumulative[1].value === 40 && p7.cumulative[0].value === 20, 'cumulative is the running total of the daily profit');
   ck(p7.byPair.length === 2 && p7.byPair[0].symbol === 'EURUSD' && p7.byPair[0].trades === 2 && p7.byPair[0].wins === 1 && p7.byPair[0].profit === 20 && p7.byPair[0].winRate === 0.5, 'by pair: trades, wins, profit, win rate');
   ck(p7.equity.length === 7 && p7.equity[0].equity === 1000 && typeof p7.equity[0].t === 'string' && p7.equity[6].equity === 1005.5, 'equity points from the snapshots (the live read above added the newest one)');
+  ck(p7.equity.every((e) => e.equity !== 90000 && e.equity !== 3), 'figures of an MT5 account linked before are not mixed into this one');
   const p30 = (await call('GET', '/broker/performance?range=30d', null, U.token)).json; ck(p30.summary.closed === 5 && p30.summary.closedProfit === 35, '30 days includes the trade from 20 days ago');
   const pall = (await call('GET', '/broker/performance?range=all', null, U.token)).json; ck(pall.summary.closed === 6 && pall.summary.closedProfit === 50 && pall.monthly.length >= 2 && pall.weekly.length >= 3 && /^\d{4}-\d\d$/.test(pall.monthly[0].month) && /^\d{4}-\d\d-\d\d$/.test(pall.weekly[0].week), 'all: weekly and monthly buckets');
   ck((await call('GET', '/broker/performance', null, U.token)).json.range === '30d' && (await call('GET', '/broker/performance?range=5y', null, U.token)).status === 400, 'default range 30d; an unknown range is refused');
