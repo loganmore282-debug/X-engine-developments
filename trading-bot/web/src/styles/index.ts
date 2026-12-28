@@ -11,5 +11,6 @@ import './app-screens.css';
 import './history.css';
 import './modern.css';
 import './fresh.css';
+import './nav-icons.css';
 import './system.css';
 import './guard.css';
