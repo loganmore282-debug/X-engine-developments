@@ -9,9 +9,9 @@
   connect-src
   http://localhost:4100
   ; base-uri 'none'; form-action 'none'">
-<meta name="theme-color" content="#000000">
+<meta name="theme-color" content="#0a0d12">
 <title>Pip Pilot · Admin</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23111419'/%3E%3Crect x='15' y='22' width='9' height='22' rx='2' fill='%233DA9C9'/%3E%3Crect x='27.5' y='14' width='9' height='26' rx='2' fill='%2358B9D6'/%3E%3Crect x='40' y='24' width='9' height='16' rx='2' fill='%233DA9C9'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%231c2740'/%3E%3Cg transform='rotate(40 32 32)'%3E%3Cpath d='M32 13L23.5 44 32 38.8Z' fill='%23fff'/%3E%3Cpath d='M32 13L40.5 44 32 38.8Z' fill='%236ea2ff'/%3E%3C/g%3E%3C/svg%3E">
 <style>
 /* ───────────────────────────────────────────────────────────────
    THEME: change the colours here and nowhere else.
@@ -19,16 +19,16 @@
    (ok / warn / bad) are used only to show status.
    ─────────────────────────────────────────────────────────────── */
 :root {
-  --bg:#000000; --surface:#000000; --raised:#11151a; --sunken:#0b0e12;
-  --line:#22272e; --line-2:#323944;
-  --text:#ffffff; --text-2:#d3d8de; --muted:#8e959f; --faint:#7f8791;
+  --bg:#0a0d12; --surface:#131820; --raised:#1c232d; --sunken:#1c232d;
+  --line:#222935; --line-2:#333c4a;
+  --text:#f4f6fa; --text-2:#cfd5de; --muted:#949dab; --faint:#8993a1;
 
   --accent:#1f62e0; --accent-hover:#3a78ec; --accent-ink:#ffffff; --accent-text:#5a9cff; --accent-soft:rgba(77,146,255,.14);
   --ok:#2bb8a2;   --ok-text:#3ccdb6;   --ok-soft:rgba(43,184,162,.13);
   --warn:#d9a13b; --warn-text:#e3b45d; --warn-soft:rgba(217,161,59,.12);
   --bad:#ff6159;  --bad-text:#ff8a83;  --bad-soft:rgba(255,97,89,.12); --bad-solid:#d93a32;
 
-  --r:10px; --r-lg:14px;
+  --r:14px; --r-lg:20px;
   --font:Roboto,ui-sans-serif,system-ui,-apple-system,"Segoe UI","Helvetica Neue",Arial,sans-serif;
   --num:"Roboto Condensed","Arial Narrow","Helvetica Neue Condensed",Roboto,ui-sans-serif,system-ui,sans-serif;
   --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
@@ -786,14 +786,55 @@ input:not([type=checkbox]):focus, select:focus, textarea:focus { border-color:va
 .blk .mini > div:first-child { min-width:0; }
 .blk .btn-row { display:flex; gap:8px; flex-wrap:wrap; }
 .dlg .group-a.two .btn { flex:1 1 calc(50% - 4px); }
+/* ── The current look: slate cards on a dark page, boxed fields, sentence-case buttons, segmented tabs (loaded last, so it wins) ── */
+:root { --edge:inset 0 0 0 1px rgba(255,255,255,.05); }
+h1 { font-weight:700; letter-spacing:-.025em; } h2, h3, h4 { font-weight:600; letter-spacing:-.01em; }
+.phead h1 { font-size:28px; line-height:1.2; }
+.compass { display:block; overflow:visible; } .compass circle { fill:none; } .c-track { stroke:var(--line-2); stroke-width:2; opacity:.6; }
+.c-arc { stroke:var(--accent-text); stroke-width:3; stroke-linecap:round; stroke-dasharray:44 132; transform-origin:32px 32px; animation:c-turn 1.5s linear infinite; }
+.c-dots { stroke:var(--muted); stroke-width:1.6; stroke-dasharray:.1 5.659; stroke-linecap:round; opacity:.7; }
+.c-needle { transform-origin:32px 32px; transform:rotate(40deg); animation:c-seek 2.4s cubic-bezier(.5,0,.2,1) infinite; } .c-n1 { fill:#f4f6fa; } .c-n2 { fill:#6ea2ff; }
+@keyframes c-turn { to { transform:rotate(360deg); } }
+@keyframes c-seek { 0% { transform:rotate(40deg); } 22% { transform:rotate(158deg); } 44% { transform:rotate(8deg); } 62% { transform:rotate(56deg); } 76% { transform:rotate(34deg); } 88%,100% { transform:rotate(40deg); } }
+.boot { min-height:100dvh; display:grid; place-items:center; } .pg-load { min-height:min(64dvh,560px); display:grid; place-items:center; animation:pgin .3s .12s both; } @keyframes pgin { from { opacity:0; } }
+@media (prefers-reduced-motion:reduce) { .c-arc, .c-needle, .pg-load { animation:none; } }
+.btn { min-height:44px; border-radius:12px; text-transform:none; letter-spacing:0; font-size:14px; font-weight:600; color:var(--text); }
+.btn:hover { background:#262e3a; } .btn.sm { font-size:13.5px; border-radius:10px; } .btn.primary { font-weight:600; } .btn.ghost { color:var(--accent-text); } .btn.danger { color:var(--bad-text); } .btn.full { min-height:52px; font-size:16px; border-radius:14px; }
+input:not([type=checkbox]), select, textarea { min-height:48px; border:1px solid var(--line-2); border-radius:12px; background:var(--sunken); }
+input:not([type=checkbox]):focus, select:focus, textarea:focus { border-color:var(--accent-text); box-shadow:0 0 0 1px var(--accent-text); }
+label { font-weight:600; } .hint, label .hint { font-weight:400; }
+.login-card { max-width:400px; padding:32px 28px; gap:18px; border:0; border-radius:28px; box-shadow:var(--edge); } .login-brand { gap:14px; } .login-brand b { font-size:19px; font-weight:700; } .login-card h1 { font-size:28px; }
+@media (max-width:479px) { .login { padding:16px; place-items:start center; padding-top:max(9dvh,32px); } .login-card { background:none; box-shadow:none; padding:8px; } }
+.side { background:#0e1218; } .tab { min-height:44px; border-radius:12px; font-weight:500; } .tab.on { background:var(--accent-soft); color:var(--accent-text); font-weight:600; } .tab.on::before { display:none; }
+.b-name { font-weight:700; }
+@media (max-width:767px) {
+  .side { background:var(--bg); border-bottom:0; } .nav { background:#0e1218; border-top:1px solid var(--line); } .tab { color:var(--muted); font-weight:600; font-size:12px; } .tab.on { background:none !important; font-weight:700; color:var(--accent-text); }
+  .nav .tab > .ic { width:50px; height:29px; padding:4px 14px; border-radius:15px; } .nav .tab .count { top:4px; } .nav .tab.on > .ic { background:var(--accent-soft); }
+}
+.card { background:var(--surface); border:0; box-shadow:var(--edge); border-radius:18px; padding:16px; gap:4px; } .card b { font-size:30px; line-height:1.15; } .card .lab { font-size:14px; color:var(--muted); }
+.tcard, .box, .panel, .tp, .cv, .sk-rows { border:0; box-shadow:var(--edge); border-radius:var(--r-lg); }
+.panel-t, .sec-t h2, .sect-h h3 { font-size:17px; font-weight:700; } .box { padding:8px 20px; }
+.t th { text-transform:none; letter-spacing:0; font-size:13px; font-weight:500; color:var(--muted); } .who b, .arow b, .citem b, .crow b, .upi b, .lrow b { font-weight:600; }
+.tabs { border:0; gap:4px; padding:4px; background:var(--raised); border-radius:14px; } .tabs button, .tabs button:first-child { height:auto; min-height:44px; padding:0 14px; border:0; border-radius:11px; text-transform:none; letter-spacing:0; font-size:14px; font-weight:600; color:var(--muted); } .tabs button.on { background:#2f3949; color:var(--text); border:0; }
+.tp .tabs { margin:12px 12px 0; padding:4px; } .tp .tabs button, .tp .tabs button:first-child { padding:0 12px; }
+.seg { border-radius:14px; padding:4px; } .seg button { border-radius:11px; text-transform:none; letter-spacing:0; font-size:14px; font-weight:600; }
+.chip, .sidechip, .st { letter-spacing:0; } .chip { border-radius:8px; } .sidechip { border-radius:7px; text-transform:none; font-size:13px; font-weight:600; }
+.blk { background:var(--raised); border-radius:18px; } .blk-t { font-size:15px !important; text-transform:none; letter-spacing:-.01em; color:var(--text) !important; } .blk .tile { background:#262e3a; }
+.dlg { border:0; border-radius:24px; } .dlg h3 { font-size:21px; font-weight:700; letter-spacing:-.02em; }
+@media (max-width:767px) { .dlg { border-radius:26px 26px 0 0; } }
+.empty .eico { width:52px; height:52px; border:0; border-radius:16px; color:var(--accent-text); } .empty b { font-size:17px; } .empty p { font-size:14px; }
+.note { border:0; border-radius:14px; } .toast { border-radius:16px; } .callout { border:0; } .danger-zone { border:0; background:var(--bad-soft); }
+.av { width:42px; height:42px; background:var(--accent); color:#fff; } .preview small { text-transform:none; letter-spacing:0; } .trow .bd { text-transform:none; letter-spacing:0; }
+.t.pay thead tr, .t thead th { background:none; } .t.pay .tx { border:0; }
 </style>
 </head>
 <body>
 
+<div id="boot" class="boot" role="status" aria-label="Loading"><svg class="compass" width="72" height="72" viewBox="0 0 64 64" aria-hidden="true"><circle class="c-track" cx="32" cy="32" r="28"/><circle class="c-arc" cx="32" cy="32" r="28"/><circle class="c-dots" cx="32" cy="32" r="22"/><g class="c-needle"><path class="c-n1" d="M32 13L23.5 44 32 38.8Z"/><path class="c-n2" d="M32 13L40.5 44 32 38.8Z"/></g></svg></div>
 <div id="login" class="login hide">
   <form class="login-card" id="loginForm">
     <div class="login-brand">
-      <svg width="36" height="36" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#171B21" stroke="#2F3640" stroke-width="2"/><rect x="15" y="22" width="9" height="22" rx="2" fill="#3DA9C9"/><rect x="27.5" y="14" width="9" height="26" rx="2" fill="#58B9D6"/><rect x="40" y="24" width="9" height="16" rx="2" fill="#3DA9C9"/></svg>
+      <svg width="52" height="52" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="16" fill="#1c2740"/><circle cx="32" cy="32" r="21" fill="none" stroke="#7d8aa5" stroke-width="1.6" stroke-dasharray=".1 5.397" stroke-linecap="round"/><g transform="rotate(40 32 32)"><path d="M32 13L23.5 44 32 38.8Z" fill="#fff"/><path d="M32 13L40.5 44 32 38.8Z" fill="#6ea2ff"/></g></svg>
       <div><b>Pip Pilot</b><small>Admin console</small></div>
     </div>
     <h1>Sign in</h1>
@@ -808,7 +849,7 @@ input:not([type=checkbox]):focus, select:focus, textarea:focus { border-color:va
 
 <div id="app" class="shell hide">
   <aside class="side">
-    <div class="brand"><svg width="28" height="28" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#171B21" stroke="#2F3640" stroke-width="2"/><rect x="15" y="22" width="9" height="22" rx="2" fill="#3DA9C9"/><rect x="27.5" y="14" width="9" height="26" rx="2" fill="#58B9D6"/><rect x="40" y="24" width="9" height="16" rx="2" fill="#3DA9C9"/></svg><span class="b-name">Pip Pilot<small>Admin</small></span></div>
+    <div class="brand"><svg width="34" height="34" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="16" fill="#1c2740"/><circle cx="32" cy="32" r="21" fill="none" stroke="#7d8aa5" stroke-width="1.6" stroke-dasharray=".1 5.397" stroke-linecap="round"/><g transform="rotate(40 32 32)"><path d="M32 13L23.5 44 32 38.8Z" fill="#fff"/><path d="M32 13L40.5 44 32 38.8Z" fill="#6ea2ff"/></g></svg><span class="b-name">Pip Pilot<small>Admin</small></span></div>
     <nav class="nav" aria-label="Sections">
       <button class="tab on" aria-current="page" data-tab="dash"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg><span class="t">Dashboard</span></button>
       <button class="tab" data-tab="support"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-8l-5 4v-4H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/><path d="M8 10h8M8 13h5"/></svg><span class="t">Support</span><span class="count info hide" id="supBadge" title="Conversations waiting for an answer">0</span></button>
@@ -841,6 +882,9 @@ const $ = (s, r = document) => r.querySelector(s);
 // Text that comes from users is shown as plain text only. Invisible "flip the text direction" characters are dropped, so a name can never reorder what is around it.
 const clean = (v) => String(v == null ? '' : v).replace(/[\u202A-\u202E\u2066-\u2069]/g, '');
 const esc = (v) => clean(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const telOf = (u) => (u && (u.phoneDisplay || u.phone)) || '';
+const COUNTRY = (() => { try { return new Intl.DisplayNames(['en'], { type: 'region' }); } catch (e) { return null; } })();
+const countryOf = (c) => { try { return c ? (COUNTRY && COUNTRY.of(c)) || c : ''; } catch (e) { return c || ''; } };
 const bdi = (v) => '<bdi>' + esc(v) + '</bdi>';   // a name written right-to-left stays inside its own box
 const money = (n, cur) => (cur === 'USD' ? '$' + Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : 'UGX ' + Number(n || 0).toLocaleString('en-US'));
 const when = (iso) => (iso ? new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '–');
@@ -944,18 +988,15 @@ const empty = (icon, title, text, action) => '<div class="empty"><span class="ei
 const PAY_TONE = { paid: 'ok', pending: 'warn', confirming: 'warn', review: 'warn', failed: 'bad', expired: 'bad' };
 const PAY_TEXT = { paid: 'Paid', pending: 'Waiting', confirming: 'Confirming', review: 'Needs a look', failed: 'Failed', expired: 'Expired' };
 const payBadge = (k) => badge(PAY_TONE[k] || '', PAY_TEXT[k] || k);
-function skeleton(kind) {
-  const rows = (n) => '<div class="sk-rows">' + Array.from({ length: n }, () => '<div class="sk-row"><span class="sk"></span><span class="sk"></span><span class="sk"></span></div>').join('') + '</div>';
-  const cards = '<div class="sk-cards">' + Array.from({ length: 4 }, () => '<div class="sk-card"><span class="sk"></span><span class="sk"></span></div>').join('') + '</div>';
-  return '<div class="phead"><div><div class="sk sk-t"></div><div class="sk sk-d"></div></div></div>' + (kind === 'dash' ? cards + rows(4) : kind === 'settings' ? rows(3) + '<div style="height:16px"></div>' + rows(3) : rows(6));
-}
+/* the Pip Pilot compass, while a page is on its way */
+function skeleton() { return '<div class="pg-load" role="status" aria-label="Loading">' + $('#boot .compass').outerHTML + '</div>'; }
 function errorBox(v, e) {
   v.innerHTML = '<div class="empty"><span class="eico">' + ic('alert') + '</span><b>' + esc(e.network ? 'No connection' : 'This page could not load') + '</b><p>' + esc(e.message) + '</p><button class="btn primary" id="retry" type="button">Try again</button></div>';
   $('#retry', v).onclick = () => render();
 }
 
 /* ── sign in / out ── */
-function showLogin(msg) { $('#app').classList.add('hide'); $('#login').classList.remove('hide'); $('#loginErr').textContent = msg || ''; }
+function showLogin(msg) { $('#boot').classList.add('hide'); $('#app').classList.add('hide'); $('#login').classList.remove('hide'); $('#loginErr').textContent = msg || ''; }
 function signedOut(msg) {
   stopLive(); token = null; dirty = false; busy.clear(); clearTimeout(softTimer); clearTimeout(badgeTimer); viewSeq += 1;
   try { sessionStorage.removeItem('tb_admin'); } catch (e) { /* */ }
@@ -998,7 +1039,7 @@ $('#moreBtn').onclick = () => {
 };
 async function start() {
   try { await call('/admin/check-key'); } catch (e) { return showLogin(e.network ? e.message : ''); }
-  $('#login').classList.add('hide'); $('#app').classList.remove('hide'); render(); syncBadge(); syncSupport(); startLive(); fitNav();
+  $('#boot').classList.add('hide'); $('#login').classList.add('hide'); $('#app').classList.remove('hide'); render(); syncBadge(); syncSupport(); startLive(); fitNav();
 }
 
 /* the number on the Payments tab: payments that wait for a person. The server cannot filter on it, so we read the waiting ones and count here. */
@@ -1124,7 +1165,7 @@ function fitNav() {
   const h = document.documentElement; h.classList.remove('nav-icons');
   if (!matchMedia('(max-width:1099px)').matches || $('#app').classList.contains('hide')) return;
   const textWidth = (el) => { const r = document.createRange(); r.selectNodeContents(el); return r.getBoundingClientRect().width; };
-  if ([...document.querySelectorAll('.nav .tab')].some((b) => { const t = $('.t', b); return t && textWidth(t) > b.getBoundingClientRect().width - 6; })) h.classList.add('nav-icons');
+  if ([...document.querySelectorAll('.nav .tab')].some((b) => { const t = $('.t', b), w = b.getBoundingClientRect().width; return t && w > 0 && textWidth(t) > w - 4; })) h.classList.add('nav-icons');
 }
 window.addEventListener('resize', fitNav);
 // while a field is being typed in on a phone the keyboard needs the room: the bottom bar steps aside (CSS, class "typing")
@@ -1225,7 +1266,7 @@ async function pay(v) {
   const lastPage = Math.max(1, Math.ceil(total / size));
   v.innerHTML = head('Payments', 'Crypto and mobile money activations. Approve by hand only after you have checked the transaction in the explorer.', REFRESH) +
     '<div class="tabs" role="group" aria-label="Filter payments">' + filt.map(([k, l]) => '<button data-f="' + k + '" class="' + (payFilter === k ? 'on' : '') + '" aria-pressed="' + (payFilter === k) + '">' + l + (k === 'review' ? '<span class="cnt">' + (reviewN ? ' ' + reviewN : '') + '</span>' : '') + '</button>').join('') + '</div>' +
-    '<form class="toolbar" id="pq" role="search"><div class="sbox">' + ic('search') + '<input type="search" aria-label="Search name or phone" placeholder="Name or phone" value="' + esc(payQ) + '" maxlength="40"></div><button class="btn">Search</button>' + (payQ ? '<button class="btn ghost" type="button" id="pqx">Clear</button>' : '') + '</form><div class="tcard">' +
+    '<form class="toolbar" id="pq" role="search"><div class="sbox">' + ic('search') + '<input type="search" aria-label="Search name, phone or email" placeholder="Name or phone" value="' + esc(payQ) + '" maxlength="40"></div><button class="btn">Search</button>' + (payQ ? '<button class="btn ghost" type="button" id="pqx">Clear</button>' : '') + '</form><div class="tcard">' +
     (rows.length ? '<table class="t pay"><thead><tr><th>Customer</th><th>Transaction</th><th class="num">Amount</th><th>Status</th><th><span class="sr">Actions</span></th></tr></thead>' + rows.map(payRow).join('') + '</table>' : empty(eIcon, eTitle, eText, payQ ? '<button class="btn" type="button" id="pqx2">Clear search</button>' : '')) +
     (rows.length || payPage > 1 ? '<div class="tfoot"><span>' + (capped ? 'Showing the newest ' + total : 'Page ' + page + ' of ' + lastPage) + '</span><div class="pg"><button class="btn sm" id="pp" ' + (payPage <= 1 ? 'disabled' : '') + '>Previous</button><button class="btn sm" id="pn" ' + (page >= lastPage ? 'disabled' : '') + '>Next</button></div></div>' : '') + '</div>';
   $('#refresh', v).onclick = refreshNow;
@@ -1282,12 +1323,12 @@ async function users(v) {
   const body = { page: userPage, pageSize: 20, q: userQ }; if (userFilter === 'banned') body.status = 'banned'; if (userFilter === 'subscribed') body.subscribed = true;
   const r = await call('/admin/users/list', body);
   if (!ok()) return;
-  const [eIcon, eTitle, eText] = userQ ? ['search', 'No one matches “' + clean(userQ).slice(0, 40) + '”', 'Check the spelling, or search by the phone number.'] : USER_EMPTY[userFilter] || USER_EMPTY.all;
+  const [eIcon, eTitle, eText] = userQ ? ['search', 'No one matches “' + clean(userQ).slice(0, 40) + '”', 'Check the spelling, or search by the phone number or email.'] : USER_EMPTY[userFilter] || USER_EMPTY.all;
   v.innerHTML = head('Users', r.total + (r.total === 1 ? ' person' : ' people') + (userQ || userFilter !== 'all' ? ' found' : ' in total'), REFRESH) +
     '<div class="tabs" role="group" aria-label="Filter users">' + [['all', 'Everyone'], ['subscribed', 'Active'], ['banned', 'Suspended']].map(([k, l]) => '<button data-f="' + k + '" class="' + (userFilter === k ? 'on' : '') + '" aria-pressed="' + (userFilter === k) + '">' + l + '</button>').join('') + '</div>' +
-    '<form class="toolbar" id="uq" role="search"><div class="sbox">' + ic('search') + '<input type="search" aria-label="Search name or phone" placeholder="Name or phone" value="' + esc(userQ) + '" maxlength="40"></div><button class="btn">Search</button>' + (userQ ? '<button class="btn ghost" type="button" id="uqx">Clear</button>' : '') + '</form><div class="tcard">' +
+    '<form class="toolbar" id="uq" role="search"><div class="sbox">' + ic('search') + '<input type="search" aria-label="Search name, phone or email" placeholder="Name, phone or email" value="' + esc(userQ) + '" maxlength="40"></div><button class="btn">Search</button>' + (userQ ? '<button class="btn ghost" type="button" id="uqx">Clear</button>' : '') + '</form><div class="tcard">' +
     (r.users.length ? '<table class="t usr"><thead><tr><th>User</th><th>Status</th><th>Plan ends</th><th>Joined</th><th><span class="sr">Open</span></th></tr></thead><tbody>' +
-      r.users.map((u) => { const [tone, label] = userTone(u); return '<tr class="row clickable"><td class="c-who"><div class="who"><b>' + bdi(u.name) + '</b><span class="sub mono">' + esc(u.phone) + '</span></div></td><td class="c-st">' + badge(tone, label) + '</td><td class="c-plan' + (u.subscribed ? '' : ' none') + '">' + (u.subscribed ? '<span class="ml">Plan ends </span>' + esc(day(u.subscriptionUntil)) : '<span class="muted">–</span>') + '</td><td class="c-joined muted"><span class="ml">Joined </span>' + esc(day(u.createdAt)) + '</td><td class="c-open"><button class="btn sm ghost" data-u="' + esc(u.id) + '" aria-label="Open ' + esc(u.name) + '"><span class="bl">Open</span>' + ic('chev') + '</button></td></tr>'; }).join('') + '</tbody></table>'
+      r.users.map((u) => { const [tone, label] = userTone(u); return '<tr class="row clickable"><td class="c-who"><div class="who"><b>' + bdi(u.name) + '</b><span class="sub">' + esc(telOf(u)) + '</span>' + (u.email ? '<span class="sub">' + esc(u.email) + '</span>' : '') + '</div></td><td class="c-st">' + badge(tone, label) + '</td><td class="c-plan' + (u.subscribed ? '' : ' none') + '">' + (u.subscribed ? '<span class="ml">Plan ends </span>' + esc(day(u.subscriptionUntil)) : '<span class="muted">–</span>') + '</td><td class="c-joined muted"><span class="ml">Joined </span>' + esc(day(u.createdAt)) + '</td><td class="c-open"><button class="btn sm ghost" data-u="' + esc(u.id) + '" aria-label="Open ' + esc(u.name) + '"><span class="bl">Open</span>' + ic('chev') + '</button></td></tr>'; }).join('') + '</tbody></table>'
       : empty(eIcon, eTitle, eText, userQ ? '<button class="btn" type="button" id="uqx2">Clear search</button>' : '')) +
     (r.users.length || userPage > 1 ? '<div class="tfoot"><span>Page ' + r.page + ' of ' + Math.max(1, Math.ceil(r.total / r.pageSize)) + '</span><div class="pg"><button class="btn sm" id="up" ' + (userPage <= 1 ? 'disabled' : '') + '>Previous</button><button class="btn sm" id="un" ' + (r.page * r.pageSize >= r.total ? 'disabled' : '') + '>Next</button></div></div>' : '') + '</div>';
   $('#refresh', v).onclick = refreshNow;
@@ -1334,7 +1375,7 @@ async function settings(v) {
     '<nav class="jump" aria-label="Settings sections">' + [['g-general', 'General'], ['g-pay', 'Payments'], ['g-trade', 'Trading'], ['g-safe', 'Safety']].map(([k, l]) => '<button type="button" data-j="' + k + '">' + l + '</button>').join('') + '</nav>' +
     '<div id="setform">' +
     grp('g-general', 'General',
-      sect('Brand and support', 'Shown to customers on the website and in the footer.', '<div class="fgrid">' + fld('Name of the product', '<input id="brandName" value="' + esc(s.brandName) + '">') + fld('Support phone', '<input id="supportPhone" value="' + esc(s.supportPhone) + '">') + fld('Support WhatsApp', '<input id="supportWhatsapp" value="' + esc(s.supportWhatsapp) + '">', 'With country code') + fld('Support email', '<input id="supportEmail" value="' + esc(s.supportEmail) + '">') + fld('Support hours', '<input id="supportHours" value="' + esc(s.supportHours) + '">') + '</div>') +
+      sect('Brand and support', 'Shown to customers on the website.', '<div class="fgrid">' + fld('Name of the product', '<input id="brandName" value="' + esc(s.brandName) + '">') + fld('Support phone', '<input id="supportPhone" value="' + esc(s.supportPhone) + '">') + fld('Support WhatsApp', '<input id="supportWhatsapp" value="' + esc(s.supportWhatsapp) + '">', 'With country code') + fld('Support email', '<input id="supportEmail" value="' + esc(s.supportEmail) + '">') + fld('Support hours', '<input id="supportHours" value="' + esc(s.supportHours) + '">') + '</div>') +
       sect('Access', 'Who can sign up and how many devices an account may use.', sw('signupsOpen', 'New sign-ups are open', 'Turn off to stop new accounts being created.', s.signupsOpen !== false) + sw('singleDevice', 'One device at a time per user', 'Signing in on a new device signs the old one out.', s.singleDevice !== false))) +
 
     grp('g-pay', 'Payments',
@@ -1375,7 +1416,8 @@ async function settings(v) {
 
     grp('g-safe', 'Safety and compliance',
       sect('Broker passwords', 'Either way the password is never shown, never logged and never sent to the browser.', sw('storeBrokerPassword', 'Keep each user\'s MT5 password', 'Encrypted with AES-256 so a dropped link can be rebuilt. Off = we erase our copy as soon as the connector has the account.', s.storeBrokerPassword !== false)) +
-      sect('Trading risk warning', 'Every new user must tick that they accept this at sign-up. It also shows in the page footer.', '<label>Warning text (version ' + esc((s.riskWarning || {}).version || 1) + ')<textarea id="riskText" rows="6">' + esc((s.riskWarning || {}).text || '') + '</textarea><small class="hint">Changing the words makes a new version.</small></label>')) +
+      sect('Legal pages', 'The Terms, Privacy and Cookies pages use this. Have a lawyer read them once.', '<div class="fgrid">' + fld('Who runs the service', '<input id="legalOperator" maxlength="80" value="' + esc((s.legal || {}).operator || '') + '">', 'Your name or your registered business name') + fld('Country whose law applies', '<input id="legalCountry" maxlength="80" value="' + esc((s.legal || {}).country || '') + '">', 'For example Uganda') + '</div>') +
+      sect('Trading risk warning', 'Every new user must tick that they accept this at sign-up. They can read it again in the Terms.', '<label>Warning text (version ' + esc((s.riskWarning || {}).version || 1) + ')<textarea id="riskText" rows="6">' + esc((s.riskWarning || {}).text || '') + '</textarea><small class="hint">Changing the words makes a new version.</small></label>')) +
 
     '</div><div class="savebar" id="savebar"><div class="in"><span class="txt" id="dirtyTxt">No unsaved changes</span><button class="btn ghost hide" type="button" id="discard">Discard</button><button class="btn primary" id="save" disabled>Save changes</button></div></div>';
   setDirty(false);
@@ -1420,7 +1462,7 @@ async function settings(v) {
       news: { enabled: $('#n_on').checked, minutesBefore: Number($('#n_before').value), minutesAfter: Number($('#n_after').value), failMode: $('#n_fail').value, tier1: { enabled: $('#n_t1').checked } },
       metaApiRegion: $('#metaApiRegion').value, metaApiReliability: $('#metaApiReliability').value,
       runnerEnabled: $('#runnerEnabled').checked, runnerAllowReal: $('#runnerAllowReal').checked, engineMode: $('#engineMode').value, riskMaxPercent: Number($('#riskMaxPercent').value),
-      storeBrokerPassword: $('#storeBrokerPassword').checked, riskWarning: { text: $('#riskText').value },
+      storeBrokerPassword: $('#storeBrokerPassword').checked, riskWarning: { text: $('#riskText').value }, legal: { operator: $('#legalOperator').value, country: $('#legalCountry').value },
       plans: read(plansBox), symbols: read(symsBox), riskDefaults: { riskPercent: Number($('#r_risk').value), maxDailyLossPercent: Number($('#r_day').value), maxOpenTrades: Number($('#r_open').value) },
     };
     for (const k of ['tronApiKey', 'bscRpcUrl', 'marzpayKey', 'metaApiToken']) if ($('#' + k).value.trim()) body[k] = $('#' + k).value.trim();
@@ -1614,7 +1656,7 @@ function paintConv() {
   }
   const { thread, user } = c; const closed = thread.status === 'closed';
   const h = topBar((user && user.name) || (row && row.name) || 'Unknown', null);
-  const sub = el('div', 'sub'); sub.append(el('span', 'mono', (user && user.phone) || (row && row.phone) || '')); const st = el('span', 'st ' + (closed ? '' : 'ok')); st.append(el('i'), document.createTextNode(closed ? 'Closed' : 'Open')); sub.append(st); $('.who', h).append(sub);
+  const sub = el('div', 'sub'); sub.append(el('span', '', telOf(user) || telOf(row))); const st = el('span', 'st ' + (closed ? '' : 'ok')); st.append(el('i'), document.createTextNode(closed ? 'Closed' : 'Open')); sub.append(st); $('.who', h).append(sub);
   const info = elBtn('ghost icon', null, { id: 'cInfo', 'aria-label': 'Details about this person', title: 'Details about this person', 'aria-expanded': String(infoOpen()) }); info.innerHTML = ic('info');
   const tog = elBtn('sm' + (closed ? ' primary' : ''), null, { id: 'cToggle', 'aria-label': closed ? 'Reopen this conversation' : 'Close this conversation', title: closed ? 'Reopen this conversation' : 'Close this conversation' }); tog.innerHTML = ic(closed ? 'refresh' : 'check') + '<span class="al">' + (closed ? 'Reopen' : 'Close') + '</span>';
   h.append(info, tog); cv.append(h);
@@ -1843,7 +1885,7 @@ function userPicker(host, onPick) {
     try {
       const r = await call('/admin/users/list', { q, pageSize: 6, page: 1 }); if (mine !== seq) return; box.replaceChildren();
       if (!r.users.length) box.append(el('div', 'muted small', 'No one matches.'));
-      for (const u of r.users) { const b = el('button', 'upi', null, { type: 'button', 'aria-label': 'Choose ' + clean(u.name) }); b.append(el('b', null, u.name), el('span', 'mono muted', u.phone)); b.onclick = () => onPick(u); box.append(b); }
+      for (const u of r.users) { const b = el('button', 'upi', null, { type: 'button', 'aria-label': 'Choose ' + clean(u.name) }); b.append(el('b', null, u.name), el('span', 'muted', telOf(u))); b.onclick = () => onPick(u); box.append(b); }
     } catch (e) { if (e.message !== 'Signed out' && mine === seq) box.replaceChildren(el('div', 'muted small', e.message)); }
   };
   inp.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(run, 300); });
@@ -2017,8 +2059,8 @@ async function userDetail(id) {
     let r, tr = null, trErr = null;
     try { [r, tr] = await Promise.all([call('/admin/users/detail', { id }), call('/admin/trades/list', { userId: id, limit: 5 }).catch((e) => { if (e.message === 'Signed out') throw e; trErr = e; return null; })]); } catch (e) { return toastErr(e); }
     const u = r.user; const [tone, label] = userTone(u);
-    const m = modal('<div class="dlg-h"><div><h3>' + bdi(u.name) + '</h3><div class="sub mono">' + esc(u.phone) + '</div></div><button class="btn ghost icon" data-a="close" aria-label="Close">' + ic('x') + '</button></div>' +
-      '<dl class="kv"><dt>Status</dt><dd>' + badge(tone, label) + '</dd><dt>Joined</dt><dd>' + esc(when(u.createdAt)) + '</dd><dt>Last sign-in</dt><dd>' + esc(when(u.lastLoginAt)) + '</dd><dt>Plan</dt><dd>' + (u.subscribed ? 'Active until ' + esc(day(u.subscriptionUntil)) : 'None') + '</dd></dl>' +
+    const m = modal('<div class="dlg-h"><div><h3>' + bdi(u.name) + '</h3><div class="sub">' + esc(telOf(u)) + '</div></div><button class="btn ghost icon" data-a="close" aria-label="Close">' + ic('x') + '</button></div>' +
+      '<dl class="kv"><dt>Status</dt><dd>' + badge(tone, label) + '</dd><dt>Email</dt><dd>' + (u.email ? '<bdi>' + esc(u.email) + '</bdi>' : 'Not given') + '</dd>' + (u.country ? '<dt>Country</dt><dd>' + esc(countryOf(u.country)) + '</dd>' : '') + '<dt>Joined</dt><dd>' + esc(when(u.createdAt)) + '</dd><dt>Last sign-in</dt><dd>' + esc(when(u.lastLoginAt)) + '</dd><dt>Plan</dt><dd>' + (u.subscribed ? 'Active until ' + esc(day(u.subscriptionUntil)) : 'None') + '</dd></dl>' +
       mt5Block(r.broker) + statsBlock(r.stats) + secBlock(r.twoFactor, r.lastLogins) + recentBlock(tr, trErr) +
       '<h4>Payments</h4><div>' + (r.payments.length ? r.payments.map((p) => '<div class="mini"><div><b>' + esc(p.planName) + '</b><div class="sub muted small">' + esc(when(p.createdAt)) + '</div></div><div class="r"><span>' + esc(p.gift ? 'Free' : money(p.amount, p.currency)) + '</span>' + (p.gift ? badge('', 'Gift') : payBadge(p.status)) + '</div></div>').join('') : '<p class="muted small" style="padding:8px 0">No payments yet.</p>') + '</div>' +
       '<div class="group-a two"><button class="btn" data-a="support">' + ic('chat') + 'Support chat</button><button class="btn" data-a="trades">' + ic('candles') + 'All trades</button></div>' +

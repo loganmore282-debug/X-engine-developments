@@ -15,7 +15,7 @@ export function PwInput({ id, value, onChange, auto, invalid, describedBy }: { i
   return (
     <span className="pw">
       <input id={id} type={show ? 'text' : 'password'} autoComplete={auto} value={value} onChange={(e) => onChange(e.target.value)} aria-invalid={invalid} aria-describedby={describedBy} />
-      <button type="button" onClick={() => setShow(!show)} aria-pressed={show} aria-label={show ? t('Hide password') : t('Show password')}>{show ? t('Hide') : t('Show')}</button>
+      <button type="button" onClick={() => setShow(!show)} aria-pressed={show} aria-label={show ? t('Hide password') : t('Show password')}><Icon name={show ? 'eyeOff' : 'eye'} size={20} /></button>
     </span>
   );
 }

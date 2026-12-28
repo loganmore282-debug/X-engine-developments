@@ -2,7 +2,6 @@
 import { useEffect, useId, useState, type FormEvent } from 'react';
 import { api } from '../../core/api';
 import { Icon } from '../../components/Icon';
-import { Group } from '../../components/ui';
 import { useT } from '../../core/i18n';
 import { cx, useCopy, useLock } from '../../core/util';
 import { Field, PwInput, digits, type SecInfo } from './shared';
@@ -24,14 +23,14 @@ export function TwoFactorCard({ info, reload }: { info: SecInfo; reload: () => v
   const disable = (ev: FormEvent) => { ev.preventDefault(); if (!pw) { setErr(t('Enter your password.')); return; } if (code.length !== 6) { setErr(t('Enter the 6 digits from your authenticator app.')); return; } lock(async () => { setBusy(true); setErr(''); try { await api('/me/2fa/disable', { password: pw, code }, true, true); reset(); setDone(t('Two-factor sign-in is off.')); reload(); } catch (x) { setErr((x as Error).message); } finally { setBusy(false); } }); };
   const grouped = setup ? setup.secret.replace(/(.{4})/g, '$1 ').trim() : '';
   return (
-    <Group title={t('Two-factor sign-in')} id="sec-2fa">
+    <div className="x-twof">
       <div className="x-twof-top">
         <span className={cx('x-ic', on ? 'ok' : 'muted')} aria-hidden="true"><Icon name="key" size={20} /></span>
         <span className="x-lt"><b>{t('Authenticator app')}</b><small>{on ? t('On. A code is needed to sign in.') : t('Off. Add a code from an app for extra safety.')}</small></span>
         <span className={cx('state', on ? 'ok' : 'idle')}><i className="dot" aria-hidden="true" />{on ? t('On') : t('Off')}</span>
       </div>
       {done && <div className="note info" role="status"><Icon name="check" size={18} />{done}</div>}
-      {!on && !setup && <button type="button" className="btn primary" onClick={begin} disabled={busy}>{busy ? <><span className="spin" aria-hidden="true" />{t('Please wait')}</> : t('Set up two-factor')}</button>}
+      {!on && !setup && <button type="button" className="btn wide" onClick={begin} disabled={busy}>{busy ? <><span className="spin" aria-hidden="true" />{t('Please wait')}</> : t('Set up two-factor')}</button>}
       {!on && setup && (
         <form className="x-setup" onSubmit={enable} noValidate>
           <ol className="x-steps">
@@ -56,6 +55,6 @@ export function TwoFactorCard({ info, reload }: { info: SecInfo; reload: () => v
         </form>
       )}
       {((on && !off) || (!on && !setup)) && err && <div className="note bad" role="alert"><Icon name="warn" size={18} />{err}</div>}
-    </Group>
+    </div>
   );
 }

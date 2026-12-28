@@ -85,7 +85,7 @@ function Chat() {
   const onScroll = () => { const el = log.current; if (el) stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80; };
   const older = () => { const el = log.current; if (el) anchor.current = { h: el.scrollHeight - el.scrollTop, first: firstId }; olderMessages(); };
 
-  const grow = () => { const e = ta.current; if (e) { e.style.height = 'auto'; e.style.height = Math.min(e.scrollHeight, 132) + 'px'; } };
+  const grow = () => { const e = ta.current; if (e) { e.style.height = 'auto'; e.style.height = Math.min(e.scrollHeight + 2, 132) + 'px'; e.style.overflowY = e.scrollHeight > 130 ? 'auto' : 'hidden'; } };
   useEffect(grow, [text]);
 
   const fail = (e: unknown): string => {
@@ -158,16 +158,19 @@ function Chat() {
 }
 
 export function SupportPage({ cfg }: { cfg: Config }) {
-  const t = useT();
+  const t = useT(); const [view, setView] = useState<'chat' | 'help'>('chat');
   const refresh = useCallback(() => { refreshSupport(); }, []);
   useEffect(() => { refresh(); }, [refresh]);
   return (
     <div className="x-page x-support">
       <PageTitle title={t('Help and support')} back="#/me" />
-      <div className="x-sup-grid">
-        <div className="x-sup-contact"><Contact cfg={cfg} /></div>
+      <div className="x-seg x-sup-seg" role="group" aria-label={t('Show')}>
+        <button type="button" aria-pressed={view === 'chat'} className={cx(view === 'chat' && 'on')} onClick={() => setView('chat')}>{t('Chat')}</button>
+        <button type="button" aria-pressed={view === 'help'} className={cx(view === 'help' && 'on')} onClick={() => setView('help')}>{t('Answers')}</button>
+      </div>
+      <div className="x-sup-grid" data-view={view}>
         <div className="x-sup-chat"><Chat /></div>
-        <div className="x-sup-help"><Questions /><Fixes /></div>
+        <div className="x-sup-side"><Contact cfg={cfg} /><Questions /><Fixes /></div>
       </div>
     </div>
   );

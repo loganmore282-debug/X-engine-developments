@@ -91,7 +91,7 @@ const col = (n) => db.collection(n);
   r = await say(u5, 'one too many'); ck(r.status === 429 && /today/.test(r.json.message), 'at most 300 messages a day (rolling 24 hours)');
   await col('supportMessages').updateMany({ userId: u5.id, text: { $regex: '^old' } }, { $set: { at: new Date(Date.now() - 25 * 3600 * 1000) } });
   ck((await say(u5, 'a new day')).status === 200, 'messages older than 24 hours do not count');
-  const u6 = await mkUser('Banned Ben', '0704111006'); await col('users').updateOne({ phone: '0704111006' }, { $set: { status: 'banned' } });
+  const u6 = await mkUser('Banned Ben', '0704111006'); await col('users').updateOne({ phone: '+256704111006' }, { $set: { status: 'banned' } });
   ck((await say(u6, 'let me in')).status === 403 && (await call('POST', '/support/typing', {}, u6.token)).status === 403 && (await col('supportMessages').countDocuments({ userId: u6.id })) === 0, 'a banned or suspended user cannot write');
 
   // ── isolation between users ─────────────────────────────────────────────────
@@ -126,7 +126,7 @@ const col = (n) => db.collection(n);
   const order = (x) => x.json.threads.map((t) => t.name.split(' ')[0]).join();
   ck(r.status === 200 && order(r) === 'Xia,Yan,Zed' && r.json.nextCursor === null, 'threads: unread first, newest first');
   const row = r.json.threads[0];
-  ck(Object.keys(row).sort().join() === 'adminUnread,closedAt,createdAt,id,lastFrom,lastMessageAt,name,phone,preview,status,subject,subscribed,subscriptionUntil,userId,userUnread' && row.name === 'Xia Charlie' && row.phone === '0704222003' && row.preview === 'from Charlie' && row.adminUnread === 1 && row.userId === wc.id && row.subscribed === false && row.lastFrom === 'user', 'each row: user name, phone, last message preview, unread count, plan state');
+  ck(Object.keys(row).sort().join() === 'adminUnread,closedAt,createdAt,id,lastFrom,lastMessageAt,name,phone,preview,status,subject,subscribed,subscriptionUntil,userId,userUnread' && row.name === 'Xia Charlie' && row.phone === '+256704222003' && row.preview === 'from Charlie' && row.adminUnread === 1 && row.userId === wc.id && row.subscribed === false && row.lastFrom === 'user', 'each row: user name, phone, last message preview, unread count, plan state');
   await adm('/admin/support/read', { id: r.json.threads[1].id });   // Yan read
   r = await adm('/admin/support/threads', {}); ck(order(r) === 'Xia,Zed,Yan', 'once an admin has read a conversation it drops below the unread ones');
   await sleep(8); const tZed = r.json.threads.find((t) => t.name.startsWith('Zed')).id;
@@ -150,7 +150,7 @@ const col = (n) => db.collection(n);
   const tId = (await col('supportThreads').findOne({ userId: u1.id }))._id.toString();
   r = await adm('/admin/support/thread', { id: tId });
   ck(r.status === 200 && r.json.messages.length === 2 && r.json.hasMore === false && r.json.thread.adminUnread === 2 && r.json.thread.userId === u1.id, 'POST /admin/support/thread: the messages and the thread');
-  ck(r.json.user.name === 'Alice Customer' && r.json.user.phone === '0704111001' && r.json.user.subscribed === true && r.json.user.broker.status === 'connected' && r.json.user.broker.accountType === 'demo' && r.json.user.botRunning === true && !r.raw.includes('SECRETCIPHER') && !r.raw.includes('passwordHash'), 'user summary: name, phone, subscribed, broker status, bot running (and nothing secret)');
+  ck(r.json.user.name === 'Alice Customer' && r.json.user.phone === '+256704111001' && r.json.user.subscribed === true && r.json.user.broker.status === 'connected' && r.json.user.broker.accountType === 'demo' && r.json.user.botRunning === true && !r.raw.includes('SECRETCIPHER') && !r.raw.includes('passwordHash'), 'user summary: name, phone, subscribed, broker status, bot running (and nothing secret)');
   ck((await adm('/admin/support/thread', { id: 'nope' })).status === 400 && (await adm('/admin/support/thread', { id: String(new ObjectId()) })).status === 404, 'a bad or unknown id: 400 / 404');
   // live: the user is online
   notes.length = 0;

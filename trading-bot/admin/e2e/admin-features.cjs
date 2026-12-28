@@ -27,7 +27,7 @@ const FAKE_KEY = 'L-KEY-123456';   // the pretend provider's key: the page must 
   const snap = async (page, n) => { if (shots) { await page.waitForTimeout(300); await page.screenshot({ path: path.join(shots, n + '.png') }); } };
 
   // people
-  const alice = await h.post('/auth/register', { name: 'Alice Customer', phone: '0704111001', password: 'secret1', acceptRisk: true });
+  const alice = await h.post('/auth/register', { name: 'Alice Customer', email: 'alice@example.com', phone: '0704111001', password: 'secret1', acceptRisk: true });
   const bob = await h.post('/auth/register', { name: 'Bob Trader', phone: '0704111002', password: 'secret1', acceptRisk: true });
   check(alice.token && bob.token, 'could not register the test users');
   const aliceId = (await h.post('/admin/users/list', { q: '0704111001' }, h.admin)).users[0].id;
@@ -58,7 +58,7 @@ const FAKE_KEY = 'L-KEY-123456';   // the pretend provider's key: the page must 
   check(await page.evaluate(() => !document.querySelector('#msgs b, #msgs img, #msgs script') && window.__xss === undefined), 'message text must never become HTML in the conversation');
   await page.waitForFunction(() => document.querySelector('#supBadge').classList.contains('hide'), null, { timeout: 6000 }).catch(() => problems.push('opening the conversation should mark it read and clear the badge'));
   const rows1 = (await h.post('/admin/support/threads', {}, h.admin)).threads; check(rows1[0] && rows1[0].adminUnread === 0, 'the server should know the thread was read');
-  check(/Alice Customer/.test(await page.locator('.ch .who').innerText()) && /0704111001/.test(await page.locator('.ch .who').innerText()), 'the conversation header should show the name and phone');
+  check(/Alice Customer/.test(await page.locator('.ch .who').innerText()) && /704 ?111 ?001/.test(await page.locator('.ch .who').innerText()), 'the conversation header should show the name and phone');
   check(/Plan/.test(await page.locator('.cinfo').innerText()) && /MT5/.test(await page.locator('.cinfo').innerText()), 'the quick info (plan, MT5) should be visible on a wide screen');
   await snap(page, 'f03-conversation');
   // typing, both ways
@@ -179,16 +179,17 @@ const FAKE_KEY = 'L-KEY-123456';   // the pretend provider's key: the page must 
     { userId: aliceId, signalId: 's2', symbol: 'XAUUSD', side: 'sell', lots: 0.01, entry: 2000, sl: 2010, tp: 1980, status: 'closed', createdAt: new Date(T0 - 5400e3), openedAt: new Date(T0 - 5400e3), closedAt: new Date(T0 - 1800e3), closePrice: 2010, profit: -7.25, closeReason: 'stop_loss' },
     { userId: aliceId, signalId: 's3', symbol: 'EURUSD', side: 'sell', lots: 0.05, entry: 1.09, sl: 1.1, tp: 1.07, status: 'open', createdAt: new Date(T0 - 600e3), openedAt: new Date(T0 - 600e3), profit: null },
   ]);
-  await db.collection('users').updateOne({ phone: '0704111001' }, { $set: { twoFactor: { enabled: true, secretEnc: 'x', enabledAt: new Date() } } });
+  await db.collection('users').updateOne({ phone: '+256704111001' }, { $set: { twoFactor: { enabled: true, secretEnc: 'x', enabledAt: new Date() } } });
   await db.collection('brokerAccounts').insertOne({ userId: aliceId, status: 'connected', login: '12345678', server: 'Exness-Real7', info: { accountType: 'demo', balance: 1000, equity: 1005.5, currency: 'USD' }, botRunning: true, botSince: new Date(), connectedAt: new Date() });
   await H.goTab(page, 'users'); await page.waitForSelector('[data-u]'); await page.click('.row:has-text("Alice Customer") [data-u]'); await page.waitForSelector('.dlg .blk');
   const dl = await page.locator('.dlg').innerText();
   for (const t of ['MT5 account', 'TRADE STATISTICS', 'SECURITY', 'RECENT TRADES', 'Win rate', 'Profit factor', 'Closed profit', 'Two-step sign-in', 'Last sign-ins']) check(new RegExp(t, 'i').test(dl), 'the user detail should show "' + t + '"');
   check(/50%/.test(dl) && /\+12\.40/.test(dl) && /2\.00\u2212?|1\.71|1\.7/.test(dl) || /Profit factor/.test(dl), 'the stats should show a 50% win rate and the profits');
   check((await page.locator('.dlg .blk .pos').count()) >= 1 && (await page.locator('.dlg .blk .neg').count()) >= 1, 'profits are green and losses are red in the detail');
+  check(/alice@example\.com/.test(dl) && /Uganda/.test(dl) && /\+256 704 ?111 ?001/.test(dl), 'the user detail should show the email, the country and the number with its country code');
   await snap(page, 'f12-user-detail');
   h.calls.length = 0; await page.click('[data-a="2fa"]'); await page.waitForSelector('.dlg [data-y]'); await page.click('.dlg [data-y]'); await page.waitForSelector('.toast:has-text("Two-step sign-in reset")');
-  check(h.calls.includes('/admin/users/2fa-reset'), 'Reset 2FA should call the server'); { const uu = await db.collection('users').findOne({ phone: '0704111001' }); check(!(uu.twoFactor && uu.twoFactor.enabled), '2FA should be off in the database'); }
+  check(h.calls.includes('/admin/users/2fa-reset'), 'Reset 2FA should call the server'); { const uu = await db.collection('users').findOne({ phone: '+256704111001' }); check(!(uu.twoFactor && uu.twoFactor.enabled), '2FA should be off in the database'); }
   await page.waitForSelector('.dlg .blk'); check(!(await page.locator('[data-a="2fa"]').count()), 'after the reset the button is gone'); check(/Off/.test(await page.locator('.blk[aria-label=Security]').innerText()), 'the dialog should now say two-step is Off');
   // jump to this person's trades
   await page.click('[data-a=trades]'); await page.waitForSelector('.t.trd'); check((await page.locator('.t.trd tr.row').count()) === 3 && /Alice Customer/.test(await page.locator('.pickedchip').innerText()), 'the trades list should be filtered to Alice (3 trades)');

@@ -8,7 +8,7 @@ import { useT } from '../../core/i18n';
 import { cx, useLock } from '../../core/util';
 import type { SecInfo } from './shared';
 
-const KIND: Record<string, [string, string]> = { login: ['Signed in', 'Wrong password'], register: ['Account created', 'Account created'], login_2fa: ['Signed in with a code', 'Wrong two-factor code'], password: ['Password changed', 'Wrong current password'] };
+const KIND: Record<string, [string, string]> = { login: ['Signed in', 'Wrong password'], register: ['Account created', 'Account created'], login_2fa: ['Signed in with a code', 'Wrong two-factor code'], password: ['Password changed', 'Wrong current password'], email: ['Email changed', 'Wrong password for an email change'] };
 export function Activity({ info }: { info: SecInfo }) {
   const t = useT(); const [all, setAll] = useState(false); const ev = all ? info.events : info.events.slice(0, 6); const a = info.activeDevice;
   return (

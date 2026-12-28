@@ -9,7 +9,7 @@ import { Logo } from './components/Logo';
 import { Icon } from './components/Icon';
 import { LanguagePicker } from './components/LanguagePicker';
 import { OfflineBanner } from './components/OfflineBanner';
-import { PageSkeleton } from './components/Skeleton';
+import { PageLoader, Splash } from './components/Loader';
 import { ToastHost } from './components/Toast';
 import { TopProgress } from './components/TopProgress';
 import { useMedia } from './components/ui';
@@ -19,7 +19,7 @@ import { initI18n, useT } from './core/i18n';
 import { Bell } from './features/notifications/Bell';
 import { startNotices } from './features/notifications/notify';
 import { startSupport } from './features/support/supportStore';
-import { AuthCard, Dashboard } from './pages/registry';
+import { AuthCard, Dashboard, LegalPage } from './pages/registry';
 import type { AuthMode, Config, Plan, Symbol, User } from './core/types';
 
 const routeOf = (): AuthMode | null => (location.hash === '#/signup' ? 'up' : location.hash === '#/signin' ? 'in' : null);
@@ -94,23 +94,22 @@ export default function App() {
 
   const helpers = <><TopProgress /><div className="sys-stack"><OfflineBanner signedIn={!!user} /><ToastHost /></div></>;
   if (!cfg || (hasToken() && !user && !meQ.error)) {
-    return <>{helpers}<div className="splash" role="status" aria-label="Loading"><Logo name="" size={48} />{slow && <p className="splash-note">Still loading. Your connection looks slow, so this can take a moment.</p>}</div></>;
+    return <>{helpers}<Splash>{slow && <p className="splash-note">Still loading. Your connection looks slow, so this can take a moment.</p>}</Splash></>;
   }
   // A token is saved but the server could not be asked (busy, offline): never the landing page. Say so, keep trying, and offer a way out.
   if (signedToken && !user) {
     return (
       <>{helpers}
-        <div className="splash" role="status">
-          <Logo name="" size={48} />
+        <Splash>
           <p className="splash-note">{t('We could not reach your account just now. We are trying again.')}</p>
           <div className="row-actions"><button className="btn primary" onClick={() => { meQ.refetch(); }}><Icon name="refresh" size={16} />{t('Try again')}</button><button className="btn ghost" onClick={logout}>{t('Log out')}</button></div>
-        </div>
+        </Splash>
       </>
     );
   }
   // The top bar belongs to Home (and to the sign-in screen). Every other screen of a phone starts with its own title; a computer keeps the bar for the bell and theme.
   const onHome = !user || (loc.page === 'tab' && loc.tab === 'home');
-  const mode: AuthMode = route || 'in';
+  const mode: AuthMode = route || 'in'; const legal = /^#\/(terms|privacy|cookies)$/.test(hash);
   return (
     <div className={`app${user ? ' has-tabs' : ''}`} data-home={onHome ? '1' : '0'}>
       {helpers}
@@ -126,8 +125,9 @@ export default function App() {
         </div>
       </header>
       <main id="main" tabIndex={-1} className="wrap">
-        {user ? <Suspense fallback={<PageSkeleton kind="home" />}><Dashboard cfg={cfg} user={user} setUser={setUser} plans={plans} symbols={symbols} onLogout={logout} /></Suspense>
-          : <Suspense fallback={<PageSkeleton kind="auth" />}><AuthCard mode={mode} setMode={(m) => toRoute(m)} cfg={cfg} plans={plans} flash={flash} onDone={signedIn} /></Suspense>}
+        {user ? <Suspense fallback={<PageLoader />}><Dashboard cfg={cfg} user={user} setUser={setUser} plans={plans} symbols={symbols} onLogout={logout} /></Suspense>
+          : legal ? <Suspense fallback={<PageLoader />}><LegalPage cfg={cfg} back="#/signin" /></Suspense>
+          : <Suspense fallback={<PageLoader />}><AuthCard mode={mode} setMode={(m) => toRoute(m)} cfg={cfg} plans={plans} flash={flash} onDone={signedIn} /></Suspense>}
       </main>
     </div>
   );

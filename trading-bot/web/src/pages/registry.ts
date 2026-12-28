@@ -13,6 +13,7 @@ export const loaders = {
   notifications: () => import('./Notifications'),
   security: () => import('./Security'),
   support: () => import('./Support'),
+  legal: () => import('./Legal'),
 } as const;
 export type PageKey = keyof typeof loaders;
 
@@ -29,8 +30,9 @@ export function prefetchTabsWhenIdle() {
 }
 
 export const AuthCard = lazy(() => loaders.auth().then((m) => ({ default: m.AuthCard })));
+export const LegalPage = lazy(() => loaders.legal().then((m) => ({ default: m.LegalPage })));
 export const Dashboard = lazy(() => loaders.dashboard().then((m) => ({ default: m.Dashboard })));
 export const Pages = {
   home: lazy(loaders.home), bot: lazy(loaders.bot), mt5: lazy(loaders.mt5), history: lazy(loaders.history), me: lazy(loaders.me),
-  notifications: lazy(loaders.notifications), security: lazy(loaders.security), support: lazy(loaders.support),
+  notifications: lazy(loaders.notifications), security: lazy(loaders.security), support: lazy(loaders.support), legal: lazy(loaders.legal),
 };

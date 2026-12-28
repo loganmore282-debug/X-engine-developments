@@ -137,7 +137,7 @@ export function Connect({ cfg, b, onConnected }: { cfg: Config; b: ReturnType<ty
             <label htmlFor="mt-pw">MT5 trading password</label>
             <span className="pw">
               <input id="mt-pw" type={show ? 'text' : 'password'} autoComplete="off" value={pw} onChange={(e) => setPw(e.target.value)} aria-invalid={tried && !pw} />
-              <button type="button" onClick={() => setShow(!show)} aria-pressed={show} aria-label={show ? 'Hide password' : 'Show password'}>{show ? 'Hide' : 'Show'}</button>
+              <button type="button" onClick={() => setShow(!show)} aria-pressed={show} aria-label={show ? 'Hide password' : 'Show password'}><Icon name={show ? 'eyeOff' : 'eye'} size={20} /></button>
             </span>
             <p className="hint"><Icon name="lock" size={15} />Sent over a secure connection and stored encrypted. Your money stays with your broker.</p>
             {tried && !pw && <p className="field-err" role="alert"><Icon name="warn" size={15} />Enter your trading password.</p>}

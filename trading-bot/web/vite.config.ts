@@ -1,6 +1,6 @@
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import JavaScriptObfuscator from 'javascript-obfuscator';
 
@@ -46,10 +46,20 @@ function swVersion(): Plugin {
   return { name: 'tb-sw-version', apply: 'build', closeBundle() { const p = join(process.cwd(), 'dist', 'sw.js'); if (existsSync(p)) writeFileSync(p, readFileSync(p, 'utf8').replace(/__SW_VERSION__/g, BUILD)); } };
 }
 
+// Country flags (MIT, country-flag-icons) as separate small files under /flags/, so a phone downloads only the ones it shows.
+function flags(): Plugin {
+  const from = join(process.cwd(), 'node_modules', 'country-flag-icons', '3x2');
+  return {
+    name: 'tb-flags',
+    configureServer(server) { server.middlewares.use('/flags', (req, res, next) => { const f = join(from, (req.url || '').replace(/[^A-Z.a-z]/g, '')); if (!/[A-Z]{2}\.svg$/.test(f) || !existsSync(f)) return next(); res.setHeader('Content-Type', 'image/svg+xml'); res.end(readFileSync(f)); }); },
+    closeBundle() { const to = join(process.cwd(), 'dist', 'flags'); mkdirSync(to, { recursive: true }); for (const f of readdirSync(from)) if (/^[A-Z]{2}\.svg$/.test(f)) copyFileSync(join(from, f), join(to, f)); },
+  };
+}
+
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), 'VITE_');
   return {
-    plugins: [react(), cspMeta(env.VITE_API_BASE || ''), obfuscate(), swVersion()],
+    plugins: [react(), cspMeta(env.VITE_API_BASE || ''), obfuscate(), swVersion(), flags()],
     define: { __BUILD__: JSON.stringify(BUILD) },
     esbuild: mode === 'production' ? { drop: ['console', 'debugger'], legalComments: 'none' } : {},
     build: {

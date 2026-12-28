@@ -1,5 +1,4 @@
 // The plan sections of the account page: the subscription (days left, plan name), the pairs the bot may trade, and the payment history.
-import { Ring } from '../../components/Charts';
 import { useT } from '../../core/i18n';
 import { cx, daysLeft, fmtDate, isYearly, shortTx } from '../../core/util';
 import type { Payment, Symbol, User } from '../../core/types';
@@ -9,17 +8,12 @@ export function Subscription({ user, history }: { user: User; history: Payment[]
   const left = daysLeft(user.subscriptionUntil);
   const lastPaid = history.find((p) => p.status === 'paid' && !p.gift) || history.find((p) => p.status === 'paid');
   const total = Math.max(lastPaid?.days || 0, left, 1);
-  const yearly = isYearly(total);
   return (
-    <section className="sum" aria-labelledby="sub-h">
-      <div className="sum-top"><h3 id="sub-h">{t('Subscription')}</h3><span className="state ok"><i className="dot" />{t('Active')}</span></div>
-      <div className="plan-card">
-        <Ring value={left / total} size={104} stroke={9} label={t('{left} of {total} days left', { left, total })}><b>{left}</b><span>{left === 1 ? t('day left') : t('days left')}</span></Ring>
-        <div className="mini-tiles">
-          <div className="mini-tile"><span>{t('Plan')}</span><b>{lastPaid?.planName || (yearly ? t('Annual') : t('Active plan'))}</b></div>
-          <div className="mini-tile"><span>{t('Active until')}</span><b>{fmtDate(user.subscriptionUntil)}</b></div>
-        </div>
-      </div>
+    <section className="x-card plan-c" aria-labelledby="sub-h">
+      <header className="x-card-h"><h2 id="sub-h">{lastPaid?.planName || (isYearly(total) ? t('Annual plan') : t('Active plan'))}</h2><span className="state ok"><i className="dot" />{t('Active')}</span></header>
+      <p className="plan-n"><b>{left}</b> {left === 1 ? t('day left') : t('days left')}</p>
+      <div className="plan-bar" role="img" aria-label={t('{left} of {total} days left', { left, total })}><i style={{ width: `${Math.max(2, Math.min(100, (left / total) * 100))}%` }} /></div>
+      <p className="plan-u">{t('Active until {date}', { date: fmtDate(user.subscriptionUntil) })}</p>
     </section>
   );
 }

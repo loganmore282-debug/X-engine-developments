@@ -83,7 +83,7 @@ export function HomeDash({ b, tr, user, go }: { b: ReturnType<typeof useBroker>;
 
       <div className="x-tiles">
         <div className="x-tile"><span>Closed profit</span><b className={tone(t.closedProfit)}>{signed(t.closedProfit)}</b><small>{t.closed} {t.closed === 1 ? 'trade' : 'trades'}</small></div>
-        <div className="x-tile"><span>Open trades</span><b>{t.open}</b><small>{ov.floating != null ? `${signed(ov.floating)} floating` : 'right now'}</small></div>
+        <div className="x-tile"><span>Open trades</span><b>{tr.pos ? tr.pos.length : t.open}</b><small>{ov.floating != null ? `${signed(ov.floating)} floating` : 'right now'}</small></div>
         <div className="x-tile"><span>Win rate</span><b>{pct(t.winRate)}</b><small>{t.wins} won · {t.losses} lost</small></div>
         <div className="x-tile"><span>Profit factor</span><b>{t.profitFactor != null ? n2(t.profitFactor) : '—'}</b><small>{t.profitFactor != null ? 'wins ÷ losses' : 'needs a win and a loss'}</small></div>
       </div>

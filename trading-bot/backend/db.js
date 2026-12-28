@@ -25,6 +25,7 @@ async function connect() {
 
 async function ensureIndexes() {
   await db.collection('users').createIndex({ phone: 1 }, { unique: true, partialFilterExpression: { phone: { $type: 'string' } } });
+  await db.collection('users').createIndex({ email: 1 }, { unique: true, partialFilterExpression: { email: { $type: 'string' } } });
   await db.collection('users').createIndex({ createdAt: -1 });
   await db.collection('users').createIndex({ subscriptionUntil: 1 });
   await db.collection('brokerAccounts').createIndex({ userId: 1 }, { unique: true });

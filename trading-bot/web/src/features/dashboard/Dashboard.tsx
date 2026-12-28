@@ -9,7 +9,7 @@ import { useQuery } from '../../core/query';
 import { navigate, navKind, parseHash, TAB_ORDER, useHash, viewKey, viewRank, type Tab } from '../../core/route';
 import { cx } from '../../core/util';
 import { ErrorBoundary } from '../../components/ErrorBoundary';
-import { PageSkeleton, type SkeletonKind } from '../../components/Skeleton';
+import { FirstOpen, PageLoader } from '../../components/Loader';
 import { Pages, prefetchTabsWhenIdle } from '../../pages/registry';
 import { supportUnread, useSupport } from '../support/supportStore';
 import { useBroker } from '../broker/Broker';
@@ -19,12 +19,11 @@ import { STEPS } from './parts';
 import { TabBar, type Flag } from './TabBar';
 import type { Config, Payment, Plan, Symbol, User } from '../../core/types';
 
-// Which page a screen is, and what shape to show while its code or data is on the way.
-function screenOf(loc: ReturnType<typeof parseHash>): { Page: (typeof Pages)[keyof typeof Pages]; skeleton: SkeletonKind } {
-  if (loc.page === 'notifications') return { Page: Pages.notifications, skeleton: 'list' };
-  if (loc.tab === 'me' && loc.sub === 'security') return { Page: Pages.security, skeleton: 'list' };
-  if (loc.tab === 'me' && loc.sub === 'support') return { Page: Pages.support, skeleton: 'chat' };
-  const k = (loc.tab || 'home') as Tab; return { Page: Pages[k], skeleton: k === 'history' ? 'list' : k === 'me' ? 'me' : k };
+// Which page a screen is.
+function pageOf(loc: ReturnType<typeof parseHash>): (typeof Pages)[keyof typeof Pages] {
+  if (loc.page === 'notifications') return Pages.notifications;
+  if (loc.tab === 'me' && loc.sub) return loc.sub === 'security' ? Pages.security : loc.sub === 'support' ? Pages.support : /^(terms|privacy|cookies)$/.test(loc.sub) ? Pages.legal : Pages.me;
+  return Pages[(loc.tab || 'home') as Tab];
 }
 
 export function Dashboard({ cfg, user, setUser, plans, symbols, onLogout }: { cfg: Config; user: User; setUser: (u: User) => void; plans: Plan[]; symbols: Symbol[]; onLogout: () => void }) {
@@ -71,15 +70,16 @@ export function Dashboard({ cfg, user, setUser, plans, symbols, onLogout }: { cf
 
   const ctx: DashCtx = useMemo(() => ({ cfg, user, setUser, plans, symbols, onLogout, history, reloadHistory, open, lastPaid, endedOn, broker, tr, linkedOk, shown, stepIndex, setView, goTab }),
     [cfg, user, setUser, plans, symbols, onLogout, history, reloadHistory, open, lastPaid, endedOn, broker, tr, linkedOk, shown, stepIndex, goTab]);
-  const { Page, skeleton } = screenOf(loc);
+  const Page = pageOf(loc);
   return (
     <DashContext.Provider value={ctx}>
       <div className="dash">
         <div className={cx('view', `view-${dir}`)} key={key} data-view={key} onAnimationEnd={(e) => { if (e.target === e.currentTarget) e.currentTarget.classList.remove('view-fwd', 'view-back'); }}>
           <ErrorBoundary resetKey={key}>
-            <Suspense fallback={<PageSkeleton kind={skeleton} />}><Page /></Suspense>
+            <Suspense fallback={<PageLoader />}><Page /></Suspense>
           </ErrorBoundary>
         </div>
+        {loc.page === 'tab' && !loc.sub && <FirstOpen key={`first-${key}`} id={key} />}
         <TabBar tab={tab} go={goTab} flags={flags} brand={cfg.brandName} user={user} />
       </div>
     </DashContext.Provider>

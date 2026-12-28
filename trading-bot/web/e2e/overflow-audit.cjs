@@ -34,7 +34,7 @@ const measure = (opts) => {
     // text clipped inside its own box
     if (s.overflow === 'hidden' && el.scrollWidth > el.clientWidth + 2 && s.textOverflow !== 'ellipsis' && !el.closest('.bar, .qr') && el.children.length === 0 && el.textContent.trim()) out.push('CLIPPED ' + name(el) + ' "' + el.textContent.trim().slice(0, 30) + '" ' + el.scrollWidth + '>' + el.clientWidth);
     if (opts.touch && /^(button|input|select|summary|textarea)$/i.test(el.tagName) && !(el.type === 'checkbox' || el.type === 'radio')) { if (r.height < 43.5 || r.width < 43.5) out.push('TARGET ' + name(el) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height) + ' "' + (el.textContent || el.value || el.getAttribute('aria-label') || '').trim().slice(0, 24) + '"'); }
-    if (opts.touch && el.tagName === 'A' && !el.classList.contains('skip') && r.height < 43.5 && !el.closest('p, li.muted, .faq-panel, .hint, .note, small') && !el.closest('.top-links')) out.push('TARGET-A ' + name(el) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height) + ' "' + el.textContent.trim().slice(0, 24) + '"');
+    if (opts.touch && el.tagName === 'A' && !el.classList.contains('skip') && r.height < 43.5 && !el.closest('p, .risk-accept label, li.muted, .faq-panel, .hint, .note, small') && !el.closest('.top-links')) out.push('TARGET-A ' + name(el) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height) + ' "' + el.textContent.trim().slice(0, 24) + '"');
     // text nodes
     const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
     if (own) {
@@ -76,8 +76,8 @@ const textScale = (z) => { const sc = (css) => { const px = (t) => t.replace(/([
     const { ctx, page } = await open(w, w >= 1000 ? 900 : 800);
     const check = checker(page, w);
     await page.goto(BASE + '/'); await page.waitForSelector('.auth'); await check('first-screen');
-    await page.goto(BASE + '/#/signup'); await page.waitForSelector('.auth'); await page.click('form button.primary'); await page.waitForSelector('.field-err'); await page.click('.risk-accept summary'); await check('signup-errors');
-    await page.click('.seg button:has-text("Sign in")'); await check('signin');
+    await page.goto(BASE + '/#/signup'); await page.waitForSelector('.auth'); await page.click('form button.primary'); await page.waitForSelector('.field-err'); await check('signup-errors'); await page.click('.risk-accept a[data-doc=terms]'); await page.waitForSelector('.h-sheet[open]'); await check('terms-sheet'); await page.keyboard.press('Escape'); await page.waitForSelector('.h-sheet', { state: 'detached' }); await page.click('.phone-cc'); await page.fill('.cc-search input', 'island'); await check('countries'); await page.click('.sheet-x'); await page.waitForSelector('.h-sheet', { state: 'detached' });
+    await page.click('.switch-line button'); await page.waitForSelector('input[autocomplete=current-password]'); await check('signin'); for (const d of ['terms', 'privacy', 'cookies']) { await page.goto(BASE + '/#/' + d); await page.waitForSelector('.x-legal'); await check('legal-' + d); }
     // signed in, no plan yet: choose, then the pay screen with a very long transaction ID typed and a long server note
     await ctx.addInitScript((t) => { try { localStorage.setItem('tb_token', t); } catch (e) {} }, reg.json.token);
     await page.goto(BASE + '/'); await page.reload(); await page.waitForSelector('.dash'); await check('activate');
@@ -151,7 +151,7 @@ const textScale = (z) => { const sc = (css) => { const px = (t) => t.replace(/([
     if (await page.locator('.auth-help').count()) problems.push('the sign-in screen offers help although no support details are set');
     await slow();
     await page.goto(BASE + '/#/signup'); await page.waitForSelector('.auth');
-    await page.fill('input[autocomplete=name]', 'Dbl Tester'); await page.fill('input[inputmode=tel]', rnd()); await page.fill('input[autocomplete=new-password]', 'study2026!'); await page.check('.risk-accept input');
+    await page.fill('input[autocomplete=name]', 'Dbl Tester'); await page.fill('input[type=email]', `dbl${Date.now()}@example.com`); await page.fill('input[inputmode=tel]', rnd()); await page.fill('input[autocomplete=new-password]', 'study2026!'); await page.check('.risk-accept input');
     await triple('form button.primary'); await page.waitForSelector('.stepper');
     await triple('.choose button.primary'); await page.waitForSelector('.addr');
     await page.fill('input[aria-label="Transaction ID"]', txid('1')); await triple('.tx-form button.primary'); await page.waitForSelector('.status-card.looking'); await page.waitForTimeout(500);

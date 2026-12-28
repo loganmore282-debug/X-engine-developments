@@ -42,7 +42,7 @@ function PrefsCard() {
     try { const r = await api<Prefs>('/notifications/prefs', { muted }); setP(r); } catch (e) { setP(before); setErr((e as Error).message); } finally { busy.current = false; }
   };
   return (
-    <Group title={t('Notification settings')} id="np">
+    <Group title={t('Tell me about')} id="np">
       {!p && !err && <Skeleton rows={3} />}
       {err && <p className="x-inline-err" role="alert"><Icon name="warn" size={16} />{err}</p>}
       {p && p.mutable.map((k) => <Switch key={k} checked={!p.muted.includes(k)} onChange={(v) => toggle(k, v)} label={t(PREF_TEXT[k]?.[0] || k)} desc={PREF_TEXT[k] ? t(PREF_TEXT[k][1]) : undefined} />)}
@@ -52,25 +52,27 @@ function PrefsCard() {
 }
 
 export function NotificationsPage() {
-  const t = useT(); const st = useNotices(); const [only, setOnly] = useState(false);
+  const t = useT(); const st = useNotices(); const [view, setView] = useState<'all' | 'unread' | 'settings'>('all'); const only = view === 'unread';
   useEffect(() => { refreshNotices(); }, []);
   const list = only ? st.items.filter((n) => !n.readAt) : st.items;
   const groups: { label: string; rows: Notice[] }[] = [];
   for (const n of list) { const l = dayLabel(t, n.createdAt); const g = groups[groups.length - 1]; if (g && g.label === l) g.rows.push(n); else groups.push({ label: l, rows: [n] }); }
   return (
     <div className="x-page x-notif">
-      <PageTitle title={t('Notifications')} back="#/home" aside={<button type="button" className="x-textbtn" onClick={markAllRead} disabled={!st.unread}><Icon name="checks" size={18} />{t('Mark all read')}</button>} />
+      <PageTitle title={t('Notifications')} back="#/home" aside={st.unread > 0 && <button type="button" className="x-textbtn" onClick={markAllRead}><Icon name="checks" size={18} />{t('Mark all read')}</button>} />
       <div className="x-seg" role="group" aria-label={t('Show')}>
-        <button type="button" aria-pressed={!only} className={cx(!only && 'on')} onClick={() => setOnly(false)}>{t('All')}</button>
-        <button type="button" aria-pressed={only} className={cx(only && 'on')} onClick={() => setOnly(true)}>{t('Unread')}{st.unread > 0 && <em>{st.unread > 99 ? '99+' : st.unread}</em>}</button>
+        <button type="button" aria-pressed={view === 'all'} className={cx(view === 'all' && 'on')} onClick={() => setView('all')}>{t('All')}</button>
+        <button type="button" aria-pressed={only} className={cx(only && 'on')} onClick={() => setView('unread')}>{t('Unread')}{st.unread > 0 && <em>{st.unread > 99 ? '99+' : st.unread}</em>}</button>
+        <button type="button" aria-pressed={view === 'settings'} className={cx(view === 'settings' && 'on')} onClick={() => setView('settings')}>{t('Settings')}</button>
       </div>
+      {view === 'settings' ? <PrefsCard /> : <>
       {st.status === 'error' ? <section className="x-grp"><ErrorBlock text={t('We could not load your notifications.')} onRetry={refreshNotices} /></section>
         : st.status !== 'ready' ? <section className="x-grp"><div className="x-grp-b"><Skeleton rows={4} /></div></section>
           : !list.length ? <section className="x-grp"><EmptyBlock icon="bell" title={only ? t('Nothing unread') : t('You are all caught up')} text={only ? t('Every notification has been read.') : t('Trade results, plan reminders and messages from support show up here.')} /></section>
             : groups.map((g) => <section key={g.label} className="x-grp" aria-label={g.label}><h2 className="x-grp-t">{g.label}</h2><ul className="x-grp-b x-nlist">{g.rows.map((n) => <Item key={n.id} n={n} />)}</ul></section>)}
       {st.status === 'ready' && st.next && !only && <button type="button" className="btn wide" onClick={moreNotices} disabled={st.more}>{st.more ? t('Loading') : t('Load more')}</button>}
       {st.moreFailed && <p className="x-inline-err" role="alert"><Icon name="warn" size={16} />{t('Could not load more. Try again.')}</p>}
-      <PrefsCard />
+      </>}
     </div>
   );
 }

@@ -1,12 +1,16 @@
-import { useId, useState, type FormEvent, type ReactNode } from 'react';
+// Sign in and create account: the first screen a visitor sees. Phone (any country) or email signs in; creating an account asks for both.
+import { useId, useState, type FormEvent, type MouseEvent, type ReactNode } from 'react';
 import { api, ApiError, setToken } from '../core/api';
-import { useT } from '../core/i18n';
+import { useLang, useT } from '../core/i18n';
 import { Icon } from '../components/Icon';
-import { Logo } from '../components/Logo';
+import { LogoMark } from '../components/Logo';
+import { PhoneInput } from '../components/PhoneField';
+import { countryName, emailOk, guessCountry, phoneProblem, rememberCountry } from '../core/phone';
+import { memorize, remember } from '../core/store';
+import { LEGAL, LegalSheet, type LegalDoc } from './Legal';
 import { cx, periodWords, supportOf, useLock, usd as money } from '../core/util';
 import type { AuthMode, Config, Plan, User } from '../core/types';
 
-const phoneOk = (v: string) => { const d = v.replace(/[^\d]/g, ''); return d.length >= 9 && d.length <= 15 && /^[+\d\s()-]+$/.test(v.trim()); };
 function strength(pw: string): { score: number; label: string } {
   if (!pw) return { score: 0, label: '' };
   if (pw.length < 6) return { score: 1, label: 'Too short' };
@@ -59,108 +63,110 @@ function TwoStep({ challenge, onBack, onDone, onExpired }: { challenge: string; 
   );
 }
 
+type By = 'phone' | 'email';
+const STEPS = ['Create account', 'Activate', 'Confirmed', 'Connect MT5', 'Run the bot'];
+const NOTES = ['Your name, email, phone and a password', 'Pay the activation fee in crypto', 'We confirm it on the blockchain', 'Link your own MT5 account', 'Set your risk and start'];
+
 export function AuthCard({ mode, setMode, cfg, plans = [], flash, onDone }: { mode: AuthMode; setMode: (m: AuthMode) => void; cfg: Config; plans?: Plan[]; flash: string; onDone: (u: User) => void }) {
-  const uid = useId();
-  const [name, setName] = useState(''); const [phone, setPhone] = useState(''); const [password, setPassword] = useState('');
-  const [show, setShow] = useState(false); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
+  const uid = useId(); const t = useT(); const lock = useLock(); const { lang } = useLang();
+  const [name, setName] = useState(''); const [email, setEmail] = useState(''); const [phone, setPhone] = useState(''); const [country, setCountry] = useState(guessCountry); const [password, setPassword] = useState('');
+  const [by, setByState] = useState<By>(() => (remember<By>('auth.by', 'phone')));
+  const [show, setShow] = useState(false); const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const [doc, setDoc] = useState<LegalDoc | 'risk' | null>(null);
   const [challenge, setChallenge] = useState<string | null>(null); const [accept, setAccept] = useState(false); const [tried, setTried] = useState(false); const [touched, setTouched] = useState<Record<string, boolean>>({});
-  const up = mode === 'up'; const lock = useLock();
+  const up = mode === 'up'; const needPhone = up || by === 'phone'; const needEmail = up || by === 'email';
 
   const errors: Record<string, string> = {};
-  if (up && name.trim().length < 2) errors.name = 'Please enter your name.';
-  if (!phone.trim()) errors.phone = 'Enter your phone number.'; else if (!phoneOk(phone)) errors.phone = 'That does not look like a phone number. Use digits, like 0772 123 456 or +256 772 123 456.';
-  if (!password) errors.password = up ? 'Choose a password.' : 'Enter your password.'; else if (up && password.length < 6) errors.password = 'Use at least 6 characters.';
-  if (up && !accept) errors.risk = 'Please read and accept the Trading Risk Warning to continue.';
+  if (up && name.trim().length < 2) errors.name = t('Please enter your name.');
+  if (needEmail) { if (!email.trim()) errors.email = t('Enter your email address.'); else if (!emailOk(email)) errors.email = t('That does not look like an email address.'); }
+  if (needPhone) { const p = phoneProblem(phone, country); if (p) errors.phone = p === 'empty' ? t('Enter your phone number.') : p === 'letters' ? t('Use digits only.') : t('That does not look like a number from {country}. Example: {example}', { country: countryName(country.iso, lang), example: country.example }); }
+  if (!password) errors.password = up ? t('Choose a password.') : t('Enter your password.'); else if (up && password.length < 6) errors.password = t('Use at least 6 characters.');
+  if (up && !accept) errors.risk = t('Please accept the Trading Risk Warning and the terms to continue.');
   const showErr = (k: string) => (tried || touched[k] ? errors[k] : undefined);
-  const touch = (k: string) => () => setTouched((t) => ({ ...t, [k]: true }));
+  const touch = (k: string, v: string) => () => { if (v) setTouched((x) => ({ ...x, [k]: true })); };   // leaving a box that was never filled is not a mistake yet
   const st = strength(password);
 
   function switchMode(m: AuthMode) { if (m === mode) return; setMode(m); setErr(''); setTried(false); setTouched({}); }
+  function setBy(b: By) { setByState(b); memorize('auth.by', b); setErr(''); setTried(false); setTouched({}); }
   async function submit(e: FormEvent) {
     e.preventDefault(); setErr(''); setTried(true);
-    if (Object.keys(errors).length) { const first = document.querySelector<HTMLElement>('.field.has-err input, .risk-accept.has-err input'); first?.focus(); return; }
+    if (Object.keys(errors).length) { window.setTimeout(() => document.querySelector<HTMLElement>('.field.has-err input, .risk-accept.has-err input')?.focus(), 0); return; }
     await lock(async () => {
       setBusy(true);
       try {
-        const r = await api<{ status?: string; token?: string; user?: User; challenge?: string }>(up ? '/auth/register' : '/auth/login', up ? { name: name.trim(), phone, password, acceptRisk: true } : { phone, password }, false);
+        const who = needPhone ? { phone, country: country.iso } : { email: email.trim() };
+        const r = await api<{ status?: string; token?: string; user?: User; challenge?: string }>(up ? '/auth/register' : '/auth/login', up ? { name: name.trim(), email: email.trim(), ...who, password, acceptRisk: true, acceptTerms: true } : { ...who, password }, false);
+        if (needPhone) rememberCountry(country.iso);
         if (r.status === '2fa_required' && r.challenge) { setChallenge(r.challenge); return; }
         setToken(r.token as string); onDone(r.user as User);
       } catch (e2) { setErr((e2 as Error).message); } finally { setBusy(false); }
     });
   }
-  const t = useT(); const help = supportOf(cfg.support);
-  const closed = up && !cfg.signupsOpen;
-  const plan = plans.find((p) => p.usd > 0); const coins = Array.from(new Set(cfg.cryptoAssets.map((a) => a.coin)));
-  const NOTES = ['Your name, phone number and a password', 'Pay the activation fee in crypto', 'We confirm it on the blockchain', 'Link your MT5 account', 'Set your risk and start'];
+  const help = supportOf(cfg.support); const closed = up && !cfg.signupsOpen; const plan = plans.find((p) => p.usd > 0);
+  const look = (d: LegalDoc | 'risk') => (e: MouseEvent) => { e.preventDefault(); setDoc(d); };
   return (
     <div className="auth-wrap">
-      <aside className="auth-side rise" aria-label={`About ${cfg.brandName}`}>
-        <span className="kicker">{up ? 'Step 1 of 5' : 'Welcome back'}</span>
-        <p className="auth-side-h">{up ? 'Your account is the first of five steps.' : 'Sign in to pick up where you left off.'}</p>
-        <ol className="mini-steps">
-          {['Create account', 'Activate', 'Confirmed', 'Connect MT5', 'Run the bot'].map((t, i) => <li key={t} className={i === 0 && up ? 'now' : ''}><span>{i + 1}</span><div><b>{t}</b><small>{NOTES[i]}</small></div></li>)}
-        </ol>
-        {plan && <dl className="side-facts">
-          <div><dt>Activation fee</dt><dd>{money(plan.usd)} {periodWords(plan.days)}{coins.length ? `, paid in ${coins.join(', ')}` : ''}</dd></div>
-          <div><dt>Your money</dt><dd>Stays with your broker. We never hold it.</dd></div>
-        </dl>}
-        <p className="muted small">Trading carries a high risk of loss and no profit is promised.</p>
+      <aside className="auth-side" aria-label={`About ${cfg.brandName}`}>
+        <div className="as-top"><LogoMark size={44} /><b>{cfg.brandName}</b></div>
+        <p className="auth-side-h">{t('Automated trading on your own MT5 account.')}</p>
+        <ol className="mini-steps">{STEPS.map((x, i) => <li key={x} className={i === 0 && up ? 'now' : ''}><span>{i + 1}</span><div><b>{t(x)}</b><small>{t(NOTES[i])}</small></div></li>)}</ol>
+        <p className="as-foot">{t('Your money stays with your broker. Trading carries a high risk of loss and no profit is promised.')}</p>
       </aside>
-      <div className="auth rise" style={{ animationDelay: '60ms' }}>
-        <div className="auth-brand"><Logo name="" size={60} /><b>{cfg.brandName}</b></div>
-        {challenge ? <TwoStep challenge={challenge} onBack={() => { setChallenge(null); setPassword(''); setErr(''); }} onDone={onDone} onExpired={(m) => { setChallenge(null); setPassword(''); setErr(m); }} /> : <>
-        <div className="seg" role="group" aria-label="Create account or sign in">
-          <button type="button" aria-pressed={up} className={up ? 'on' : ''} onClick={() => switchMode('up')}>Create account</button>
-          <button type="button" aria-pressed={!up} className={!up ? 'on' : ''} onClick={() => switchMode('in')}>Sign in</button>
-        </div>
-        <div key={mode} className="auth-body fade-swap">
-          <h1 className="auth-title">{up ? `Welcome to ${cfg.brandName}` : 'Sign in to your account'}</h1>
-          <p className="sub">{up ? `Takes about a minute.${plan ? ` Activation is ${money(plan.usd)} ${periodWords(plan.days)}.` : ''}` : ''}</p>
-          {flash && !err && <div className="note warn" role="status"><Icon name="info" size={18} />{flash}</div>}
-          {closed ? <div className="note bad" role="alert"><Icon name="warn" size={18} />New sign-ups are closed for now. Please try again later.</div> : (
-            <form onSubmit={submit} noValidate>
-              {up && (
-                <Field id={`${uid}-name`} label="Your name" error={showErr('name')}>
-                  <input id={`${uid}-name`} autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} onBlur={touch('name')} placeholder="Amina Nakato" aria-invalid={!!showErr('name')} aria-describedby={showErr('name') ? `${uid}-name-err` : undefined} />
-                </Field>
-              )}
-              <Field id={`${uid}-phone`} label="Phone number" error={showErr('phone')} hint="With or without the country code.">
-                <input id={`${uid}-phone`} inputMode="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} onBlur={touch('phone')} placeholder="+256 772 123 456" aria-invalid={!!showErr('phone')} aria-describedby={showErr('phone') ? `${uid}-phone-err` : `${uid}-phone-hint`} />
-              </Field>
-              <Field id={`${uid}-pw`} label="Password" error={showErr('password')}>
-                <span className="pw">
-                  <input id={`${uid}-pw`} type={show ? 'text' : 'password'} autoComplete={up ? 'new-password' : 'current-password'} value={password} onChange={(e) => setPassword(e.target.value)} onBlur={touch('password')} aria-invalid={!!showErr('password')} aria-describedby={showErr('password') ? `${uid}-pw-err` : up ? `${uid}-meter` : undefined} />
-                  <button type="button" onClick={() => setShow(!show)} aria-pressed={show} aria-label={show ? 'Hide password' : 'Show password'}>{show ? 'Hide' : 'Show'}</button>
-                </span>
-                {up && (
-                  <div className="meter" id={`${uid}-meter`}>
-                    <span className={`bars s${st.score}`} aria-hidden="true"><i /><i /><i /><i /></span>
-                    <small>{st.label ? `Strength: ${st.label}` : 'At least 6 characters. Longer is stronger.'}</small>
+      <div className="auth">
+        <div className="auth-brand"><LogoMark size={64} /></div>
+        {challenge ? <TwoStep challenge={challenge} onBack={() => { setChallenge(null); setPassword(''); setErr(''); }} onDone={onDone} onExpired={(m) => { setChallenge(null); setPassword(''); setErr(m); }} /> : (
+          <div key={mode} className="auth-body fade-swap">
+            <h1 className="auth-title">{up ? t('Create your account') : t('Sign in to {brand}', { brand: cfg.brandName })}</h1>
+            <p className="sub">{up ? (plan ? t('Free to create. Activation is {price}.', { price: `${money(plan.usd)} ${periodWords(plan.days)}` }) : t('It takes about a minute.')) : t('Good to see you again.')}</p>
+            {flash && !err && <div className="note warn" role="status"><Icon name="info" size={18} />{flash}</div>}
+            {closed ? <div className="note bad" role="alert"><Icon name="warn" size={18} />{t('New sign-ups are closed for now. Please try again later.')}</div> : (
+              <form onSubmit={submit} noValidate>
+                {!up && (
+                  <div className="x-seg" role="group" aria-label={t('Sign in with')}>
+                    <button type="button" aria-pressed={by === 'phone'} className={cx(by === 'phone' && 'on')} onClick={() => setBy('phone')}>{t('Phone')}</button>
+                    <button type="button" aria-pressed={by === 'email'} className={cx(by === 'email' && 'on')} onClick={() => setBy('email')}>{t('Email')}</button>
                   </div>
                 )}
-              </Field>
-              {up && (
-                <div className={cx('risk-accept', showErr('risk') && 'has-err')}>
-                  <details>
-                    <summary>Read the Trading Risk Warning</summary>
-                    <p>{cfg.riskWarning?.text || 'Trading carries a high risk of loss. You can lose all the money in your trading account. Past results do not guarantee future results. This is not financial advice and no profit is promised.'}</p>
-                  </details>
-                  <label className="check">
-                    <input type="checkbox" checked={accept} onChange={(e) => setAccept(e.target.checked)} aria-invalid={!!showErr('risk')} aria-describedby={showErr('risk') ? `${uid}-risk-err` : undefined} />
-                    <span>I have read and accept the Trading Risk Warning. I understand I can lose money.</span>
-                  </label>
-                  {showErr('risk') && <p className="field-err" id={`${uid}-risk-err`} role="alert"><Icon name="warn" size={15} />{showErr('risk')}</p>}
-                </div>
-              )}
-              {err && <div className="note bad" role="alert"><Icon name="warn" size={18} />{err}</div>}
-              <button className="btn primary wide lg" disabled={busy}>{busy ? <><span className="spin" aria-hidden="true" />Please wait</> : up ? 'Create account' : 'Sign in'}</button>
-            </form>
-          )}
-          <p className="switch-line">{up ? 'Already have an account?' : 'New here?'} <button type="button" className="link" onClick={() => switchMode(up ? 'in' : 'up')}>{up ? 'Sign in' : 'Create an account'}</button></p>
-        </div>
-        </>}
-        {help.first && <p className="auth-help">{t('Need help?')} <a href={help.first.href} target="_blank" rel="noreferrer">{help.first.label}</a></p>}
+                {up && (
+                  <Field id={`${uid}-name`} label={t('Full name')} error={showErr('name')}>
+                    <input id={`${uid}-name`} autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} onBlur={touch('name', name)} placeholder="Amina Nakato" aria-invalid={!!showErr('name')} aria-describedby={showErr('name') ? `${uid}-name-err` : undefined} />
+                  </Field>
+                )}
+                {needEmail && (
+                  <Field id={`${uid}-email`} label={t('Email')} error={showErr('email')}>
+                    <input id={`${uid}-email`} type="email" inputMode="email" autoComplete="email" autoCapitalize="none" spellCheck={false} value={email} onChange={(e) => setEmail(e.target.value)} onBlur={touch('email', email)} placeholder="name@example.com" aria-invalid={!!showErr('email')} aria-describedby={showErr('email') ? `${uid}-email-err` : undefined} />
+                  </Field>
+                )}
+                {needPhone && (
+                  <Field id={`${uid}-phone`} label={t('Phone number')} error={showErr('phone')}>
+                    <PhoneInput id={`${uid}-phone`} country={country} onCountry={setCountry} value={phone} onChange={setPhone} onBlur={touch('phone', phone)} invalid={!!showErr('phone')} describedBy={showErr('phone') ? `${uid}-phone-err` : undefined} />
+                  </Field>
+                )}
+                <Field id={`${uid}-pw`} label={t('Password')} error={showErr('password')}>
+                  <span className="pw">
+                    <input id={`${uid}-pw`} type={show ? 'text' : 'password'} autoComplete={up ? 'new-password' : 'current-password'} value={password} onChange={(e) => setPassword(e.target.value)} onBlur={touch('password', password)} placeholder={up ? t('At least 6 characters') : undefined} aria-invalid={!!showErr('password')} aria-describedby={showErr('password') ? `${uid}-pw-err` : up ? `${uid}-meter` : undefined} />
+                    <button type="button" onClick={() => setShow(!show)} aria-pressed={show} aria-label={show ? t('Hide password') : t('Show password')}><Icon name={show ? 'eyeOff' : 'eye'} size={20} /></button>
+                  </span>
+                  {up && password && <div className="meter" id={`${uid}-meter`}><span className={`bars s${st.score}`} aria-hidden="true"><i /><i /><i /><i /></span><small>{t(st.label)}</small></div>}
+                </Field>
+                {up && (
+                  <div className={cx('risk-accept', showErr('risk') && 'has-err')}>
+                    <label className="check">
+                      <input type="checkbox" checked={accept} onChange={(e) => setAccept(e.target.checked)} aria-invalid={!!showErr('risk')} aria-describedby={showErr('risk') ? `${uid}-risk-err` : undefined} />
+                      <span>{t('I can lose money trading. I accept the')} <a href="#/risk" data-doc="risk" onClick={look('risk')}>{t('Trading Risk Warning')}</a>, <a href="#/terms" data-doc="terms" onClick={look('terms')}>{t('Terms')}</a> {t('and')} <a href="#/privacy" data-doc="privacy" onClick={look('privacy')}>{t('Privacy Policy')}</a>.</span>
+                    </label>
+                    {showErr('risk') && <p className="field-err" id={`${uid}-risk-err`} role="alert"><Icon name="warn" size={15} />{showErr('risk')}</p>}
+                  </div>
+                )}
+                {err && <div className="note bad" role="alert"><Icon name="warn" size={18} />{err}</div>}
+                <button className="btn primary wide lg" disabled={busy}>{busy ? <><span className="spin" aria-hidden="true" />{t('Please wait')}</> : up ? t('Create account') : t('Sign in')}</button>
+              </form>
+            )}
+            <p className="switch-line">{up ? t('Already have an account?') : t('New here?')} <button type="button" className="link" onClick={() => switchMode(up ? 'in' : 'up')}>{up ? t('Sign in') : t('Create an account')}</button></p>
+          </div>
+        )}
+        <nav className="auth-legal" aria-label={t('Legal pages')}>{LEGAL.map((x) => <a key={x.k} href={`#/${x.k}`}>{t(x.short)}</a>)}{help.first && <a href={help.first.href} target="_blank" rel="noreferrer">{t('Get help')}</a>}</nav>
       </div>
+      {doc && <LegalSheet doc={doc} cfg={cfg} onClose={() => setDoc(null)} />}
     </div>
   );
 }

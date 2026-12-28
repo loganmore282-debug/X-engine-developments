@@ -1,10 +1,8 @@
-// Grey shapes that look like the page that is about to appear (same card sizes, same rows), so loading never shows a blank screen
+// Grey shapes for a card or list whose data is on the way (a whole page shows the compass, components/Loader), so nothing is ever blank
 // and the page does not jump when the real content arrives. Every one is a polite "loading" status; the shapes themselves are hidden from screen readers.
 // Motion is a slow pulse (switched off for reduced motion by the global rule).
 import type { ReactNode } from 'react';
 import { cx } from '../core/util';
-
-export type SkeletonKind = 'home' | 'bot' | 'mt5' | 'me' | 'list' | 'chat' | 'auth';
 
 const Bar = ({ w = 60, h = 14, className }: { w?: number; h?: number; className?: string }) => <i className={cx('sk', className)} style={{ width: `${w}%`, height: h }} />;
 function Wrap({ children, className, label = 'Loading' }: { children: ReactNode; className?: string; label?: string }) {
@@ -38,18 +36,4 @@ const Tiles = () => <div className="x-tiles sk-tiles">{[0, 1, 2, 3].map((i) => <
 
 export function HomeSkeleton({ title = true }: { title?: boolean }) {
   return <Wrap className="sk-home">{title && <Title w={36} />}<HeroSkeleton /><Tiles /><Card><Bar w={34} h={16} /><Rows n={2} /></Card></Wrap>;
-}
-function Segs() { return <div className="sk-segs">{[0, 1, 2, 3].map((i) => <i key={i} className="sk" style={{ width: 70, height: 30, borderRadius: 15 }} />)}</div>; }
-
-export function PageSkeleton({ kind }: { kind: SkeletonKind }) {
-  switch (kind) {
-    case 'home': return <HomeSkeleton />;
-    case 'bot': return <Wrap><Title w={22} /><Segs /><Card><Bar w={44} h={18} /><Bar w={80} h={12} /><i className="sk sk-btn" /><Rows n={2} /></Card></Wrap>;
-    case 'mt5': return <Wrap><Title w={44} /><Card><Bar w={52} h={18} /><Bar w={90} h={12} />{[0, 1, 2].map((i) => <div key={i} className="sk-field"><Bar w={28} h={12} /><i className="sk sk-input" /></div>)}<i className="sk sk-btn" /></Card></Wrap>;
-    case 'me': return <Wrap><Title w={20} /><Card><div className="sk-plan"><i className="sk sk-ring" /><div className="sk-plan-r"><Bar w={70} h={16} /><Bar w={50} h={14} /></div></div></Card><Card><Bar w={36} h={16} /><Rows n={3} /></Card></Wrap>;
-    case 'me': return <Wrap><Title w={28} /><Card><div className="sk-me"><i className="sk sk-avatar" /><span><Bar w={50} h={18} /><Bar w={30} h={12} /></span></div><Rows n={2} /></Card><Card><Bar w={30} h={14} /><Rows n={3} /></Card></Wrap>;
-    case 'chat': return <Wrap className="sk-chat"><Title w={42} /><Card><div className="sk-bub l"><Bar w={70} /><Bar w={40} /></div><div className="sk-bub r"><Bar w={60} /></div><div className="sk-bub l"><Bar w={80} /><Bar w={30} /></div><i className="sk sk-input" /></Card></Wrap>;
-    case 'list': return <Wrap><Title w={40} /><Card><Rows n={4} /></Card></Wrap>;
-    default: return <Wrap className="sk-landing"><Card><Bar w={50} h={26} /><Bar w={100} h={46} /><Bar w={100} h={46} /><i className="sk sk-btn" /></Card></Wrap>;
-  }
 }

@@ -149,11 +149,11 @@ const tx = (n) => (n).toString(16).padStart(64, '0');
   await cryptoBilling.sweep({ settings: await settingsLib.getSettings(), readers });
   const done = await j(await get('/payments/' + pj.id + '/status', jon.token));
   ck(done.payment.status === 'paid' && done.user.subscribed === true, 'enough confirmations: paid and subscribed');
-  const u = await db.collection('users').findOne({ phone: '0701000001' });
+  const u = await db.collection('users').findOne({ phone: '+256701000001' });
   const days = (new Date(u.subscriptionUntil).getTime() - Date.now()) / 86400000;
   ck(days > 29.9 && days < 30.1, 'exactly 30 days, granted once');
   await cryptoBilling.sweep({ settings: await settingsLib.getSettings(), readers });
-  const u2 = await db.collection('users').findOne({ phone: '0701000001' });
+  const u2 = await db.collection('users').findOne({ phone: '+256701000001' });
   ck(new Date(u2.subscriptionUntil).getTime() === new Date(u.subscriptionUntil).getTime(), 'rechecking a paid payment never grants twice');
 
   console.log('— USDC on BNB Smart Chain, and Bitcoin —');
@@ -179,7 +179,7 @@ const tx = (n) => (n).toString(16).padStart(64, '0');
   addBtcTx(TBTC, { sats, block: 799999 });
   await cryptoBilling.sweep({ settings: await settingsLib.getSettings(), readers });
   ck((await db.collection('payments').findOne({ txid: TBTC })).status === 'paid', 'confirmed on Bitcoin: paid');
-  const u3 = await db.collection('users').findOne({ phone: '0701000001' });
+  const u3 = await db.collection('users').findOne({ phone: '+256701000001' });
   ck((new Date(u3.subscriptionUntil).getTime() - Date.now()) / 86400000 > 59.9, 'a second payment adds another 30 days on top');
 
   console.log('— the admin —');
@@ -189,12 +189,12 @@ const tx = (n) => (n).toString(16).padStart(64, '0');
   const list = await j(await apost('/admin/payments/list', { status: 'pending' }));
   const row = list.payments.find((p) => p.id === odd.payment.id);
   ck(row && /not the amount asked for/.test(row.verifyNote) && row.method === 'crypto' && row.txid === tx(0x4004), 'the admin sees the pending payment with the reason it did not match and its transaction ID');
-  const before = (await db.collection('users').findOne({ phone: '0701000002' })).subscriptionUntil;
+  const before = (await db.collection('users').findOne({ phone: '+256701000002' })).subscriptionUntil;
   ck((await apost('/admin/payments/approve', { id: odd.payment.id })).status === 200, 'the admin can approve it by hand');
-  const after = (await db.collection('users').findOne({ phone: '0701000002' })).subscriptionUntil;
+  const after = (await db.collection('users').findOne({ phone: '+256701000002' })).subscriptionUntil;
   ck(new Date(after).getTime() > new Date(before).getTime() + 29 * 86400000, 'and the days are granted');
   const reject = await j(await post('/crypto/start', { planId: 'act', coin: 'BTC', network: 'BTC' }, sue.token));
-  ck((await apost('/admin/payments/reject', { id: reject.payment.id })).status === 200 && (await db.collection('payments').findOne({ reference: { $exists: true }, userId: String((await db.collection('users').findOne({ phone: '0701000002' }))._id), asset: 'BTC' })).status === 'failed', 'the admin can reject one');
+  ck((await apost('/admin/payments/reject', { id: reject.payment.id })).status === 200 && (await db.collection('payments').findOne({ reference: { $exists: true }, userId: String((await db.collection('users').findOne({ phone: '+256701000002' }))._id), asset: 'BTC' })).status === 'failed', 'the admin can reject one');
   const stats = await j(await apost('/admin/stats', {}));
   ck(stats.payments.USD.all === 480 && stats.payments.UGX.all === 0, 'stats count dollars and shillings separately (4 paid x 120 dollars)');
 

@@ -38,7 +38,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     await H.goTab(page, 'settings'); await page.waitForSelector('#save'); await page.fill('#brandName', 'Pip Pilot Two'); h.calls.length = 0;
     await page.dblclick('#save'); await page.waitForTimeout(1500);
     check(callsTo('settings/save') === 1, 'double-tapping Save must send ONE request, sent ' + callsTo('settings/save'));
-    await page.fill('#brandName', 'Pip Pilot'); await page.click('#save'); await page.waitForFunction(() => { const t = document.querySelector('#dirtyTxt'); return t && t.textContent === 'No unsaved changes' && !document.querySelector('.sk'); }); h.state.delay = 0;
+    await page.fill('#brandName', 'Pip Pilot'); await page.click('#save'); await page.waitForFunction(() => { const t = document.querySelector('#dirtyTxt'); return t && t.textContent === 'No unsaved changes' && !document.querySelector('.pg-load .compass'); }); h.state.delay = 0;
     await tab(page, 'pay', '[data-act=approve]'); h.calls.length = 0; h.state.delay = 350;
     const jon = page.locator('tbody.row:has-text("Jon Okello")'); await jon.locator('[data-more]').click(); await jon.locator('[data-act=recheck]').click(); await jon.locator('[data-act=recheck]').click().catch(() => {}); await page.waitForTimeout(1400);
     check(callsTo('payments/recheck') === 1, 'tapping "Check again" twice quickly must send ONE request, sent ' + callsTo('payments/recheck'));
@@ -64,7 +64,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     await page.click('.tab[data-tab=dash]'); await page.click('.tab[data-tab=pay]'); await page.click('.tab[data-tab=users]'); await page.waitForTimeout(2600);
     check(/^Users/.test((await page.locator('#view h1').first().innerText()).trim()), 'a slow Payments answer drew over the Users page'); await page.unroute('**/admin/payments/list');
     // slow network: skeleton while loading, content after
-    h.state.delay = 1200; await H.goTab(page, 'activity'); await page.waitForSelector('.sk'); await page.waitForSelector('.t.act'); h.state.delay = 0;
+    h.state.delay = 1200; await H.goTab(page, 'activity'); await page.waitForSelector('.pg-load .compass'); await page.waitForSelector('.t.act'); h.state.delay = 0;
     // a failed money action reports the error and keeps the page
     await tab(page, 'pay', '[data-act=approve]'); h.state.fail = (p) => (p === '/admin/payments/approve' ? 'status:500' : null);
     await page.locator('tbody.row:has-text("User 005") [data-act=approve]').first().click(); await page.click('[data-y]'); await page.waitForSelector('.toast.bad'); check(await page.isVisible('.row'), 'after a failed Approve the list must stay on screen'); h.state.fail = null;

@@ -10,7 +10,7 @@ const rateLimit = require('express-rate-limit');
 const mongoSanitize = require('express-mongo-sanitize');
 const { ObjectId } = require('mongodb');
 const { connect, getDb } = require('./db');
-const { normalizePhone, isValidPhone } = require('./phone');
+const { parsePhone, findByPhone, displayPhone, normalizeEmail, isValidEmail } = require('./phone');
 const authLib = require('./auth');
 const { hashPassword, verifyPassword, needsRehash, dummyHash, tooLong, createSession, destroySession, forgetUser, bearerToken } = authLib;
 const loginGuard = require('./login-guard');
@@ -62,7 +62,7 @@ const setReadersForTests = (r) => { testReaders = r; };
 function publicUser(u) {
   const until = billing.subscriptionUntil(u);
   return {
-    id: String(u._id), name: u.name || '', phone: u.phone || null,
+    id: String(u._id), name: u.name || '', phone: u.phone || null, phoneDisplay: displayPhone(u.phone), country: u.country || '', email: u.email || '', createdAt: u.createdAt || null,
     subscriptionUntil: until ? until.toISOString() : null, subscribed: billing.hasSubscription(u),
   };
 }
@@ -82,12 +82,16 @@ app.get('/symbols', ah(async (req, res) => res.json({ status: 'success', symbols
 // ── ACCOUNTS ────────────────────────────────────────────────────────────────
 const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 20, standardHeaders: true, legacyHeaders: false });
 
+const TERMS_VERSION = 1;   // raise this when the Terms or Privacy text (web/src/pages/Legal.tsx) changes in a way users should accept again
 app.post('/auth/register', authLimiter, ah(async (req, res) => {
   const name = cleanName(req.body.name);
-  const phone = normalizePhone(req.body.phone);
+  const num = parsePhone(req.body.phone, req.body.country);
+  const email = normalizeEmail(req.body.email);
   const password = String(req.body.password || '');
   if (!name) return fail(res, 400, 'Name is required');
-  if (!isValidPhone(phone)) return fail(res, 400, 'Enter a valid phone number');
+  if (!num) return fail(res, 400, 'Enter a valid phone number');
+  if (email && !isValidEmail(email)) return fail(res, 400, 'Enter a valid email address');   // the sign-up form always asks for it; an app version from before that still works
+  const phone = num.e164;
   if (password.length < 6) return fail(res, 400, 'Password must be at least 6 characters');
   if (tooLong(password)) return fail(res, 400, 'That password is too long. Use at most 72 characters.');
   const s = await settingsLib.getSettings();
@@ -95,13 +99,14 @@ app.post('/auth/register', authLimiter, ah(async (req, res) => {
   // The Trading Risk Warning must be accepted (owner's rule); we keep WHEN and WHICH wording version.
   if (req.body.acceptRisk !== true) return fail(res, 400, 'Please read and accept the Trading Risk Warning to create an account.');
   const db = getDb();
-  // The unique index on phone is the real guard (two sign-ups racing); this check just answers the common case cheaply.
-  if (await db.collection('users').findOne({ phone })) return fail(res, 409, 'An account with that phone number already exists. Sign in instead.');
-  const doc = { name, phone, passwordHash: await hashPassword(password), status: 'active', createdAt: new Date(), lastLoginAt: new Date(), subscriptionUntil: null, riskAcceptedAt: new Date(), riskVersion: (s.riskWarning || settingsLib.DEFAULTS.riskWarning).version };
+  // The unique indexes on phone and email are the real guard (two sign-ups racing); these checks just answer the common case cheaply.
+  if (await findByPhone(db.collection('users'), num)) return fail(res, 409, 'An account with that phone number already exists. Sign in instead.');
+  if (email && await db.collection('users').findOne({ email })) return fail(res, 409, 'An account with that email address already exists. Sign in instead.');
+  const doc = { name, phone, country: num.country, ...(email ? { email } : {}), passwordHash: await hashPassword(password), status: 'active', createdAt: new Date(), lastLoginAt: new Date(), subscriptionUntil: null, riskAcceptedAt: new Date(), ...(req.body.acceptTerms === true ? { termsAcceptedAt: new Date(), termsVersion: TERMS_VERSION } : {}), riskVersion: (s.riskWarning || settingsLib.DEFAULTS.riskWarning).version };
   let result;
   try { result = await db.collection('users').insertOne(doc); }
   catch (e) {
-    if (e && e.code === 11000) return fail(res, 409, 'An account with that phone number already exists. Sign in instead.');
+    if (e && e.code === 11000) return fail(res, 409, `An account with that ${/email/.test(JSON.stringify(e.keyPattern || '') + e.message) ? 'email address' : 'phone number'} already exists. Sign in instead.`);
     throw e;
   }
   let user = { ...doc, _id: result.insertedId };
@@ -109,18 +114,21 @@ app.post('/auth/register', authLimiter, ah(async (req, res) => {
   const { token } = await createSession(String(result.insertedId), { single: s.singleDevice !== false, device: req.headers['user-agent'], deviceLabel: security.parseDevice(req.headers['user-agent']), ipMasked: security.maskIp(req.ip) });
   await security.recordEvent(result.insertedId, { ok: true, kind: 'register', req });
   res.json({ status: 'success', token, user: publicUser(user) });
-  live.publish('admin', 'signup', { id: String(result.insertedId), name, phone, at: new Date() });
+  live.publish('admin', 'signup', { id: String(result.insertedId), name, phone, email, at: new Date() });
 }));
 
+// Sign in with the phone number or with the email address. Wrong passwords are counted per ACCOUNT, so switching between the two gives no extra tries.
 app.post('/auth/login', authLimiter, ah(async (req, res) => {
-  const phone = normalizePhone(req.body.phone);
+  const email = req.body.email ? normalizeEmail(req.body.email) : '';
+  const num = email ? null : parsePhone(req.body.phone, req.body.country);
   const password = String(req.body.password || '');
-  if (!phone || !password) return fail(res, 400, 'Enter your phone number and password');
-  if (loginGuard.isLocked(phone)) return fail(res, 429, `Too many wrong passwords. Try again in ${loginGuard.minutesLeft(phone)} minutes, or ask support to reset it.`);
+  if ((!email && !num) || !password) return fail(res, 400, email || req.body.email !== undefined ? 'Enter your email address and password' : 'Enter your phone number and password');
   const db = getDb();
-  const user = await db.collection('users').findOne({ phone });
+  const user = email ? (isValidEmail(email) ? await db.collection('users').findOne({ email }) : null) : await findByPhone(db.collection('users'), num);
+  const phone = user ? user.phone : email || num.e164;   // the key the wrong tries are counted under
+  if (loginGuard.isLocked(phone)) return fail(res, 429, `Too many wrong passwords. Try again in ${loginGuard.minutesLeft(phone)} minutes, or ask support to reset it.`);
   const ok = await verifyPassword(password, user ? user.passwordHash : await dummyHash()); // a missing account costs the same time as a wrong password
-  if (!user || !ok) { loginGuard.recordFailure(phone); if (user) await security.recordEvent(user._id, { ok: false, kind: 'login', req }); return fail(res, 401, 'Incorrect phone number or password'); }
+  if (!user || !ok) { loginGuard.recordFailure(phone); if (user) await security.recordEvent(user._id, { ok: false, kind: 'login', req }); return fail(res, 401, `Incorrect ${email ? 'email address' : 'phone number'} or password`); }
   // Two-factor accounts: the password alone does not sign in. The failure counter is NOT cleared here, so guessing codes still counts against the phone.
   if (user.status !== 'banned' && user.twoFactor && user.twoFactor.enabled) return res.json({ status: '2fa_required', challenge: security.startChallenge(user._id, phone) });
   loginGuard.clear(phone);
@@ -139,6 +147,29 @@ app.get('/me', requireAuth, ah(async (req, res) => {
   const user = await getDb().collection('users').findOne({ _id: toId(req.userId) });
   if (!user || user.status === 'banned') return fail(res, 401, 'Please sign in again');
   res.json({ status: 'success', user: publicUser(user) });
+}));
+
+// Edit your own name and email. The email can be used to sign in, so changing it needs the password.
+app.post('/me/update', requireAuth, rateLimit({ windowMs: 15 * 60 * 1000, max: 20, standardHeaders: true, legacyHeaders: false }), ah(async (req, res) => {
+  const col = getDb().collection('users'); const user = await col.findOne({ _id: toId(req.userId) });
+  if (!user || user.status === 'banned') return fail(res, 401, 'Please sign in again');
+  const set = {};
+  if (req.body.name !== undefined) { const name = cleanName(req.body.name); if (name.length < 2) return fail(res, 400, 'Enter your name'); if (name !== user.name) set.name = name; }
+  if (req.body.email !== undefined) {
+    const email = normalizeEmail(req.body.email);
+    if (!isValidEmail(email)) return fail(res, 400, 'Enter a valid email address');
+    if (email !== (user.email || '')) {
+      if (loginGuard.isLocked(user.phone)) return fail(res, 429, `Too many wrong passwords. Try again in ${loginGuard.minutesLeft(user.phone)} minutes.`);
+      if (!(await verifyPassword(String(req.body.password || ''), user.passwordHash))) { loginGuard.recordFailure(user.phone); return fail(res, 403, 'Your password is not correct'); }
+      if (await col.findOne({ email })) return fail(res, 409, 'That email address is used by another account.');
+      set.email = email;
+    }
+  }
+  if (Object.keys(set).length) {
+    try { await col.updateOne({ _id: user._id }, { $set: set }); } catch (e) { if (e && e.code === 11000) return fail(res, 409, 'That email address is used by another account.'); throw e; }
+    if (set.email) await security.recordEvent(user._id, { ok: true, kind: 'email', req });
+  }
+  res.json({ status: 'success', user: publicUser(await col.findOne({ _id: user._id })) });
 }));
 
 // ── PAYMENTS ────────────────────────────────────────────────────────────────
@@ -264,7 +295,7 @@ app.post('/admin/login', adminKeyLimiter, ah(async (req, res) => {
 app.post('/admin/check-key', (req, res) => (req.isAdmin ? res.json({ status: 'success' }) : fail(res, 401, 'Not signed in')));
 app.post('/admin/logout', ah(async (req, res) => { await adminSession.logout(req); res.json({ status: 'success' }); }));
 
-const adminUser = (u) => ({ id: String(u._id), name: u.name || '', phone: u.phone || '', status: u.status === 'banned' ? 'banned' : 'active', createdAt: u.createdAt || null, lastLoginAt: u.lastLoginAt || null, subscriptionUntil: u.subscriptionUntil || null, subscribed: billing.hasSubscription(u) });
+const adminUser = (u) => ({ id: String(u._id), name: u.name || '', phone: u.phone || '', phoneDisplay: displayPhone(u.phone), country: u.country || '', email: u.email || '', status: u.status === 'banned' ? 'banned' : 'active', createdAt: u.createdAt || null, lastLoginAt: u.lastLoginAt || null, subscriptionUntil: u.subscriptionUntil || null, subscribed: billing.hasSubscription(u) });
 
 // Live stream for the admin panel (fetch + Authorization header). The gate above has already refused anyone who is not signed in.
 app.get('/admin/live', (req, res) => { if (!req.isAdmin) return fail(res, 401, 'Unauthorized'); live.subscribe(req, res, ['admin'], {}); });
@@ -284,6 +315,7 @@ app.post('/admin/users/list', ah(async (req, res) => {
   if (q) {
     const digits = q.replace(/\D/g, '');
     const ors = [{ name: { $regex: q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' } }];
+    ors.push({ email: { $regex: q.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&') } });
     if (digits.length >= 4) ors.push({ phone: { $regex: digits.slice(-9) } });
     filter.$or = ors;
   }
