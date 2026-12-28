@@ -163,8 +163,8 @@ function createLink({ getDb, connector, vault, getSettings, symbolNames, now = (
     const uid = String(userId); const a = await col().findOne({ userId: uid });
     if (!a) return { ok: true };
     const running = jobs.get(uid); if (running) { running.cancelled = true; jobs.delete(uid); locks.delete(uid); }   // still connecting: stop waiting and let the user start again
+    await col().deleteOne({ userId: uid });          // first, so that tick() does not see an account going down and bring it back while it is being removed
     try { if (a.connectorAccountId) await connector.remove(a.connectorAccountId); } catch (_) { /* the account is deleted on our side anyway */ }
-    await col().deleteOne({ userId: uid });
     emit(uid, { status: STATUS.DISCONNECTED, botRunning: false });
     await tell(uid, { type: 'link', title: 'MT5 disconnected', body: 'Your MT5 account was unlinked' + (a.botRunning ? ' and the bot stopped. Trades you already have keep their stop-loss and take-profit.' : '.'), data: { state: 'disconnected' } });
     return { ok: true };
@@ -225,7 +225,7 @@ function createLink({ getDb, connector, vault, getSettings, symbolNames, now = (
       if (a.status === STATUS.CONNECTED) {
         let alive = true; try { alive = a.connectorAccountId ? await connector.isConnected(a.connectorAccountId) : false; } catch (_) { alive = false; }
         if (alive) continue;
-        await save(uid, { status: STATUS.RECONNECTING, error: { code: 'connection_lost', ...pick(classify({ code: 'connection_lost' })), at: new Date(t) }, nextRetryAt: new Date(t), attempts: 0 });
+        if (!(await save(uid, { status: STATUS.RECONNECTING, error: { code: 'connection_lost', ...pick(classify({ code: 'connection_lost' })), at: new Date(t) }, nextRetryAt: new Date(t), attempts: 0 }))) continue;      // disconnected by the user meanwhile: nothing was lost
         await tell(uid, { type: 'link', title: 'MT5 connection lost', body: 'We are trying to reconnect. Trades you already have keep their stop-loss and take-profit.', data: { state: 'reconnecting' }, dedupeKey: `link:lost:${bucket(TEN)}` });
         continue;                                  // the retry happens on the next tick (no hammering within the same second)
       }
@@ -244,9 +244,11 @@ function createLink({ getDb, connector, vault, getSettings, symbolNames, now = (
       try {
         let creds = null;
         if (a.passwordEnc) { try { creds = { login: a.login, server: a.server, platform: a.platform, password: vault.decrypt(a.passwordEnc, 'broker:' + uid) }; } catch (e) { log.error('[broker] cannot read a stored credential:', e.code); } }
+        if (!(await col().findOne({ userId: uid }))) continue;                                   // disconnected by the user meanwhile
         const res = await connector.reconnect(a.connectorAccountId, creds, { names: await namesNow() });
+        if (!(await col().findOne({ userId: uid }))) { try { await connector.remove(res.accountId || a.connectorAccountId); } catch (_) { /* best effort */ } continue; }
         await applySuccess(uid, a, res);
-      } catch (err) { await applyFailure(uid, a, err); }
+      } catch (err) { if (await col().findOne({ userId: uid })) await applyFailure(uid, a, err); }
       finally { locks.delete(uid); }
     }
     return acted;

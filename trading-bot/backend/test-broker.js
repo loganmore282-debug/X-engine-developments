@@ -120,6 +120,17 @@ const quiet = { info() {}, warn() {}, error() {} };
   ck((await db.collection('brokerAccounts').findOne({ userId: U })).passwordEnc === null, 'with "keep my password" switched off in admin, our copy is erased once connected');
   const novault = createLink({ getDb: () => db, connector, vault: createVault({}), getSettings: async () => settings, symbolNames: async () => [], now: () => clock, publish() {}, log: quiet });
   ck((await novault.connect(U, { login: '12345678', password: 'x1y2z3', server: 's' })).status === 503, 'with no encryption key set up, linking is refused (nothing is stored in plain text)');
+  {   // disconnecting takes a few seconds; the watchdog looks at the account in the middle of it, and once more while a retry is already on its way
+    const V = '507f1f77bcf86cd799439012'; const up = new Set(); const log2 = []; let n = 0; const told = []; let during = null; let hold = null;
+    const slow = { connect: async () => { const accountId = 'v' + (n += 1); up.add(accountId); return { accountId, info: { balance: 1, equity: 1 }, symbols: [] }; }, isConnected: async (id) => !/^v/.test(id) || up.has(id),
+      reconnect: async (id) => { log2.push('reconnect'); if (hold) await hold(); up.add(id); return { accountId: id, info: { balance: 1, equity: 1 }, symbols: [] }; }, remove: async (id) => { up.delete(id); if (during) await during(); log2.push('remove'); up.delete(id); } };
+    const L = createLink({ getDb: () => db, connector: slow, vault, getSettings: async () => ({}), symbolNames: async () => [], now: () => clock, publish() {}, notify: { notify: async (u, m) => { told.push(m.title); } }, log: quiet });
+    const d = { login: '12345678', password: 'SecretPw#1', server: 's' };
+    await L.connect(V, d); during = async () => { await L.tick(); await L.tick(); }; await L.disconnect(V); during = null; await L.tick();
+    ck(up.size === 0 && !log2.includes('reconnect') && !told.includes('MT5 connection lost'), 'while an account is being disconnected, the watchdog does not bring it back or report a lost connection');
+    await L.connect(V, d); up.clear(); await L.tick(); hold = async () => { hold = null; await L.disconnect(V); }; await L.tick();
+    ck(log2.includes('reconnect') && up.size === 0 && (await L.status(V)).hasAccount === false, 'disconnecting during a retry leaves nothing running');
+  }
   await link.disconnect(U); ck((await link.status(U)).hasAccount === false && calls.includes('remove'), 'disconnecting removes the account and the stored password');
 
   console.log('— 4. subscription sweep —');

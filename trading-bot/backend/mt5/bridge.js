@@ -92,6 +92,7 @@ async function stop(a) {
 function pump() { while (busy < PARALLEL && queue.length) { const job = queue.shift(); busy += 1; job().catch((e) => log('start failed:', e.message)).finally(() => { busy -= 1; pump(); }); } }
 function open({ id, login, password, server }) {
   if (!ID.test(id) || !/^\d{4,12}$/.test(String(login)) || !/^[\w .()&-]{2,80}$/.test(String(server)) || /[\r\n]/.test(String(password || ''))) throw err('invalid_server', 'That server name or login cannot be used');
+  if (removed.has(id)) throw err('connection_lost', 'this account was removed');      // a retry that was already on its way must not bring back an account the user disconnected (ids are never used again)
   let a = accounts.get(id);
   if (a && (a.state === 'connected' || a.state === 'starting')) return { id, state: a.state };
   if (a && a.state === 'lost' && a.child && Date.now() - a.lostAt < LOST_MS) return { id, state: a.state };   // MetaTrader reconnects to its broker by itself: give it time before starting it again
@@ -130,8 +131,10 @@ function open({ id, login, password, server }) {
   });
   pump(); return { id, state: 'starting' };
 }
+const removed = new Set();
 async function remove({ id }) {
   if (!ID.test(id)) throw err('unknown', 'bad id');
+  removed.add(id); if (removed.size > 5000) removed.delete(removed.values().next().value);
   const a = accounts.get(id) || { id, child: null, pending: new Map() }; accounts.delete(id);
   await stop(a); await fs.promises.rm(dirOf(id), { recursive: true, force: true }); return true;
 }
