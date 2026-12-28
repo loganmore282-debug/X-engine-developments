@@ -78,7 +78,7 @@ async function createSession(userId, opts = {}) {
   const expiresAt = new Date(Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000);
   const device = String(opts.device || '').replace(/[^\x20-\x7E]/g, '').slice(0, 120);
   const r = await db.collection('sessions').insertOne({
-    tokenHash: sha256(token), userId: String(userId), createdAt: new Date(), expiresAt, device,
+    tokenHash: sha256(token), userId: String(userId), createdAt: new Date(), expiresAt, device, ipMasked: String(opts.ipMasked || '').slice(0, 40),
   });
   let signedOut = 0;
   if (opts.single !== false) {
@@ -120,6 +120,8 @@ async function lookupSession(token) {
   if (!row) return { userId: null };
   if (row.expiresAt && row.expiresAt.getTime() < Date.now()) return { userId: null };
   if (row.replaced) return { userId: null, replaced: true, replacedBy: row.replacedBy || '' };
+  // "Last seen" for the security screen: written at most about once a minute per session (a lookup only reaches the database every 30 s).
+  if (!row.lastSeenAt || Date.now() - new Date(row.lastSeenAt).getTime() > 60000) getDb().collection('sessions').updateOne({ _id: row._id }, { $set: { lastSeenAt: new Date() } }).catch(() => {});
   if (sessionCache.size >= SESSION_CACHE_MAX) sessionCache.delete(sessionCache.keys().next().value);
   sessionCache.set(hash, { userId: row.userId, sessionId: String(row._id), until: Date.now() + SESSION_CACHE_MS });
   return { userId: row.userId, sessionId: String(row._id) };

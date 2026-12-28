@@ -32,6 +32,15 @@ const DEFAULTS = {
   metaApiToken: '',           // MetaApi API token (secret: never sent back); the cloud MT5 bridge
   metaApiRegion: 'new-york',  // where the user's cloud terminals run
   metaApiReliability: 'regular', // 'high' doubles the cost (redundant servers)
+  // Support chat help page (support.js has the defaults used while these are null) and the translation API (i18n.js).
+  supportFaq: null, supportTroubleshooting: null, supportCanned: null,   // null = the built-in texts; [] = deliberately empty
+  i18nEnabled: false,         // machine translation of the interface; off until the owner switches it on
+  i18nProvider: 'google',     // google | deepl | libretranslate
+  i18nApiKey: '',             // provider key (secret: never sent back)
+  i18nApiUrl: '',             // LibreTranslate server address; for DeepL an optional override (https://api-free.deepl.com or https://api.deepl.com)
+  i18nDefaultLang: 'en',      // the language the site opens in for a visitor who has not chosen one (the texts themselves are always English)
+  i18nLanguages: ['en', 'sw', 'fr', 'ar', 'pt', 'es', 'hi', 'lg'],
+  i18nDailyCharBudget: 200000, // characters per UTC day sent to the provider, all visitors together
   storeBrokerPassword: true,  // keep the user's MT5 password (AES-256 encrypted) so a dropped link can be rebuilt; OFF = erased once the connector has the account
   riskWarning: {
     version: 1,
@@ -61,6 +70,7 @@ function publicConfig(s) {
     brandName: s.brandName, paymentsEnabled: s.paymentsEnabled === true, signupsOpen: s.signupsOpen !== false,
     cryptoAssets: cryptoAssetsOn(s), riskWarning: { version: (s.riskWarning || DEFAULTS.riskWarning).version, text: (s.riskWarning || DEFAULTS.riskWarning).text },
     support: { phone: s.supportPhone, whatsapp: s.supportWhatsapp, email: s.supportEmail, hours: s.supportHours },
+    i18n: require('./i18n').publicI18n(s),
   };
 }
 // The coins a user may pay with right now: crypto switched on AND a receiving address set for that network.
@@ -71,8 +81,8 @@ function cryptoAssetsOn(s) {
 }
 // What the admin panel may see: everything except secrets (it only learns whether a key is set).
 function adminView(s) {
-  const { marzpayKey, tronApiKey, bscRpcUrl, metaApiToken, ...rest } = s;
-  return { ...rest, marzpayKeySet: !!marzpayKey, tronApiKeySet: !!tronApiKey, bscRpcUrlSet: !!bscRpcUrl, metaApiTokenSet: !!metaApiToken };
+  const { marzpayKey, tronApiKey, bscRpcUrl, metaApiToken, i18nApiKey, ...rest } = s;
+  return { ...rest, marzpayKeySet: !!marzpayKey, tronApiKeySet: !!tronApiKey, bscRpcUrlSet: !!bscRpcUrl, metaApiTokenSet: !!metaApiToken, i18nApiKeySet: !!i18nApiKey };
 }
 
 // Validates and saves what the panel sent. Returns { ok } or { ok:false, message }. A blank key means "keep the one I have".
@@ -121,6 +131,38 @@ async function saveSettings(input) {
       next.engineConfig = input.engineConfig;
     }
   }
+  const sup = require('./support');
+  for (const [key, clean] of [['supportFaq', sup.cleanFaq], ['supportTroubleshooting', sup.cleanTroubleshooting], ['supportCanned', sup.cleanCanned]]) {
+    if (input[key] === undefined) continue;
+    if (input[key] === null) { next[key] = null; continue; }   // null = back to the built-in texts
+    const r = clean(input[key]);
+    if (!r.ok) return r;
+    next[key] = r.value;
+  }
+  if (input.i18nEnabled !== undefined) next.i18nEnabled = input.i18nEnabled === true || input.i18nEnabled === 'true';
+  if (input.i18nProvider !== undefined) { if (!require('./i18n').PROVIDERS.includes(input.i18nProvider)) return { ok: false, message: 'The translation provider must be google, deepl or libretranslate.' }; next.i18nProvider = input.i18nProvider; }
+  if (typeof input.i18nApiKey === 'string' && input.i18nApiKey.trim()) {
+    const k = input.i18nApiKey.trim();
+    if (/\s/.test(k) || k.length < 8 || k.length > 400) return { ok: false, message: 'That does not look like an API key. Copy the whole key from the translation provider.' };
+    next.i18nApiKey = k;
+  }
+  if (input.i18nApiUrl !== undefined) {
+    const u = String(input.i18nApiUrl || '').trim().replace(/\/+$/, '');
+    if (u) {
+      let url = null;
+      try { url = new URL(u); } catch (_) { /* refused below */ }
+      // http or https, no embedded password, never the cloud metadata address. (A LibreTranslate server on the same machine is allowed; only the admin can set this.)
+      if (!url || !/^https?:$/.test(url.protocol) || url.username || url.password || u.length > 200 || /^169\.254\./.test(url.hostname)) return { ok: false, message: 'The translation server address must look like https://translate.example.com' };
+    }
+    next.i18nApiUrl = u;
+  }
+  if (input.i18nLanguages !== undefined) { const r = require('./i18n').cleanLanguages(input.i18nLanguages); if (!r.ok) return r; next.i18nLanguages = r.value; }
+  if (input.i18nDefaultLang !== undefined) next.i18nDefaultLang = String(input.i18nDefaultLang || 'en').trim().toLowerCase();
+  if (input.i18nDailyCharBudget !== undefined) { const n = Number(input.i18nDailyCharBudget); if (!Number.isInteger(n) || n < 0 || n > 50000000) return { ok: false, message: 'The daily translation budget must be a whole number of characters from 0 to 50,000,000.' }; next.i18nDailyCharBudget = n; }
+  if (next.i18nDefaultLang !== undefined || next.i18nLanguages !== undefined) {
+    const list = next.i18nLanguages || cur.i18nLanguages || DEFAULTS.i18nLanguages; const def = next.i18nDefaultLang !== undefined ? next.i18nDefaultLang : (cur.i18nDefaultLang || 'en');
+    if (!list.includes(def)) return { ok: false, message: 'The default language must be one of the offered languages.' };
+  }
   if (input.storeBrokerPassword !== undefined) next.storeBrokerPassword = !!input.storeBrokerPassword;
   if (input.riskWarning && typeof input.riskWarning === 'object') {
     const d = cur.riskWarning || DEFAULTS.riskWarning; const text = String(input.riskWarning.text == null ? d.text : input.riskWarning.text).trim();
@@ -166,7 +208,7 @@ async function saveSettings(input) {
   }
   if (typeof input.marzpayKey === 'string' && input.marzpayKey.trim()) next.marzpayKey = input.marzpayKey.trim().slice(0, 400);
   // A saved key or node address can be taken OFF again (a blank field only means "keep it"): { clear: ['tronApiKey', 'bscRpcUrl', 'marzpayKey'] }.
-  const cleared = (Array.isArray(input.clear) ? input.clear : []).filter((k) => ['tronApiKey', 'bscRpcUrl', 'marzpayKey', 'metaApiToken'].includes(k));
+  const cleared = (Array.isArray(input.clear) ? input.clear : []).filter((k) => ['tronApiKey', 'bscRpcUrl', 'marzpayKey', 'metaApiToken', 'i18nApiKey'].includes(k));
   for (const k of cleared) next[k] = '';
   if (next.paymentsEnabled === true && !(next.marzpayKey || cur.marzpayKey)) return { ok: false, message: 'Paste the MarzPay key before switching payments on' };
   const wallets = next.wallets || cur.wallets || {};

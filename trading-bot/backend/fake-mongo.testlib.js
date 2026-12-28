@@ -12,8 +12,8 @@ const same = (a, b) => {
 const isNil = (v) => v === null || v === undefined;
 
 function cmp(a, b) {
-  const x = a instanceof Date ? a.getTime() : a;
-  const y = b instanceof Date ? b.getTime() : b;
+  const x = a instanceof Date ? a.getTime() : a instanceof ObjectId ? String(a) : a;
+  const y = b instanceof Date ? b.getTime() : b instanceof ObjectId ? String(b) : b;
   return x < y ? -1 : x > y ? 1 : 0;
 }
 
@@ -69,6 +69,7 @@ function makeDb() {
           rows(name).push(row);
           return { insertedId: row._id };
         },
+        async insertMany(docs) { const ids = {}; let i = 0; for (const d of docs) { const r = await col.insertOne(d); ids[i++] = r.insertedId; } return { insertedCount: docs.length, insertedIds: ids }; },
         async findOne(filter, opts) { const d = rows(name).find((x) => matches(x, filter)); return d ? project(d, opts) : null; },
         find(filter, opts) {
           let list = rows(name).filter((d) => matches(d, filter));
@@ -95,14 +96,14 @@ function makeDb() {
         async updateOne(filter, update, opts) {
           let row = rows(name).find((d) => matches(d, filter));
           if (!row) {
-            if (!opts || !opts.upsert) return { matchedCount: 0 };
+            if (!opts || !opts.upsert) return { matchedCount: 0, modifiedCount: 0 };
             row = { ...(filter._id !== undefined ? { _id: filter._id } : {}) };
             rows(name).push(row);
           }
           Object.assign(row, update.$set || {});
           for (const [k, v] of Object.entries(update.$inc || {})) row[k] = (row[k] || 0) + v;
           for (const k of Object.keys(update.$unset || {})) delete row[k];
-          return { matchedCount: 1 };
+          return { matchedCount: 1, modifiedCount: 1 };
         },
         async updateMany(filter, update) {
           const hit = rows(name).filter((d) => matches(d, filter));

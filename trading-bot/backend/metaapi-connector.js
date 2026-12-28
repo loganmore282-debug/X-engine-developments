@@ -201,6 +201,33 @@ function createMetaApiConnector({
     if (list.length && list[list.length - 1].time + TF_MS[tf] > now()) list[list.length - 1].forming = true;
     return list;
   }
+  // Deal history (closed trades) between two times, from MetaApi's REST history-deals endpoint:
+  //   GET <client host>/users/current/accounts/{id}/history-deals/time/{startISO}/{endISO}?offset=&limit=   -> { deals: [...], synchronizing } (or a bare array)
+  // NOT VERIFIED against the real service (shape taken from MetaApi's documentation). Parsed defensively: a missing or odd field becomes null and
+  // never throws; a deal with neither an id nor a position id is dropped. Newest page limit 1000, at most 5 pages. Returns an array of normalised deals:
+  //   { id, positionId, orderId, type, entryType, symbol, time (ms|null), volume, price, profit, swap, commission, comment, clientId, reason }
+  const numOrNull = (v) => (v === null || v === undefined || v === '' ? null : (Number.isFinite(Number(v)) ? Number(v) : null));
+  const normDeal = (d) => {
+    if (!d || typeof d !== 'object') return null;
+    const t = d.time ? Date.parse(d.time) : NaN;
+    const out = { id: d.id != null ? String(d.id) : null, positionId: d.positionId != null && d.positionId !== '' ? String(d.positionId) : null, orderId: d.orderId != null ? String(d.orderId) : null,
+      type: d.type ? String(d.type) : null, entryType: d.entryType ? String(d.entryType) : null, symbol: d.symbol ? String(d.symbol) : null, time: Number.isFinite(t) ? t : null,
+      volume: numOrNull(d.volume), price: numOrNull(d.price), profit: numOrNull(d.profit), swap: numOrNull(d.swap), commission: numOrNull(d.commission),
+      comment: String(d.comment || d.brokerComment || '').slice(0, 120), clientId: d.clientId ? String(d.clientId) : null, reason: d.reason ? String(d.reason) : null };
+    return out.id === null && out.positionId === null ? null : out;
+  };
+  async function getDeals(id, fromISO, toISO) {
+    const from = new Date(fromISO); const to = new Date(toISO);
+    if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime())) throw Object.assign(new Error('read deals: bad time range'), { code: 'unknown' });
+    const out = [];
+    for (let page = 0; page < 5; page += 1) {
+      const r = await client(id, `/history-deals/time/${encodeURIComponent(from.toISOString())}/${encodeURIComponent(to.toISOString())}`, { query: { offset: page * 1000, limit: 1000 }, where: 'read deals' });
+      const list = Array.isArray(r) ? r : (r && Array.isArray(r.deals) ? r.deals : []);
+      for (const d of list) { const n = normDeal(d); if (n) out.push(n); }
+      if (list.length < 1000) break;
+    }
+    return out;
+  }
   async function trade(id, body, where) {
     const r = await client(id, '/trade', { method: 'POST', body, where });
     const code = (r && (r.stringCode || r.description)) || '';
@@ -215,6 +242,6 @@ function createMetaApiConnector({
   // Closes ONE position. Exists for the runner's own exit logic; the link, the sweep and the subscription expiry NEVER call it.
   const closePosition = (id, positionId) => trade(id, { actionType: 'POSITION_CLOSE_ID', positionId: String(positionId) }, 'close position');
 
-  return { connect, isConnected, reconnect, remove, disconnect, ping, getAccountInfo: accountInfo, getPositions, getSymbolSpec, getPrice, getCandles, placeOrder, modifyPosition, closePartial, closePosition, _hosts: H, _redact: redact };
+  return { connect, isConnected, reconnect, remove, disconnect, ping, getAccountInfo: accountInfo, getPositions, getSymbolSpec, getPrice, getCandles, getDeals, placeOrder, modifyPosition, closePartial, closePosition, _hosts: H, _redact: redact };
 }
 module.exports = { createMetaApiConnector, TF, OK_TRADE };

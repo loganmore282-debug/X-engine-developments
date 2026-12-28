@@ -106,7 +106,8 @@ app.post('/auth/register', authLimiter, ah(async (req, res) => {
   }
   let user = { ...doc, _id: result.insertedId };
   if (s.trialDays > 0) { try { await billing.grantDays(result.insertedId, s.trialDays); user = await db.collection('users').findOne({ _id: result.insertedId }); } catch (_) { /* the account is still made */ } }
-  const { token } = await createSession(String(result.insertedId), { single: s.singleDevice !== false, device: req.headers['user-agent'] });
+  const { token } = await createSession(String(result.insertedId), { single: s.singleDevice !== false, device: req.headers['user-agent'], deviceLabel: security.parseDevice(req.headers['user-agent']), ipMasked: security.maskIp(req.ip) });
+  await security.recordEvent(result.insertedId, { ok: true, kind: 'register', req });
   res.json({ status: 'success', token, user: publicUser(user) });
   live.publish('admin', 'signup', { id: String(result.insertedId), name, phone, at: new Date() });
 }));
@@ -119,13 +120,16 @@ app.post('/auth/login', authLimiter, ah(async (req, res) => {
   const db = getDb();
   const user = await db.collection('users').findOne({ phone });
   const ok = await verifyPassword(password, user ? user.passwordHash : await dummyHash()); // a missing account costs the same time as a wrong password
-  if (!user || !ok) { loginGuard.recordFailure(phone); return fail(res, 401, 'Incorrect phone number or password'); }
+  if (!user || !ok) { loginGuard.recordFailure(phone); if (user) await security.recordEvent(user._id, { ok: false, kind: 'login', req }); return fail(res, 401, 'Incorrect phone number or password'); }
+  // Two-factor accounts: the password alone does not sign in. The failure counter is NOT cleared here, so guessing codes still counts against the phone.
+  if (user.status !== 'banned' && user.twoFactor && user.twoFactor.enabled) return res.json({ status: '2fa_required', challenge: security.startChallenge(user._id, phone) });
   loginGuard.clear(phone);
   if (user.status === 'banned') return fail(res, 403, 'This account has been suspended');
   await db.collection('users').updateOne({ _id: user._id }, { $set: { lastLoginAt: new Date() } });
   live.publish('admin', 'signin', { id: String(user._id), name: user.name || '', phone: user.phone || '', at: new Date() });
   if (needsRehash(user.passwordHash)) hashPassword(password).then((h) => db.collection('users').updateOne({ _id: user._id }, { $set: { passwordHash: h } })).catch(() => {});
-  const { token } = await createSession(String(user._id), { single: (await settingsLib.getSettings()).singleDevice !== false, device: req.headers['user-agent'] });
+  const { token, signedOut } = await createSession(String(user._id), { single: (await settingsLib.getSettings()).singleDevice !== false, device: req.headers['user-agent'], deviceLabel: security.parseDevice(req.headers['user-agent']), ipMasked: security.maskIp(req.ip) });
+  await security.afterLogin(user, req, { signedOut });
   res.json({ status: 'success', token, user: publicUser(user) });
 }));
 
@@ -185,6 +189,7 @@ app.get('/payments/:id/status', requireAuth, ah(async (req, res) => {
 // MarzPay's webhook: a nudge only (billing.handleCallback asks MarzPay for the truth before granting anything).
 // ── MT5 account link (broker-link.js). Live linking needs the MetaApi connector (demo-testing stage): until it is plugged in, connecting answers 503.
 const vault = createVault();
+const security = require('./security').create({ getDb, vault });   // sign-in history, two-factor (routes in routes-trading.js; its notifier is set when those routes are mounted)
 let brokerConnector = null;   // tests plug a pretend connector in here
 let metaCache = { key: '', conn: null };
 // The real connector is built from the admin's settings (token never leaves the server) and rebuilt when they change. null = not set up yet.
@@ -268,7 +273,7 @@ app.post('/admin/stats', ah(async (req, res) => {
   const users = getDb().collection('users');
   const weekAgo = new Date(Date.now() - 7 * 86400000);
   const [total, week, banned, subscribers] = await Promise.all([users.countDocuments({}), users.countDocuments({ createdAt: { $gte: weekAgo } }), users.countDocuments({ status: 'banned' }), users.countDocuments({ subscriptionUntil: { $gt: new Date() } })]);
-  res.json({ status: 'success', users: total, joinedThisWeek: week, banned, subscribers, payments: await billing.paymentSummary(), online: live.onlineStudents() });
+  res.json({ status: 'success', ...(await require('./routes-support').counts()), users: total, joinedThisWeek: week, banned, subscribers, payments: await billing.paymentSummary(), online: live.onlineStudents(), ...(await require('./routes-trading').adminStatsExtras()) });
 }));
 
 app.post('/admin/users/list', ah(async (req, res) => {
@@ -293,7 +298,7 @@ app.post('/admin/users/detail', ah(async (req, res) => {
   const id = toId(req.body.id);
   const u = id ? await getDb().collection('users').findOne({ _id: id }) : null;
   if (!u) return fail(res, 404, 'User not found');
-  res.json({ status: 'success', user: adminUser(u), payments: await billing.userHistory(u._id) });
+  res.json({ status: 'success', user: adminUser(u), payments: await billing.userHistory(u._id), ...(await require('./routes-trading').adminUserExtras(u)) });
 }));
 app.post('/admin/users/status', ah(async (req, res) => {
   const id = toId(req.body.id);
@@ -375,7 +380,7 @@ app.post('/admin/activity', ah(async (req, res) => res.json({ status: 'success',
 // Anything that slipped through: a clean JSON answer, never a stack trace or an HTML page.
 // Feature modules: each file adds its own routes (user routes need requireAuth; /admin routes are already behind the admin check above). See API-NEW.md.
 const notifier = require('./notifications').create({ getDb, live });
-const featureCtx = { app, ah, fail, toId, requireAuth, getDb, live, audit, settingsLib, link, runner, calendar, vault, authLib, billing, rateLimit, subscribed, currentConnector, connectorProxy, notifier, cleanName, publicUser };
+const featureCtx = { app, ah, fail, toId, requireAuth, getDb, live, audit, settingsLib, link, runner, calendar, vault, authLib, billing, rateLimit, subscribed, currentConnector, connectorProxy, notifier, cleanName, publicUser, security };
 require('./routes-trading').mount(featureCtx);
 require('./routes-support').mount(featureCtx);
 app.use((req, res) => fail(res, 404, 'Not found'));

@@ -171,7 +171,18 @@ async function failPayment(paymentId, reason) {
 // the ADMIN panel hears about every one, with `review: true` when a human has to look at it.
 //   user  'payment': { id, status, confirmations, note, txid }
 //   admin 'payment': { id, status, user (name), amount, currency, planName, confirmations, review }
+// The bell (notifications.js): set once by the server. Optional; never allowed to disturb a payment.
+let payNotify = null;
+const setNotifier = (fn) => { payNotify = fn; };
+function tellPayment(p) {
+  if (!payNotify) return;
+  const id = String(p._id);
+  const run = (payload) => { try { Promise.resolve(payNotify(String(p.userId), payload)).catch(() => {}); } catch (_) { /* ignore */ } };
+  if (p.status === 'paid') run({ type: 'payment', title: 'Payment confirmed', body: `Your payment for ${p.planName || 'your plan'} was received and your activation is on.`, data: { paymentId: id, status: 'paid' }, dedupeKey: 'payment_paid:' + id });
+  else if (p.needsReview === true && (p.status === 'pending' || p.status === 'confirming')) run({ type: 'payment', title: 'Your payment needs a look', body: `${String(p.verifyNote || 'We could not match your payment automatically.').slice(0, 200)} Our team will check it, or contact support.`, data: { paymentId: id, status: p.status }, dedupeKey: 'payment_review:' + id });
+}
 function announcePayment(p) {
+  tellPayment(p);
   const live = require('./live');
   const note = String(p.failureReason || p.verifyNote || '').slice(0, 300);
   live.publish('user:' + p.userId, 'payment', { id: String(p._id), status: p.status, confirmations: p.confirmations || 0, note, txid: p.txid || null });
@@ -324,7 +335,7 @@ async function adminRecheck(paymentId, marz) {
 }
 
 module.exports = {
-  failPayment, ensureGranted, announcePayment, DAY,
+  failPayment, ensureGranted, announcePayment, setNotifier, DAY,
   DEFAULT_PLANS, planList, activePlans, cleanPlans, hasSubscription, subscriptionUntil, grantDays,
   makeMarz, normalizeStatus, credentialsFor, mobileMoneyPhone,
   startPayment, refreshPayment, handleCallback, completePayment, publicPayment, userHistory,

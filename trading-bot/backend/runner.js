@@ -21,6 +21,7 @@
 const crypto = require('crypto');
 const { classify } = require('./broker-errors');
 const { isActive } = require('./subscription-sweep');
+const { summarize, RETRY_WINDOW_MS } = require('./trade-results');
 const { enabledSymbols } = require('./symbols');
 const live = require('./live');
 
@@ -29,6 +30,7 @@ const TF_MS = { M15: M15, H1: 60 * MIN, H4: 240 * MIN };
 const LIMITS = { H4: 300, H1: 400, M15: 400 };
 const SPEC_TTL = 60 * MIN;
 const PENDING_GIVE_UP = 10 * MIN;
+const RECONCILE_EVERY = 60 * 1000;   // how often trades of users whose bot is OFF are checked (read-only)
 
 const day = (t) => new Date(t).toISOString().slice(0, 10);
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
@@ -41,7 +43,7 @@ function marketClosed(sym, t) {
 const floorStep = (v, step) => Math.floor(v / step + 1e-9) * step;
 const fmt = (v, digits) => (isNum(v) ? Number(v).toFixed(Math.min(Math.max(digits == null ? 5 : digits, 0), 8)) : '?');
 
-function createRunner({ getDb, connector, engine, calendar, link, getSettings, publish = live.publish, now = () => Date.now(), log = console, tickMs = 20000, concurrency = 4, entryDelayMs = 5000 }) {
+function createRunner({ getDb, connector, engine, calendar, link, getSettings, publish = live.publish, now = () => Date.now(), log = console, tickMs = 20000, concurrency = 4, entryDelayMs = 5000, notify = null }) {
   const col = (n) => getDb().collection(n);
   const locks = new Set();          // one cycle at a time per user
   const inflight = new Set();       // signals being sent right now
@@ -49,8 +51,13 @@ function createRunner({ getDb, connector, engine, calendar, link, getSettings, p
   const specCache = new Map();      // static symbol facts per account+symbol
   const recent = new Map();         // activity de-duplication
   const status = { enabled: false, lastTickAt: null, lastTickMs: null, usersLastTick: 0, ordersTotal: 0, errorsTotal: 0, lastError: null, running: false };
-  let ticking = false;
+  let ticking = false; let lastReconcileAt = 0;
   const ObjectId = () => require('mongodb').ObjectId;
+  // Notifications (the bell): optional, and never allowed to disturb trading.
+  let notifier = notify;
+  const setNotifier = (fn) => { notifier = fn; };
+  const tell = async (uid, payload) => { if (!notifier) return; try { await notifier(String(uid), payload); } catch (_) { /* a failed bell must not stop trading */ } };
+  const money = (v, cur) => `${v > 0 ? '+' : v < 0 ? '-' : ''}${Math.abs(v).toFixed(2)}${cur ? ' ' + cur : ''}`;
 
   // ── the user's activity feed ────────────────────────────────────────────
   async function activity(uid, level, code, symbol, message, { dedupeMs = 10 * MIN, data } = {}) {
@@ -61,7 +68,7 @@ function createRunner({ getDb, connector, engine, calendar, link, getSettings, p
     try { await col('botActivity').insertOne(doc); } catch (_) { /* the feed is a convenience: never let it stop trading */ }
     try { publish('user:' + uid, 'activity', { at: doc.at, level, code, symbol: doc.symbol, message }); } catch (_) { /* ignore */ }
   }
-  const publicTrade = (r) => ({ id: String(r._id || ''), symbol: r.symbol, side: r.side, lots: r.lots, entry: r.entry, sl: r.sl, tp: r.tp, status: r.status, openedAt: r.openedAt || null, closedAt: r.closedAt || null, closeNote: r.closeNote || '', reasons: r.reasons || [], strategy: r.strategy || '', confluence: r.confluence || '' });
+  const publicTrade = (r) => ({ id: String(r._id || ''), symbol: r.symbol, side: r.side, lots: r.lots, entry: r.entry, sl: r.sl, tp: r.tp, status: r.status, openedAt: r.openedAt || null, closedAt: r.closedAt || null, closePrice: isNum(r.closePrice) ? r.closePrice : null, profit: isNum(r.profit) ? r.profit : null, closeReason: r.closeReason || null, closeNote: r.closeNote || '', reasons: r.reasons || [], strategy: r.strategy || '', confluence: r.confluence || '' });
 
   // ── data from the broker ────────────────────────────────────────────────
   // Candles are cached until the next candle of that timeframe has closed, then fetched again (and retried briefly while the broker catches up).
@@ -95,6 +102,53 @@ function createRunner({ getDb, connector, engine, calendar, link, getSettings, p
     return { spec, point };
   }
 
+  // ── closed trades: record that they closed, then find out what they earned ──
+  // A trade of ours that is no longer in the positions list was closed by its stop-loss, its take-profit, by hand, or by the engine. The result (profit, price,
+  // reason) comes from the broker's deal history: see settleResults. Until then the row is 'closed' with profit null.
+  async function markVanished(uid, tr, t) {
+    await col('botTrades').updateOne({ _id: tr._id }, { $set: { status: 'closed', closedAt: t, closeReason: 'unknown', closePrice: null, profit: null, closeNote: tr.closeNote || 'closed at your broker (stop-loss, take-profit or by hand)' } });
+    await activity(uid, 'trade', 'closed', tr.symbol, `The ${tr.side} trade on ${tr.symbol} is closed.`, { dedupeMs: 0 });
+    tr.status = 'closed'; tr.closedAt = t;
+    try { publish('user:' + uid, 'trade', publicTrade({ ...tr, status: 'closed', closedAt: t })); } catch (_) { /* ignore */ }
+  }
+  // Looks the result up in the deal history (up to 30 minutes after the close, because the broker may be slow to report it). Idempotent: the update only
+  // matches a row whose profit is still null, so a result can never be counted twice. Read-only at the broker.
+  async function settleResults(a, uid, t) {
+    if (typeof connector.getDeals !== 'function' || !a || !a.connectorAccountId) return 0;
+    const rows = (await col('botTrades').find({ userId: uid, status: 'closed', profit: null, closedAt: { $gt: t - RETRY_WINDOW_MS } }).toArray()).filter((r) => r.positionId);
+    if (!rows.length) return 0;
+    const from = Math.min(...rows.map((r) => (isNum(r.openedAt) ? r.openedAt : r.closedAt))) - 2 * MIN;
+    let deals; try { deals = await connector.getDeals(a.connectorAccountId, new Date(from).toISOString(), new Date(t + MIN).toISOString()); } catch (e) { try { log.warn(`[runner] deal history unavailable (${(e && e.code) || 'error'}); will retry`); } catch (_) { /* ignore */ } return 0; }
+    let settled = 0; const cur = (a.info && a.info.currency) || '';
+    for (const row of rows) {
+      const sum = summarize(deals, row); if (!sum) continue;
+      const reason = row.closeReason && row.closeReason !== 'unknown' ? row.closeReason : (sum.closeReason || 'unknown');
+      const r = await col('botTrades').updateOne({ _id: row._id, status: 'closed', profit: null }, { $set: { profit: sum.profit, closePrice: sum.closePrice, closedAt: sum.closedAt || row.closedAt, closeReason: reason, resultAt: new Date(t) } });
+      if (!r || !r.matchedCount) continue;
+      settled += 1;
+      const done = { ...row, profit: sum.profit, closePrice: sum.closePrice, closedAt: sum.closedAt || row.closedAt, closeReason: reason };
+      await activity(uid, 'trade', 'result', row.symbol, `${row.symbol} ${row.side} trade result: ${money(sum.profit, cur)}${reason === 'stop_loss' ? ' (stop-loss)' : reason === 'take_profit' ? ' (take-profit)' : ''}.`, { dedupeMs: 0 });
+      try { publish('user:' + uid, 'trade', publicTrade(done)); } catch (_) { /* ignore */ }
+      await tell(uid, { type: 'trade', title: `${row.symbol} trade closed: ${money(sum.profit, cur)}`, body: `Your ${String(row.side).toUpperCase()} ${row.symbol} trade closed${reason === 'stop_loss' ? ' at its stop-loss' : reason === 'take_profit' ? ' at its take-profit' : ''} with a result of ${money(sum.profit, cur)}.`, data: { tradeId: String(row._id), symbol: row.symbol, profit: sum.profit, closeReason: reason }, dedupeKey: 'trade_closed:' + String(row._id) });
+    }
+    return settled;
+  }
+  // What the bot's trades closed today (UTC) have earned in total: handed to the daily loss lock as `realisedToday` (known results only).
+  async function realisedToday(uid, t) {
+    const since = Date.parse(day(t));
+    return (await col('botTrades').find({ userId: uid, status: 'closed', closedAt: { $gte: since } }).toArray()).reduce((n, r) => n + (isNum(r.profit) ? r.profit : 0), 0);
+  }
+  // Our records whose order answer was lost: adopt them when the broker shows the position (found by client id), drop them after 10 minutes.
+  async function syncPending(uid, trades, positions, t) {
+    const byClient = new Map(positions.filter((p) => p.clientId).map((p) => [p.clientId, p]));
+    for (const tr of trades) {
+      if (tr.status !== 'pending') continue;
+      const p = byClient.get(tr.clientId);
+      if (p) { tr.status = 'open'; tr.positionId = String(p.id); await col('botTrades').updateOne({ _id: tr._id }, { $set: { status: 'open', positionId: String(p.id), entry: p.openPrice } }); await activity(uid, 'trade', 'confirmed', tr.symbol, `${tr.symbol}: the ${tr.side} order was confirmed at your broker.`, { dedupeMs: 0 }); await tell(uid, { type: 'trade', title: `Trade opened: ${String(tr.side).toUpperCase()} ${tr.symbol}`, body: `${tr.lots} lots, stop-loss ${tr.sl}, take-profit ${tr.tp}.`, data: { tradeId: String(tr._id), symbol: tr.symbol, side: tr.side }, dedupeKey: 'trade_open:' + tr.signalId }); }
+      else if (t - (tr.openedAt || t) > PENDING_GIVE_UP) { tr.status = 'failed'; await col('botTrades').updateOne({ _id: tr._id }, { $set: { status: 'failed', closedAt: t, closeNote: 'the broker never confirmed this order' } }); await activity(uid, 'warn', 'unconfirmed', tr.symbol, `${tr.symbol}: the order could not be confirmed and was dropped. Nothing is open for it.`, { dedupeMs: 0 }); }
+    }
+  }
+
   // ── looking after the trades the bot opened ─────────────────────────────
   async function manageTrades({ a, s, uid, trades, positions, info, st, t, symbolsByBroker }) {
     const byId = new Map(positions.map((p) => [String(p.id), p]));
@@ -102,7 +156,7 @@ function createRunner({ getDb, connector, engine, calendar, link, getSettings, p
     for (const tr of trades) {
       if (tr.status !== 'open') continue;
       const p = byId.get(String(tr.positionId));
-      if (!p) { await col('botTrades').updateOne({ _id: tr._id }, { $set: { status: 'closed', closedAt: t, closeNote: tr.closeNote || 'closed at your broker (stop-loss, take-profit or by hand)' } }); await activity(uid, 'trade', 'closed', tr.symbol, `The ${tr.side} trade on ${tr.symbol} is closed.`, { dedupeMs: 0 }); tr.status = 'closed'; try { publish('user:' + uid, 'trade', publicTrade({ ...tr, status: 'closed', closedAt: t })); } catch (_) { /* ignore */ } continue; }
+      if (!p) { await markVanished(uid, tr, t); continue; }
       try {
         const price = await connector.getPrice(a.connectorAccountId, tr.brokerSymbol);
         const sp = await specFor(a, info, tr.symbol, tr.brokerSymbol, price, t); if (sp.problem) continue;
@@ -118,7 +172,7 @@ function createRunner({ getDb, connector, engine, calendar, link, getSettings, p
             await activity(uid, 'trade', 'stop_moved', tr.symbol, `${tr.symbol}: stop-loss moved to ${fmt(act.sl, sp.spec.digits)} (${act.reason || act.code}).`, { dedupeMs: 0 });
           } else if (act.type === 'close') {
             await connector.closePosition(a.connectorAccountId, p.id);
-            await col('botTrades').updateOne({ _id: tr._id }, { $set: { status: 'closed', closedAt: t, closeNote: act.reason || act.code } }); tr.status = 'closed';
+            await col('botTrades').updateOne({ _id: tr._id }, { $set: { status: 'closed', closedAt: t, closeNote: act.reason || act.code, closeReason: 'engine', closePrice: null, profit: null } }); tr.status = 'closed';
             await activity(uid, 'trade', 'closed_by_bot', tr.symbol, `${tr.symbol}: trade closed (${act.reason || act.code}).`, { dedupeMs: 0 });
             try { publish('user:' + uid, 'trade', publicTrade({ ...tr, status: 'closed', closedAt: t })); } catch (_) { /* ignore */ }
             break;
@@ -177,18 +231,13 @@ function createRunner({ getDb, connector, engine, calendar, link, getSettings, p
 
       // 1. our trades: find the ones whose order answer was lost, and the ones that have closed
       const trades = await col('botTrades').find({ userId: uid, status: { $in: ['pending', 'open'] } }).toArray();
-      const byClient = new Map(positions.filter((p) => p.clientId).map((p) => [p.clientId, p]));
-      for (const tr of trades) {
-        if (tr.status !== 'pending') continue;
-        const p = byClient.get(tr.clientId);
-        if (p) { tr.status = 'open'; tr.positionId = String(p.id); await col('botTrades').updateOne({ _id: tr._id }, { $set: { status: 'open', positionId: String(p.id), entry: p.openPrice } }); await activity(uid, 'trade', 'confirmed', tr.symbol, `${tr.symbol}: the ${tr.side} order was confirmed at your broker.`, { dedupeMs: 0 }); }
-        else if (t - (tr.openedAt || t) > PENDING_GIVE_UP) { tr.status = 'failed'; await col('botTrades').updateOne({ _id: tr._id }, { $set: { status: 'failed', closedAt: t, closeNote: 'the broker never confirmed this order' } }); await activity(uid, 'warn', 'unconfirmed', tr.symbol, `${tr.symbol}: the order could not be confirmed and was dropped. Nothing is open for it.`, { dedupeMs: 0 }); }
-      }
+      await syncPending(uid, trades, positions, t);
       // keep our record of the real fill price (R is measured from it)
       for (const tr of trades) if (tr.status === 'open') { const p = positions.find((x) => String(x.id) === String(tr.positionId)); if (p && isNum(p.openPrice) && p.openPrice !== tr.entry) { tr.entry = p.openPrice; await col('botTrades').updateOne({ _id: tr._id }, { $set: { entry: p.openPrice } }); } }
 
       // 2. look after them
       await manageTrades({ a, s, uid, trades, positions, info, st, t, symbolsByBroker });
+      try { await settleResults(a, uid, t); } catch (e) { try { log.warn('[runner] could not record closed-trade results: ' + (e && e.message)); } catch (_) { /* ignore */ } }
 
       // 3. new trades, once per closed M15 candle
       const boundary = Math.floor(t / M15) * M15; const lastClosed = boundary - M15;
@@ -196,7 +245,7 @@ function createRunner({ getDb, connector, engine, calendar, link, getSettings, p
       let waiting = false;   // true while some pair still waits for the broker to deliver the newest candle
       if (due.length && t >= boundary + entryDelayMs) {
         const live = positions.map((p) => ({ id: String(p.id), symbol: symbolsByBroker[p.symbol] || p.symbol, side: p.side, entry: p.openPrice, sl: p.stopLoss, lots: p.volume, riskAmount: (trades.find((x) => String(x.positionId) === String(p.id)) || {}).riskAmount }));
-        const account = { balance: info.balance, equity: info.equity, freeMargin: info.freeMargin, currency: info.currency, leverage: info.leverage, floatingPnl: positions.reduce((n, p) => n + (isNum(p.profit) ? p.profit : 0), 0) };
+        const account = { balance: info.balance, equity: info.equity, freeMargin: info.freeMargin, currency: info.currency, leverage: info.leverage, floatingPnl: positions.reduce((n, p) => n + (isNum(p.profit) ? p.profit : 0), 0), realisedToday: await realisedToday(uid, t) };
         const specs = {}; const newsEvents = calendar.eventsForEngine(s.news);
         for (const sym of due) {
           const brokerSym = mapping[sym].broker; let mark = true;
@@ -250,6 +299,13 @@ function createRunner({ getDb, connector, engine, calendar, link, getSettings, p
       const clientId = 'pp' + crypto.createHash('sha1').update(key).digest('hex').slice(0, 22);
       const rec = { userId: uid, signalId: d.signalId, clientId, symbol: sym, brokerSymbol: brokerSym, side: d.side, lots: size.lots, entry: d.entry, sl: d.sl, initialSl: d.sl, tp: d.tp, riskAmount: size.riskAmount, riskPercent: size.riskPercent, status: 'pending', createdAt: new Date(t), openedAt: t, strategy: d.strategy, mode: d.mode, confluence: `${d.confluence.passed} of ${d.confluence.required}`, reasons: (d.reasons || []).slice(0, 4) };
       try { const r = await col('botTrades').insertOne(rec); rec._id = r && r.insertedId; } catch (e) { if (e && e.code === 11000) return null; throw e; }
+      // The user may have pressed Stop (or the plan ended) since this pass began: re-read the switch right before sending, so a stopped bot opens nothing.
+      const fresh = await col('brokerAccounts').findOne({ userId: uid });
+      if (!fresh || fresh.botRunning !== true) {
+        await col('botTrades').updateOne({ userId: uid, signalId: d.signalId }, { $set: { status: 'failed', closedAt: t, closeNote: 'the bot was stopped before the order was sent' } });
+        await activity(uid, 'info', 'stopped_before_order', sym, `${sym}: a ${d.side} signal was dropped because the bot was stopped. Nothing was sent.`, { dedupeMs: 0 });
+        return null;
+      }
       let res;
       try {
         res = await connector.placeOrder(a.connectorAccountId, { symbol: brokerSym, side: d.side, volume: size.lots, stopLoss: d.sl, takeProfit: d.tp, clientId, comment: 'PipPilot' });
@@ -268,8 +324,38 @@ function createRunner({ getDb, connector, engine, calendar, link, getSettings, p
       const why = (d.reasons || []).slice(0, 2).join(' ');
       await activity(uid, 'trade', 'opened', sym, `Opened ${d.side.toUpperCase()} ${sym}: ${size.lots} lots, stop-loss ${fmt(d.sl, spec.digits)}, take-profit ${fmt(d.tp, spec.digits)}, risk ${size.riskAmount.toFixed(2)} ${spec.accountCurrency || ''} (${size.riskPercent} percent). ${why}`.trim(), { dedupeMs: 0 });
       try { publish('user:' + uid, 'trade', publicTrade({ ...rec, status: 'open', openedAt: t })); } catch (_) { /* ignore */ }
+      await tell(uid, { type: 'trade', title: `Trade opened: ${d.side.toUpperCase()} ${sym}`, body: `${size.lots} lots, stop-loss ${fmt(d.sl, spec.digits)}, take-profit ${fmt(d.tp, spec.digits)}, risk ${size.riskAmount.toFixed(2)} ${spec.accountCurrency || ''} (${size.riskPercent} percent).`, data: { tradeId: rec._id ? String(rec._id) : null, symbol: sym, side: d.side, lots: size.lots }, dedupeKey: 'trade_open:' + d.signalId });
       return { positionId: String(res.positionId || res.orderId || '') };
     } finally { inflight.delete(key); }
+  }
+
+  // ── trades of users whose bot is OFF ────────────────────────────────────
+  // A stopped bot (or one stopped by the emergency button, or a plan that ended) leaves its trades at the broker with their stop-loss and take-profit.
+  // They still close one day, and the user's history must show it. This pass is READ-ONLY at the broker (positions + deal history): it changes no
+  // order and closes nothing. Once a minute at most.
+  async function reconcileIdle(skip) {
+    const t = now(); if (t - lastReconcileAt < RECONCILE_EVERY) return 0; lastReconcileAt = t;
+    const live_ = await col('botTrades').find({ status: { $in: ['pending', 'open'] } }).limit(5000).toArray();
+    const unsettled = await col('botTrades').find({ status: 'closed', profit: null, closedAt: { $gt: t - RETRY_WINDOW_MS } }).limit(5000).toArray();
+    const uids = [...new Set([...live_, ...unsettled].map((x) => String(x.userId)))].filter((u) => !skip.has(u)).slice(0, 200);
+    let n = 0;
+    for (const uid of uids) {
+      if (locks.has(uid)) continue;
+      locks.add(uid);
+      try {
+        const a = await col('brokerAccounts').findOne({ userId: uid });
+        if (!a || a.status !== 'connected' || !a.connectorAccountId) continue;
+        const trades = live_.filter((x) => String(x.userId) === uid);
+        if (trades.length) {
+          const positions = await connector.getPositions(a.connectorAccountId);
+          await syncPending(uid, trades, positions, t);
+          for (const tr of trades) if (tr.status === 'open' && !positions.some((p) => String(p.id) === String(tr.positionId))) await markVanished(uid, tr, t);
+        }
+        await settleResults(a, uid, t); n += 1;
+      } catch (e) { try { log.warn(`[runner] checking the trades of a stopped bot failed: ${(e && e.code) || (e && e.message)}`); } catch (_) { /* ignore */ } }
+      finally { locks.delete(uid); }
+    }
+    return n;
   }
 
   // ── the clock ───────────────────────────────────────────────────────────
@@ -277,11 +363,13 @@ function createRunner({ getDb, connector, engine, calendar, link, getSettings, p
     if (ticking) return { skipped: 'busy' }; ticking = true; const t0 = now();
     try {
       const s = await getSettings(); status.enabled = !!s.runnerEnabled; status.lastTickAt = t0;
-      if (!s.runnerEnabled) { status.usersLastTick = 0; return { skipped: 'off' }; }
+      if (!s.runnerEnabled) { status.usersLastTick = 0; await reconcileIdle(new Set()); return { skipped: 'off' }; }
       const accts = await col('brokerAccounts').find({ botRunning: true, status: 'connected' }).limit(3000).toArray();
-      if (!accts.length) { status.usersLastTick = 0; return { users: 0 }; }
+      if (!accts.length) { status.usersLastTick = 0; await reconcileIdle(new Set()); return { users: 0 }; }
       const ids = accts.map((x) => String(x.userId));
       const open = new Set((await col('botTrades').find({ userId: { $in: ids }, status: { $in: ['pending', 'open'] } }).toArray()).map((x) => x.userId));
+      // a trade that closed but whose result is still being looked up also needs a visit (up to 30 minutes)
+      for (const x of await col('botTrades').find({ userId: { $in: ids }, status: 'closed', profit: null, closedAt: { $gt: t0 - RETRY_WINDOW_MS } }).toArray()) open.add(x.userId);
       const states = new Map((await col('botState').find({ userId: { $in: ids } }).toArray()).map((x) => [x.userId, x]));
       const boundary = Math.floor(t0 / M15) * M15;
       // Users with open trades are visited every pass; the others only when a new M15 candle has closed since their last full pass.
@@ -289,6 +377,7 @@ function createRunner({ getDb, connector, engine, calendar, link, getSettings, p
       status.usersLastTick = todo.length;
       let i = 0; const worker = async () => { while (i < todo.length) { const a = todo[i++]; try { await cycle(a, s, now()); } catch (e) { await tradeFailure(a, String(a.userId), e, null, 'a pass'); } } };
       await Promise.all(Array.from({ length: Math.min(concurrency, todo.length) }, worker));
+      await reconcileIdle(new Set(ids));
       return { users: todo.length };
     } finally { status.lastTickMs = now() - t0; ticking = false; }
   }
@@ -301,6 +390,6 @@ function createRunner({ getDb, connector, engine, calendar, link, getSettings, p
   async function tradesOf(userId, n = 30) { return (await col('botTrades').find({ userId: String(userId) }).sort({ createdAt: -1 }).limit(n).toArray()).filter((x) => x.status !== 'failed').map(publicTrade); }
   async function decisionsOf(userId) { const st = await col('botState').findOne({ userId: String(userId) }); return st ? { decisions: st.decisions || {}, lock: st.lockState || null, dayStart: st.dayStart || null } : { decisions: {}, lock: null, dayStart: null }; }
 
-  return { tick, cycle, start, stop, status: () => ({ ...status }), activityOf: recent_, tradesOf, decisionsOf, _cache: cache, _specCache: specCache };
+  return { tick, cycle, start, stop, status: () => ({ ...status }), activityOf: recent_, tradesOf, decisionsOf, setNotifier, logActivity: activity, settleResults, reconcileIdle, _cache: cache, _specCache: specCache };
 }
 module.exports = { createRunner, marketClosed };
