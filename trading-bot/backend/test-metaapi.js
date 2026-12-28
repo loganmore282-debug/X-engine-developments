@@ -197,13 +197,14 @@ const code = async (fn) => { try { await fn(); return null; } catch (e) { return
     if (/regions$/.test(p)) return ans(['backup-new-york', 'london']); if (o.method === 'POST') { made = JSON.parse(o.body); return { status: 400, headers: new Map(), text: async () => '{"message":"stop here"}' }; } return ans([]); } });
   await code(() => cn.connect(creds())); ck(made && made.region === 'london', 'a new account goes to a region the plan has (a normal one before a backup one)');
 
-  // High reliability chosen but not paid for: the regular level is used. Any other refusal is passed on.
-  const sentAs = []; const hr = (level, msg) => createMetaApiConnector({ token: 't'.repeat(60), region: 'london', reliability: level, log: quiet, sleep: async () => {}, fetchImpl: async (u, o) => { const p = new URL(u).pathname;
-    if (/regions$/.test(p)) return ans(['london']); if (o.method !== 'POST') return ans([]); const b2 = JSON.parse(o.body); sentAs.push([b2.reliability, o.headers['transaction-id']]);
-    return { status: b2.reliability === 'high' || msg ? 403 : 400, headers: new Map(), text: async () => JSON.stringify({ message: msg || (b2.reliability === 'high' ? 'To allow high reliability please top up your account. (abc)' : 'stop here') }) }; } });
-  await code(() => hr('high').connect(creds())); ck(sentAs.map((x) => x[0]).join() === 'high,regular' && sentAs[0][1] !== sentAs[1][1] && /^[0-9a-f]{32}$/.test(sentAs[1][1]), 'high reliability that is not paid for falls back to regular, with its own request id');
-  sentAs.length = 0; let he = await code(() => hr('high', 'Please top up your account').connect(creds())); ck(sentAs.length === 1 && classify(he).code === 'connector_capacity', 'another refusal about money is passed on, not repeated');
-  sentAs.length = 0; he = await code(() => hr('regular', 'To allow high reliability please top up your account.').connect(creds())); ck(sentAs.length === 1 && classify(he).code === 'connector_capacity', 'and regular is never asked twice');
+  // No money on the MetaApi account: cloud-g2 is refused (also with "regular"), so the older type with regular reliability is asked for, once.
+  const sentAs = []; const hr = (level, msg, msg1) => createMetaApiConnector({ token: 't'.repeat(60), region: 'london', reliability: level, log: quiet, sleep: async () => {}, fetchImpl: async (u, o) => { const p = new URL(u).pathname;
+    if (/regions$/.test(p)) return ans(['london']); if (o.method !== 'POST') return ans([]); const b2 = JSON.parse(o.body); sentAs.push([b2.type + '/' + b2.reliability, o.headers['transaction-id'], 'manualTrades' in b2]);
+    const m = b2.type === 'cloud-g2' ? msg || 'To allow high reliability please top up your account. (abc)' : msg1; return { status: m ? 403 : 400, headers: new Map(), text: async () => JSON.stringify({ message: m || 'stop here' }) }; } });
+  for (const level of ['regular', 'high']) { sentAs.length = 0; await code(() => hr(level).connect(creds()));
+    ck(sentAs.map((x) => x[0]).join() === `cloud-g2/${level},cloud-g1/regular` && sentAs[0][1] !== sentAs[1][1] && /^[0-9a-f]{32}$/.test(sentAs[1][1]) && !sentAs[1][2], `no money for cloud-g2 (${level} chosen): cloud-g1 with regular reliability is asked for, with its own request id`); }
+  sentAs.length = 0; let he = await code(() => hr('regular', 'Please top up your account').connect(creds())); ck(sentAs.length === 1 && classify(he).code === 'connector_capacity', 'another refusal about money is passed on, not repeated');
+  sentAs.length = 0; he = await code(() => hr('regular', '', 'Please top up your account').connect(creds())); ck(sentAs.length === 2 && classify(he).code === 'connector_capacity', 'when the older type is refused too, that is the answer');
 
   console.log(bad ? `\n${bad} check(s) failed` : '\nall MetaApi connector checks pass'); process.exit(bad ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

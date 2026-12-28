@@ -200,16 +200,17 @@ function createMetaApiConnector({
         const where = pickRegion(await planRegions());
         if (where !== region) (log.warn || log.log).call(log, `[metaapi] region ${region} is not on this plan: using ${where}`);
         const tx = transactionId || crypto.randomBytes(16).toString('hex');
-        const make = (level, txId) => prov('POST', '', { retryOn202: true, maxWaitMs: connectTimeoutMs, timeoutMs: createTimeoutMs, cancelled, where: 'create account', headers: { 'transaction-id': txId },
-          body: { name: `${accountNamePrefix}-${login}`, login: String(login), password, server, platform: platform === 'mt4' ? 'mt4' : 'mt5', type: 'cloud-g2', magic, manualTrades: false, reliability: level, region: where, tags: ['pip-pilot'] } });
+        const make = (type, level, txId) => prov('POST', '', { retryOn202: true, maxWaitMs: connectTimeoutMs, timeoutMs: createTimeoutMs, cancelled, where: 'create account', headers: { 'transaction-id': txId },
+          body: { name: `${accountNamePrefix}-${login}`, login: String(login), password, server, platform: platform === 'mt4' ? 'mt4' : 'mt5', type, magic, ...(type === 'cloud-g2' ? { manualTrades: false } : {}), reliability: level, region: where, tags: ['pip-pilot'] } });
         let r;
-        try { r = await make(reliability, tx); }
+        try { r = await make('cloud-g2', reliability, tx); }
         catch (e) {
-          // "To allow high reliability please top up your account": the paid level is chosen in the settings but not paid for. The regular level still works
-          // (it never costs more). It is a different request, so it gets its own id, made from the first so that a restart continues the same one.
-          if (reliability === 'regular' || e.status !== 403 || !/high reliability/i.test(e.message)) throw e;
-          log.warn('[metaapi] high reliability is not paid for: using regular');
-          r = await make('regular', crypto.createHash('md5').update(tx + ':regular').digest('hex'));
+          // MetaApi has no "regular" level for the newer terminal type (cloud-g2): it treats every such request as high, also when we ask for regular. Without money
+          // on the MetaApi account it answers "To allow high reliability please top up your account". Only the older type (cloud-g1) has the regular level, so that
+          // one is asked for then. It is a different request, so it gets its own id, made from the first so that a restart continues the same one.
+          if (e.status !== 403 || !/high reliability/i.test(e.message)) throw e;
+          log.warn('[metaapi] no money for a cloud-g2 terminal: asking for cloud-g1 with regular reliability');
+          r = await make('cloud-g1', 'regular', crypto.createHash('md5').update(tx + ':regular').digest('hex'));
         }
         id = accountId(r) ? String(accountId(r)) : null; created = true;
         if (!id) throw Object.assign(new Error('create account: no account id returned'), { code: 'connector_unavailable' });

@@ -73,7 +73,8 @@ const FAKE_KEY = 'L-KEY-123456';   // the pretend provider's key: the page must 
   check((await page.locator('.msg.out').count()) === 0, 'nothing should be sent by Shift+Enter');
   await page.keyboard.press('Enter'); await page.waitForSelector('.msg.out .bub');
   check((await page.locator('.msg.out .bub').first().textContent()) === 'First line\nSecond line', 'the reply bubble should keep the line break');
-  check((await page.inputValue('#cmsg')) === '', 'the box should be empty after sending');
+  // the live event may draw the bubble just before the request itself ends and empties the box
+  await page.waitForFunction(() => document.querySelector('#cmsg').value === '', null, { timeout: 3000 }).catch(() => problems.push('the box should be empty after sending'));
   const t1 = await get('/support/thread', alice.token); check(t1.messages.some((m) => m.from === 'admin' && m.text === 'First line\nSecond line'), 'the user should have received the reply');
   check(/Sent|Seen/.test(await page.locator('.msg.out .mt').first().innerText()), 'a sent reply should say Sent or Seen');
   await userPost('/support/read', {}, alice); await page.waitForFunction(() => /Seen/.test(document.querySelector('.msg.out .mt').textContent), null, { timeout: 5000 }).catch(() => problems.push('when the user reads the reply the bubble should say Seen'));

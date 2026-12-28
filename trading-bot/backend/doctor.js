@@ -38,8 +38,8 @@ async function report({ db, fetchImpl = fetch, out = console.log, base = 'https:
     list = Array.isArray(body) ? body : body.items || [];
   } catch (e) { out('RESULT: this server could not reach MetaApi (' + clean((e.cause && e.cause.code) || e.name || e.message, token) + '). Check the server\'s internet connection.'); return; }
   out(`MetaApi accepts the token. Accounts there: ${list.length}`);
-  for (const c of list.slice(0, 8)) out(`   ${short(c.login)} on ${c.server}: ${c.state} / ${c.connectionStatus} (${c.region || 'no region'}, ${c.reliability || '-'})`);
-  out(`Reliability chosen in admin: ${s.metaApiReliability === 'high' ? 'HIGH (costs more and needs money on the MetaApi account)' : 'regular'}`);
+  for (const c of list.slice(0, 8)) out(`   ${short(c.login)} on ${c.server}: ${c.state} / ${c.connectionStatus} (${c.region || 'no region'}, ${c.type || '-'}, ${c.reliability || '-'})`);
+  out(`Reliability chosen in admin: ${s.metaApiReliability === 'high' ? 'high' : 'regular'}`);
   const region = s.metaApiRegion || 'new-york';
   try {
     const r = await fetchImpl(base + '/users/current/regions', { headers: { 'auth-token': token, Accept: 'application/json' }, signal: AbortSignal.timeout(15000) }); const body = await r.json().catch(() => null);
@@ -49,6 +49,7 @@ async function report({ db, fetchImpl = fetch, out = console.log, base = 'https:
   } catch (_) { out(`Region: ${region} (could not be checked).`); }
   const newest = rows[0]; if (!newest) return;
   const mine = list.find((c) => String(c._id || c.id) === String(newest.connectorAccountId)) || list.find((c) => String(c.login) === String(newest.login));
+  if (!mine && newest.error && newest.error.code === 'connector_capacity') { out('RESULT: MetaApi refuses because of the plan or balance. ' + (/top ?up/i.test(newest.error.detail || '') ? 'It asks for money on the MetaApi account (app.metaapi.cloud).' : 'Its words are in the problem line above.')); return; }
   const blocked = newest.error && newest.error.code === 'credentials_blocked';
   if (!mine && blocked) { const at = new Date(new Date(newest.error.at || newest.updatedAt).getTime() + 65 * 60000); const left = Math.ceil((at - Date.now()) / 60000);
     out(`RESULT: MetaApi has paused account ${short(newest.login)} after too many refused checks. ${left > 0 ? `Do not connect it for another ${left} minutes.` : 'The hour is over: it can be tried once more.'} First sign in to the MT5 app with the same login, trading password and server.`); return; }

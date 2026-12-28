@@ -20,6 +20,8 @@ let bad = 0; const ck = (ok, l) => { if (!ok) bad++; console.log((ok ? 'PASS  ' 
   ck(/has no terminal/.test(await run(ans(200, { items: [] }))), 'a missing cloud account is explained');
   const row = await db.collection('brokerAccounts').findOne({ userId: 'u1' }); await db.collection('brokerAccounts').updateOne({ userId: 'u1' }, { $set: { error: { code: 'credentials_blocked', title: 'Login paused', at: new Date(Date.now() - 5 * 60000) } } });
   t = await run(ans(200, [])); ck(/another (59|60) minutes/.test(t) && !/12345678/.test(t), 'a paused login says how long to wait');
+  await db.collection('brokerAccounts').updateOne({ userId: 'u1' }, { $set: { error: { code: 'connector_capacity', title: 'At capacity', detail: 'create account: To allow high reliability please top up your account.', at: new Date() } } });
+  t = await run(ans(200, [])); ck(/RESULT: .*asks for money on the MetaApi account/.test(t), 'a refusal about money is named as that');
   await db.collection('brokerAccounts').updateOne({ userId: 'u1' }, { $set: { error: row.error } });
   ck(/could not reach MetaApi/.test(await run(async () => { throw Object.assign(new Error('x'), { cause: { code: 'ENOTFOUND' } }); })), 'no internet is explained');
   ck(/10 minutes/.test(meaning({ state: 'DEPLOYED', connection: 'DISCONNECTED' })) && /still starting/.test(meaning({ state: 'DEPLOYING' })), 'a slow start is not called a failure');
