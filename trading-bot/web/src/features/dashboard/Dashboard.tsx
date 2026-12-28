@@ -1,0 +1,87 @@
+// The signed-in app: loads what every tab shares (payments, MT5 link, trading figures), draws the current tab inside an error boundary and a
+// loading shape, animates between tabs, restores each tab's scroll, and lets a phone swipe sideways between tabs.
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { api } from '../../core/api';
+import { holdIdle, releaseIdle } from '../../core/idle';
+import { useT } from '../../core/i18n';
+import { useScrollRestore, useSwipe } from '../../core/nav';
+import { useQuery } from '../../core/query';
+import { navigate, navKind, parseHash, TAB_ORDER, useHash, viewKey, viewRank, type Tab } from '../../core/route';
+import { cx } from '../../core/util';
+import { ErrorBoundary } from '../../components/ErrorBoundary';
+import { PageSkeleton, type SkeletonKind } from '../../components/Skeleton';
+import { Pages, prefetchTabsWhenIdle } from '../../pages/registry';
+import { supportUnread, useSupport } from '../support/supportStore';
+import { useBroker } from '../broker/Broker';
+import { useTrading } from '../trading/Trading';
+import { DashContext, type DashCtx, type StepKey } from './context';
+import { STEPS } from './parts';
+import { TabBar, type Flag } from './TabBar';
+import type { Config, Payment, Plan, Symbol, User } from '../../core/types';
+
+// Which page a screen is, and what shape to show while its code or data is on the way.
+function screenOf(loc: ReturnType<typeof parseHash>): { Page: (typeof Pages)[keyof typeof Pages]; skeleton: SkeletonKind } {
+  if (loc.page === 'notifications') return { Page: Pages.notifications, skeleton: 'list' };
+  if (loc.tab === 'me' && loc.sub === 'security') return { Page: Pages.security, skeleton: 'list' };
+  if (loc.tab === 'me' && loc.sub === 'support') return { Page: Pages.support, skeleton: 'chat' };
+  const k = (loc.tab || 'home') as Tab; return { Page: Pages[k], skeleton: k };
+}
+
+export function Dashboard({ cfg, user, setUser, plans, symbols, onLogout }: { cfg: Config; user: User; setUser: (u: User) => void; plans: Plan[]; symbols: Symbol[]; onLogout: () => void }) {
+  const t = useT();
+  const [view, setView] = useState<StepKey | null>(null);
+  const hash = useHash(); const loc = parseHash(hash); const tab: Tab | null = loc.tab; const support = useSupport();
+  const goTab = useCallback((x: Tab) => { navigate(`#/${x}`); }, []);
+
+  // Payments: shared by Home, Plan and the idle guard. Refreshed by the live `payment` and `subscription` events.
+  const pq = useQuery<{ payments: Payment[] }>('payments:mine', () => api('/payments/mine'), { staleMs: 30000, live: ['payment', 'subscription'] });
+  const history: Payment[] | null = pq.data ? pq.data.payments : pq.error ? [] : null;
+  const reloadHistory = useCallback(() => { pq.refetch(); }, [pq.refetch]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const open = history?.find((p) => p.method === 'crypto' && (p.status === 'pending' || p.status === 'confirming') && (p.txid || (p.expiresAt && new Date(p.expiresAt).getTime() > Date.now()))) || null;
+  // A payment that is waiting must never be cut short by the idle sign-out.
+  const waiting = !!open;
+  useEffect(() => { if (!waiting) return; holdIdle('payment'); return () => releaseIdle('payment'); }, [waiting]);
+
+  const broker = useBroker(user.subscribed);
+  // A link that is reconnecting still counts as linked: the user is on step 5 and must be able to reach Stop.
+  const linkedOk = !!broker.data && broker.data.account.hasAccount && (broker.data.account.status === 'connected' || broker.data.account.status === 'reconnecting');
+  const tr = useTrading(user.subscribed && linkedOk);
+  const stepIndex = user.subscribed ? (linkedOk ? 4 : 3) : 1;
+  const shown: StepKey = view || STEPS[stepIndex].key;
+  const lastPaid = history?.find((p) => p.status === 'paid') || null;
+  const endedOn = !user.subscribed && user.subscriptionUntil ? user.subscriptionUntil : null;
+  const acct = broker.data?.account;
+  const flags: Partial<Record<Tab, Flag>> = {
+    ...(acct?.botRunning ? { bot: 'on' as const } : {}),
+    ...(user.subscribed && acct && acct.hasAccount && (acct.status === 'error' || acct.status === 'reconnecting') ? { mt5: 'warn' as const } : {}),
+    ...(!user.subscribed ? { plan: 'warn' as const } : {}),
+    ...(supportUnread(support) > 0 ? { me: 'alert' as const } : {}),
+  };
+
+  // Moving between screens: which way to slide, and where to scroll.
+  const key = viewKey(loc); const rank = viewRank(loc);
+  const last = useRef({ key, rank, dir: 'none' as 'fwd' | 'back' | 'none' });
+  if (last.current.key !== key) last.current = { key, rank, dir: rank === last.current.rank ? 'fwd' : rank > last.current.rank ? 'fwd' : 'back' };
+  const dir = navKind() === 'init' ? 'none' : last.current.dir;
+  useScrollRestore(key);
+  useEffect(() => { prefetchTabsWhenIdle(); }, []);
+  const swipeable = loc.page === 'tab' && !loc.sub;
+  const at = TAB_ORDER.indexOf(tab || 'home');
+  useSwipe({ enabled: swipeable, onLeft: () => { if (at < TAB_ORDER.length - 1) goTab(TAB_ORDER[at + 1]); }, onRight: () => { if (at > 0) goTab(TAB_ORDER[at - 1]); } });
+
+  const ctx: DashCtx = useMemo(() => ({ cfg, user, setUser, plans, symbols, onLogout, history, reloadHistory, open, lastPaid, endedOn, broker, tr, linkedOk, shown, stepIndex, setView, goTab }),
+    [cfg, user, setUser, plans, symbols, onLogout, history, reloadHistory, open, lastPaid, endedOn, broker, tr, linkedOk, shown, stepIndex, goTab]);
+  const { Page, skeleton } = screenOf(loc);
+  return (
+    <DashContext.Provider value={ctx}>
+      <div className="dash">
+        <div className={cx('view', `view-${dir}`)} key={key} data-view={key} onAnimationEnd={(e) => { if (e.target === e.currentTarget) e.currentTarget.classList.remove('view-fwd', 'view-back'); }}>
+          <ErrorBoundary resetKey={key}>
+            <Suspense fallback={<PageSkeleton kind={skeleton} />}><Page /></Suspense>
+          </ErrorBoundary>
+        </div>
+        <TabBar tab={tab} go={goTab} flags={flags} brand={cfg.brandName} user={user} />
+      </div>
+    </DashContext.Provider>
+  );
+}

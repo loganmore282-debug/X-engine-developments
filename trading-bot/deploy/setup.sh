@@ -88,6 +88,7 @@ bash /opt/trading-bot/update.sh --first
 
 [ -f /etc/nginx/pilot-hook-location.conf ] || echo "# GitHub deploy hook: filled in by deploy/webhook/setup-webhook.sh" > /etc/nginx/pilot-hook-location.conf
 echo "==> nginx (new files only)"
+install -m 644 "$HERE/nginx-web-headers.conf" /etc/nginx/pilot-web-headers.conf   # security headers, included by the website site
 for part in api web admin; do
   sed -e "s|__API_DOMAIN__|$API|g" -e "s|__WEB_DOMAIN__|$WEB|g" -e "s|__ADMIN_DOMAIN__|$ADMIN|g" -e "s|__PORT__|$PORT|g" "$HERE/nginx-$part.conf" > "/etc/nginx/conf.d/pilot-$part.conf"
 done

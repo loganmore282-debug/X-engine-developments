@@ -1,0 +1,61 @@
+/* Pip Pilot design system: "paper and ink".
+   Light neutral surfaces, hairline 1px borders instead of shadows, one cobalt accent (primary actions, links, focus, active
+   states), and green / red / amber only for status. Inter for text (400/500/600), the system mono for money, IDs and addresses.
+   Spacing is on a 4/8px grid. Motion is 150-250ms, transform/opacity only, and switched off for reduced motion. */
+:root {
+  /* Look taken from the MetaTrader 5 phone app: white or true black, flat rows, MT5 blue, teal for gains and red for losses. */
+  --bg: #ffffff; --surface: #ffffff; --sunk: #f1f4f9; --line: #e3e6ec; --line-2: #d1d6df;
+  --ink: #0a0c0f; --ink-2: #2b3037; --muted: #5f6671;
+  --accent: #1360d6; --accent-hi: #0d49a8; --accent-tint: rgba(19, 96, 214, 0.09); --accent-line: rgba(19, 96, 214, 0.34);
+  --ok: #077363; --ok-tint: rgba(7, 115, 99, 0.1); --ok-line: rgba(7, 115, 99, 0.34);
+  --bad: #c02820; --bad-tint: rgba(192, 40, 32, 0.08); --bad-line: rgba(192, 40, 32, 0.32);
+  --warn: #8a5a00; --warn-dot: #d99a1e; --warn-tint: #fff7e3; --warn-line: #ebd59b;
+  --r-sm: 6px; --r: 10px; --r-lg: 14px;
+  --sans: 'Roboto', system-ui, -apple-system, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
+  --num: 'Roboto Condensed', 'Roboto', system-ui, sans-serif;
+  --mono: ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --pad: 16px;
+  --accent-fill: #1f62e0; --on-accent: #ffffff;
+  --hover: rgba(10, 12, 15, 0.05); --press: #e6eaf2; --line-3: #aab1bd; --dot-idle: #9aa1ab; --placeholder: #6f7681;
+  --ink-bad: #8f1d16; --ink-bad-2: #5a2a25; --ink-warn: #5e3d00; --ink-warn-2: #3a2500; --ink-info: #0f3f94;
+  --tabs-bg: rgba(255, 255, 255, 0.96); --dock-bg: #ffffff; --shadow: rgba(10, 12, 15, 0.04); --shadow-2: rgba(10, 12, 15, 0.3);
+  color-scheme: light;
+}
+:root[data-theme='dark'] {
+  --bg: #000000; --surface: #000000; --sunk: #0f1318; --line: #23282f; --line-2: #343b45;
+  --ink: #ffffff; --ink-2: #d6dae0; --muted: #8b929c;
+  --accent: #4d92ff; --accent-hi: #86b3ff; --accent-tint: rgba(77, 146, 255, 0.14); --accent-line: rgba(77, 146, 255, 0.4);
+  --accent-fill: #1f62e0; --on-accent: #ffffff;
+  --ok: #2bb8a2; --ok-tint: rgba(43, 184, 162, 0.13); --ok-line: rgba(43, 184, 162, 0.36);
+  --bad: #ff6159; --bad-tint: rgba(255, 97, 89, 0.12); --bad-line: rgba(255, 97, 89, 0.38);
+  --warn: #e9be55; --warn-dot: #e9be55; --warn-tint: rgba(233, 190, 85, 0.1); --warn-line: rgba(233, 190, 85, 0.34);
+  --hover: rgba(255, 255, 255, 0.07); --press: #1a2028; --line-3: #4b5561; --dot-idle: #6b7682; --placeholder: #7d8794;
+  --ink-bad: #ffb9b2; --ink-bad-2: #e6aaa4; --ink-warn: #f2d896; --ink-warn-2: #f7e4b0; --ink-info: #c4d4ff;
+  --tabs-bg: rgba(0, 0, 0, 0.96); --dock-bg: #000000; --shadow: rgba(0, 0, 0, 0.35); --shadow-2: rgba(0, 0, 0, 0.6);
+  color-scheme: dark;
+}
+@media (min-width: 768px) { :root { --pad: 24px; } }
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
+html, body { margin: 0; background: var(--bg); color: var(--ink); font: 400 15px/1.5 var(--sans); -webkit-font-smoothing: antialiased; }
+body { min-height: 100dvh; overflow-x: hidden; }
+h1, h2, h3, h4 { margin: 0; font-weight: 600; letter-spacing: -0.015em; line-height: 1.2; }
+p, ul, ol, dl, dd, figure { margin: 0; }
+ul, ol { padding: 0; list-style: none; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+a { color: var(--accent); text-underline-offset: 3px; text-decoration-thickness: 1px; }
+a:hover { color: var(--accent-hi); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+svg { flex: none; }
+b, strong { font-weight: 600; }
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; padding: 0; }
+.skip { position: absolute; left: 12px; top: -60px; z-index: 100; background: var(--accent-fill); color: var(--on-accent); padding: 10px 14px; border-radius: var(--r); font-weight: 500; text-decoration: none; transition: transform 0.15s var(--ease); }
+.skip:focus { transform: translateY(72px); color: var(--on-accent); }
+.muted { color: var(--muted); } .small { font-size: 13px; }
+.mono { font-family: var(--mono); font-size: 13px; letter-spacing: 0; } .breakall { word-break: break-all; }
+.num { font-variant-numeric: tabular-nums; }
+.wrap { width: 100%; max-width: 1160px; margin: 0 auto; padding-left: 16px; padding-right: 16px; }
+@media (min-width: 768px) { .wrap { padding-left: 24px; padding-right: 24px; } }
+

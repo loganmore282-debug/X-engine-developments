@@ -165,6 +165,7 @@ const textScale = (z) => { const sc = (css) => { const px = (t) => t.replace(/([
     for (const k of ['/broker/connect', '/broker/bot/settings', '/broker/bot/start']) if ((counts[k] || 0) !== 1) problems.push(`double tap: ${k} was sent ${counts[k] || 0} times, expected 1`);
     // the broker status cannot be loaded: a message and a Try again button, never a grey block that never ends
     await page.unroute(/localhost:4011\/broker\/(connect|bot\/start|bot\/settings)/);
+    await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('tb_q:')).forEach((k) => localStorage.removeItem(k)));   // the site now keeps the last answers on the device and shows them while the server is down; with nothing saved, the error card is what you see
     await page.route('**/broker/status', (r) => r.abort()); await page.reload(); await page.waitForSelector('.dash');
     await page.waitForSelector('button:has-text("Try again")', { timeout: 8000 }).catch(() => problems.push('when /broker/status cannot be loaded, the screen needs a Try again button'));
     await page.unroute('**/broker/status');

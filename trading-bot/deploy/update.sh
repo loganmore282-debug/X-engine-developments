@@ -51,6 +51,8 @@ if changed "$FIRST" web; then
   rm -rf /var/www/pilot-web.new; cp -a "$REPO/trading-bot/web/dist" /var/www/pilot-web.new; chmod -R go+rX /var/www/pilot-web.new
   rm -rf /var/www/pilot-web.old; [ -d /var/www/pilot-web ] && mv /var/www/pilot-web /var/www/pilot-web.old; mv /var/www/pilot-web.new /var/www/pilot-web; rm -rf /var/www/pilot-web.old
   tree web > "$WORK/web.tree"; DID="$DID web"
+  # The nginx files are only written by setup.sh (certbot edits them afterwards, so they are never overwritten here). Say so when the live copy is old.
+  grep -q "pilot-web-headers.conf" /etc/nginx/conf.d/pilot-web.conf 2>/dev/null || log "NOTE: nginx still has the old website headers. Run once: sudo bash $REPO/trading-bot/deploy/setup.sh <your email>  (safe to repeat; it also adds the strict security headers)"
 fi
 if changed "$FIRST" admin; then
   log "admin panel changed"
