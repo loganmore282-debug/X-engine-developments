@@ -18,6 +18,8 @@ const B58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
 const b58 = (buf) => { let n = BigInt('0x' + buf.toString('hex')); let o = ''; while (n > 0n) { o = B58[Number(n % 58n)] + o; n /= 58n; } return o; };
 const tronAddr = (hex) => { const p = Buffer.concat([Buffer.from([0x41]), Buffer.from(hex, 'hex')]); const s = nodeCrypto.createHash('sha256').update(nodeCrypto.createHash('sha256').update(p).digest()).digest().subarray(0, 4); return b58(Buffer.concat([p, s])); };
 
+// on a phone the bar holds five sections and the rest are in the "More" sheet
+async function goTab(pg, t) { const b = pg.locator(`.side .tab[data-tab=${t}]`); if (!(await b.evaluate((e) => getComputedStyle(e).display === 'none'))) return b.click(); await pg.click('#moreBtn'); await pg.waitForSelector('.dlg .mitem'); await pg.click(`.dlg .mitem[data-go=${t}]`); }
 (async () => {
   const api = app.listen(4021);
   // the panel page with its API address pointed at the test server
@@ -45,7 +47,7 @@ const tronAddr = (hex) => { const p = Buffer.concat([Buffer.from([0x41]), Buffer
   await page.waitForTimeout(2800);
 
   // Settings: wallets, a test plan, a symbol
-  await page.click('.tab[data-tab=settings]'); await page.waitForSelector('#save');
+  await goTab(page, 'settings'); await page.waitForSelector('#save');
   if (!(await page.isDisabled('#save'))) problems.push('Save should be disabled while nothing has changed');
   await page.fill('#brandName', 'Pip Pilot'); await page.check('#cryptoEnabled');
   if (!/Unsaved changes/.test(await page.locator('#dirtyTxt').innerText()) || (await page.isDisabled('#save'))) problems.push('editing a setting should show "Unsaved changes" and enable Save');
@@ -56,7 +58,7 @@ const tronAddr = (hex) => { const p = Buffer.concat([Buffer.from([0x41]), Buffer
   await page.waitForTimeout(2800);
   await page.fill('#w_tron', tronAddr('aa'.repeat(20))); await page.fill('#w_bsc', '0x' + 'bb'.repeat(20)); await page.fill('#w_btc', 'bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq');
   await page.click('#save'); await page.waitForSelector('.toast:has-text("Saved")'); await page.waitForTimeout(500);
-  await page.click('.tab[data-tab=settings]'); await page.waitForSelector('#save'); await shot('04-settings');
+  await goTab(page, 'settings'); await page.waitForSelector('#save'); await shot('04-settings');
   if ((await page.locator('#plans .edrow').count()) < 1 || (await page.locator('#syms .edrow').count()) !== 8) problems.push('settings should show the plan and the eight symbols');
   await page.click('#addSym'); await page.locator('#syms .edrow').last().locator('[data-k=name]').fill('AUDUSD'); await page.click('#save'); await page.waitForSelector('.toast:has-text("Saved")');
 
@@ -82,17 +84,17 @@ const tronAddr = (hex) => { const p = Buffer.concat([Buffer.from([0x41]), Buffer
   await page.click('[data-u]'); await page.waitForSelector('.dlg'); await page.click('[data-a=reset]'); await page.waitForSelector('[data-y]'); await page.click('[data-y]'); await page.waitForSelector('#cp'); await shot('09-new-password');
   await page.click('#cl');
   await page.click('.tab[data-tab=dash]'); await page.waitForSelector('.cards'); await shot('10-dashboard-after');
-  await page.click('.tab[data-tab=activity]'); await page.waitForSelector('.row'); await shot('11-activity');
+  await goTab(page, 'activity'); await page.waitForSelector('.row'); await shot('11-activity');
   await ctx.close();
   const d = await browser.newContext({ viewport: { width: 1280, height: 800 } }); const dp = await d.newPage();
-  await dp.goto('http://127.0.0.1:4175/'); await dp.fill('#key', process.env.ADMIN_KEY); await dp.click('#loginBtn'); await dp.waitForSelector('.cards'); await dp.click('.tab[data-tab=settings]'); await dp.waitForSelector('#save'); await dp.waitForTimeout(400); await dp.screenshot({ path: 'shots/12-desktop-settings.png' });
+  await dp.goto('http://127.0.0.1:4175/'); await dp.fill('#key', process.env.ADMIN_KEY); await dp.click('#loginBtn'); await dp.waitForSelector('.cards'); await goTab(dp, 'settings'); await dp.waitForSelector('#save'); await dp.waitForTimeout(400); await dp.screenshot({ path: 'shots/12-desktop-settings.png' });
   // the trading engine switches: OFF by default, can be switched on from the page, and the choice survives a reload
   if (await dp.isChecked('#runnerEnabled')) problems.push('the trading engine must be OFF by default');
   if (await dp.isChecked('#runnerAllowReal')) problems.push('real accounts must be NOT allowed by default');
   await dp.waitForFunction(() => /Engine is OFF/.test(document.querySelector('#runnerStatus').textContent), null, { timeout: 5000 }).catch(() => problems.push('the engine status line should load ("Engine is OFF ...")'));
   await dp.locator('#runnerEnabled').scrollIntoViewIfNeeded(); await dp.screenshot({ path: 'shots/13-engine-panel.png' });
   await dp.check('#runnerEnabled'); await dp.fill('#riskMaxPercent', '0.8'); await dp.click('#save'); await dp.waitForTimeout(700);
-  await dp.reload(); await dp.waitForSelector('.cards'); await dp.click('.tab[data-tab=settings]'); await dp.waitForSelector('#runnerEnabled');
+  await dp.reload(); await dp.waitForSelector('.cards'); await goTab(dp, 'settings'); await dp.waitForSelector('#runnerEnabled');
   if (!(await dp.isChecked('#runnerEnabled')) || (await dp.inputValue('#riskMaxPercent')) !== '0.8') problems.push('the engine switch and the risk cap should be saved');
   await dp.waitForFunction(() => /Engine is ON/.test(document.querySelector('#runnerStatus').textContent), null, { timeout: 5000 }).catch(() => problems.push('the status line should say the engine is ON after saving'));
   await browser.close(); api.close(); web.close();

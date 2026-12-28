@@ -81,6 +81,13 @@ async function seed(h, { many = false, worst = false } = {}) {
   }
   return { regs, tronAddr, txOf };
 }
+// Open a section by name. On a phone the bar holds five sections and the rest live in the "More" sheet, so this opens the sheet when the button is hidden.
+async function goTab(page, t) {
+  const b = page.locator(`.side .tab[data-tab=${t}]`);
+  const inSheet = await b.evaluate((e) => getComputedStyle(e).display === 'none');   // (not "isVisible": the whole bar steps aside while a field is being typed in)
+  if (!inSheet) return b.click();
+  await page.click('#moreBtn'); await page.waitForSelector('.dlg .mitem'); await page.click(`.dlg .mitem[data-go=${t}]`);
+}
 let nextIp = 1;
 const newAddress = () => nextIp++;   // value for the "tbip" cookie
-module.exports = { start, seed, KEY, URL: URL_, tronAddr, newAddress };
+module.exports = { start, seed, KEY, URL: URL_, tronAddr, newAddress, goTab };

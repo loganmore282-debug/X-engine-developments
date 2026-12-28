@@ -23,7 +23,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     if (opts.login !== false) { await page.waitForSelector('#view .cards'); await page.waitForSelector('#liveBox.on'); }
     return { ctx, page };
   };
-  const tab = async (page, t, sel) => { await page.click(`.side .tab[data-tab=${t}]`); try { await page.waitForSelector(sel, { timeout: 8000 }); } catch (e) { if (process.env.SHOT_ON_FAIL) await page.screenshot({ path: process.env.SHOT_ON_FAIL }); throw e; } };
+  const tab = async (page, t, sel) => { await H.goTab(page, t); try { await page.waitForSelector(sel, { timeout: 8000 }); } catch (e) { if (process.env.SHOT_ON_FAIL) await page.screenshot({ path: process.env.SHOT_ON_FAIL }); throw e; } };
   const callsTo = (frag) => h.calls.filter((c) => c.includes(frag)).length;
 
   // ───────────────────────── 1. a double tap must never send the same request twice ─────────────────────────
@@ -35,7 +35,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     await page.click('[data-a=give]'); await page.waitForSelector('#gd'); h.calls.length = 0; h.state.delay = 350;
     await page.dblclick('#go'); await page.waitForTimeout(1500);
     check(callsTo('give-days') === 1, 'double-tapping "Give days" must send ONE request, sent ' + callsTo('give-days'));
-    await page.click('.tab[data-tab=settings]'); await page.waitForSelector('#save'); await page.fill('#brandName', 'Pip Pilot Two'); h.calls.length = 0;
+    await H.goTab(page, 'settings'); await page.waitForSelector('#save'); await page.fill('#brandName', 'Pip Pilot Two'); h.calls.length = 0;
     await page.dblclick('#save'); await page.waitForTimeout(1500);
     check(callsTo('settings/save') === 1, 'double-tapping Save must send ONE request, sent ' + callsTo('settings/save'));
     await page.fill('#brandName', 'Pip Pilot'); await page.click('#save'); await page.waitForFunction(() => { const t = document.querySelector('#dirtyTxt'); return t && t.textContent === 'No unsaved changes' && !document.querySelector('.sk'); }); h.state.delay = 0;
@@ -64,7 +64,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     await page.click('.tab[data-tab=dash]'); await page.click('.tab[data-tab=pay]'); await page.click('.tab[data-tab=users]'); await page.waitForTimeout(2600);
     check(/^Users/.test((await page.locator('#view h1').first().innerText()).trim()), 'a slow Payments answer drew over the Users page'); await page.unroute('**/admin/payments/list');
     // slow network: skeleton while loading, content after
-    h.state.delay = 1200; await page.click('.tab[data-tab=activity]'); await page.waitForSelector('.sk'); await page.waitForSelector('.t.act'); h.state.delay = 0;
+    h.state.delay = 1200; await H.goTab(page, 'activity'); await page.waitForSelector('.sk'); await page.waitForSelector('.t.act'); h.state.delay = 0;
     // a failed money action reports the error and keeps the page
     await tab(page, 'pay', '[data-act=approve]'); h.state.fail = (p) => (p === '/admin/payments/approve' ? 'status:500' : null);
     await page.locator('tbody.row:has-text("User 005") [data-act=approve]').first().click(); await page.click('[data-y]'); await page.waitForSelector('.toast.bad'); check(await page.isVisible('.row'), 'after a failed Approve the list must stay on screen'); h.state.fail = null;
@@ -258,7 +258,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   for (const [W, ts] of [[320, 1.6], [360, 1.3], [390, 1.6], [412, 1.3]]) {
     const { ctx, page } = await open({ w: W, ts }); const tag = W + '@' + ts;
     if (ts >= 1.6 || W === 320) check(await page.evaluate(() => document.documentElement.classList.contains('nav-icons')), tag + ': when the tab names do not fit, the tab bar must show icons only');
-    for (const t of ['pay', 'users', 'activity', 'settings', 'dash']) { await page.click(`.side .tab[data-tab=${t}]`); await page.waitForSelector('#view h1'); await page.waitForTimeout(500); check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${tag} ${t}: sideways scrolling with the worst-case rows`); }
+    for (const t of ['pay', 'users', 'activity', 'settings', 'dash']) { await H.goTab(page, t); await page.waitForSelector('#view h1'); await page.waitForTimeout(500); check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${tag} ${t}: sideways scrolling with the worst-case rows`); }
     await ctx.close();
   }
 

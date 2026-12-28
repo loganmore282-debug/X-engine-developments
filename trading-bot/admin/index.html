@@ -558,6 +558,234 @@ input:not([type=checkbox]):focus, select:focus, textarea:focus { border-color:va
   .tab { color:var(--text); font-weight:500; font-size:12.5px; min-height:52px; }
   .tab.on { color:var(--accent-text); } .tab.on::before { display:none; }
 }
+
+/* ───────────────────────────────────────────────────────────────
+   NEW SECTIONS: support inbox, announcements, trades, languages, richer user detail.
+   Grouped rounded cards (.panel / .blk / .tp / .cv) on the same black, MT5-blue look.
+   ─────────────────────────────────────────────────────────────── */
+.count.info { background:var(--accent); color:#fff; }
+.more-btn { display:none; }
+.pos { color:var(--ok-text); } .neg { color:var(--bad-text); }
+.btn.link { min-height:0; max-width:100%; padding:0; background:none; border-radius:4px; color:var(--text); font-weight:500; text-transform:none; letter-spacing:0; font-size:14px; text-align:left; justify-content:flex-start; overflow-wrap:anywhere; }
+@media (max-width:1023px), (pointer:coarse) { .btn.link { min-height:44px; min-width:44px; } }
+.btn.link:hover { background:none; color:var(--accent-text); text-decoration:underline; }
+
+/* the "More" sheet: phones keep five tabs in the bar, the rest are in here */
+.mlist { display:grid; gap:4px; margin-top:8px; }
+.mitem { display:flex; align-items:center; gap:14px; width:100%; min-height:52px; padding:8px 12px; border:0; border-radius:var(--r-lg); background:transparent; color:var(--text); font-size:15px; text-align:left; }
+.mitem:hover { background:var(--raised); }
+.mitem.on { background:var(--accent-soft); color:var(--accent-text); }
+.mitem .ic { width:22px; height:22px; }
+.mitem .t { flex:1; }
+.mitem .ic:last-child { width:16px; height:16px; color:var(--muted); }
+@media (max-width:767px), (min-width:768px) and (max-width:1099px) and (max-height:520px) {
+  .tab.sec { display:none; }
+  .more-btn { display:flex; }
+}
+
+/* generic grouped card */
+.panel { display:grid; gap:16px; align-content:start; padding:20px; background:var(--surface); border:1px solid var(--line); border-radius:var(--r-lg); min-width:0; }
+.panel + .panel, .panel + .sec-t, .sec-t + .panel { margin-top:16px; }
+.panel-h { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+.panel-h > div { min-width:0; flex:1 1 220px; }
+.panel-t { font-size:15px; font-weight:500; }
+.panel-d { margin-top:2px; font-size:13px; color:var(--muted); line-height:1.5; }
+.panel > .switch { padding:4px 0; }
+.counter { font-size:12px; color:var(--muted); text-align:right; font-variant-numeric:tabular-nums; }
+.seg { display:inline-flex; max-width:100%; padding:3px; border-radius:999px; background:var(--raised); }
+.seg button { min-height:44px; padding:0 16px; border:0; border-radius:999px; background:none; color:var(--text-2); font-size:13px; font-weight:500; text-transform:uppercase; letter-spacing:.02em; }
+.seg button.on { background:var(--accent); color:#fff; }
+.meter { height:8px; border-radius:4px; background:var(--raised); overflow:hidden; }
+.meter i { display:block; height:100%; border-radius:4px; background:var(--accent); }
+.meter.warn i { background:var(--warn); } .meter.bad i { background:var(--bad); }
+.tiles { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(104px,100%),1fr)); gap:8px; }
+.tile { display:grid; gap:2px; align-content:start; min-width:0; padding:10px 12px; border-radius:12px; background:var(--raised); }
+.tile span { font-size:12px; color:var(--muted); }
+.tile b { font:700 20px/1.25 var(--num); font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.tile small { font-size:12px; color:var(--muted); }
+.tiles.q { grid-template-columns:repeat(4,minmax(0,1fr)); }
+.tiles.t6 { grid-template-columns:repeat(3,minmax(0,1fr)); }
+@media (max-width:479px) { .tiles.t6 { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media (max-width:599px) { .tiles.q { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media (max-width:767px) { .pacts #canMan .al { display:inline; } .pacts #canMan { width:auto; padding:8px 16px; } }
+.upick { display:grid; gap:8px; }
+.upick .sbox { position:relative; }
+.upick .sbox .ic { position:absolute; left:12px; top:50%; transform:translateY(-50%); color:var(--muted); pointer-events:none; }
+.upick .sbox input { padding-left:36px; }
+.upl { display:grid; gap:4px; }
+.upi { display:flex; align-items:center; justify-content:space-between; gap:12px; width:100%; min-height:44px; padding:8px 14px; border:0; border-radius:12px; background:var(--raised); color:var(--text); text-align:left; }
+.upi:hover { background:#1b2027; }
+.upi b { font-weight:500; overflow-wrap:anywhere; min-width:0; }
+.upi span { flex:none; font-size:13px; }
+.pickedchip { display:inline-flex; align-items:center; gap:8px; max-width:100%; padding:4px 4px 4px 14px; border-radius:999px; background:var(--accent-soft); color:var(--accent-text); font-size:14px; }
+.pickedchip span { overflow-wrap:anywhere; min-width:0; }
+.preview { display:grid; gap:4px; padding:12px 14px; border-radius:12px; background:var(--sunken); border:1px dashed var(--line-2); }
+.preview b { font-weight:500; overflow-wrap:anywhere; } .preview p { color:var(--text-2); font-size:13px; white-space:pre-wrap; overflow-wrap:anywhere; }
+.preview small { color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.04em; }
+.alist { display:grid; gap:0; }
+.arow { display:grid; gap:4px 12px; grid-template-columns:minmax(0,1fr) auto; padding:14px 0; border-top:1px solid var(--line); }
+.arow:first-child { border-top:0; padding-top:0; }
+.arow b { font-weight:500; overflow-wrap:anywhere; }
+.arow p { grid-column:1 / -1; font-size:13px; color:var(--text-2); white-space:pre-wrap; overflow-wrap:anywhere; }
+.arow .sub { grid-column:1 / -1; font-size:13px; color:var(--muted); display:flex; flex-wrap:wrap; gap:4px 10px; }
+.arow time { font-size:13px; color:var(--muted); white-space:nowrap; }
+
+/* ── support inbox ── */
+#view.v-support { padding-bottom:24px; }
+.inbox { display:grid; grid-template-columns:minmax(0,1fr); gap:16px; }
+.tp, .cv { min-width:0; background:var(--surface); border:1px solid var(--line); border-radius:var(--r-lg); overflow:hidden; }
+.tp { display:flex; flex-direction:column; min-height:0; }
+.tp .tabs { margin:0; padding:0 12px; }
+.tp .tabs button:first-child { padding-left:4px; }
+.tsearch { padding:12px; border-bottom:1px solid var(--line); }
+.tsearch .sbox { position:relative; }
+.tsearch .sbox .ic { position:absolute; left:12px; top:50%; transform:translateY(-50%); color:var(--muted); pointer-events:none; }
+.tsearch .sbox input { padding-left:36px; border-radius:24px; border:1px solid var(--line-2); min-height:44px; }
+.tsearch .sbox input:focus { border-color:var(--accent-text); }
+.tl-wrap { flex:1; min-height:0; }
+.tl { list-style:none; margin:0; padding:0; }
+.trow { display:grid; grid-template-columns:40px minmax(0,1fr) auto; grid-template-areas:"av nm tm" "av pv bd"; gap:2px 12px; align-items:center; width:100%; min-height:68px; padding:12px 16px; border:0; border-top:1px solid var(--line); background:transparent; color:var(--text); text-align:left; }
+.tl li:first-child .trow { border-top:0; }
+.trow:hover { background:rgba(255,255,255,.03); }
+.trow.sel { background:var(--accent-soft); box-shadow:inset 3px 0 0 var(--accent); }
+.av { grid-area:av; display:grid; place-items:center; width:40px; height:40px; border-radius:50%; background:var(--raised); color:var(--accent-text); font:700 14px/1 var(--num); letter-spacing:.02em; flex:none; }
+.trow .nm { grid-area:nm; font-weight:500; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:1; line-clamp:1; overflow:hidden; overflow-wrap:anywhere; min-width:0; }
+.trow .nm.unr { font-weight:700; }
+.trow time { grid-area:tm; font-size:12px; color:var(--muted); white-space:nowrap; font-variant-numeric:tabular-nums; }
+.trow .pv { grid-area:pv; font-size:13px; color:var(--muted); display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:1; line-clamp:1; overflow:hidden; overflow-wrap:anywhere; min-width:0; }
+.trow .pv.unr { color:var(--text-2); }
+.trow .pv.typ-on { color:var(--ok-text); }
+.trow .bd { grid-area:bd; justify-self:end; font-size:12px; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; }
+.ub { display:inline-grid; place-items:center; min-width:22px; height:22px; padding:0 7px; border-radius:11px; background:var(--accent); color:#fff; font:700 12px/1 var(--num); }
+.tmore { padding:12px; display:flex; justify-content:center; border-top:1px solid var(--line); }
+.tp .empty { padding:40px 20px; }
+
+.cv { display:flex; flex-direction:column; min-height:0; }
+.ch { display:flex; align-items:center; gap:8px; padding:8px 8px 8px 8px; border-bottom:1px solid var(--line); }
+.ch .back { display:none; }
+.ch .who { flex:1; min-width:0; display:grid; gap:0; }
+.ch .who b { font-weight:500; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:1; line-clamp:1; overflow:hidden; overflow-wrap:anywhere; }
+.ch .who .sub { font-size:13px; color:var(--muted); display:flex; flex-wrap:wrap; gap:0 10px; align-items:center; }
+.ch .btn.sm { flex:none; }
+.cinfo { display:grid; gap:10px; padding:12px 16px; border-bottom:1px solid var(--line); background:var(--sunken); }
+.cinfo .chips-r { gap:6px; }
+.cinfo .acts { display:flex; flex-wrap:wrap; gap:8px; }
+.mwrap { position:relative; flex:1; min-height:0; display:flex; flex-direction:column; }
+.msgs { flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; padding:16px; display:flex; flex-direction:column; gap:2px; }
+.msgs:focus-visible { outline-offset:-2px; }
+.msg { display:flex; flex-direction:column; max-width:min(84%,560px); min-width:0; }
+.msg.in { align-self:flex-start; align-items:flex-start; } .msg.out { align-self:flex-end; align-items:flex-end; }
+.bub { padding:8px 14px; border-radius:18px; white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.4; font-size:14.5px; max-width:100%; }
+.msg.in .bub { background:var(--raised); border-bottom-left-radius:4px; }
+.msg.out .bub { background:var(--accent); color:#fff; border-bottom-right-radius:4px; }
+.mt { margin:2px 6px 8px; font-size:12px; color:var(--muted); font-variant-numeric:tabular-nums; }
+.dsep { align-self:center; margin:12px 0 8px; padding:2px 12px; border-radius:999px; background:var(--raised); font-size:12px; color:var(--muted); }
+.msg-none { align-self:center; margin:auto; }
+.older { align-self:center; margin-bottom:8px; flex:none; }
+.jumpnew { position:absolute; left:50%; bottom:12px; transform:translateX(-50%); box-shadow:0 6px 18px rgba(0,0,0,.5); }
+.typ { min-height:24px; padding:0 18px 6px; font-size:13px; color:var(--ok-text); }
+.typ.off { visibility:hidden; }
+.dots i { display:inline-block; width:5px; height:5px; margin-left:3px; border-radius:50%; background:currentColor; animation:blink 1.2s infinite both; }
+.dots i:nth-child(2) { animation-delay:.2s; } .dots i:nth-child(3) { animation-delay:.4s; }
+@keyframes blink { 0%,80%,100% { opacity:.25; } 40% { opacity:1; } }
+.comp { display:flex; align-items:flex-end; gap:8px; padding:10px 12px; border-top:1px solid var(--line); background:var(--surface); }
+.comp textarea { flex:1; min-width:0; min-height:44px; max-height:140px; padding:10px 16px; resize:none; border:1px solid var(--line-2); border-radius:22px; line-height:1.4; }
+.comp textarea:focus { border-color:var(--accent-text); }
+.closedbar { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; padding:12px 16px; border-top:1px solid var(--line); background:var(--sunken); font-size:13px; color:var(--text-2); }
+.cvempty { margin:auto; }
+.cvskel { padding:16px; display:grid; gap:12px; align-content:start; }
+.cvskel .sk { height:38px; border-radius:18px; width:60%; } .cvskel .sk:nth-child(2n) { width:45%; justify-self:end; }
+.clist { display:grid; gap:8px; margin-top:12px; }
+.citem { display:grid; gap:2px; width:100%; min-height:56px; padding:12px 14px; border:0; border-radius:var(--r-lg); background:var(--raised); color:var(--text); text-align:left; }
+.citem:hover { background:#1b2027; }
+.citem b { font-weight:500; overflow-wrap:anywhere; }
+.citem span { font-size:13px; color:var(--muted); display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; line-clamp:2; overflow:hidden; overflow-wrap:anywhere; white-space:pre-wrap; }
+.crow { display:grid; gap:4px 8px; grid-template-columns:minmax(0,1fr) auto auto; align-items:center; padding:12px 14px; border-radius:var(--r-lg); background:var(--raised); }
+.crow > div { min-width:0; }
+.crow b { font-weight:500; overflow-wrap:anywhere; }
+.crow span { display:block; font-size:13px; color:var(--muted); overflow-wrap:anywhere; white-space:pre-wrap; max-height:3em; overflow:hidden; }
+
+@media (max-width:999px) {
+  .ch .back { display:inline-flex; }
+  .ch .btn .al { display:none; } .ch .btn.sm { width:44px; padding:0; }
+  .inbox:not(.on-conv) .cv, .inbox.on-conv .tp { display:none; }
+  .inbox.on-conv .cv { height:calc(100dvh - 48px); }
+  #view.conv-open .phead { display:none; }
+}
+@media (max-width:767px) {
+  #view.v-support { padding-top:calc(var(--top) + 12px); padding-bottom:calc(var(--nav-h) + var(--sab) + 12px); }
+  .typing #view.v-support { padding-bottom:12px; }
+  .inbox.on-conv .cv { height:calc(100dvh - var(--top) - var(--nav-h) - var(--sab) - 24px); }
+  .typing .inbox.on-conv .cv { height:calc(100dvh - var(--top) - 24px); }
+  .msg { max-width:88%; }
+}
+@media (max-width:419px) { .ch .av { display:none; } }
+@media (max-width:359px) {
+  .ch { flex-wrap:wrap; } .ch .who { order:5; flex:1 1 100%; padding:0 8px 4px; } .ch .back { margin-right:auto; }
+  .comp { flex-wrap:wrap; } .comp textarea { flex:1 1 100%; order:-1; } .comp .btn { flex:none; } #csend { margin-left:auto; }
+}
+@media (max-height:520px) { .cinfo { display:none; } }
+@media (min-width:1000px) {
+  .inbox { grid-template-columns:minmax(300px,360px) minmax(0,1fr); height:calc(100dvh - 128px); min-height:480px; }
+  .tl-wrap { overflow-y:auto; overscroll-behavior:contain; }
+}
+
+/* ── trades ── */
+.t.trd .px { font-family:var(--mono); font-size:13px; color:var(--text-2); display:block; }
+@container card (max-width:899px) { .t.trd .px { display:inline; } .t.trd .px + .px { margin-left:8px; } }
+.t.trd .c-pnl { font:700 16px/1.2 var(--num); text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; }
+.t.trd .c-lots { text-align:right; font-variant-numeric:tabular-nums; }
+.sidechip { display:inline-block; margin-left:6px; padding:0 8px; border-radius:999px; font-size:12px; font-weight:500; text-transform:uppercase; letter-spacing:.03em; background:var(--raised); }
+.sidechip.buy { color:var(--ok-text); background:var(--ok-soft); } .sidechip.sell { color:var(--bad-text); background:var(--bad-soft); }
+.filters { display:flex; flex-wrap:wrap; gap:12px; align-items:flex-end; margin-bottom:16px; }
+.filters > label { flex:1 1 180px; max-width:260px; }
+.filters .uf { flex:1 1 260px; max-width:380px; display:grid; gap:6px; min-width:0; }
+.filters .uf > span { font-size:13px; font-weight:500; color:var(--text-2); }
+@container card (max-width:899px) {
+  .t.trd thead { display:none; }
+  .t.trd, .t.trd tbody, .t.trd tr, .t.trd td { display:block; }
+  .t.trd td { padding:0; border:0 !important; }
+  .t.trd tr.row { display:grid; grid-template-columns:minmax(0,1fr) auto; grid-template-areas:"pair pnl" "who who" "lv st" "open open"; gap:4px 12px; align-items:center; padding:14px 16px; border-top:1px solid var(--line); }
+  .t.trd tr.row:first-child { border-top:0; }
+  .t.trd tr.row:hover > td { background:none; }
+  .t.trd .c-pair { grid-area:pair; font-weight:500; } .t.trd .c-pnl { grid-area:pnl; } .t.trd .c-who { grid-area:who; font-size:13px; }
+  .t.trd .c-lv { grid-area:lv; font-size:13px; } .t.trd .c-st { grid-area:st; justify-self:end; text-align:right; font-size:13px; }
+  .t.trd .c-open { grid-area:open; font-size:13px; color:var(--muted); }
+  .t.trd .c-lots { display:none; }
+  .t.trd .c-pair .lt { color:var(--muted); font-weight:400; margin-left:6px; font-size:13px; }
+  .t.trd .c-who .btn.link { font-size:13px; }
+}
+.t.trd .c-pair .lt { display:none; }
+@container card (max-width:899px) { .t.trd .c-pair .lt { display:inline; } }
+
+/* ── languages ── */
+.langgrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(230px,100%),1fr)); gap:8px; }
+.lrow { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:52px; padding:8px 14px; border-radius:12px; background:var(--raised); cursor:pointer; color:var(--text); font-weight:400; }
+.lrow > span { display:grid; min-width:0; gap:0; }
+.lrow b { font-weight:500; overflow-wrap:anywhere; } .lrow small { color:var(--muted); font-size:12px; overflow-wrap:anywhere; }
+.tr-out { display:grid; gap:8px; padding:12px 14px; border-radius:12px; background:var(--sunken); border:1px solid var(--line); font-size:14px; }
+.tr-out .src { color:var(--muted); font-size:13px; overflow-wrap:anywhere; }
+.tr-out .res { font-size:16px; overflow-wrap:anywhere; white-space:pre-wrap; }
+.ovrow { display:grid; gap:6px; padding:14px 0; border-top:1px solid var(--line); }
+.ovrow:first-child { border-top:0; padding-top:0; }
+.ovrow .oh { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; }
+.ovrow .oh > span { display:flex; gap:8px; align-items:center; flex-wrap:wrap; font-size:13px; color:var(--muted); }
+.ovrow p { white-space:pre-wrap; overflow-wrap:anywhere; font-size:14px; }
+.ovrow p.s { color:var(--muted); font-size:13px; }
+.ovrow .acts { display:flex; gap:8px; flex-wrap:wrap; }
+
+/* ── user detail: grouped blocks ── */
+.dlg.xl { max-width:680px; }
+.blk { margin-top:12px; padding:14px 16px; border-radius:var(--r-lg); background:var(--raised); display:grid; gap:10px; }
+.blk-t { margin:0 !important; font-size:12px !important; font-weight:600 !important; letter-spacing:.06em; text-transform:uppercase; color:var(--accent-text) !important; }
+.blk .tile { background:var(--sunken); }
+.kv2 { display:grid; grid-template-columns:104px minmax(0,1fr); gap:6px 14px; margin:0; font-size:14px; }
+.kv2 dt { color:var(--muted); } .kv2 dd { margin:0; overflow-wrap:anywhere; }
+.blk .mini { padding:8px 0; border-top:1px solid var(--line-2); }
+.blk .mini:first-of-type { border-top:0; padding-top:0; }
+.blk .mini > div:first-child { min-width:0; }
+.blk .btn-row { display:flex; gap:8px; flex-wrap:wrap; }
+.dlg .group-a.two .btn { flex:1 1 calc(50% - 4px); }
 </style>
 </head>
 <body>
@@ -582,11 +810,16 @@ input:not([type=checkbox]):focus, select:focus, textarea:focus { border-color:va
   <aside class="side">
     <div class="brand"><svg width="28" height="28" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#171B21" stroke="#2F3640" stroke-width="2"/><rect x="15" y="22" width="9" height="22" rx="2" fill="#3DA9C9"/><rect x="27.5" y="14" width="9" height="26" rx="2" fill="#58B9D6"/><rect x="40" y="24" width="9" height="16" rx="2" fill="#3DA9C9"/></svg><span class="b-name">Pip Pilot<small>Admin</small></span></div>
     <nav class="nav" aria-label="Sections">
-      <button class="tab on" data-tab="dash" aria-current="page"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg><span class="t">Dashboard</span></button>
+      <button class="tab on" aria-current="page" data-tab="dash"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg><span class="t">Dashboard</span></button>
+      <button class="tab" data-tab="support"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-8l-5 4v-4H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/><path d="M8 10h8M8 13h5"/></svg><span class="t">Support</span><span class="count info hide" id="supBadge" title="Conversations waiting for an answer">0</span></button>
       <button class="tab" data-tab="pay"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/></svg><span class="t">Payments</span><span class="count hide" id="payBadge" title="Payments that need a look">0</span></button>
       <button class="tab" data-tab="users"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.3c2.2.7 3.5 2.6 3.5 5.7"/></svg><span class="t">Users</span></button>
-      <button class="tab" data-tab="settings"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg><span class="t">Settings</span></button>
-      <button class="tab" data-tab="activity"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg><span class="t">Activity</span></button>
+      <button class="tab sec" data-tab="trades"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4v3M6 17v3M12 8v2M12 18v2M18 3v3M18 14v4"/><rect x="4" y="7" width="4" height="10" rx="1"/><rect x="10" y="10" width="4" height="8" rx="1"/><rect x="16" y="6" width="4" height="8" rx="1"/></svg><span class="t">Trades</span></button>
+      <button class="tab sec" data-tab="ann"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10v4a1 1 0 0 0 1 1h3l8 4V5L7 9H4a1 1 0 0 0-1 1z"/><path d="M19 9a4 4 0 0 1 0 6"/></svg><span class="t">Announce</span></button>
+      <button class="tab sec" data-tab="lang"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.7 5.7 3.7 9s-1.2 6.3-3.7 9c-2.5-2.7-3.7-5.7-3.7-9S9.5 5.7 12 3z"/></svg><span class="t">Languages</span></button>
+      <button class="tab sec" data-tab="settings"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg><span class="t">Settings</span></button>
+      <button class="tab sec" data-tab="activity"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg><span class="t">Activity</span></button>
+      <button class="tab more-btn" id="moreBtn" type="button" aria-haspopup="dialog"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg><span class="t">More</span></button>
     </nav>
     <div class="side-foot">
       <div class="live" id="liveBox" title="Updates arrive the moment they happen"><i id="liveDot"></i><span id="liveTxt">Connecting…</span><span class="ln" id="liveOn"></span></div>
@@ -670,9 +903,9 @@ function syncLayer() {
   const app = $('#app'); if (open) app.setAttribute('inert', ''); else app.removeAttribute('inert');
   if (!open) flushSoft();
 }
-function modal(html, onMount, onDismiss) {
+function modal(html, onMount, onDismiss, cls) {
   const prev = document.activeElement; const id = 'dlgT' + (++modalSeq);
-  const v = document.createElement('div'); v.className = 'veil'; v.innerHTML = '<div class="dlg" role="dialog" aria-modal="true" aria-labelledby="' + id + '" tabindex="-1">' + html + '</div>';
+  const v = document.createElement('div'); v.className = 'veil'; v.innerHTML = '<div class="dlg' + (cls ? ' ' + cls : '') + '" role="dialog" aria-modal="true" aria-labelledby="' + id + '" tabindex="-1">' + html + '</div>';
   const h = $('h3', v); if (h) h.id = id;
   const rm = v.remove.bind(v);
   v.remove = () => { rm(); syncLayer(); if (prev && prev.isConnected && prev.focus && !$('#layer').children.length) prev.focus({ preventScroll: true }); };
@@ -727,7 +960,7 @@ function signedOut(msg) {
   stopLive(); token = null; dirty = false; busy.clear(); clearTimeout(softTimer); clearTimeout(badgeTimer); viewSeq += 1;
   try { sessionStorage.removeItem('tb_admin'); } catch (e) { /* */ }
   $('#layer').innerHTML = ''; $('#toasts').innerHTML = ''; $('#view').innerHTML = ''; syncLayer();   // nothing from the panel stays on screen behind the sign-in
-  $('#connBar').classList.add('hide'); $('#app').classList.remove('offline'); setBadge(0);
+  $('#connBar').classList.add('hide'); $('#app').classList.remove('offline'); setBadge(0); setSupBadge(0, 0); supReset();
   showLogin(msg);
 }
 $('#loginForm').addEventListener('submit', async (e) => {
@@ -739,24 +972,33 @@ $('#loginForm').addEventListener('submit', async (e) => {
   } catch (err) { if (err.data && err.data.needCode) { $('#codeRow').classList.remove('hide'); $('#code').focus(); } $('#loginErr').textContent = err.message; } finally { $('#loginBtn').disabled = false; }
 });
 $('#logout').onclick = async () => {
-  if (dirty && tab === 'settings' && !(await confirmBox('Sign out without saving?', 'You have unsaved changes in Settings. They will be lost.', 'Sign out', true))) return;
+  if (dirty && formTab() && !(await confirmBox('Sign out without saving?', 'You have unsaved changes in Settings. They will be lost.', 'Sign out', true))) return;
   try { await call('/admin/logout'); } catch (e) { /* */ } signedOut('');
 };
 window.addEventListener('beforeunload', (e) => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
 
 /* ── tabs ── */
 let tab = 'dash', dirty = false;
-const VIEWS = {};   // filled in below: dash, pay, users, settings, activity
+const VIEWS = {};   // filled in below: dash, support, pay, users, trades, ann, lang, settings, activity
+const formTab = () => tab === 'settings' || tab === 'lang';   // pages with a Save bar
 function goTab(name) { const b = document.querySelector('.side .tab[data-tab=' + name + ']'); if (b) b.click(); }
-document.querySelectorAll('.side .tab[data-tab]').forEach((b) => { b.onclick = async () => {
-  if (dirty && tab === 'settings' && b.dataset.tab !== 'settings' && !(await confirmBox('Leave without saving?', 'You have unsaved changes in Settings. They will be lost.', 'Leave', true))) return;
-  dirty = false; tab = b.dataset.tab;
-  document.querySelectorAll('.side .tab[data-tab]').forEach((x) => { x.classList.toggle('on', x === b); if (x === b) x.setAttribute('aria-current', 'page'); else x.removeAttribute('aria-current'); });
+async function switchTab(name) {
+  if (dirty && formTab() && name !== tab && !(await confirmBox('Leave without saving?', 'You have unsaved changes on this page. They will be lost.', 'Leave', true))) return;
+  dirty = false; if (name !== 'support' || tab !== 'support') supLeave(); tab = name;
+  document.querySelectorAll('.side .tab[data-tab]').forEach((x) => { x.classList.toggle('on', x.dataset.tab === name); if (x.dataset.tab === name) x.setAttribute('aria-current', 'page'); else x.removeAttribute('aria-current'); });
+  const sec = !!document.querySelector('.side .tab.sec[data-tab=' + name + ']'); $('#moreBtn').classList.toggle('on', sec); if (sec) $('#moreBtn').setAttribute('aria-current', 'page'); else $('#moreBtn').removeAttribute('aria-current');
   window.scrollTo(0, 0); render();
-}; });
+}
+document.querySelectorAll('.side .tab[data-tab]').forEach((b) => { b.onclick = () => switchTab(b.dataset.tab); });
+$('#moreBtn').onclick = () => {
+  const items = [...document.querySelectorAll('.side .tab.sec')];
+  modal('<h3>More</h3><div class="mlist">' + items.map((b) => '<button type="button" class="mitem' + (b.dataset.tab === tab ? ' on' : '') + '" data-go="' + esc(b.dataset.tab) + '">' + $('svg', b).outerHTML + '<span class="t">' + esc($('.t', b).textContent) + '</span>' + ic('chev') + '</button>').join('') + '</div><div class="dlg-acts"><button class="btn" type="button" data-n>Close</button></div>', (d) => {
+    d.querySelectorAll('[data-go]').forEach((x) => { x.onclick = () => { d.remove(); switchTab(x.dataset.go); }; }); $('[data-n]', d).onclick = () => d.remove();
+  });
+};
 async function start() {
   try { await call('/admin/check-key'); } catch (e) { return showLogin(e.network ? e.message : ''); }
-  $('#login').classList.add('hide'); $('#app').classList.remove('hide'); render(); syncBadge(); startLive(); fitNav();
+  $('#login').classList.add('hide'); $('#app').classList.remove('hide'); render(); syncBadge(); syncSupport(); startLive(); fitNav();
 }
 
 /* the number on the Payments tab: payments that wait for a person. The server cannot filter on it, so we read the waiting ones and count here. */
@@ -790,7 +1032,7 @@ function refreshBadge() { clearTimeout(badgeTimer); badgeTimer = setTimeout(sync
 let viewSeq = 0;
 const fresh = () => { const n = viewSeq; return () => n === viewSeq; };
 function render() {
-  viewSeq += 1; softWanted = false; const v = $('#view'); const seq = viewSeq; v.innerHTML = skeleton(tab);
+  viewSeq += 1; softWanted = false; const v = $('#view'); const seq = viewSeq; v.className = 'v-' + tab; v.innerHTML = skeleton(tab);
   VIEWS[tab](v).catch((e) => { if (seq === viewSeq && e.message !== 'Signed out') errorBox(v, e); });
 }
 function focusKey() {
@@ -802,7 +1044,7 @@ function focusKey() {
 }
 function restoreFocus(k) { if (!k) return; const el = $('#view').querySelector(k); if (el && !el.disabled) el.focus({ preventScroll: true }); }
 function redraw(report) {
-  if (tab === 'settings') return Promise.resolve();
+  if (formTab()) return Promise.resolve();
   const v = $('#view'); const top = window.scrollY; const keep = focusKey(); viewSeq += 1; const seq = viewSeq;
   return VIEWS[tab](v).then(() => { if (seq === viewSeq) { window.scrollTo(0, top); restoreFocus(keep); } }).catch((e) => { if (seq === viewSeq && report) toastErr(e); });
 }
@@ -873,7 +1115,8 @@ function onLive(ev, o) {
     if (o.status === 'paid' || o.status === 'failed' || o.review) toast(label + (o.user ? ': ' + o.user : '') + (o.amount ? ' · ' + money(o.amount, o.currency) : ''));
     refreshBadge(); softRender(); return;
   }
-  if (ev === 'signin') { if (tab === 'users') softRender(); }
+  if (ev === 'signin') { if (tab === 'users') softRender(); return; }
+  if (ev === 'support') { supportLive(o); return; }
 }
 
 /* the bottom bar / side rail: if the labels do not fit (larger system text on a small phone) show icons only; names stay for screen readers */
@@ -896,7 +1139,7 @@ const yesNo = (x) => (x === true || x === 'true' || x === 'yes' ? true : x === f
 function detailPairs(d) {
   const out = [];
   for (const [k, raw] of Object.entries(d || {})) {
-    if (raw == null || String(raw).trim() === '' || k === 'id') continue;   // empty ones and internal ids say nothing to a person
+    if (raw == null || String(raw).trim() === '' || k === 'id' || k === 'threadId' || k === 'userId') continue;   // empty ones and internal ids say nothing to a person
     const v = String(raw); const yn = yesNo(raw);
     if (k === 'student') out.push(['User', v]);
     else if (k === 'name') out.push(['Name', v]);
@@ -906,6 +1149,7 @@ function detailPairs(d) {
     else if (k === 'status') out.push(['New status', v === 'banned' ? 'Suspended' : v === 'active' ? 'Active' : cap(v)]);
     else if (k === 'twoStep') out.push(['Two-step sign-in', yn ? 'On' : 'Off']);
     else if (k === 'reason') out.push(['Reason', v]);
+    else if (k === 'chars') out.push(['Characters', v]);
     else if (k === 'symbol') out.push(['Pair', v]);
     else if (k === 'fields') out.push(['Changed', v.split(',').map((x) => x.trim()).filter(Boolean).map((x) => FIELD_WORDS[x] || words(x)).join(', ')]);
     else if (k === 'wallet tron') out.push(['TRON address', v, true]);
@@ -930,6 +1174,7 @@ async function dash(v) {
   try { recent = (await call('/admin/activity', { pageSize: 6 })).events || []; } catch (e) { if (e.message === 'Signed out') throw e; }
   const n = await syncBadge();   // the same number as the Payments tab
   if (!ok()) return;
+  setSupBadge(s.supportUnread, s.supportOpen);
   const card = (t, b, sub, tone) => '<div class="card"><span class="lab">' + esc(t) + '</span><b>' + esc(b) + '</b>' + (sub || []).map((x, i) => '<span class="sub' + (i === 0 && tone ? ' ' + tone : '') + '">' + esc(x) + '</span>').join('') + '</div>';
   const cash = (t, k, extra) => card(t, money(p.USD[k], 'USD'), [money(p.UGX[k]) + ' mobile money'].concat(extra || []));
   const waitSub = [n ? n + (n === 1 ? ' needs a look' : ' need a look') : 'None need a look'].concat(p.attention ? [p.attention + ' paid, access not given'] : []);
@@ -937,11 +1182,14 @@ async function dash(v) {
     '<div class="cards">' +
     card('Users', s.users, ['+' + s.joinedThisWeek + ' this week'], s.joinedThisWeek ? 'ok' : '') + card('Active subscribers', s.subscribers, [s.banned + ' suspended']) + card('Online now', s.online, ['signed in and watching']) +
     card('Waiting payments', p.pending, waitSub, n || p.attention ? 'warn' : '') + '</div>' +
+    '<div class="sec-t"><h2>Support and trading</h2><button class="btn ghost sm" id="goSup">Open the inbox</button></div><div class="cards">' +
+    card('Waiting for an answer', s.supportUnread == null ? '–' : s.supportUnread, ['conversations to reply to'], s.supportUnread ? 'warn' : '') + card('Open conversations', s.supportOpen == null ? '–' : s.supportOpen, ['not closed yet']) + card('Bots running', s.botsRunning == null ? '–' : s.botsRunning, [(s.linkedAccounts == null ? '–' : s.linkedAccounts) + ' MT5 accounts linked']) +
+    card('Trades today', s.tradesToday == null ? '–' : s.tradesToday, [(s.tradesOpen == null ? '–' : s.tradesOpen) + ' open now']) + '</div>' +
     '<div class="sec-t"><h2>Money received</h2><span>Paid payments only</span></div><div class="cards">' +
     cash('Today', 'today') + cash('Last 7 days', 'week') + cash('Last 30 days', 'month') + cash('All time', 'all', [p.paidCount + ' paid payments']) + '</div>' +
     '<div class="sec-t"><h2>Recent activity</h2><button class="btn ghost sm" id="goAct">View all</button></div><div class="tcard">' +
     (recent.length ? '<ul class="feed">' + recent.map((e) => '<li><span class="a">' + esc(e.action) + '</span><time>' + esc(when(e.at)) + '</time><span class="d chips">' + detailChips(e.detail) + '</span></li>').join('') + '</ul>' : empty('pulse', 'Nothing yet', 'Sign-ups, payments and admin actions will be listed here.')) + '</div>';
-  $('#goPay', v).onclick = () => goTab('pay'); $('#goAct', v).onclick = () => goTab('activity');
+  $('#goPay', v).onclick = () => goTab('pay'); $('#goAct', v).onclick = () => goTab('activity'); $('#goSup', v).onclick = () => goTab('support');
 }
 
 /* ── payments ── */
@@ -1050,29 +1298,6 @@ async function users(v) {
   keepTabVisible(v);
   v.querySelectorAll('[data-u]').forEach((b) => { b.onclick = () => userDetail(b.dataset.u); });
   v.querySelectorAll('tr.clickable').forEach((tr) => { tr.onclick = (e) => { if (!e.target.closest('button, a')) tr.querySelector('[data-u]').click(); }; });
-}
-async function userDetail(id) {
-  await once('ud:' + id, async () => {
-    let r; try { r = await call('/admin/users/detail', { id }); } catch (e) { return toastErr(e); }
-    const u = r.user; const [tone, label] = userTone(u);
-    const m = modal('<div class="dlg-h"><div><h3>' + bdi(u.name) + '</h3><div class="sub mono">' + esc(u.phone) + '</div></div><button class="btn ghost icon" data-a="close" aria-label="Close">' + ic('x') + '</button></div>' +
-      '<dl class="kv"><dt>Status</dt><dd>' + badge(tone, label) + '</dd><dt>Joined</dt><dd>' + esc(when(u.createdAt)) + '</dd><dt>Last sign-in</dt><dd>' + esc(when(u.lastLoginAt)) + '</dd><dt>Plan</dt><dd>' + (u.subscribed ? 'Active until ' + esc(day(u.subscriptionUntil)) : 'None') + '</dd></dl>' +
-      '<h4>Payments</h4><div>' + (r.payments.length ? r.payments.map((p) => '<div class="mini"><div><b>' + esc(p.planName) + '</b><div class="sub muted small">' + esc(when(p.createdAt)) + '</div></div><div class="r"><span>' + esc(p.gift ? 'Free' : money(p.amount, p.currency)) + '</span>' + (p.gift ? badge('', 'Gift') : payBadge(p.status)) + '</div></div>').join('') : '<p class="muted small" style="padding:8px 0">No payments yet.</p>') + '</div>' +
-      '<div class="group-a"><button class="btn primary" data-a="give">Give days</button><button class="btn" data-a="reset">Reset password</button><button class="btn" data-a="remove">Remove plan</button></div>' +
-      '<div class="danger-zone"><div><b>Danger zone</b><small>These change what this person can do.</small></div><div class="acts"><button class="btn danger" data-a="ban">' + (u.status === 'banned' ? 'Reinstate' : 'Suspend') + '</button><button class="btn danger" data-a="del">Delete</button></div></div>');
-    m.querySelectorAll('[data-a]').forEach((b) => { b.onclick = () => once('ua:' + id, async () => {
-      const a = b.dataset.a;
-      try {
-        if (a === 'close') return m.remove();
-        if (a === 'give') { m.remove(); return giveDays(u); }
-        if (a === 'remove') { if (!(await confirmBox('Remove the plan?', u.name + ' loses access now.', 'Remove', true))) return; await call('/admin/users/remove-sub', { id }); }
-        if (a === 'reset') { if (!(await confirmBox('Reset the password?', 'A new password is made and every device is signed out.', 'Reset'))) return; const rr = await call('/admin/users/reset-password', { id }); m.remove(); return modal('<h3>New password</h3><p>Shown once. Pass it to ' + esc(u.name) + ' safely.</p><div class="pw">' + esc(rr.password) + '</div><div class="dlg-acts"><button class="btn" id="cl">Close</button><button class="btn primary" id="cp">' + 'Copy password</button></div>', (d) => { $('#cp', d).onclick = () => copyText(rr.password); $('#cl', d).onclick = () => d.remove(); $('#cp', d).focus(); }); }
-        if (a === 'ban') { const ban = u.status !== 'banned'; if (!(await confirmBox(ban ? 'Suspend this user?' : 'Reinstate this user?', ban ? 'They are signed out and cannot sign in.' : 'They can sign in again.', ban ? 'Suspend' : 'Reinstate', ban))) return; await call('/admin/users/status', { id, status: ban ? 'banned' : 'active' }); }
-        if (a === 'del') { if (!(await confirmBox('Delete this user?', 'The account is removed for good. Payment records are kept.', 'Delete', true))) return; await call('/admin/users/delete', { id }); }
-        m.remove(); toast('Done'); redraw(true); syncBadge();
-      } catch (e) { toastErr(e); }
-    }); });
-  });
 }
 function giveDays(u) {
   modal('<h3>Give days to ' + bdi(u.name) + '</h3><p>The days are added on top of any plan they already have.</p><div style="display:grid;gap:12px;margin-top:16px"><label>How many days<input id="gd" type="number" min="1" max="730" value="30" inputmode="numeric"></label><div class="chips-r">' + [7, 30, 90, 365].map((n) => '<button type="button" class="btn sm" data-d="' + n + '">' + n + ' days</button>').join('') + '</div></div><div class="dlg-acts"><button class="btn" id="no">Cancel</button><button class="btn primary" id="go">Give days</button></div>', (d) => {
@@ -1217,7 +1442,733 @@ async function activity(v) {
   $('#refresh', v).onclick = refreshNow;
 }
 
-Object.assign(VIEWS, { dash, pay, users, settings, activity });
+/* ═══════════════════════════════════════════════════════════════
+   NEW SECTIONS: support inbox, announcements, trades, languages
+   Text that users wrote (messages, names, previews) is only ever put on the page with textContent, never as HTML.
+   ═══════════════════════════════════════════════════════════════ */
+Object.assign(PATH, {
+  chat: '<path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-8l-5 4v-4H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/><path d="M8 10h8M8 13h5"/>',
+  reply: '<path d="M9 14L4 9l5-5"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/>',
+  send: '<path d="M4 12l16-8-6 17-3-7-7-2z"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8v.01"/>',
+  back: '<path d="M15 6l-6 6 6 6"/>',
+  lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  megaphone: '<path d="M3 10v4a1 1 0 0 0 1 1h3l8 4V5L7 9H4a1 1 0 0 0-1 1z"/><path d="M19 9a4 4 0 0 1 0 6"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.7 5.7 3.7 9s-1.2 6.3-3.7 9c-2.5-2.7-3.7-5.7-3.7-9S9.5 5.7 12 3z"/>',
+  candles: '<path d="M6 4v3M6 17v3M12 8v2M12 18v2M18 3v3M18 14v4"/><rect x="4" y="7" width="4" height="10" rx="1"/><rect x="10" y="10" width="4" height="8" rx="1"/><rect x="16" y="6" width="4" height="8" rx="1"/>',
+  edit: '<path d="M4 20h4l11-11-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/>',
+  arrowDown: '<path d="M12 5v14M6 13l6 6 6-6"/>',
+});
+const el = (tag, cls, text, attrs) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = clean(text); if (attrs) for (const k of Object.keys(attrs)) e.setAttribute(k, attrs[k]); return e; };
+const elBtn = (cls, label, attrs) => el('button', 'btn ' + cls, label, Object.assign({ type: 'button' }, attrs || {}));
+const oneLine = (t) => clean(t).replace(/\s+/g, ' ').trim();
+const initials = (name) => { const w = clean(name).replace(/[^\p{L}\p{N} ]/gu, ' ').trim().split(/\s+/).filter(Boolean); const f = (x) => (x ? Array.from(x)[0] : ''); return (f(w[0]) + f(w[1]) || '?').toUpperCase(); };
+const hhmm = (iso) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+function shortTime(iso) {
+  if (!iso) return ''; const d = new Date(iso), n = new Date(); if (d.toDateString() === n.toDateString()) return hhmm(iso);
+  const y = new Date(n); y.setDate(n.getDate() - 1); if (d.toDateString() === y.toDateString()) return 'Yesterday';
+  if (n - d < 6 * 864e5) return d.toLocaleDateString('en-GB', { weekday: 'short' });
+  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+}
+function dayLabel(iso) {
+  const d = new Date(iso), n = new Date(); if (d.toDateString() === n.toDateString()) return 'Today';
+  const y = new Date(n); y.setDate(n.getDate() - 1); if (d.toDateString() === y.toDateString()) return 'Yesterday';
+  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+const num2 = (n) => Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const pnl = (n) => (n == null ? '–' : (n > 0 ? '+' : n < 0 ? '\u2212' : '') + num2(Math.abs(n)));
+const pnlCls = (n) => (n > 0 ? 'pos' : n < 0 ? 'neg' : '');
+const px = (n) => (n == null ? '–' : String(Math.round(Number(n) * 1e5) / 1e5));
+const skelRows = (n) => '<div class="sk-rows">' + Array.from({ length: n }, () => '<div class="sk-row"><span class="sk"></span><span class="sk"></span><span class="sk"></span></div>').join('') + '</div>';
+const reasonWords = (r) => ({ stop_loss: 'Stop loss', take_profit: 'Take profit', engine: 'Closed by the engine', manual: 'Closed by hand', unknown: 'Reason unknown' }[r] || (r ? cap(words(r)) : ''));
+
+/* the number on the Support tab (conversations waiting for an answer), the page title, and the Unread filter */
+let supN = 0, supOpenN = 0, supStatTimer = null;
+function setSupBadge(n, open) {
+  supN = Number(n) || 0; if (open != null) supOpenN = Number(open) || 0;
+  const b = $('#supBadge'); if (b) { b.innerHTML = esc(supN > 99 ? '99+' : supN) + '<span class="sr"> conversations waiting for an answer</span>'; b.classList.toggle('hide', !supN); }
+  document.title = (supN ? '(' + supN + ') ' : '') + 'Pip Pilot \u00b7 Admin';
+  const c = document.querySelector('[data-sf=unread] .cnt'); if (c) c.textContent = supN ? ' ' + supN : '';
+}
+async function syncSupport() { try { const r = await call('/admin/stats'); if (token) setSupBadge(r.supportUnread, r.supportOpen); return r; } catch (e) { return null; } }
+function refreshSupport() { clearTimeout(supStatTimer); supStatTimer = setTimeout(syncSupport, 400); }   // many events in a row = one read
+
+/* ── support inbox ── */
+const sup = { filter: 'open', q: '', threads: [], cursor: null, loaded: false, listErr: null, sel: null, conv: null, convErr: null, drafts: {}, typing: {}, canned: null, infoOpen: null, listScroll: 0 };
+let supSeq = 0, convSeq = 0, readTimer = null, listTimer = null, typingSentAt = 0, typeTimers = {};
+const isWide = () => matchMedia('(min-width:1000px)').matches;
+const supSort = (a, b) => ((b.adminUnread > 0) - (a.adminUnread > 0)) || (new Date(b.lastMessageAt) - new Date(a.lastMessageAt));
+const supKeep = (t) => t.id === sup.sel || (sup.filter === 'open' ? t.status === 'open' : sup.filter === 'closed' ? t.status === 'closed' : sup.filter === 'unread' ? t.adminUnread > 0 : true);
+function supLeave() { sup.sel = null; sup.conv = null; sup.convErr = null; clearTimeout(readTimer); convSeq += 1; }
+function supReset() { supLeave(); Object.assign(sup, { threads: [], cursor: null, loaded: false, listErr: null, drafts: {}, typing: {}, canned: null, q: '', filter: 'open' }); supSeq += 1; clearTimeout(listTimer); }
+
+async function supLoad(more) {
+  const mine = ++supSeq; const body = { limit: 30 }; if (sup.filter === 'open' || sup.filter === 'closed') body.status = sup.filter; if (sup.q) body.q = sup.q;
+  let cursor = more ? sup.cursor : null; let got = []; let sawRead = false;
+  for (let i = 0; i < 6; i += 1) {   // "Unread": the server lists unread conversations first, so read pages until the first read one
+    const b = Object.assign({}, body); if (cursor) b.cursor = cursor;
+    const r = await call('/admin/support/threads', b); got = got.concat(r.threads); cursor = r.nextCursor;
+    if (sup.filter !== 'unread') break;
+    if (r.threads.some((t) => !(t.adminUnread > 0))) { sawRead = true; break; }
+    if (!cursor) break;
+  }
+  if (mine !== supSeq) return false;
+  if (sup.filter === 'unread') { got = got.filter((t) => t.adminUnread > 0); if (sawRead) cursor = null; }
+  sup.threads = more ? sup.threads.concat(got.filter((g) => !sup.threads.some((t) => t.id === g.id))) : got;
+  sup.cursor = cursor; sup.loaded = true; sup.listErr = null; return true;
+}
+function supReloadSoon() {
+  clearTimeout(listTimer);
+  listTimer = setTimeout(async () => { if (!sup.loaded) return; try { await supLoad(false); } catch (e) { return; } if (tab === 'support') paintList(); }, 350);
+}
+function supMerge(t, extra) {
+  if (!t) return;
+  const row = sup.threads.find((x) => x.id === t.id); if (row) Object.assign(row, t, extra || {});
+  if (sup.conv && sup.conv.thread.id === t.id) Object.assign(sup.conv.thread, t);
+  sup.threads = sup.threads.filter(supKeep); sup.threads.sort(supSort);
+}
+
+function threadRow(t) {
+  const unread = t.adminUnread > 0; const typingNow = (sup.typing[t.userId] || 0) > Date.now();
+  const b = el('button', 'trow' + (t.id === sup.sel ? ' sel' : ''), null, { type: 'button', 'data-tid': t.id });
+  if (t.id === sup.sel) b.setAttribute('aria-current', 'true');
+  const preview = typingNow ? 'typing\u2026' : (t.lastFrom === 'admin' ? 'You: ' : '') + (t.preview || '');
+  b.setAttribute('aria-label', clean(t.name) + ', ' + (unread ? t.adminUnread + ' unread, ' : '') + (t.status === 'closed' ? 'closed, ' : '') + preview);
+  const nm = el('span', 'nm' + (unread ? ' unr' : '')); nm.append(el('bdi', null, t.name || 'Unknown'));
+  const tm = el('time', null, shortTime(t.lastMessageAt), { datetime: t.lastMessageAt || '' });
+  const pv = el('span', 'pv' + (unread ? ' unr' : '') + (typingNow ? ' typ-on' : ''), preview);
+  const bd = unread ? el('span', 'ub', t.adminUnread > 99 ? '99+' : String(t.adminUnread)) : t.status === 'closed' ? el('span', 'bd', 'Closed') : el('span', 'bd');
+  b.append(el('span', 'av', initials(t.name), { 'aria-hidden': 'true' }), nm, tm, pv, bd);
+  return b;
+}
+function paintList() {
+  const host = $('#tl'); if (!host) return;
+  const a = document.activeElement; const keep = a && a.dataset && a.dataset.tid ? a.dataset.tid : null;
+  host.replaceChildren();
+  if (sup.listErr) host.innerHTML = '<div class="empty"><span class="eico">' + ic('alert') + '</span><b>' + esc(sup.listErr.network ? 'No connection' : 'The inbox could not load') + '</b><p>' + esc(sup.listErr.message) + '</p><button class="btn primary" type="button" id="tlRetry">Try again</button></div>';
+  else if (!sup.loaded) host.innerHTML = skelRows(5);
+  else if (!sup.threads.length) {
+    const [i, t, d] = sup.q ? ['search', 'No conversation matches \u201c' + clean(sup.q).slice(0, 40) + '\u201d', 'Search by the person\u2019s name, or at least 4 digits of the phone number.']
+      : sup.filter === 'unread' ? ['check', 'You are all caught up', 'Conversations that wait for your answer show up here.'] : sup.filter === 'closed' ? ['inbox', 'No closed conversations', 'Conversations you close are kept here.'] : sup.filter === 'open' ? ['chat', 'No open conversations', 'When someone writes to support, it shows up here at once.'] : ['chat', 'No conversations yet', 'When someone writes to support, it shows up here at once.'];
+    host.innerHTML = empty(i, t, d);
+  } else {
+    const ul = el('ul', 'tl'); for (const t of sup.threads) { const li = el('li'); li.append(threadRow(t)); ul.append(li); } host.append(ul);
+    if (sup.cursor) { const m = el('div', 'tmore'); m.append(elBtn('sm', sup.loadingMore ? 'Loading\u2026' : 'Load more', { id: 'tlMore' })); host.append(m); }
+  }
+  const r = $('#tlRetry', host); if (r) r.onclick = () => supRefreshList(true);
+  const mb = $('#tlMore', host); if (mb) mb.onclick = () => once('supmore', async () => { sup.loadingMore = true; paintList(); try { await supLoad(true); } catch (e) { toastErr(e); } sup.loadingMore = false; paintList(); });
+  if (keep) { const k = host.querySelector('[data-tid="' + keep + '"]'); if (k) k.focus({ preventScroll: true }); }
+}
+async function supRefreshList(showSkeleton) {
+  if (showSkeleton) { sup.loaded = false; sup.listErr = null; paintList(); }
+  try { await supLoad(false); } catch (e) { if (e.message === 'Signed out') return; sup.listErr = e; }
+  if (tab === 'support') paintList();
+}
+
+/* the conversation */
+function msgEl(m) {
+  const w = el('div', 'msg ' + (m.from === 'admin' ? 'out' : 'in')); w.dataset.id = m.id;
+  const b = el('div', 'bub', m.text); b.setAttribute('dir', 'auto');
+  const mt = el('div', 'mt'); mt.append(el('time', null, hhmm(m.at), { datetime: m.at }));
+  if (m.from === 'admin') mt.append(el('span', 'seen', m.readAt ? ' \u00b7 Seen' : ' \u00b7 Sent'));
+  w.append(b, mt); return w;
+}
+function paintSeen() { const c = sup.conv, box = $('#msgs'); if (!c || !box) return; box.querySelectorAll('.msg.out').forEach((w) => { const m = c.messages.find((x) => x.id === w.dataset.id); const s = $('.seen', w); if (m && s) s.textContent = m.readAt ? ' \u00b7 Seen' : ' \u00b7 Sent'; }); }
+function nearBottom(box) { return box.scrollHeight - box.scrollTop - box.clientHeight < 140; }
+function appendBubble(m, mine) {
+  const box = $('#msgs'); if (!box) return; const stick = mine || nearBottom(box);
+  const none = $('.msg-none', box); if (none) none.remove();
+  const dl = dayLabel(m.at); if (box.dataset.lastDay !== dl) { box.append(el('div', 'dsep', dl)); box.dataset.lastDay = dl; }
+  box.append(msgEl(m));
+  if (stick) { box.scrollTop = box.scrollHeight; const j = $('#jumpNew'); if (j) j.remove(); }
+  else if (!$('#jumpNew')) { const j = elBtn('sm primary jumpnew', 'New message', { id: 'jumpNew' }); j.insertAdjacentHTML('afterbegin', ic('arrowDown')); j.onclick = () => { box.scrollTop = box.scrollHeight; j.remove(); }; box.parentElement.append(j); }
+}
+function paintTyping() {
+  const t = $('#typ'), c = sup.conv; if (!t || !c) return; const on = (sup.typing[c.thread.userId] || 0) > Date.now();
+  t.classList.toggle('off', !on); t.replaceChildren(); if (on) { const bd = el('bdi', null, (c.user && c.user.name) || 'The user'); t.append(bd, el('span', null, ' is typing'), (() => { const d = el('span', 'dots'); d.setAttribute('aria-hidden', 'true'); d.append(el('i'), el('i'), el('i')); return d; })()); }
+}
+function infoChips(c) {
+  const u = c.user || {}; const out = [];
+  const chip = (k, v) => { const s = el('span', 'chip'); s.append(el('span', 'k', k), document.createTextNode(clean(v))); return s; };
+  out.push(chip('Plan ', u.subscribed ? 'active until ' + day(u.subscriptionUntil) : 'none'));
+  const b = u.broker; out.push(chip('MT5 ', b && b.status ? b.status + (b.accountType ? ' \u00b7 ' + b.accountType : '') : 'not linked'));
+  if (b) out.push(chip('Bot ', u.botRunning ? 'running' : 'stopped'));
+  out.push(chip('Last sign-in ', u.lastLoginAt ? when(u.lastLoginAt) : 'never'));
+  if (u.banned) out.push(chip('', 'Suspended')); if (u.deleted) out.push(chip('', 'Deleted account'));
+  return out;
+}
+function paintConv() {
+  const cv = $('#cv'), inbox = $('#inbox'); if (!cv) return;
+  const ta0 = $('#cmsg'); if (ta0 && sup.conv) sup.drafts[sup.conv.thread.id] = ta0.value;   // keep what is being typed while the pane is rebuilt
+  const hadFocus = !!ta0 && document.activeElement === ta0;
+  inbox.classList.toggle('on-conv', !!sup.sel); $('#view').classList.toggle('conv-open', !!sup.sel); cv.replaceChildren();
+  if (!sup.sel) { cv.innerHTML = '<div class="empty cvempty"><span class="eico">' + ic('chat') + '</span><b>Pick a conversation</b><p>Choose one on the left to read it and reply. New messages arrive here by themselves.</p></div>'; return; }
+  const row = sup.threads.find((x) => x.id === sup.sel);
+  const topBar = (name, sub) => { const h = el('header', 'ch'); const back = elBtn('ghost icon back', null, { id: 'cBack', 'aria-label': 'Back to conversations' }); back.innerHTML = ic('back'); h.append(back); if (name) { h.append(el('span', 'av', initials(name), { 'aria-hidden': 'true' })); const w = el('div', 'who'); const b = el('b'); b.append(el('bdi', null, name)); w.append(b); if (sub) w.append(sub); h.append(w); } return h; };
+  const c = sup.conv && sup.conv.thread.id === sup.sel ? sup.conv : null;
+  if (!c) {
+    cv.append(topBar(row && row.name, null));
+    if (sup.convErr) { const e = el('div', 'empty'); e.innerHTML = '<span class="eico">' + ic('alert') + '</span><b>' + esc(sup.convErr.network ? 'No connection' : 'This conversation could not load') + '</b><p>' + esc(sup.convErr.message) + '</p><button class="btn primary" type="button" id="cvRetry">Try again</button>'; cv.append(e); }
+    else { const s = el('div', 'cvskel'); s.setAttribute('aria-busy', 'true'); for (let i = 0; i < 5; i += 1) s.append(el('div', 'sk')); cv.append(s); }
+    bindConv(); return;
+  }
+  const { thread, user } = c; const closed = thread.status === 'closed';
+  const h = topBar((user && user.name) || (row && row.name) || 'Unknown', null);
+  const sub = el('div', 'sub'); sub.append(el('span', 'mono', (user && user.phone) || (row && row.phone) || '')); const st = el('span', 'st ' + (closed ? '' : 'ok')); st.append(el('i'), document.createTextNode(closed ? 'Closed' : 'Open')); sub.append(st); $('.who', h).append(sub);
+  const info = elBtn('ghost icon', null, { id: 'cInfo', 'aria-label': 'Details about this person', title: 'Details about this person', 'aria-expanded': String(infoOpen()) }); info.innerHTML = ic('info');
+  const tog = elBtn('sm' + (closed ? ' primary' : ''), null, { id: 'cToggle', 'aria-label': closed ? 'Reopen this conversation' : 'Close this conversation', title: closed ? 'Reopen this conversation' : 'Close this conversation' }); tog.innerHTML = ic(closed ? 'refresh' : 'check') + '<span class="al">' + (closed ? 'Reopen' : 'Close') + '</span>';
+  h.append(info, tog); cv.append(h);
+  if (infoOpen()) { const ci = el('div', 'cinfo'); const chips = el('div', 'chips-r'); infoChips(c).forEach((x) => chips.append(x)); ci.append(chips); const acts = el('div', 'acts'); const ou = elBtn('sm', 'Open user', { id: 'cUser' }); const sv = elBtn('sm', 'Saved replies', { id: 'cCanned' }); acts.append(ou, sv); ci.append(acts); cv.append(ci); }
+  const mw = el('div', 'mwrap'); const box = el('div', 'msgs'); box.id = 'msgs'; box.setAttribute('role', 'log'); box.setAttribute('aria-live', 'polite'); box.setAttribute('aria-relevant', 'additions'); box.setAttribute('aria-label', 'Messages'); box.tabIndex = 0;
+  if (c.hasMore) box.append(elBtn('sm older', 'Load earlier messages', { id: 'older' }));
+  if (!c.messages.length) box.append(el('div', 'muted small msg-none', 'No messages yet.'));
+  let last = ''; for (const m of c.messages) { const dl = dayLabel(m.at); if (dl !== last) { box.append(el('div', 'dsep', dl)); last = dl; } box.append(msgEl(m)); }
+  box.dataset.lastDay = last; mw.append(box); cv.append(mw);
+  const typ = el('div', 'typ off'); typ.id = 'typ'; cv.append(typ);
+  if (closed) {
+    const cb = el('div', 'closedbar'); cb.append(el('span', null, 'This conversation is closed. Reopen it to reply.')); cb.append(elBtn('primary sm', 'Reopen', { id: 'cReopen' })); cv.append(cb);
+  } else {
+    const f = el('form', 'comp'); f.id = 'comp'; f.setAttribute('autocomplete', 'off');
+    const can = elBtn('ghost icon', null, { id: 'canBtn', 'aria-label': 'Saved replies', title: 'Saved replies' }); can.innerHTML = ic('reply');
+    const ta = el('textarea', null, null, { id: 'cmsg', rows: '1', maxlength: '2000', 'aria-label': 'Your reply', placeholder: isWide() ? 'Write a reply. Enter sends, Shift+Enter adds a line.' : 'Write a reply\u2026', title: 'Enter sends, Shift+Enter adds a line', enterkeyhint: 'send' }); ta.value = sup.drafts[thread.id] || '';
+    const sd = el('button', 'btn primary', null, { type: 'submit', id: 'csend' }); sd.innerHTML = ic('send') + '<span>Send</span>';
+    f.append(can, ta, sd); cv.append(f);
+  }
+  box.scrollTop = box.scrollHeight; paintTyping(); bindConv();
+  const ta = $('#cmsg'); if (ta) { autosize(ta); if (hadFocus) ta.focus({ preventScroll: true }); }
+}
+const infoOpen = () => (sup.infoOpen == null ? isWide() && matchMedia('(min-height:700px)').matches : sup.infoOpen);
+function autosize(ta) { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight + 2, 140) + 'px'; }
+function bindConv() {
+  const $c = (s) => $(s, $('#cv'));
+  const set = (s, fn) => { const e = $c(s); if (e) e.onclick = fn; };
+  set('#cBack', () => { sup.sel = null; sup.conv = null; sup.convErr = null; convSeq += 1; clearTimeout(readTimer); sup.threads = sup.threads.filter(supKeep); paintConv(); paintList(); window.scrollTo(0, sup.listScroll || 0); });
+  set('#cvRetry', () => supOpen(sup.sel));
+  set('#cInfo', () => { sup.infoOpen = !infoOpen(); paintConv(); });
+  set('#cToggle', supToggle); set('#cReopen', supToggle);
+  set('#cUser', () => { const u = sup.conv && sup.conv.user; if (u) userDetail(u.id); });
+  set('#cCanned', () => openManager()); set('#canBtn', () => openPicker());
+  set('#older', () => once('supolder', supOlder));
+  const box = $c('#msgs'); if (box) box.addEventListener('scroll', () => { if (nearBottom(box)) { const j = $('#jumpNew'); if (j) j.remove(); } }, { passive: true });
+  const f = $c('#comp'); if (f) {
+    const ta = $('#cmsg', f);
+    f.onsubmit = (e) => { e.preventDefault(); supSend(); };
+    ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); f.requestSubmit(); } });
+    ta.addEventListener('input', () => {
+      autosize(ta); if (sup.conv) sup.drafts[sup.conv.thread.id] = ta.value;
+      if (ta.value.trim() && sup.conv && Date.now() - typingSentAt > 2000) { typingSentAt = Date.now(); call('/admin/support/typing', { id: sup.conv.thread.id }).catch(() => {}); }   // the user sees "support is typing"
+    });
+  }
+}
+async function supOpen(id) {
+  if (!sup.sel || sup.sel !== id) sup.listScroll = window.scrollY;
+  sup.sel = id; sup.convErr = null; if (!sup.conv || sup.conv.thread.id !== id) sup.conv = null;
+  const mine = ++convSeq; paintConv(); paintList(); if (!isWide()) window.scrollTo(0, 0);
+  try {
+    const r = await call('/admin/support/thread', { id });
+    if (mine !== convSeq) return;
+    sup.conv = { thread: r.thread, user: r.user, messages: r.messages, hasMore: !!r.hasMore }; supMerge(r.thread);
+  } catch (e) { if (e.message === 'Signed out' || mine !== convSeq) return; sup.convErr = e; }
+  paintConv(); paintList();
+  const ta = $('#cmsg'); if (ta && isWide() && matchMedia('(hover:hover)').matches) ta.focus({ preventScroll: true }); else if (!isWide()) { const b = $('#cBack'); if (b) b.focus({ preventScroll: true }); }
+  supMarkReadSoon(300);
+}
+async function supOlder() {
+  const c = sup.conv; if (!c || !c.messages.length) return; const box = $('#msgs'); const oldH = box.scrollHeight;
+  try {
+    const r = await call('/admin/support/thread', { id: c.thread.id, before: c.messages[0].id }); if (sup.conv !== c) return;
+    const have = new Set(c.messages.map((m) => m.id)); c.messages = r.messages.filter((m) => !have.has(m.id)).concat(c.messages); c.hasMore = !!r.hasMore;
+    paintConv(); const nb = $('#msgs'); if (nb) nb.scrollTop = nb.scrollHeight - oldH;
+  } catch (e) { toastErr(e); }
+}
+function supMarkReadSoon(ms) { clearTimeout(readTimer); readTimer = setTimeout(supMarkRead, ms == null ? 500 : ms); }
+async function supMarkRead() {
+  const c = sup.conv; if (!c || tab !== 'support' || document.visibilityState !== 'visible' || sup.sel !== c.thread.id) return;
+  if (!(c.thread.adminUnread > 0) && !c.messages.some((m) => m.from === 'user' && !m.readAt)) return;
+  await once('sread:' + c.thread.id, async () => {
+    try { const r = await call('/admin/support/read', { id: c.thread.id }); const now = new Date().toISOString(); c.messages.forEach((m) => { if (m.from === 'user' && !m.readAt) m.readAt = now; }); supMerge(r.thread); paintList(); syncSupport(); }
+    catch (e) { /* the badge will catch up on the next event; do not nag */ }
+  });
+}
+async function supSend() {
+  const c = sup.conv, ta = $('#cmsg'); if (!c || !ta) return; const text = ta.value.trim(); if (!text) return;
+  await once('reply:' + c.thread.id, async () => {
+    const btn = $('#csend'); if (btn) btn.disabled = true; ta.readOnly = true; const focused = document.activeElement === ta;
+    try {
+      const r = await call('/admin/support/reply', { id: c.thread.id, text });
+      sup.drafts[c.thread.id] = ''; ta.value = ''; autosize(ta);
+      if (!c.messages.some((m) => m.id === r.message.id)) { c.messages.push(r.message); if (sup.conv === c) appendBubble(r.message, true); }
+      c.thread.adminUnread = 0; supMerge(r.thread, { preview: oneLine(r.message.text).slice(0, 120) }); paintList(); refreshSupport();
+      if (r.delivered === false) toast('Sent. They are offline, so they get a notification.');
+    } catch (e) {
+      toastErr(e);
+      if (/closed/i.test(e.message) || (e.data && e.data.status === 'error' && /Reopen/i.test(e.message))) { c.thread.status = 'closed'; supMerge(c.thread); paintConv(); paintList(); }
+    } finally { const b2 = $('#csend'); if (b2) b2.disabled = false; const t2 = $('#cmsg'); if (t2) { t2.readOnly = false; if (focused) t2.focus({ preventScroll: true }); } }
+  });
+}
+async function supToggle() {
+  const c = sup.conv; if (!c) return; const act = c.thread.status === 'closed' ? 'reopen' : 'close';
+  await once('stat:' + c.thread.id, async () => {
+    try { const r = await call('/admin/support/' + act, { id: c.thread.id }); c.thread = r.thread; supMerge(r.thread); toast(act === 'close' ? 'Conversation closed' : 'Conversation reopened'); paintConv(); paintList(); refreshSupport(); }
+    catch (e) { toastErr(e); }
+  });
+}
+
+/* live events from the server: update the model, then repaint only what changed */
+function supportLive(o) {
+  const t = o.thread; const here = tab === 'support' && document.visibilityState === 'visible';
+  if (o.kind === 'message') {
+    const m = o.message; if (!m) return;
+    const known = sup.threads.find((x) => x.id === o.threadId);
+    if (known) supMerge(t || { id: o.threadId }, { preview: oneLine(m.text).slice(0, 120) });
+    else if (sup.loaded && !sup.q) supReloadSoon();
+    const c = sup.conv;
+    if (c && c.thread.id === o.threadId) {
+      if (t) Object.assign(c.thread, t);
+      if (!c.messages.some((x) => x.id === m.id)) { c.messages.push(m); if (tab === 'support') appendBubble(m, m.from === 'admin'); }
+    }
+    if (m.from === 'user') {
+      delete sup.typing[o.userId]; paintTyping();
+      const viewing = here && sup.sel === o.threadId;
+      if (viewing) supMarkReadSoon(700); else if (tab !== 'support') toast('New message from ' + (o.userName || 'a user') + ': ' + oneLine(m.text).slice(0, 70));
+    }
+    if (tab === 'support') paintList(); else if (tab === 'dash') softRender();
+    refreshSupport(); return;
+  }
+  if (o.kind === 'read') {
+    if (t) supMerge(t);
+    const c = sup.conv;
+    if (o.by === 'user' && c && c.thread.id === o.threadId) { c.messages.forEach((m) => { if (m.from === 'admin' && !m.readAt) m.readAt = o.at || new Date().toISOString(); }); paintSeen(); }
+    if (o.by === 'admin' && c && c.thread.id === o.threadId) c.messages.forEach((m) => { if (m.from === 'user' && !m.readAt) m.readAt = o.at; });
+    if (tab === 'support') paintList(); refreshSupport(); return;
+  }
+  if (o.kind === 'typing') {
+    if (o.from !== 'user' || !o.userId) return;
+    sup.typing[o.userId] = Date.now() + 4000; clearTimeout(typeTimers[o.userId]);
+    typeTimers[o.userId] = setTimeout(() => { delete sup.typing[o.userId]; if (tab === 'support') { paintTyping(); paintList(); } }, 4100);
+    if (tab === 'support') { paintTyping(); paintList(); } return;
+  }
+  if (o.kind === 'status') {
+    if (t) supMerge(t); else { const row = sup.threads.find((x) => x.id === o.threadId); if (row) { row.status = o.status; supMerge(row); } if (sup.conv && sup.conv.thread.id === o.threadId) sup.conv.thread.status = o.status; if (!row && sup.loaded) supReloadSoon(); }
+    if (tab === 'support') { if (sup.conv && sup.conv.thread.id === o.threadId) paintConv(); paintList(); } refreshSupport();
+  }
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && tab === 'support') supMarkReadSoon(400); });
+
+/* saved replies: the picker in the composer and the manager */
+async function cannedLoad(force) { if (sup.canned && !force) return sup.canned; const r = await call('/admin/support/canned/list'); sup.canned = r.canned || []; return sup.canned; }
+function openPicker() {
+  const ta0 = $('#cmsg'); if (!ta0) return;
+  const m = modal('<div class="dlg-h"><div><h3>Saved replies</h3><div class="sub">Pick one to put it in the message box. You can still change it before sending.</div></div><button class="btn ghost icon" type="button" data-x aria-label="Close">' + ic('x') + '</button></div><div class="clist" id="clist" aria-busy="true">' + skelRows(3) + '</div><div class="dlg-acts"><button class="btn" type="button" id="cMan">Manage saved replies</button></div>', (d) => {
+    $('[data-x]', d).onclick = () => d.remove(); $('#cMan', d).onclick = () => { d.remove(); openManager(); };
+    const draw = async () => {
+      const host = $('#clist', d); let list;
+      try { list = await cannedLoad(true); } catch (e) { if (e.message === 'Signed out') return; host.removeAttribute('aria-busy'); host.innerHTML = '<div class="empty"><span class="eico">' + ic('alert') + '</span><b>Could not load</b><p>' + esc(e.message) + '</p><button class="btn primary" type="button" id="cRetry">Try again</button></div>'; $('#cRetry', host).onclick = () => { host.innerHTML = skelRows(3); draw(); }; return; }
+      host.removeAttribute('aria-busy'); host.replaceChildren();
+      if (!list.length) { host.innerHTML = empty('reply', 'No saved replies yet', 'Save the answers you give often, then pick them here in one tap.'); return; }
+      for (const c of list) { const b = el('button', 'citem', null, { type: 'button' }); b.append(el('b', null, c.title), el('span', null, c.text)); b.onclick = () => { d.remove(); const ta = $('#cmsg'); if (!ta) return; ta.value = (ta.value.trim() ? ta.value.replace(/\s+$/, '') + '\n' : '') + c.text; ta.value = ta.value.slice(0, 2000); if (sup.conv) sup.drafts[sup.conv.thread.id] = ta.value; autosize(ta); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }; host.append(b); }
+    };
+    draw();
+  });
+  return m;
+}
+function openManager() {
+  let editing = null;   // null = list, {} = new, {id,...} = edit
+  modal('<div class="dlg-h"><div><h3>Saved replies</h3><div class="sub">Answers you give often. Only you (the admin team) see this list.</div></div><button class="btn ghost icon" type="button" data-x aria-label="Close">' + ic('x') + '</button></div><div id="mBody"></div>', (d) => {
+    $('[data-x]', d).onclick = () => d.remove();
+    const body = $('#mBody', d);
+    const drawList = async (reload) => {
+      body.innerHTML = skelRows(3); let list;
+      try { list = await cannedLoad(!!reload); } catch (e) { if (e.message === 'Signed out') return; body.innerHTML = '<div class="empty"><span class="eico">' + ic('alert') + '</span><b>Could not load</b><p>' + esc(e.message) + '</p><button class="btn primary" type="button" id="mRetry">Try again</button></div>'; $('#mRetry', body).onclick = () => drawList(true); return; }
+      body.replaceChildren(); const wrap = el('div', 'clist');
+      if (!list.length) wrap.innerHTML = empty('reply', 'No saved replies', 'Add the first one below.');
+      for (const c of list) {
+        const r = el('div', 'crow'); const t = el('div'); t.append(el('b', null, c.title), el('span', null, c.text));
+        const e = elBtn('sm icon ghost', null, { 'aria-label': 'Edit ' + clean(c.title) }); e.innerHTML = ic('edit'); e.onclick = () => { editing = c; drawForm(); };
+        const x = elBtn('sm icon danger', null, { 'aria-label': 'Delete ' + clean(c.title) }); x.innerHTML = ic('trash');
+        x.onclick = () => once('candel:' + c.id, async () => { if (!(await confirmBox('Delete this saved reply?', '\u201c' + clean(c.title) + '\u201d is removed for everyone on the admin team.', 'Delete', true))) return; try { await call('/admin/support/canned/delete', { id: c.id }); sup.canned = (sup.canned || []).filter((y) => y.id !== c.id); toast('Deleted'); drawList(false); } catch (err) { toastErr(err); } });
+        r.append(t, e, x); wrap.append(r);
+      }
+      const add = elBtn('primary', 'New saved reply', { id: 'mNew' }); add.style.marginTop = '12px'; add.onclick = () => { editing = {}; drawForm(); }; body.append(add, wrap);
+    };
+    const drawForm = () => {
+      const isNew = !editing.id;
+      body.innerHTML = '<div style="display:grid;gap:12px;margin-top:12px"><label>Title<input id="cTitle" maxlength="60" autocomplete="off"><small class="hint">Up to 60 characters. Shown in the list.</small></label><label>Text<textarea id="cText" rows="6" maxlength="2000"></textarea><small class="hint">Up to 2,000 characters. Plain text.</small></label></div><div class="dlg-acts"><button class="btn" type="button" id="cCancel">Cancel</button><button class="btn primary" type="button" id="cSave">' + (isNew ? 'Save reply' : 'Save changes') + '</button></div>';
+      $('#cTitle', body).value = editing.title || ''; $('#cText', body).value = editing.text || ''; $('#cTitle', body).focus();
+      $('#cCancel', body).onclick = () => { editing = null; drawList(false); };
+      $('#cSave', body).onclick = () => once('cansave', async () => {
+        const title = $('#cTitle', body).value.trim(), text = $('#cText', body).value.trim(); if (!title || !text) return toast('Give it a title and a text', true);
+        const b = $('#cSave', body); b.disabled = true;
+        try { const payload = { title, text }; if (editing.id) payload.id = editing.id; const r = await call('/admin/support/canned/save', payload); const list = sup.canned || []; const i = list.findIndex((y) => y.id === r.canned.id); if (i >= 0) list[i] = r.canned; else list.push(r.canned); sup.canned = list; toast('Saved'); editing = null; drawList(false); }
+        catch (e) { b.disabled = false; toastErr(e); }
+      });
+    };
+    drawList(true);
+  });
+}
+
+async function support(v) {
+  const ok = fresh();
+  v.innerHTML = head('Support', 'Conversations with your users. New messages arrive here live.', '<button class="btn" type="button" id="canMan" aria-label="Saved replies">' + ic('reply') + '<span class="al">Saved replies</span></button>' + REFRESH) +
+    '<div class="inbox" id="inbox"><section class="tp" aria-label="Conversations"><div class="tabs" role="group" aria-label="Filter conversations">' +
+    [['open', 'Open'], ['unread', 'Unread'], ['closed', 'Closed'], ['all', 'All']].map(([k, l]) => '<button type="button" data-sf="' + k + '" class="' + (sup.filter === k ? 'on' : '') + '" aria-pressed="' + (sup.filter === k) + '">' + l + (k === 'unread' ? '<span class="cnt">' + (supN ? ' ' + supN : '') + '</span>' : '') + '</button>').join('') + '</div>' +
+    '<form class="tsearch" id="sq" role="search"><div class="sbox">' + ic('search') + '<input type="search" aria-label="Search by name or phone" placeholder="Name or phone" maxlength="40" value="' + esc(sup.q) + '"></div></form><div class="tl-wrap" id="tl" aria-live="polite"></div></section><section class="cv" id="cv" aria-label="Conversation"></section></div>';
+  $('#refresh', v).onclick = refreshNow; $('#canMan', v).onclick = () => openManager();
+  v.querySelectorAll('[data-sf]').forEach((b) => { b.onclick = () => { if (sup.filter === b.dataset.sf) return; sup.filter = b.dataset.sf; v.querySelectorAll('[data-sf]').forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', String(x === b)); }); supRefreshList(true); }; });
+  let t = null; const sq = $('#sq input', v);
+  const go = () => { const q = sq.value.trim(); if (q === sup.q) return; sup.q = q; supRefreshList(true); };
+  sq.addEventListener('input', () => { clearTimeout(t); t = setTimeout(go, 400); });
+  $('#sq', v).onsubmit = (e) => { e.preventDefault(); clearTimeout(t); go(); };
+  $('#tl', v).addEventListener('click', (e) => { const b = e.target.closest('[data-tid]'); if (b) supOpen(b.dataset.tid); });
+  keepTabVisible(v);
+  paintList(); paintConv();
+  try { await supLoad(false); } catch (e) { if (e.message === 'Signed out') throw e; sup.listErr = e; }
+  if (!ok()) return;
+  paintList(); syncSupport();
+  if (sup.sel) { if (!sup.conv || sup.conv.thread.id !== sup.sel) await supOpen(sup.sel); else { paintConv(); supMarkReadSoon(300); } }
+}
+/* from a user's detail: jump to that person's conversation (the search finds it by phone) */
+function openSupportFor(u) {
+  supLeave(); sup.q = String(u.phone || '').slice(0, 40); sup.filter = 'all'; sup.loaded = false; sup.threads = []; sup.cursor = null;
+  goTab('support');
+}
+
+/* ── a small "find a person" box (name or phone), used by announcements and trades ── */
+function userPicker(host, onPick) {
+  host.className = 'upick'; host.innerHTML = '<div class="sbox">' + ic('search') + '<input type="search" aria-label="Find a person by name or phone" placeholder="Name or phone" maxlength="40" autocomplete="off"></div><div class="upl" aria-live="polite"></div>';
+  const inp = $('input', host), box = $('.upl', host); let timer = null, seq = 0;
+  const run = async () => {
+    const q = inp.value.trim(); const mine = ++seq; if (q.length < 2) { box.replaceChildren(); return; }
+    box.replaceChildren(el('div', 'muted small', 'Searching\u2026'));
+    try {
+      const r = await call('/admin/users/list', { q, pageSize: 6, page: 1 }); if (mine !== seq) return; box.replaceChildren();
+      if (!r.users.length) box.append(el('div', 'muted small', 'No one matches.'));
+      for (const u of r.users) { const b = el('button', 'upi', null, { type: 'button', 'aria-label': 'Choose ' + clean(u.name) }); b.append(el('b', null, u.name), el('span', 'mono muted', u.phone)); b.onclick = () => onPick(u); box.append(b); }
+    } catch (e) { if (e.message !== 'Signed out' && mine === seq) box.replaceChildren(el('div', 'muted small', e.message)); }
+  };
+  inp.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(run, 300); });
+  inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(timer); run(); } });
+}
+
+/* ── announcements ── */
+const ann = { type: 'announcement', title: '', body: '', who: 'all', user: null, page: 1, run: null };
+const ANN_TYPES = [['announcement', 'Announcement'], ['maintenance', 'Maintenance notice'], ['marketing', 'Marketing message']];
+const annTypeName = (t) => (ANN_TYPES.find((x) => x[0] === t) || [0, cap(words(t || 'announcement'))])[1];
+async function announce(v) {
+  const ok = fresh(); let list = null, listErr = null;
+  try { list = await call('/admin/announcements/list', { page: ann.page, pageSize: 10 }); } catch (e) { if (e.message === 'Signed out') throw e; listErr = e; }
+  if (!ok()) return;
+  const sending = !!ann.run && ann.run.state === 'sending';
+  const fld = (label, inner, hint) => '<label><span>' + label + '</span>' + inner + (hint ? '<small class="hint">' + hint + '</small>' : '') + '</label>';
+  const lastPage = list ? Math.max(1, Math.ceil(list.total / list.pageSize)) : 1;
+  v.innerHTML = head('Announcements', 'Send a message to everyone, or to one person. It appears in their notifications and on screen at once.', REFRESH) +
+    '<section class="panel" aria-labelledby="annT"><div class="panel-h"><div><h2 class="panel-t" id="annT">New announcement</h2><p class="panel-d">Suspended users are skipped. People who turned off marketing messages do not get marketing ones. Maintenance notices and announcements always arrive.</p></div></div>' +
+    '<div class="fgrid">' + fld('Kind', '<select id="aType"' + (sending ? ' disabled' : '') + '>' + ANN_TYPES.map(([k, l]) => '<option value="' + k + '"' + (ann.type === k ? ' selected' : '') + '>' + l + '</option>').join('') + '</select>') +
+    '<div class="wfield"><label id="aWhoL">Who gets it</label><div class="seg" role="group" aria-labelledby="aWhoL"><button type="button" data-who="all" class="' + (ann.who === 'all' ? 'on' : '') + '" aria-pressed="' + (ann.who === 'all') + '"' + (sending ? ' disabled' : '') + '>Everyone</button><button type="button" data-who="one" class="' + (ann.who === 'one' ? 'on' : '') + '" aria-pressed="' + (ann.who === 'one') + '"' + (sending ? ' disabled' : '') + '>One person</button></div></div></div>' +
+    '<div id="aPick" class="' + (ann.who === 'one' ? '' : 'hide') + '"></div>' +
+    fld('Title', '<input id="aTitle" maxlength="120" autocomplete="off" value="' + esc(ann.title) + '"' + (sending ? ' disabled' : '') + '><span class="counter" id="aTitleN"></span>') +
+    fld('Message <span class="muted">(optional)</span>', '<textarea id="aBody" rows="4" maxlength="500"' + (sending ? ' disabled' : '') + '>' + esc(ann.body) + '</textarea><span class="counter" id="aBodyN"></span>') +
+    '<div class="preview" aria-label="Preview"><small>How it looks</small><b id="pvT"></b><p id="pvB"></p></div>' +
+    '<div id="aProg" role="status" aria-live="polite"></div>' +
+    '<div class="inline"><button class="btn primary" type="button" id="aSend"' + (sending ? ' disabled' : '') + '>' + ic('send') + '<span>Send announcement</span></button></div></section>' +
+    '<div class="sec-t"><h2>Sent so far</h2><span>' + (list ? list.total + (list.total === 1 ? ' announcement' : ' announcements') : '') + '</span></div><section class="panel" id="aList"></section>';
+  $('#refresh', v).onclick = refreshNow;
+  const typeSel = $('#aType', v), title = $('#aTitle', v), body = $('#aBody', v);
+  const sync = () => { $('#aTitleN', v).textContent = title.value.length + ' / 120'; $('#aBodyN', v).textContent = body.value.length + ' / 500'; $('#pvT', v).textContent = clean(title.value) || 'Your title'; $('#pvB', v).textContent = clean(body.value); $('#pvB', v).classList.toggle('hide', !body.value.trim()); };
+  const edited = () => { if (ann.run && ann.run.state === 'done') { ann.run = null; paintAnnProg(); } };
+  typeSel.onchange = () => { ann.type = typeSel.value; }; title.oninput = () => { ann.title = title.value; sync(); edited(); }; body.oninput = () => { ann.body = body.value; sync(); edited(); }; sync();
+  const drawPick = () => {
+    const host = $('#aPick', v); host.classList.toggle('hide', ann.who !== 'one'); if (ann.who !== 'one') return;
+    if (ann.user) { host.className = ''; host.innerHTML = '<div class="pickedchip"><span></span><button type="button" class="btn ghost icon sm" aria-label="Choose someone else">' + ic('x') + '</button></div>'; $('span', host).textContent = clean(ann.user.name) + ' \u00b7 ' + clean(ann.user.phone); $('button', host).onclick = () => { ann.user = null; drawPick(); }; if (sending) $('button', host).disabled = true; }
+    else userPicker(host, (u) => { ann.user = u; drawPick(); });
+  };
+  drawPick();
+  v.querySelectorAll('[data-who]').forEach((b) => { b.onclick = () => { ann.who = b.dataset.who; v.querySelectorAll('[data-who]').forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', String(x === b)); }); drawPick(); }; });
+  paintAnnProg();
+  $('#aSend', v).onclick = () => annSend();
+  // history
+  const hl = $('#aList', v);
+  if (listErr) { hl.innerHTML = '<div class="empty"><span class="eico">' + ic('alert') + '</span><b>The list could not load</b><p>' + esc(listErr.message) + '</p><button class="btn primary" type="button" id="aRetry">Try again</button></div>'; $('#aRetry', hl).onclick = () => render(); }
+  else if (!list.announcements.length) hl.innerHTML = empty('megaphone', 'Nothing sent yet', 'Announcements you send are listed here.');
+  else {
+    const wrap = el('div', 'alist');
+    for (const a of list.announcements) {
+      const r = el('div', 'arow'); r.append(el('b', null, a.title), el('time', null, when(a.createdAt), { datetime: a.createdAt }));
+      if (a.body) r.append(el('p', null, a.body));
+      const sub = el('div', 'sub'); sub.append(el('span', null, annTypeName(a.type)), el('span', null, a.userId ? 'One person' : 'Everyone'), el('span', null, num0(a.recipients) + (a.recipients === 1 ? ' recipient' : ' recipients'))); r.append(sub); wrap.append(r);
+    }
+    hl.append(wrap);
+    if (list.total > list.pageSize) { const f = el('div', 'tfoot'); f.style.padding = '12px 0 0'; f.append(el('span', null, 'Page ' + list.page + ' of ' + lastPage)); const pg = el('div', 'pg'); const pb = elBtn('sm', 'Previous', { id: 'aPrev' }), nb = elBtn('sm', 'Next', { id: 'aNext' }); pb.disabled = list.page <= 1; nb.disabled = list.page >= lastPage; pg.append(pb, nb); f.append(pg); hl.append(f); pb.onclick = () => { ann.page -= 1; redraw(true); }; nb.onclick = () => { ann.page += 1; redraw(true); }; }
+  }
+}
+const num0 = (n) => Number(n || 0).toLocaleString('en-US');
+function paintAnnProg() {
+  const host = $('#aProg'); if (!host) return; const r = ann.run; host.replaceChildren(); if (!r) return;
+  if (r.state === 'sending') {
+    const pct = r.est ? Math.min(99, Math.round((r.sent / r.est) * 100)) : null;
+    const m = el('div', 'meter', null, { role: 'progressbar', 'aria-label': 'Sending', 'aria-valuemin': '0', 'aria-valuemax': '100' }); const i = el('i'); i.style.width = (pct == null ? 100 : pct) + '%'; if (pct != null) m.setAttribute('aria-valuenow', String(pct)); m.append(i);
+    host.append(m, el('div', 'muted small', 'Sending\u2026 ' + num0(r.sent) + (r.est ? ' of about ' + num0(r.est) : '') + ' people so far. Keep this page open.'));
+  } else if (r.state === 'stopped') {
+    const n = el('div', 'note bad'); n.append(el('span', null, 'Sending stopped after ' + num0(r.sent) + ' people. ' + String(r.error).replace(/[.\s]*$/, '.') + ' Nobody gets it twice, so you can safely continue.')); host.append(n);
+    const b = elBtn('primary', 'Continue sending', { id: 'aResume' }); b.onclick = () => annSend(true); host.append(b);
+  } else if (r.state === 'done') host.append(el('div', 'note', 'Sent to ' + num0(r.sent) + (r.sent === 1 ? ' person.' : ' people.')));
+}
+async function annSend(resume) {
+  if (ann.run && ann.run.state === 'sending') return;
+  const title = ann.title.trim(), text = ann.body.trim();
+  if (!resume) {
+    if (!title) { toast('Write a title first', true); const t = $('#aTitle'); if (t) t.focus(); return; }
+    if (ann.who === 'one' && !ann.user) { toast('Choose the person who gets it', true); return; }
+    const who = ann.who === 'one' ? clean(ann.user.name) : 'every user';
+    if (!(await confirmBox('Send this announcement?', 'It goes to ' + who + ' straight away and cannot be taken back. Title: \u201c' + clean(title).slice(0, 80) + '\u201d.', 'Send now'))) return;
+    const body = { title, body: text, type: ann.type }; if (ann.who === 'one') body.userId = ann.user.id;
+    ann.run = { state: 'sending', sent: 0, est: null, req: body, error: '' };
+    if (ann.who === 'all') { try { const s = await call('/admin/stats'); ann.run.est = s.users; } catch (e) { if (e.message === 'Signed out') return; } }
+  } else { ann.run.state = 'sending'; ann.run.error = ''; }
+  const run = ann.run; paintAnnProg(); const sb = $('#aSend'); if (sb) sb.disabled = true;
+  await once('annsend', async () => {
+    try {
+      for (let i = 0; i < 500; i += 1) {   // a big audience comes in batches of 20,000: keep asking until the server says it is done
+        const r = await call('/admin/announcements', run.req); run.sent += r.sent || 0;
+        if (r.capped && r.nextAfterId) { run.req = Object.assign({}, run.req, { announcementId: r.announcementId, afterId: r.nextAfterId }); paintAnnProg(); continue; }
+        break;
+      }
+      run.state = 'done'; toast('Announcement sent to ' + num0(run.sent) + (run.sent === 1 ? ' person' : ' people'));
+      ann.title = ''; ann.body = ''; ann.user = null; ann.page = 1; if (tab === 'ann') { const keep = ann.run; await redraw(false); ann.run = keep; paintAnnProg(); }
+    } catch (e) { if (e.message === 'Signed out') return; run.state = 'stopped'; run.error = e.message; paintAnnProg(); if (tab === 'ann') { const b2 = $('#aSend'); if (b2) b2.disabled = true; } }
+  });
+}
+
+/* ── trades (every trade the bot opened, all users) ── */
+const trd = { status: 'all', user: null, symbol: '', rows: [], cursor: null, symbols: null };
+async function tradesFetch(more) {
+  let cursor = more ? trd.cursor : null; let added = 0, pages = 0; if (!more) trd.rows = [];
+  do {   // the server cannot filter by pair, so with a pair chosen we read bigger pages until we have enough
+    const b = { status: trd.status, limit: trd.symbol ? 200 : 50 }; if (trd.user) b.userId = trd.user.id; if (cursor) b.cursor = cursor;
+    const r = await call('/admin/trades/list', b); pages += 1;
+    const rows = trd.symbol ? r.trades.filter((t) => t.symbol === trd.symbol) : r.trades; trd.rows = trd.rows.concat(rows); added += rows.length; cursor = r.nextCursor;
+  } while (trd.symbol && cursor && added < 30 && pages < 6);
+  trd.cursor = cursor;
+}
+const tradeStatus = (t) => (t.status === 'open' ? badge('ok', 'Open') : t.status === 'pending' ? badge('warn', 'Pending') : badge('', 'Closed'));
+function tradeProfit(t) { return t.profit == null ? '<span class="muted">' + (t.status === 'closed' ? (t.resultPending ? 'Result pending' : 'Unknown') : '\u2013') + '</span>' : '<span class="' + pnlCls(t.profit) + '">' + esc(pnl(t.profit)) + '</span>'; }
+async function trades(v) {
+  const ok = fresh();
+  if (!trd.symbols) { try { trd.symbols = ((await call('/admin/settings/get')).settings.symbols || []).map((x) => x.name); } catch (e) { if (e.message === 'Signed out') throw e; trd.symbols = []; } }
+  await tradesFetch(false); if (!ok()) return;
+  drawTrades(v);
+}
+function drawTrades(v) {
+  const rows = trd.rows; const known = rows.filter((t) => t.profit != null); const net = known.reduce((a, t) => a + t.profit, 0); const wins = known.filter((t) => t.profit > 0).length, losses = known.filter((t) => t.profit < 0).length;
+  const syms = [...new Set((trd.symbols || []).concat(rows.map((t) => t.symbol)).concat(trd.symbol ? [trd.symbol] : []))].filter(Boolean).sort();
+  v.innerHTML = head('Trades', 'Every trade the bot opened for any user, newest first. Figures are in each account\u2019s own currency.', REFRESH) +
+    '<div class="tabs" role="group" aria-label="Filter trades">' + [['all', 'All'], ['open', 'Open'], ['closed', 'Closed']].map(([k, l]) => '<button type="button" data-s="' + k + '" class="' + (trd.status === k ? 'on' : '') + '" aria-pressed="' + (trd.status === k) + '">' + l + '</button>').join('') + '</div>' +
+    '<div class="filters"><label>Pair<select id="tSym"><option value="">All pairs</option>' + syms.map((s) => '<option' + (trd.symbol === s ? ' selected' : '') + '>' + esc(s) + '</option>').join('') + '</select></label><div class="uf"><span id="tUL">Person</span><div id="tUser"></div></div></div>' +
+    '<div class="tiles q" style="margin-bottom:16px"><div class="tile"><span>Shown</span><b>' + rows.length + '</b><small>' + (trd.cursor ? 'more available' : 'all of them') + '</small></div><div class="tile"><span>Net result shown</span><b class="' + pnlCls(net) + '">' + esc(known.length ? pnl(net) : '–') + '</b><small>' + known.length + ' with a result</small></div><div class="tile"><span>Wins</span><b>' + wins + '</b></div><div class="tile"><span>Losses</span><b>' + losses + '</b></div></div>' +
+    '<div class="tcard">' +
+    (rows.length ? '<table class="t trd"><thead><tr><th>Opened</th><th>Person</th><th>Pair</th><th class="num">Lots</th><th>Entry, stop, target</th><th>Status</th><th class="num">Result</th></tr></thead><tbody>' +
+      rows.map((t) => '<tr class="row"><td class="c-open"><time datetime="' + esc(t.openedAt || '') + '">' + esc(when(t.openedAt)) + '</time></td><td class="c-who"><button type="button" class="btn link" data-u="' + esc(t.userId) + '">' + bdi(t.userName || 'Unknown') + '</button></td><td class="c-pair">' + esc(t.symbol) + '<span class="sidechip ' + (t.side === 'sell' ? 'sell' : 'buy') + '">' + esc(t.side) + '</span><span class="lt">' + esc(t.lots) + ' lots</span></td><td class="c-lots num">' + esc(t.lots) + '</td><td class="c-lv"><span class="px"><span class="ml">Entry </span>' + esc(px(t.entry)) + '</span> <span class="px muted">SL ' + esc(px(t.sl)) + ' \u00b7 TP ' + esc(px(t.tp)) + '</span></td><td class="c-st">' + tradeStatus(t) + (t.closeReason ? '<div class="sub small muted">' + esc(reasonWords(t.closeReason)) + '</div>' : '') + '</td><td class="c-pnl">' + tradeProfit(t) + '</td></tr>').join('') + '</tbody></table>'
+      : empty('candles', trd.symbol || trd.user || trd.status !== 'all' ? 'No trades match these filters' : 'No trades yet', trd.symbol || trd.user || trd.status !== 'all' ? 'Try another pair, status or person.' : 'Trades appear here once a user\u2019s bot opens its first one.')) +
+    (trd.cursor ? '<div class="tfoot"><span>' + rows.length + ' shown</span><div class="pg"><button class="btn sm" id="tMore">Load more</button></div></div>' : '') + '</div>';
+  $('#refresh', v).onclick = refreshNow;
+  v.querySelectorAll('[data-s]').forEach((b) => { b.onclick = () => { trd.status = b.dataset.s; render(); }; });
+  $('#tSym', v).onchange = (e) => { trd.symbol = e.target.value; render(); };
+  const uh = $('#tUser', v);
+  if (trd.user) { uh.innerHTML = '<div class="pickedchip"><span></span><button type="button" class="btn ghost icon sm" aria-label="Show everyone\u2019s trades">' + ic('x') + '</button></div>'; $('span', uh).textContent = clean(trd.user.name) + (trd.user.phone ? ' \u00b7 ' + clean(trd.user.phone) : ''); $('button', uh).onclick = () => { trd.user = null; render(); }; }
+  else userPicker(uh, (u) => { trd.user = u; render(); });
+  v.querySelectorAll('[data-u]').forEach((b) => { b.onclick = () => userDetail(b.dataset.u); });
+  const more = $('#tMore', v); if (more) more.onclick = () => once('tmore', async () => { more.disabled = true; const y = window.scrollY; try { await tradesFetch(true); drawTrades($('#view')); window.scrollTo(0, y); } catch (e) { more.disabled = false; toastErr(e); } });
+  keepTabVisible(v);
+}
+
+/* ── user detail (a richer dialog: MT5, bot, trade stats, sign-ins, two-step, recent trades) ── */
+const LINK_STATE = { connected: ['ok', 'Connected'], connecting: ['warn', 'Connecting'], reconnecting: ['warn', 'Reconnecting'], error: ['bad', 'Problem'], disconnected: ['', 'Not connected'] };
+const LOGIN_KIND = { login: 'Signed in', register: 'Account created', login_2fa: 'Two-step code', password: 'Password check' };
+const stopWords = (r) => ({ subscription_expired: 'plan ended', emergency_stop: 'emergency stop', manual: 'stopped by the user', link_down: 'link down' }[r] || words(r));
+const amt = (n, cur) => (n == null ? '–' : num2(n) + (cur ? ' ' + cur : ''));
+function mt5Block(b) {
+  if (!b || !b.hasAccount) return '<section class="blk" aria-label="MT5 account"><h4 class="blk-t">MT5 account</h4><p class="muted small">No MT5 account linked yet.</p></section>';
+  const [tone, label] = LINK_STATE[b.state] || ['', cap(words(b.state || 'unknown'))];
+  const bot = b.botRunning ? badge('ok', 'Running') + (b.botSince ? ' <span class="muted small">since ' + esc(when(b.botSince)) + '</span>' : '') : badge('', 'Stopped') + (b.botStoppedReason ? ' <span class="muted small">(' + esc(stopWords(b.botStoppedReason)) + ')</span>' : '');
+  return '<section class="blk" aria-label="MT5 account"><h4 class="blk-t">MT5 account</h4><dl class="kv2"><dt>Link</dt><dd>' + badge(tone, label) + '</dd><dt>Account</dt><dd>' + (b.accountType ? '<span class="chip">' + esc(cap(b.accountType)) + '</span> ' : '') + '<span class="mono">' + esc(b.login || '–') + '</span> <span class="muted">' + esc(b.server || '') + '</span></dd>' +
+    '<dt>Balance</dt><dd class="num">' + esc(amt(b.balance, b.currency)) + '</dd><dt>Equity</dt><dd class="num">' + esc(amt(b.equity, b.currency)) + '</dd><dt>Bot</dt><dd>' + bot + '</dd>' +
+    (b.error ? '<dt>Problem</dt><dd class="neg">' + esc(b.error.title || b.error.code) + '</dd>' : '') + (b.lastTradeError ? '<dt>Last refusal</dt><dd>' + esc(b.lastTradeError.title || b.lastTradeError.code) + (b.lastTradeError.at ? ' <span class="muted small">' + esc(when(b.lastTradeError.at)) + '</span>' : '') + '</dd>' : '') + '</dl></section>';
+}
+function statsBlock(s) {
+  if (!s) return '';
+  const tile = (l, v, cls, sm) => '<div class="tile"><span>' + esc(l) + '</span><b class="' + (cls || '') + '">' + esc(v) + '</b>' + (sm ? '<small>' + esc(sm) + '</small>' : '') + '</div>';
+  const extra = []; if (s.bestPair) extra.push('Best pair ' + s.bestPair.symbol + ' (' + pnl(s.bestPair.profit) + ')'); if (s.worstPair) extra.push('worst ' + s.worstPair.symbol + ' (' + pnl(s.worstPair.profit) + ')');
+  return '<section class="blk" aria-label="Trade statistics"><h4 class="blk-t">Trade statistics</h4><div class="tiles t6">' +
+    tile('Win rate', s.winRate == null ? '–' : Math.round(s.winRate * 100) + '%', '', (s.wins || 0) + (s.wins === 1 ? ' win, ' : ' wins, ') + (s.losses || 0) + (s.losses === 1 ? ' loss' : ' losses')) + tile('Profit factor', s.profitFactor == null ? '–' : num2(s.profitFactor)) + tile('Closed profit', pnl(s.closedProfit == null ? 0 : s.closedProfit), pnlCls(s.closedProfit)) +
+    tile('Open trades', String(s.open || 0)) + tile('Closed trades', String(s.closed || 0)) + tile('Biggest drop', s.maxDrawdownPct == null ? '–' : s.maxDrawdownPct + '%') + '</div>' + (extra.length ? '<p class="muted small">' + esc(extra.join(' \u00b7 ')) + '</p>' : '') + '</section>';
+}
+function secBlock(tf, logins) {
+  const on = !!(tf && tf.enabled);
+  return '<section class="blk" aria-label="Security"><h4 class="blk-t">Security</h4><div class="inline" style="justify-content:space-between"><span>Two-step sign-in ' + badge(on ? 'ok' : '', on ? 'On' : 'Off') + '</span>' + (on ? '<button class="btn sm danger" type="button" data-a="2fa">Reset 2FA</button>' : '') + '</div>' +
+    (on ? '<p class="muted small">Use Reset 2FA only when this person lost their phone. They can then sign in with the password alone and are told about it.</p>' : '') +
+    '<div><div class="muted small" style="margin-bottom:4px">Last sign-ins</div>' + ((logins && logins.length) ? logins.map((l) => '<div class="mini"><div><b>' + esc(LOGIN_KIND[l.kind] || cap(words(l.kind || 'event'))) + '</b> ' + (l.ok ? '' : badge('bad', 'Failed')) + '<div class="sub muted small">' + esc(l.device || 'Unknown device') + (l.ip ? ' \u00b7 ' + esc(l.ip) : '') + '</div></div><div class="r"><span class="small muted">' + esc(when(l.at)) + '</span></div></div>').join('') : '<p class="muted small">No sign-ins recorded yet.</p>') + '</div></section>';
+}
+function recentBlock(tr, err) {
+  const list = tr && tr.trades || [];
+  return '<section class="blk" aria-label="Recent trades"><h4 class="blk-t">Recent trades</h4>' + (err ? '<p class="neg small">' + esc(err.message) + '</p>' : list.length ? list.map((t) => '<div class="mini"><div><b>' + esc(t.symbol) + '</b><span class="sidechip ' + (t.side === 'sell' ? 'sell' : 'buy') + '">' + esc(t.side) + '</span><div class="sub muted small">' + esc(when(t.openedAt)) + (t.closeReason ? ' \u00b7 ' + esc(reasonWords(t.closeReason)) : '') + '</div></div><div class="r"><b class="num ' + pnlCls(t.profit) + '">' + (t.profit == null ? '<span class="muted">' + (t.status === 'closed' ? 'Pending' : 'Open') + '</span>' : esc(pnl(t.profit))) + '</b></div></div>').join('') : '<p class="muted small">No trades yet.</p>') + '</section>';
+}
+async function userDetail(id) {
+  await once('ud:' + id, async () => {
+    let r, tr = null, trErr = null;
+    try { [r, tr] = await Promise.all([call('/admin/users/detail', { id }), call('/admin/trades/list', { userId: id, limit: 5 }).catch((e) => { if (e.message === 'Signed out') throw e; trErr = e; return null; })]); } catch (e) { return toastErr(e); }
+    const u = r.user; const [tone, label] = userTone(u);
+    const m = modal('<div class="dlg-h"><div><h3>' + bdi(u.name) + '</h3><div class="sub mono">' + esc(u.phone) + '</div></div><button class="btn ghost icon" data-a="close" aria-label="Close">' + ic('x') + '</button></div>' +
+      '<dl class="kv"><dt>Status</dt><dd>' + badge(tone, label) + '</dd><dt>Joined</dt><dd>' + esc(when(u.createdAt)) + '</dd><dt>Last sign-in</dt><dd>' + esc(when(u.lastLoginAt)) + '</dd><dt>Plan</dt><dd>' + (u.subscribed ? 'Active until ' + esc(day(u.subscriptionUntil)) : 'None') + '</dd></dl>' +
+      mt5Block(r.broker) + statsBlock(r.stats) + secBlock(r.twoFactor, r.lastLogins) + recentBlock(tr, trErr) +
+      '<h4>Payments</h4><div>' + (r.payments.length ? r.payments.map((p) => '<div class="mini"><div><b>' + esc(p.planName) + '</b><div class="sub muted small">' + esc(when(p.createdAt)) + '</div></div><div class="r"><span>' + esc(p.gift ? 'Free' : money(p.amount, p.currency)) + '</span>' + (p.gift ? badge('', 'Gift') : payBadge(p.status)) + '</div></div>').join('') : '<p class="muted small" style="padding:8px 0">No payments yet.</p>') + '</div>' +
+      '<div class="group-a two"><button class="btn" data-a="support">' + ic('chat') + 'Support chat</button><button class="btn" data-a="trades">' + ic('candles') + 'All trades</button></div>' +
+      '<div class="group-a"><button class="btn primary" data-a="give">Give days</button><button class="btn" data-a="reset">Reset password</button><button class="btn" data-a="remove">Remove plan</button></div>' +
+      '<div class="danger-zone"><div><b>Danger zone</b><small>These change what this person can do.</small></div><div class="acts"><button class="btn danger" data-a="ban">' + (u.status === 'banned' ? 'Reinstate' : 'Suspend') + '</button><button class="btn danger" data-a="del">Delete</button></div></div>', null, null, 'xl');
+    m.querySelectorAll('[data-a]').forEach((b) => { b.onclick = () => once('ua:' + id, async () => {
+      const a = b.dataset.a;
+      try {
+        if (a === 'close') return m.remove();
+        if (a === 'give') { m.remove(); return giveDays(u); }
+        if (a === 'support') { m.remove(); return openSupportFor(u); }
+        if (a === 'trades') { m.remove(); trd.user = { id, name: u.name, phone: u.phone }; trd.status = 'all'; trd.symbol = ''; return goTab('trades'); }
+        if (a === '2fa') { if (!(await confirmBox('Reset two-step sign-in?', u.name + ' loses the link to their authenticator app and can sign in with the password alone. They get a security notice. Do this only when they lost their phone.', 'Reset 2FA', true))) return; await call('/admin/users/2fa-reset', { id }); m.remove(); toast('Two-step sign-in reset'); return userDetail(id); }
+        if (a === 'remove') { if (!(await confirmBox('Remove the plan?', u.name + ' loses access now.', 'Remove', true))) return; await call('/admin/users/remove-sub', { id }); }
+        if (a === 'reset') { if (!(await confirmBox('Reset the password?', 'A new password is made and every device is signed out.', 'Reset'))) return; const rr = await call('/admin/users/reset-password', { id }); m.remove(); return modal('<h3>New password</h3><p>Shown once. Pass it to ' + esc(u.name) + ' safely.</p><div class="pw">' + esc(rr.password) + '</div><div class="dlg-acts"><button class="btn" id="cl">Close</button><button class="btn primary" id="cp">' + 'Copy password</button></div>', (d) => { $('#cp', d).onclick = () => copyText(rr.password); $('#cl', d).onclick = () => d.remove(); $('#cp', d).focus(); }); }
+        if (a === 'ban') { const ban = u.status !== 'banned'; if (!(await confirmBox(ban ? 'Suspend this user?' : 'Reinstate this user?', ban ? 'They are signed out and cannot sign in.' : 'They can sign in again.', ban ? 'Suspend' : 'Reinstate', ban))) return; await call('/admin/users/status', { id, status: ban ? 'banned' : 'active' }); }
+        if (a === 'del') { if (!(await confirmBox('Delete this user?', 'The account is removed for good. Payment records are kept.', 'Delete', true))) return; await call('/admin/users/delete', { id }); }
+        m.remove(); toast('Done'); redraw(true); syncBadge();
+      } catch (e) { toastErr(e); }
+    }); });
+  });
+}
+
+/* ── languages: machine translation settings, test, usage, own wording ── */
+const I18N_PROV = { google: 'Google Cloud Translation', deepl: 'DeepL', libretranslate: 'LibreTranslate' };
+const I18N_URL_HINT = { google: 'Google does not use an address. Leave this empty.', deepl: 'Optional. Leave empty and it is chosen from your key (a key that ends in :fx is a free plan). Or use https://api-free.deepl.com or https://api.deepl.com.', libretranslate: 'Required. The address of your LibreTranslate server, for example https://translate.example.com.' };
+const I18N_CODE = { auth: 'The provider refused the key.', rate_limited: 'The provider says there were too many requests. Wait a moment.', server_error: 'The provider had a problem on its side.', timeout: 'The provider did not answer in time.', network: 'We could not reach the provider.', rejected: 'The provider rejected the request.', bad_response: 'The provider answered in a way we do not understand.', not_configured: 'No key or server address is saved yet.', discarded: 'The provider answered, but a protected word or placeholder was lost, so the website would show English for this text.' };
+const lng = { ovLang: '', ovQ: '', ovRows: [], ovCursor: null, ovTotal: 0, ovEdit: null, ovErr: null, seq: 0, langs: [], enabled: [] };
+async function lang(v) {
+  const ok = fresh();
+  const [r, cat] = await Promise.all([call('/admin/settings/get'), call('/admin/i18n/catalog')]); if (!ok()) return;
+  const s = r.settings; const langs = cat.languages || []; const byCode = Object.fromEntries(langs.map((l) => [l.code, l]));
+  const enabled = new Set((s.i18nLanguages || cat.enabledCodes || ['en']).filter((c) => byCode[c])); enabled.add('en'); const keySet = !!s.i18nApiKeySet;
+  lng.langs = langs; lng.enabled = [...enabled];
+  const prov = cat.providers || Object.keys(I18N_PROV); const provNow = prov.includes(s.i18nProvider) ? s.i18nProvider : prov[0];
+  const sw = (id, title, desc, on) => '<label class="switch"><span class="sw-copy"><b>' + title + '</b>' + (desc ? '<small>' + desc + '</small>' : '') + '</span><input type="checkbox" id="' + id + '" ' + (on ? 'checked' : '') + '></label>';
+  const fld = (label, inner, hint) => '<label><span>' + label + '</span>' + inner + (hint ? '<small class="hint">' + hint + '</small>' : '') + '</label>';
+  v.innerHTML = head('Languages', 'The website is written in English. A translation service turns it into the languages you switch on. Your own wording always wins over the machine.') +
+    '<div id="langform"><section class="panel" aria-labelledby="iT1"><div class="panel-h"><div><h2 class="panel-t" id="iT1">Translation service</h2><p class="panel-d">The key is saved on the server and is never shown again.</p></div></div>' +
+    sw('i_on', 'Offer other languages on the website', 'Off = the website stays in English and nobody can choose a language.', s.i18nEnabled) +
+    '<div class="fgrid">' + fld('Provider', '<select id="i_prov">' + prov.map((p) => '<option value="' + esc(p) + '"' + (p === provNow ? ' selected' : '') + '>' + esc(I18N_PROV[p] || p) + '</option>').join('') + '</select>') +
+    fld('API key <span class="kstate st ' + (keySet ? 'ok' : '') + '"><i></i>' + (keySet ? 'Saved' : 'Not set') + '</span>', '<input id="i_key" type="password" autocomplete="new-password" spellcheck="false" placeholder="' + (keySet ? 'Type a new key to replace it' : 'paste key') + '">', keySet ? 'A key is saved. It is never shown again.' : 'Google and DeepL need a key. LibreTranslate may not.') +
+    fld('API address', '<input id="i_url" inputmode="url" autocomplete="off" spellcheck="false" value="' + esc(s.i18nApiUrl || '') + '" placeholder="https://\u2026">', '<span id="i_urlHint"></span>') +
+    fld('Daily budget (characters)', '<input id="i_budget" type="number" min="0" max="50000000" step="1000" value="' + esc(s.i18nDailyCharBudget == null ? 200000 : s.i18nDailyCharBudget) + '">', 'Counted per day (UTC), for all visitors together. 0 = never ask the provider. Saved translations and your own wording are always served.') + '</div>' +
+    (keySet ? '<div><button class="btn danger sm" type="button" id="i_keyclear">Remove the saved key</button></div>' : '') + '</section>' +
+    '<section class="panel" aria-labelledby="iT2"><div class="panel-h"><div><h2 class="panel-t" id="iT2">Languages people can choose</h2><p class="panel-d">English is always on. Each language you add makes the provider translate more text.</p></div><button class="btn sm" type="button" id="i_rec">Recommended set</button></div>' +
+    '<div class="fgrid">' + fld('Opens in', '<select id="i_def"></select>', 'The language a new visitor sees first.') + '</div>' +
+    '<div class="langgrid" role="group" aria-label="Languages">' + langs.map((l) => '<label class="lrow"><span><b>' + esc(l.name) + '</b><small>' + esc(l.native) + ' \u00b7 ' + esc(l.code) + (l.rtl ? ' \u00b7 right to left' : '') + '</small></span><input type="checkbox" data-lang="' + esc(l.code) + '" aria-label="' + esc(l.name) + '"' + (enabled.has(l.code) ? ' checked' : '') + (l.code === 'en' ? ' disabled' : '') + '></label>').join('') + '</div></section></div>' +
+    '<section class="panel" aria-labelledby="iT3" style="margin-top:16px"><div class="panel-h"><div><h2 class="panel-t" id="iT3">Try it</h2><p class="panel-d">Asks the provider for a real translation using the saved settings. Save first if you changed anything above.</p></div></div>' +
+    '<div class="fgrid">' + fld('Language', '<select id="i_tl"></select>') + fld('English text', '<input id="i_tt" maxlength="300" value="Welcome to Pip Pilot. Your bot is ready.">') + '</div>' +
+    '<div class="inline"><button class="btn primary" type="button" id="i_test">Test translation</button></div><div id="i_out" role="status" aria-live="polite"></div></section>' +
+    '<section class="panel" aria-labelledby="iT4" style="margin-top:16px"><div class="panel-h"><div><h2 class="panel-t" id="iT4">Usage today</h2><p class="panel-d">Characters sent to the provider since midnight UTC, and the translations we already keep.</p></div><button class="btn sm" type="button" id="i_ur">' + ic('refresh') + 'Refresh</button></div><div id="usageBox" aria-live="polite">' + skelRows(2) + '</div></section>' +
+    '<section class="panel" aria-labelledby="iT5" style="margin-top:16px"><div class="panel-h"><div><h2 class="panel-t" id="iT5">Your own wording</h2><p class="panel-d">Overrides replace the machine translation of one exact English text.</p></div></div>' +
+    '<div class="note warn">Legal and risk text (the trading risk warning, terms, anything about money) should be written or checked by a person who speaks the language. Machine translation can be wrong. Keep placeholders such as {name} exactly as in the English text, or the save is refused.</div>' +
+    '<div id="ovForm"></div><div class="filters" style="margin:0"><label>Language<select id="ovL"></select></label><label style="max-width:320px">Search<input id="ovQ" type="search" maxlength="60" placeholder="Words in English or the translation" value="' + esc(lng.ovQ) + '"></label></div><div id="ovList" aria-live="polite"></div></section>' +
+    '<div class="savebar" id="savebar"><div class="in"><span class="txt" id="dirtyTxt">No unsaved changes</span><button class="btn ghost hide" type="button" id="discard">Discard</button><button class="btn primary" id="save" disabled>Save changes</button></div></div>';
+  setDirty(false);
+  const form = $('#langform', v); form.addEventListener('input', () => setDirty(true)); form.addEventListener('change', () => setDirty(true));
+  $('#discard', v).onclick = () => { setDirty(false); render(); };
+  const checked = () => ['en'].concat([...v.querySelectorAll('[data-lang]')].filter((c) => c.checked && c.dataset.lang !== 'en').map((c) => c.dataset.lang));
+  const fillLangSelects = () => {
+    const on = checked(); const def = $('#i_def', v); const keep = def.value || s.i18nDefaultLang || 'en';
+    def.innerHTML = on.map((c) => '<option value="' + esc(c) + '">' + esc((byCode[c] || { name: c }).name) + '</option>').join(''); def.value = on.includes(keep) ? keep : 'en';
+    const tl = $('#i_tl', v); const tk = tl.value; const cand = on.filter((c) => c !== 'en'); tl.innerHTML = cand.length ? cand.map((c) => '<option value="' + esc(c) + '">' + esc(byCode[c].name) + ' (' + esc(c) + ')</option>').join('') : '<option value="">No other language is on</option>'; if (cand.includes(tk)) tl.value = tk;
+  };
+  fillLangSelects(); $('#i_def', v).value = enabled.has(s.i18nDefaultLang) ? s.i18nDefaultLang : 'en';
+  v.querySelectorAll('[data-lang]').forEach((c) => c.addEventListener('change', fillLangSelects));
+  const urlHint = () => { const p = $('#i_prov', v).value; $('#i_urlHint', v).textContent = I18N_URL_HINT[p] || ''; $('#i_url', v).disabled = p === 'google'; };
+  $('#i_prov', v).addEventListener('change', urlHint); urlHint();
+  $('#i_rec', v).onclick = () => { const rec = new Set((cat.defaults && cat.defaults.languages) || ['en']); v.querySelectorAll('[data-lang]').forEach((c) => { c.checked = c.dataset.lang === 'en' || rec.has(c.dataset.lang); }); fillLangSelects(); setDirty(true); };
+  const kc = $('#i_keyclear', v); if (kc) kc.onclick = () => once('i18nkeyclear', async () => { if (!(await confirmBox('Remove the saved key?', 'Translations stop being fetched until you save a new key. Already saved translations and your own wording keep working.', 'Remove key', true))) return; try { await call('/admin/settings/save', { clear: ['i18nApiKey'] }); toast('Key removed'); render(); } catch (e) { toastErr(e); } });
+  $('#save', v).onclick = () => once('save', async () => {
+    const body = { i18nEnabled: $('#i_on').checked, i18nProvider: $('#i_prov').value, i18nApiUrl: $('#i_url').disabled ? '' : $('#i_url').value.trim(), i18nDefaultLang: $('#i_def').value, i18nLanguages: checked(), i18nDailyCharBudget: Number($('#i_budget').value) };
+    const key = $('#i_key').value.trim(); if (key) body.i18nApiKey = key;
+    const btn = $('#save'); btn.disabled = true; btn.textContent = 'Saving\u2026';
+    try { await call('/admin/settings/save', body); $('#i_key').value = ''; setDirty(false); toast('Saved'); render(); }
+    catch (e) { btn.disabled = !dirty; btn.textContent = 'Save changes'; toastErr(e); }
+  });
+  // test
+  $('#i_test', v).onclick = () => once('i18ntest', async () => {
+    const out = $('#i_out'), btn = $('#i_test'); const lg = $('#i_tl').value, text = $('#i_tt').value.trim(); if (!lg) return toast('Switch on another language first', true); if (!text) return toast('Write a text to translate', true);
+    btn.disabled = true; out.replaceChildren(el('div', 'muted small', 'Asking the provider\u2026'));
+    try {
+      const r2 = await call('/admin/i18n/test', { lang: lg, text }); const res = r2.result || {}; const box = el('div', 'tr-out'); out.replaceChildren(box);
+      if (res.ok) { const b = el('div'); b.innerHTML = badge('ok', 'It works'); box.append(b, el('div', 'src', res.source || text)); const t = el('div', 'res', res.text); t.setAttribute('dir', 'auto'); box.append(t, el('div', 'muted small', (I18N_PROV[res.provider] || res.provider || '') + (res.ms != null ? ' \u00b7 ' + res.ms + ' ms' : ''))); }
+      else { const b = el('div'); b.innerHTML = badge('bad', 'It did not work'); box.append(b, el('div', null, (res.message || 'The provider did not answer.')), el('div', 'muted small', I18N_CODE[res.code] || '')); }
+    } catch (e) { if (e.message !== 'Signed out') out.replaceChildren(el('div', 'test-out bad', e.message)); } finally { btn.disabled = false; }
+  });
+  // usage + cache
+  const loadUsage = async () => {
+    const box = $('#usageBox'); if (!box) return;
+    let u, cs; try { [u, cs] = await Promise.all([call('/admin/i18n/usage'), call('/admin/i18n/cache/stats')]); } catch (e) { if (e.message === 'Signed out' || !ok()) return; box.innerHTML = '<div class="empty"><span class="eico">' + ic('alert') + '</span><b>Could not load</b><p>' + esc(e.message) + '</p><button class="btn primary" type="button" id="uRetry">Try again</button></div>'; $('#uRetry', box).onclick = () => { box.innerHTML = skelRows(2); loadUsage(); }; return; }
+    if (!ok()) return; const us = u.usage || {}; const pct = us.budget > 0 ? Math.min(100, Math.round((us.charsUsed / us.budget) * 100)) : 0;
+    const by = cs.byLang || {}; const ov = us.overrides || {}; const codes = [...new Set(Object.keys(by).concat(Object.keys(ov)))].sort();
+    box.innerHTML = '<div class="tiles"><div class="tile"><span>Used today</span><b>' + esc(num0(us.charsUsed)) + '</b><small>of ' + esc(num0(us.budget)) + ' characters</small></div><div class="tile"><span>Left today</span><b>' + esc(num0(us.remaining)) + '</b><small>' + (us.exhausted ? 'budget used up' : 'characters') + '</small></div><div class="tile"><span>Service</span><b style="font-size:16px">' + esc(I18N_PROV[us.provider] || us.provider || '–') + '</b><small>' + (us.configured ? 'ready' : 'not set up yet') + '</small></div><div class="tile"><span>Saved translations</span><b>' + esc(num0(cs.total)) + '</b><small>kept so they cost nothing again</small></div></div>' +
+      '<div class="meter ' + (us.exhausted ? 'bad' : pct >= 80 ? 'warn' : '') + '" role="progressbar" aria-label="Daily budget used" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '"><i style="width:' + pct + '%"></i></div>' +
+      (us.exhausted ? '<div class="note warn">The daily budget is used up. Visitors see saved translations, your own wording, and English for the rest.</div>' : '') +
+      (codes.length ? '<div class="chips-r">' + codes.map((c) => '<span class="chip"><span class="k">' + esc(c) + '</span>' + esc(num0(by[c] || 0)) + ' saved' + (ov[c] ? ' \u00b7 ' + esc(num0(ov[c])) + ' own' : '') + '</span>').join('') + '</div>' : '<p class="muted small">Nothing saved yet.</p>') +
+      '<div class="inline"><label style="min-width:180px;flex:1 1 180px;max-width:260px"><span class="sr">Language to clear</span><select id="cacheL"><option value="">All languages</option>' + Object.keys(by).sort().map((c) => '<option value="' + esc(c) + '">' + esc((byCode[c] || { name: c }).name) + ' (' + esc(by[c]) + ')</option>').join('') + '</select></label><button class="btn danger" type="button" id="cacheClr">Clear saved translations</button></div><small class="hint">Clearing only removes the machine translations we kept, so they are fetched again when needed. Your own wording is never touched.</small>';
+    $('#cacheClr', box).onclick = () => once('cacheclr', async () => {
+      const lg = $('#cacheL', box).value; if (!(await confirmBox('Clear saved translations?', (lg ? 'All saved translations for ' + ((byCode[lg] || {}).name || lg) : 'All saved translations in every language') + ' are removed. They are fetched again when a visitor needs them, which uses your daily budget. Your own wording stays.', 'Clear', true))) return;
+      try { const r3 = await call('/admin/i18n/cache/clear', lg ? { lang: lg } : {}); toast('Removed ' + num0(r3.deleted) + ' saved translations'); loadUsage(); } catch (e) { toastErr(e); }
+    });
+  };
+  $('#i_ur', v).onclick = () => once('usage', async () => { await loadUsage(); });
+  loadUsage();
+  // own wording
+  const ovl = $('#ovL', v); ovl.innerHTML = '<option value="">All languages</option>' + langs.filter((l) => l.code !== 'en').map((l) => '<option value="' + esc(l.code) + '">' + esc(l.name) + ' (' + esc(l.code) + ')</option>').join(''); ovl.value = lng.ovLang;
+  ovl.onchange = () => { lng.ovLang = ovl.value; loadOv(false); };
+  let ovT = null; $('#ovQ', v).addEventListener('input', (e) => { clearTimeout(ovT); ovT = setTimeout(() => { lng.ovQ = e.target.value.trim(); loadOv(false); }, 400); });
+  const loadOv = async (more) => {
+    const mine = ++lng.seq; const list = $('#ovList'); if (!more && list) list.innerHTML = skelRows(2);
+    try {
+      const b = { limit: 30 }; if (lng.ovLang) b.lang = lng.ovLang; if (lng.ovQ) b.q = lng.ovQ; if (more && lng.ovCursor) b.cursor = lng.ovCursor;
+      const r4 = await call('/admin/i18n/overrides/list', b); if (mine !== lng.seq) return; lng.ovRows = more ? lng.ovRows.concat(r4.overrides) : r4.overrides; lng.ovCursor = r4.nextCursor; lng.ovTotal = r4.total; lng.ovErr = null;
+    } catch (e) { if (e.message === 'Signed out' || mine !== lng.seq) return; lng.ovErr = e; }
+    if (ok()) paintOv();
+  };
+  const paintOv = () => {
+    const list = $('#ovList'); if (!list) return; list.replaceChildren();
+    if (lng.ovErr) { list.innerHTML = '<div class="empty"><span class="eico">' + ic('alert') + '</span><b>Could not load</b><p>' + esc(lng.ovErr.message) + '</p><button class="btn primary" type="button" id="ovRetry">Try again</button></div>'; $('#ovRetry', list).onclick = () => loadOv(false); return; }
+    if (!lng.ovRows.length) { list.innerHTML = empty('globe', lng.ovQ || lng.ovLang ? 'Nothing matches' : 'No own wording yet', lng.ovQ || lng.ovLang ? 'Try another language or search.' : 'Add one above to replace the machine translation of an exact English text.'); return; }
+    list.append(el('div', 'muted small', num0(lng.ovTotal) + (lng.ovTotal === 1 ? ' override' : ' overrides')));
+    for (const o of lng.ovRows) {
+      const r5 = el('div', 'ovrow'); const h = el('div', 'oh'); const lab = el('span'); lab.append(el('span', 'chip', (byCode[o.lang] ? byCode[o.lang].name : o.lang) + ' (' + o.lang + ')'), el('time', null, when(o.updatedAt))); h.append(lab);
+      const acts = el('div', 'acts'); const ed = elBtn('sm', 'Edit', { 'aria-label': 'Edit the ' + o.lang + ' translation' }); const dl = elBtn('sm danger', 'Delete', { 'aria-label': 'Delete the ' + o.lang + ' translation' });
+      ed.onclick = () => { lng.ovEdit = o; drawOvForm(); $('#ovText').focus(); $('#ovForm').scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); };
+      dl.onclick = () => once('ovdel:' + o.id, async () => { if (!(await confirmBox('Delete your wording?', 'The website goes back to the machine translation for this text in ' + ((byCode[o.lang] || {}).name || o.lang) + '.', 'Delete', true))) return; try { await call('/admin/i18n/overrides/delete', { lang: o.lang, source: o.source }); toast('Deleted'); if (lng.ovEdit && lng.ovEdit.id === o.id) { lng.ovEdit = null; drawOvForm(); } loadOv(false); loadUsage(); } catch (e) { toastErr(e); } });
+      acts.append(ed, dl); h.append(acts); const s1 = el('p', 's', o.source); s1.setAttribute('dir', 'auto'); const t1 = el('p', null, o.text); t1.setAttribute('dir', 'auto'); r5.append(h, s1, t1); list.append(r5);
+    }
+    if (lng.ovCursor) { const m = el('div', 'tmore'); const mb = elBtn('sm', 'Load more', { id: 'ovMore' }); mb.onclick = () => loadOv(true); m.append(mb); list.append(m); }
+  };
+  const drawOvForm = () => {
+    const host = $('#ovForm'); if (!host) return; const e = lng.ovEdit; const cand = lng.enabled.filter((c) => c !== 'en'); if (e && !cand.includes(e.lang)) cand.push(e.lang);
+    host.innerHTML = '<div class="blk" style="margin:0 0 16px"><h3 class="blk-t" style="font-size:12px">' + (e ? 'Edit wording' : 'Add wording') + '</h3><div class="fgrid">' +
+      '<label>Language<select id="ovLang"' + (e ? ' disabled' : '') + '>' + (cand.length ? cand.map((c) => '<option value="' + esc(c) + '">' + esc((byCode[c] || { name: c }).name) + ' (' + esc(c) + ')</option>').join('') : '<option value="">Switch on a language first</option>') + '</select></label></div>' +
+      '<label>English text (exactly as the website shows it)<textarea id="ovSrc" rows="3" maxlength="3000"' + (e ? ' readonly' : '') + '></textarea></label><label>Your translation<textarea id="ovText" rows="3" maxlength="6000" dir="auto"></textarea></label>' +
+      '<div class="inline"><button class="btn primary" type="button" id="ovSave">' + (e ? 'Save changes' : 'Save wording') + '</button>' + (e ? '<button class="btn" type="button" id="ovCancel">Cancel</button>' : '') + '</div></div>';
+    if (e) { $('#ovLang').value = e.lang; $('#ovSrc').value = e.source; $('#ovText').value = e.text; }
+    const c = $('#ovCancel'); if (c) c.onclick = () => { lng.ovEdit = null; drawOvForm(); };
+    $('#ovSave').onclick = () => once('ovsave', async () => {
+      const lg = $('#ovLang').value, source = $('#ovSrc').value, text = $('#ovText').value; if (!lg) return toast('Switch on a language first', true); if (!source.trim() || !text.trim()) return toast('Write the English text and your translation', true);
+      const btn = $('#ovSave'); btn.disabled = true;
+      try { await call('/admin/i18n/overrides/save', { lang: lg, source, text }); toast('Saved'); lng.ovEdit = null; drawOvForm(); loadOv(false); loadUsage(); } catch (err) { btn.disabled = false; toastErr(err); }
+    });
+  };
+  drawOvForm(); loadOv(false);
+}
+
+Object.assign(VIEWS, { dash, support, pay, users, trades, ann: announce, lang, settings, activity });
 start();
 </script>
 </body>

@@ -54,7 +54,15 @@ function auditPage({ W, touch, bottomNav }) {
 }
 
 (async () => {
-  const h = await H.start(); await H.seed(h, { many: true, worst: true });
+  const h = await H.start(); const seeded = await H.seed(h, { many: true, worst: true });
+  // conversations (one with a very long unbroken message), a few trades, an announcement: so the new screens are audited with real content
+  { const reg = seeded.regs; const uid = async (phone) => (await h.post('/admin/users/list', { q: phone }, h.admin)).users[0].id;
+    await h.post('/support/message', { text: 'Hello, my bot is not trading since this morning. ' + 'x'.repeat(120) + '\nCan you check the account please?' }, reg[0].token);
+    await h.post('/support/message', { text: 'W'.repeat(200) }, reg[2].token); await h.post('/support/message', { text: 'Thank you!' }, reg[3].token);
+    const t = await h.post('/admin/support/threads', {}, h.admin); await h.post('/admin/support/reply', { id: t.threads.find((x) => x.name === 'Grace Atim').id, text: 'You are welcome.' }, h.admin);
+    const u1 = await uid('0701000001'), u3 = await uid('0701000003'); const T0 = Date.now();
+    await h.db.collection('botTrades').insertMany([['EURUSD', 'buy', 12.4, 'take_profit', u1], ['XAUUSD', 'sell', -7.25, 'stop_loss', u1], ['GBPJPY', 'sell', null, null, u3], ['US30', 'buy', 3.1, 'engine', u3]].map(([sym, side, profit, why, user], i) => ({ userId: user, signalId: 'r' + i, symbol: sym, side, lots: 0.1, entry: 1.0851, sl: 1.08, tp: 1.095, status: profit == null ? 'open' : 'closed', createdAt: new Date(T0 - i * 3600e3), openedAt: new Date(T0 - i * 3600e3), closedAt: profit == null ? undefined : new Date(T0 - i * 1800e3), profit, closeReason: why || undefined })));
+    await h.post('/admin/announcements', { title: 'Scheduled maintenance on Sunday at two in the morning', body: 'Trading is not affected. ' + 'y'.repeat(60) }, h.admin); }
   if (!process.env.ONLY) fs.rmSync('shots/r', { recursive: true, force: true }); fs.mkdirSync('shots/r', { recursive: true });
   const browser = await chromium.launch();
   const written = [];
@@ -64,8 +72,9 @@ function auditPage({ W, touch, bottomNav }) {
     const r = await pg.evaluate(auditPage, { W: 390, touch: true, bottomNav: false }); const need = [/contrast/, /touch target/, /without a label/];
     for (const re of need) if (!r.some((x) => re.test(x))) problems.push('audit self-test: the audit did not notice a ' + re); await pg.close(); }
 
-  const FULL = ['login', 'wrong-key', 'dash', 'pay-review', 'pay-open', 'pay-all', 'pay-paid', 'pay-empty', 'users', 'user-dlg', 'give-dlg', 'confirm-dlg', 'settings', 'set-wallets', 'set-keys', 'set-engine', 'set-plans', 'set-symbols', 'set-news', 'set-risk', 'set-dirty', 'activity', 'lost-connection', 'error', 'loading'];
-  const LITE = ['login', 'dash', 'pay-review', 'pay-open', 'users', 'user-dlg', 'settings', 'set-wallets', 'set-plans', 'activity'];
+  const isWideW = (w) => w >= 1000;
+  const FULL = ['login', 'wrong-key', 'dash', 'pay-review', 'pay-open', 'pay-all', 'pay-paid', 'pay-empty', 'support', 'support-conv', 'users', 'user-dlg', 'give-dlg', 'confirm-dlg', 'trades', 'ann', 'lang', 'more', 'settings', 'set-wallets', 'set-keys', 'set-engine', 'set-plans', 'set-symbols', 'set-news', 'set-risk', 'set-dirty', 'activity', 'lost-connection', 'error', 'loading'];
+  const LITE = ['login', 'dash', 'support', 'support-conv', 'pay-review', 'pay-open', 'users', 'user-dlg', 'trades', 'ann', 'lang', 'settings', 'set-wallets', 'set-plans', 'activity'];
   const configs = [];
   for (const W of [320, 375, 412, 430, 1024, 1100, 1250]) configs.push({ W, Ht: W < 768 ? 800 : W < 1100 ? 1024 : 900, ts: 1, states: LITE });
   for (const W of [360, 390, 768, 1440]) configs.push({ W, Ht: W < 768 ? 800 : W < 1100 ? 1024 : 900, ts: 1, states: FULL });
@@ -87,7 +96,7 @@ function auditPage({ W, touch, bottomNav }) {
     const audit = async (n) => { const res = await page.evaluate(auditPage, { W: c.W, touch, bottomNav: phone }); for (const r of res) problems.push(`${key} ${n}: ${r}`); };
     const state = async (n, fn) => { if (!want(n)) return; await fn(); await shot(n); await audit(n); };
     const dismiss = async () => { await page.keyboard.press('Escape'); await page.waitForTimeout(150); if (await page.locator('.veil').count()) await page.keyboard.press('Escape'); await page.waitForFunction(() => !document.querySelector('.veil')); };
-    const view = (t, sel) => async () => { await page.click(`.side .tab[data-tab=${t}]`); await page.waitForSelector(sel); await page.waitForTimeout(250); };
+    const view = (t, sel) => async () => { await H.goTab(page, t); await page.waitForSelector(sel); await page.waitForTimeout(250); };
 
     await page.goto(h.url + '/?ts=' + c.ts); await page.waitForSelector('#login:not(.hide)');
     await state('login', async () => {});
@@ -103,12 +112,20 @@ function auditPage({ W, touch, bottomNav }) {
       await ctx.close(); report.push(key); continue;
     }
     await state('dash', async () => {});
-    await page.click('.side .tab[data-tab=pay]'); await page.waitForSelector('.row'); await page.waitForTimeout(300);
+    await H.goTab(page, 'pay'); await page.waitForSelector('.row'); await page.waitForTimeout(300);
     await state('pay-review', async () => {});
     if (want('pay-open') && await page.locator('.more:visible').count()) await state('pay-open', async () => { await page.locator('.more:visible').nth(1).click(); await page.locator('.more:visible').nth(2).click(); });
     await state('pay-all', async () => { await page.click('[data-f=all]'); await page.waitForSelector('.row'); });
     await state('pay-paid', async () => { await page.click('[data-f=paid]'); await page.waitForSelector('.row'); });
     await state('pay-empty', async () => { await page.fill('.toolbar input', 'zzzzqq'); await page.press('.toolbar input', 'Enter'); await page.waitForSelector('.empty'); });
+    await state('support', view('support', '.trow'));
+    await state('support-conv', async () => { await page.click('.trow >> nth=0'); await page.waitForSelector('#comp'); await page.waitForTimeout(300); });
+    if (want('support-conv')) { if (phone || !isWideW(c.W)) await page.click('#cBack'); }
+    await state('trades', view('trades', '.t.trd'));
+    await state('ann', view('ann', '#aSend'));
+    await state('lang', view('lang', '#usageBox .tile'));
+    await state('more', async () => { if (await page.locator('#moreBtn').isVisible()) { await page.click('#moreBtn'); await page.waitForSelector('.mitem'); } });
+    if (want('more') && await page.locator('.dlg .mitem').count()) await dismiss();
     await state('users', view('users', '[data-u]'));
     await state('user-dlg', async () => { await page.click('[data-u] >> nth=0'); await page.waitForSelector('.dlg'); });
     await state('give-dlg', async () => { await page.click('[data-a=give]'); await page.waitForSelector('#gd'); });
@@ -127,11 +144,11 @@ function auditPage({ W, touch, bottomNav }) {
     if (want('set-dirty')) { await page.click('#discard'); await page.waitForSelector('#save:disabled'); }
     await state('activity', view('activity', '.t.act'));
     // states that need a trick: the connection lost bar, an error page, the loading skeleton
-    await state('lost-connection', async () => { await page.click('.side .tab[data-tab=dash]'); await page.waitForSelector('.cards'); h.state.cut = true; h.dropLive(); await page.waitForSelector('#connBar:not(.hide)', { timeout: 8000 }); });
+    await state('lost-connection', async () => { await H.goTab(page, 'dash'); await page.waitForSelector('.cards'); h.state.cut = true; h.dropLive(); await page.waitForSelector('#connBar:not(.hide)', { timeout: 8000 }); });
     if (want('lost-connection')) { h.state.cut = false; await page.click('#connNow'); await page.waitForSelector('#liveBox.on', { timeout: 10000 }); }
-    await state('error', async () => { h.state.fail = (p) => (p === '/admin/stats' ? 'status:500' : null); await page.click('.side .tab[data-tab=users]'); await page.click('.side .tab[data-tab=dash]'); await page.waitForSelector('#retry'); h.state.fail = null; });
+    await state('error', async () => { h.state.fail = (p) => (p === '/admin/stats' ? 'status:500' : null); await H.goTab(page, 'users'); await H.goTab(page, 'dash'); await page.waitForSelector('#retry'); h.state.fail = null; });
     if (want('error')) { await page.click('#retry'); await page.waitForSelector('.cards'); }
-    if (want('loading')) { h.state.delay = 1800; await page.click('.side .tab[data-tab=users]'); await page.waitForSelector('.sk'); await page.waitForTimeout(250); await page.screenshot({ path: `shots/r/${key}-loading.png` }); written.push(path.resolve(`shots/r/${key}-loading.png`)); await audit('loading'); await page.waitForSelector('[data-u]'); h.state.delay = 0; }
+    if (want('loading')) { h.state.delay = 1800; await H.goTab(page, 'users'); await page.waitForSelector('.sk'); await page.waitForTimeout(250); await page.screenshot({ path: `shots/r/${key}-loading.png` }); written.push(path.resolve(`shots/r/${key}-loading.png`)); await audit('loading'); await page.waitForSelector('[data-u]'); h.state.delay = 0; }
     await ctx.close(); report.push(key);
   }
   await browser.close(); h.close();
