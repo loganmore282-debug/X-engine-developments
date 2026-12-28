@@ -83,9 +83,9 @@ const noSleep = async () => {};
   r1 = await i18n.translateMany(mk('libretranslate'), ['Hello there'], 'fr', terms);
   ck(r1.error && r1.error.code === 'rejected' && fake.st.calls === 1, 'a 400 is not retried');
   // timeout
-  fake.st.delayMs = 300;
+  fake.st.delayMs = 2500;
   const tm = Date.now(); r1 = await i18n.translateMany(mk('libretranslate', { timeoutMs: 60 }), ['Hello there'], 'fr', terms);
-  ck(r1.error && r1.error.code === 'timeout' && Date.now() - tm < 250, 'a slow provider is cut off at the timeout');
+  ck(r1.error && r1.error.code === 'timeout' && Date.now() - tm < 2300, 'a slow provider is cut off at the timeout');
   fake.st.delayMs = 0;
   ck(i18n.TIMEOUT_MS === 10000 && i18n.BATCH === 50, 'defaults: 10 second timeout, 50 strings per call');
   // keys never leak

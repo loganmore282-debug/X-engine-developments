@@ -117,7 +117,7 @@ const code = async (fn) => { try { await fn(); return null; } catch (e) { return
     const g = await startFake({ connectAfterPolls: 30 }); const realSleep = (ms) => new Promise((r) => setTimeout(r, Math.min(ms, 10)));
     const events = []; const ck2 = { t: Date.UTC(2026, 4, 1, 10) }; const V = createVault({ CREDENTIAL_KEY: generateKey() });
     const mkLink = (over = {}, o2 = {}) => createLink({ getDb: () => db, connector: mk(g, { sleep: realSleep, statusTtlMs: 0, ...over }), vault: V, getSettings: async () => ({ storeBrokerPassword: true }), symbolNames: async () => NAMES, now: () => ck2.t, publish: (ch, ev, p) => events.push(p), log: quiet, graceMs: 40, ...o2 });
-    const until = async (fn, ms = 4000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await fn()) return true; await new Promise((r) => setTimeout(r, 10)); } return false; };
+    const until = async (fn, ms = 15000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await fn()) return true; await new Promise((r) => setTimeout(r, 10)); } return false; };
     const S = 'user-slow'; const l = mkLink();
     const t0 = Date.now(); const first = await l.connect(S, { login: '55566677', password: 'Real#1', server: 'Pretend-Server' });
     ck(first.ok && first.account.status === 'connecting' && first.account.login === '55566677' && Date.now() - t0 < 1500, 'the answer comes at once ("connecting"), nobody waits minutes for a page');

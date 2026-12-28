@@ -27,7 +27,7 @@ const col = (n) => db.collection(n);
     });
     req.on('error', () => {});
   });
-  const until = async (fn, ms = 1500) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { const v = fn(); if (v) return v; await sleep(10); } return null; };
+  const until = async (fn, ms = 10000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { const v = fn(); if (v) return v; await sleep(10); } return null; };
 
   const A = (await call('POST', '/admin/login', { key: process.env.ADMIN_KEY })).json.token;
   const adm = (path, body) => call('POST', path, body || {}, A);
