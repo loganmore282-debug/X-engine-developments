@@ -11,6 +11,7 @@ export const loaders = {
   history: () => import('./History'),
   me: () => import('./Profile'),
   notifications: () => import('./Notifications'),
+  plan: () => import('./Plan'),
   security: () => import('./Security'),
   support: () => import('./Support'),
   legal: () => import('./Legal'),
@@ -36,5 +37,5 @@ export const AboutPage = lazy(() => loaders.about().then((m) => ({ default: m.Ab
 export const Dashboard = lazy(() => loaders.dashboard().then((m) => ({ default: m.Dashboard })));
 export const Pages = {
   home: lazy(loaders.home), bot: lazy(loaders.bot), mt5: lazy(loaders.mt5), history: lazy(loaders.history), me: lazy(loaders.me),
-  notifications: lazy(loaders.notifications), security: lazy(loaders.security), support: lazy(loaders.support), legal: lazy(loaders.legal), about: lazy(loaders.about),
+  notifications: lazy(loaders.notifications), plan: lazy(loaders.plan), security: lazy(loaders.security), support: lazy(loaders.support), legal: lazy(loaders.legal), about: lazy(loaders.about),
 };

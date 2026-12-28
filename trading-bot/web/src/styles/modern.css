@@ -15,20 +15,18 @@
 h1, h2, h3, h4 { font-weight: 700; letter-spacing: -0.015em; }
 
 /* ── Loader ── */
-.compass { display: block; overflow: visible; }
-.compass circle { fill: none; } .c-track { stroke: var(--line-2); stroke-width: 2; opacity: 0.6; }
-.c-arc { stroke: var(--accent-fill); stroke-width: 3; stroke-linecap: round; stroke-dasharray: 44 132; transform-origin: 32px 32px; animation: c-turn 1.5s linear infinite; }
-.c-dots { stroke: var(--muted); stroke-width: 1.6; stroke-dasharray: 0.1 5.659; stroke-linecap: round; opacity: 0.7; }
-.c-needle { transform-origin: 32px 32px; transform: rotate(40deg); animation: c-seek 2.4s cubic-bezier(0.5, 0, 0.2, 1) infinite; }
-.c-n1 { fill: var(--ink); } .c-n2 { fill: var(--accent); }
-@keyframes c-turn { to { transform: rotate(360deg); } }
-@keyframes c-seek { 0% { transform: rotate(40deg); } 22% { transform: rotate(158deg); } 44% { transform: rotate(8deg); } 62% { transform: rotate(56deg); } 76% { transform: rotate(34deg); } 88%, 100% { transform: rotate(40deg); } }
+.flight { display: block; overflow: visible; } .flight circle { fill: none; } .f-track { stroke: var(--line-3); stroke-width: 1.6; stroke-dasharray: 0.1 5.346; stroke-linecap: round; }
+.f-trail, .f-tail { stroke: var(--accent-fill); stroke-width: 2.6; stroke-linecap: round; stroke-dasharray: 0 82 32 100; } .f-tail { stroke-dasharray: 0 50 62 100; opacity: 0.28; }
+.f-plane { fill: var(--ink); } .f-fly { transform-origin: 32px 32px; animation: f-fly 1.9s linear infinite; }
+.f-c { fill: var(--accent-fill); stroke: none; transform-origin: 32px 40px; animation: f-pip 1.9s ease-in-out infinite; } .f-c path { stroke: var(--accent-fill); stroke-width: 1.8; stroke-linecap: round; } .f-c3 { fill: var(--ok); } .f-c3 path { stroke: var(--ok); } .f-c2 { animation-delay: -0.63s; } .f-c3 { animation-delay: -1.26s; }
+@keyframes f-fly { to { transform: rotate(360deg); } }
+@keyframes f-pip { 0%, 100% { transform: translateY(2.5px); } 50% { transform: translateY(-3px); } }
 .pg-load { display: grid; place-items: center; min-height: min(62dvh, 560px); animation: fade 0.2s both; }
 .splash { gap: 22px; }
 .veil { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; background: var(--bg); pointer-events: none; animation: veil 0.6s ease both; }
 @keyframes veil { 0%, 62% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
 @media (min-width: 1024px) { .veil { left: 248px; } }
-@media (prefers-reduced-motion: reduce) { .c-arc, .c-needle { animation: none; } .veil { display: none; } }
+@media (prefers-reduced-motion: reduce) { .f-fly, .f-c { animation: none; } .veil { display: none; } }
 
 /* ── Buttons, fields, segments ── */
 .btn { min-height: 50px; padding: 0 20px; border-radius: 14px; text-transform: none; letter-spacing: 0; font-size: 15px; font-weight: 600; background: var(--sunk); color: var(--ink); transition: background 0.15s, transform 0.1s; }
@@ -198,3 +196,32 @@ label, .field > label { font-size: 14px; font-weight: 600; color: var(--ink-2); 
 .pair, .bset .pairs label, .map-list li b, .map-list .ok-t { font-family: var(--num); letter-spacing: 0.01em; } .map-list li b { font-size: 15px; } .map-list .ok-t { font-size: 14px; }
 @media (max-width: 559px) { .panel > .row-actions, .sum > .row-actions { display: grid; } .panel > .row-actions .btn, .sum > .row-actions .btn { width: 100%; } }
 .x-back { flex: none; min-width: 44px; } .risk-accept a { padding-block: 7px; }
+
+/* ── Bot: one row for the linked account, and the Pairs section ── */
+.x-botpage { display: grid; gap: 14px; min-width: 0; } .x-botpage > * { margin: 0; }
+.bot-acct { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 0 14px; border: 0; border-radius: 14px; background: var(--card-in); color: var(--ink); font: 600 15px/1.3 var(--sans); text-align: start; cursor: pointer; }
+.bot-acct > span { flex: 1; min-width: 0; overflow-wrap: anywhere; } .bot-acct small { color: var(--muted); font: 500 14px var(--num); } .bot-acct em { font-style: normal; font-size: 13.5px; color: var(--muted); } .bot-acct .dot { background: var(--warn-dot); flex: none; } .bot-acct .dot.ok { background: var(--ok); }
+.bset.x-card { border: 0; padding: 18px 16px; gap: 18px; } .bset .mode { border-radius: 14px; }
+.feed.x-card { padding: 18px 16px; } .feed-list { border: 0; background: none; } .feed-i { padding-inline: 0; } .feed-i small { font-family: var(--sans); font-size: 13px; }
+.pr-list { display: grid; } .pr { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 4px 14px; align-items: center; min-height: 68px; padding: 10px 0; border-top: 1px solid var(--line); } .pr:first-child { border-top: 0; }
+.pr .x-ic { width: 44px; height: 44px; } .pr .x-lt b { font: 700 17px/1.25 var(--num); letter-spacing: 0.01em; } .pr.off :is(.x-ic, .x-lt b) { opacity: 0.5; } 
+.pr-sw { display: grid; place-items: center; min-width: 52px; min-height: 48px; padding: 0; border: 0; background: none; cursor: pointer; } .pr-sw:disabled { cursor: progress; }
+.pr-ask { grid-column: 1 / -1; display: grid; gap: 10px; padding: 12px 14px; border-radius: 14px; background: var(--warn-tint); } .pr-ask small { font-size: 14px; color: var(--ink-2); } .pr-ask > div { display: flex; flex-wrap: wrap; gap: 8px; } .pr-ask .btn { background: var(--card); font-family: var(--num); }
+@media (min-width: 1024px) { .pairs-c .pr-list { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 32px; } .pairs-c .pr:nth-child(2) { border-top: 0; } }
+
+/* ── Icons: thin lines in ONE quiet colour on every row, no coloured tiles. Colour is kept for what needs action: numbers, warnings, profit and loss ── */
+.x-ic, .x-ic:is(.ok, .warn, .bad, .muted, .accent, .big), .x-nrow .x-ic, .pr .x-ic, .x-chat-h .x-ic { width: 28px; height: 28px; background: none; border-radius: 0; color: var(--ink-2); }
+.x-ic > svg, .safe-ic > svg { width: 24px; height: 24px; } .safe-ic, .safe.ok .safe-ic { width: 28px; height: 28px; background: none; color: var(--ink-2); } .x-empty-ic { background: none; color: var(--muted); } .x-empty-ic > svg { width: 30px; height: 30px; }
+.x-lr { grid-template-columns: 28px minmax(0, 1fr) auto; gap: 16px; min-height: 60px; } .x-nrow { grid-template-columns: 28px minmax(0, 1fr) auto; } .pr { grid-template-columns: 28px minmax(0, 1fr) auto; } .safe { grid-template-columns: 28px minmax(0, 1fr) auto; }
+.x-grp-b > .x-lr + .x-lr::before, .x-grp-b > * + .x-lr::before { inset-inline: 52px 8px; }
+.logout, .logout:hover { color: var(--ink); } .me-facts dt { width: 28px; }
+/* numbers of unread things: the bell, the Account tab and the rows */
+.x-cnt, .tab-num { display: grid; place-items: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; background: #c9303b; color: #fff; font: 700 13px/1 var(--num); font-style: normal; box-sizing: border-box; }
+.tab-num { position: absolute; top: -5px; inset-inline-start: calc(50% + 4px); min-width: 20px; height: 20px; padding: 0 5px; font-size: 12px; box-shadow: 0 0 0 2px var(--tabs-bg); } .tab-ic { position: relative; }
+.x-badge { background: #c9303b; box-sizing: border-box; min-width: 20px; height: 20px; padding: 0 5px; border: 0; top: 3px; box-shadow: 0 0 0 2px var(--bg); }
+/* Appearance: one row, the three choices as small icon buttons at its end */
+.x-lend .appearance { display: inline-flex; gap: 2px; padding: 3px; border-radius: 24px; } .x-lend .appearance button { position: relative; width: 44px; min-height: 44px; padding: 0; border-radius: 22px; } .x-lend .appearance button.on { background: var(--ink); color: var(--card); box-shadow: none; }
+:root[data-theme='dark'] .x-lend .appearance button.on { background: #f4f6fa; color: #12161d; }
+.x-twof-top, .x-events li { grid-template-columns: 28px minmax(0, 1fr) auto; gap: 16px; }
+@media (min-width: 1024px) { nav.tabs .tab { position: relative; } nav.tabs .tab-ic { position: static; } nav.tabs .tab-num { top: 50%; inset-inline: auto 12px; transform: translateY(-50%); min-width: 22px; height: 22px; box-shadow: none; } nav.tabs .tab-flag { top: 50%; right: 18px; transform: translateY(-50%); } }
+.pr { align-content: start; } .note:has(.link) { align-items: center; } .note:has(.link) > svg { margin-top: 0; } .panel > .x-estop { margin-top: 10px; }

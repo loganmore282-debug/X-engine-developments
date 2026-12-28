@@ -1,6 +1,7 @@
 // The trading screens: the home dashboard, open positions, trade history, performance, and the emergency stop.
 // All figures come from the server (GET /broker/overview, /positions, /trades, /performance); nothing here is invented.
 // Live events (`trade`, `bot`, `broker`) and a short poll keep them fresh while the page is open.
+import { navigate } from '../../core/route';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { api } from '../../core/api';
 import { onLive } from '../../core/live';
@@ -108,7 +109,7 @@ export function HomeSide({ b, tr, user, go, planDays }: { b: ReturnType<typeof u
       <Card title="Your plan">
         <div className="x-plan">
           <Ring value={left / total} size={84} stroke={8} label={`${left} of ${total} days left`}><b>{left}</b><span>{left === 1 ? 'day' : 'days'}</span></Ring>
-          <div><b>{isYearly(total) ? 'Annual' : 'Active plan'}</b><p>Active until {fmtDate(user.subscriptionUntil)}</p><button className="x-link" onClick={() => go('me')}>View plan</button></div>
+          <div><b>{isYearly(total) ? 'Annual' : 'Active plan'}</b><p>Active until {fmtDate(user.subscriptionUntil)}</p><button className="x-link" onClick={() => navigate('#/me/plan')}>View plan</button></div>
         </div>
       </Card>
       <Card title="Latest activity" aside={<button className="x-link" onClick={() => go('bot')}>Open</button>}>
@@ -140,7 +141,7 @@ export function BotCard({ b, tr }: { b: ReturnType<typeof useBroker>; tr: Tradin
   );
 }
 
-function EmergencyStop({ b, tr }: { b: ReturnType<typeof useBroker>; tr: Trading }) {
+export function EmergencyStop({ b, tr }: { b: ReturnType<typeof useBroker>; tr: Trading }) {
   const [open, setOpen] = useState(false); const [closeAll, setCloseAll] = useState(false); const [busy, setBusy] = useState(false); const [msg, setMsg] = useState(''); const [err, setErr] = useState(''); const lock = useLock();
   const go = () => lock(async () => {
     setBusy(true); setErr('');

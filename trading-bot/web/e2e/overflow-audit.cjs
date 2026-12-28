@@ -65,7 +65,7 @@ const textScale = (z) => { const sc = (css) => { const px = (t) => t.replace(/([
     if (bad.length) problems.push(`${tagPrefix}${w}px x${TEXT} ${name}: ${bad.slice(0, 6).join(' | ')}`);
     if (SHOTS) await page.screenshot({ path: `e2e-shots/audit/${tagPrefix}${w}-x${TEXT}-${name}.png`, fullPage: true });
   };
-  const patch = (page, pat, fn) => page.route(pat, async (route) => { const resp = await route.fetch(); const j = await resp.json(); try { fn(j); } catch (e) {} await route.fulfill({ response: resp, json: j }); });
+  const patch = (page, pat, fn) => page.route(pat, async (route) => { const resp = await route.fetch(); const j = await resp.json(); try { fn(j); } catch (e) {} await route.fulfill({ response: resp, json: j }).catch(() => {}); });
   const reload = async (page) => { await page.reload(); await page.waitForSelector('.dash'); await page.waitForTimeout(700); };
   const scrollThrough = (page) => page.evaluate(async () => { for (let y = 0; y < document.body.scrollHeight; y += 400) { window.scrollTo({ top: y, behavior: 'instant' }); await new Promise((r) => setTimeout(r, 50)); } window.scrollTo({ top: 0, behavior: 'instant' }); });
 
@@ -96,14 +96,14 @@ const textScale = (z) => { const sc = (css) => { const px = (t) => t.replace(/([
     await page.fill('#mt-login', '223758143'); await page.fill('#mt-server', 'Exness-MT5Real30-Very-Long-Server-Name'); await page.fill('#mt-pw', 'SomePw#12345');
     await page.route('**/broker/connect', async (r) => { await new Promise((x) => setTimeout(x, 2500)); r.continue(); });
     await page.click('text=Connect account'); await page.waitForTimeout(500); await check('connecting');
-    await page.waitForSelector('.acct', { timeout: 15000 }).catch(() => problems.push(`${w}: the account card never showed after connecting`)); await page.unroute('**/broker/connect'); await check('run');
+    await page.waitForSelector('.bot-acct', { timeout: 15000 }).catch(() => problems.push(`${w}: the account card never showed after connecting`)); await page.unroute('**/broker/connect'); await check('run');
     // the trade history (with trades, filtered to nothing, a trade's sheet, the results) and the account page
     await fetch('http://localhost:4012', { method: 'POST', body: JSON.stringify({ seedTrades: 45 }) });
     await page.click('.tabs .tab:has-text("History")'); await page.waitForSelector('.h-row'); await check('history');
     await page.click('.h-row >> nth=1'); await page.waitForSelector('.h-sheet[open]'); await page.waitForTimeout(350); await check('trade-sheet'); await page.keyboard.press('Escape'); await page.waitForSelector('.h-sheet', { state: 'detached' });
     await page.click('.h-chip:text-is("BTCUSD")'); await page.waitForSelector('text=No trades match'); await check('history-empty');
     await page.click('.h-tabs button:has-text("Results")'); await page.waitForSelector('text=Profit over time'); await check('results');
-    await page.click('.tabs .tab:has-text("Account")'); await page.waitForSelector('.me-card'); await check('account'); await page.click('.tabs .tab:has-text("Bot")');
+    await page.click('.tabs .tab:has-text("Account")'); await page.waitForSelector('.me-card'); await check('account'); await page.click('.x-lr:has-text("Plan and payments")'); await page.waitForSelector('.plan-c, .coin-btn'); await check('plan'); await page.click('.tabs .tab:has-text("Bot")'); await page.waitForSelector('.x-seg-top'); await page.click('.x-seg-top button:has-text("Pairs")'); await page.waitForSelector('.pr'); await check('pairs'); await page.click('.x-seg-top button:has-text("Control")');
     // states the real server only produces rarely, shown by editing the answers
     const state = async (name, fnStatus, fnFeed) => {
       await page.unroute('**/broker/status').catch(() => {}); await page.unroute('**/broker/activity').catch(() => {});
@@ -112,6 +112,7 @@ const textScale = (z) => { const sc = (css) => { const px = (t) => t.replace(/([
     };
     await state('run-long-data', (j) => { j.account.server = 'Exness-MT5Real30-Very-Long-Server-Name-For-Testing-Purposes'; j.account.account.balance = 123456789012.34; j.account.botNote = LONG; j.account.lastTradeError = { code: 'x', title: 'Insufficient margin for this trade size on this account', message: LONG, symbol: 'XAUUSD', at: new Date().toISOString() }; j.account.mapping.XAUUSD.broker = 'XAUUSD.premium.pro.raw.' + 'x'.repeat(60); j.account.mapping.EURUSD.candidates = ['EURUSD.' + 'y'.repeat(60), 'EURUSDm']; },
       (j) => { j.lock = { day: 'x', locked: true }; j.trades = [{ id: '1', symbol: 'BTCUSD', side: 'buy', lots: 0.01, sl: 100000.12345, tp: 123456.12345, status: 'open', closeNote: '', confluence: '4 of 4' }, { id: '2', symbol: 'XAUUSD', side: 'sell', lots: 12.34, sl: 2651.4, tp: 2618.9, status: 'closed', closeNote: LONG, confluence: '3 of 4' }]; j.activity = [{ at: new Date().toISOString(), level: 'warn', code: 'x', symbol: null, message: 'x'.repeat(140) }, { at: new Date().toISOString(), level: 'trade', code: 'x', symbol: null, message: LONG }]; });
+    await page.click('.x-seg-top button:has-text("Pairs")'); await page.waitForSelector('.pr'); await check('pairs-long-data'); await page.click('.x-seg-top button:has-text("Control")');
     await state('run-reconnecting', (j) => { j.account.status = 'reconnecting'; j.account.botRunning = true; j.account.error = { code: 'conn', title: 'Connection to your broker was lost', message: LONG }; j.account.nextRetryAt = new Date(Date.now() + 60000).toISOString(); });
     if (w === WIDTHS[0] || w === 390) {
       // the bar on every screen: Home stays on step 5, and MT5 carries a warning dot while the link is down
@@ -167,7 +168,7 @@ const textScale = (z) => { const sc = (css) => { const px = (t) => t.replace(/([
     await page.route(/localhost:4011\/broker\/(connect|bot\/start|bot\/settings)/, async (r) => { await new Promise((x) => setTimeout(x, 900)); r.continue(); });
     await page.goto(BASE + '/'); await page.waitForSelector('.dash'); await page.waitForTimeout(500);
     if (await page.locator('text=Continue to connect MT5').count()) await page.click('text=Continue to connect MT5');
-    await page.fill('#mt-login', '12345678'); await page.fill('#mt-server', 'Pretend-Server'); await page.fill('#mt-pw', 'RealPw#77'); await triple('form button.primary'); await page.waitForSelector('.acct', { timeout: 15000 });
+    await page.fill('#mt-login', '12345678'); await page.fill('#mt-server', 'Pretend-Server'); await page.fill('#mt-pw', 'RealPw#77'); await triple('form button.primary'); await page.waitForSelector('.bot-acct', { timeout: 15000 });
     await page.waitForSelector('#bs-risk'); await triple('button:has-text("Save settings")'); await page.waitForTimeout(1500); await triple('button:has-text("Start the bot")'); await page.waitForSelector('text=Stop the bot'); await page.waitForTimeout(400);
     for (const k of ['/broker/connect', '/broker/bot/settings', '/broker/bot/start']) if ((counts[k] || 0) !== 1) problems.push(`double tap: ${k} was sent ${counts[k] || 0} times, expected 1`);
     // the broker status cannot be loaded: a message and a Try again button, never a grey block that never ends

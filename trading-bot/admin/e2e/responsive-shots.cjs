@@ -148,7 +148,7 @@ function auditPage({ W, touch, bottomNav }) {
     if (want('lost-connection')) { h.state.cut = false; await page.click('#connNow'); await page.waitForSelector('#liveBox.on', { timeout: 10000 }); }
     await state('error', async () => { h.state.fail = (p) => (p === '/admin/stats' ? 'status:500' : null); await H.goTab(page, 'users'); await H.goTab(page, 'dash'); await page.waitForSelector('#retry'); h.state.fail = null; });
     if (want('error')) { await page.click('#retry'); await page.waitForSelector('.cards'); }
-    if (want('loading')) { h.state.delay = 1800; await H.goTab(page, 'users'); await page.waitForSelector('.pg-load .compass'); await page.waitForTimeout(250); await page.screenshot({ path: `shots/r/${key}-loading.png` }); written.push(path.resolve(`shots/r/${key}-loading.png`)); await audit('loading'); await page.waitForSelector('[data-u]'); h.state.delay = 0; }
+    if (want('loading')) { h.state.delay = 1800; await H.goTab(page, 'users'); await page.waitForSelector('.pg-load .flight'); await page.waitForTimeout(250); await page.screenshot({ path: `shots/r/${key}-loading.png` }); written.push(path.resolve(`shots/r/${key}-loading.png`)); await audit('loading'); await page.waitForSelector('[data-u]'); h.state.delay = 0; }
     await ctx.close(); report.push(key);
   }
   await browser.close(); h.close();

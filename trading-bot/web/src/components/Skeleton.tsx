@@ -1,4 +1,4 @@
-// Grey shapes for a card or list whose data is on the way (a whole page shows the compass, components/Loader), so nothing is ever blank
+// Grey shapes for a card or list whose data is on the way (a whole page shows the plane, components/Loader), so nothing is ever blank
 // and the page does not jump when the real content arrives. Every one is a polite "loading" status; the shapes themselves are hidden from screen readers.
 // Motion is a slow pulse (switched off for reduced motion by the global rule).
 import type { ReactNode } from 'react';

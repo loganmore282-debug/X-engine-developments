@@ -22,13 +22,13 @@ export function Group({ title, children, className, id }: { title?: string; chil
 }
 
 export type Tone = 'accent' | 'ok' | 'warn' | 'bad' | 'muted';
-// One row with a round icon, a title and a second line; a link, a button or plain.
-export function LRow({ icon, tone = 'accent', title, sub, end, href, onClick, dot, external, current }: { icon: IconName; tone?: Tone; title: ReactNode; sub?: ReactNode; end?: ReactNode; href?: string; onClick?: () => void; dot?: boolean; external?: boolean; current?: boolean }) {
+// One row with a line icon, a title and a second line; a link, a button or plain. `count` shows how many are waiting. Icons are one colour everywhere (modern.css).
+export function LRow({ icon, tone = 'accent', title, sub, end, href, onClick, dot, count = 0, external, current }: { icon: IconName; tone?: Tone; title: ReactNode; sub?: ReactNode; end?: ReactNode; href?: string; onClick?: () => void; dot?: boolean; count?: number; external?: boolean; current?: boolean }) {
   const body = (
     <>
-      <span className={cx('x-ic', tone)} aria-hidden="true"><Icon name={icon} size={20} />{dot ? <i className="x-ic-dot" /> : null}</span>
+      <span className={cx('x-ic', tone)} aria-hidden="true"><Icon name={icon} size={24} />{dot ? <i className="x-ic-dot" /> : null}</span>
       <span className="x-lt"><b>{title}</b>{sub ? <small>{sub}</small> : null}</span>
-      <span className="x-lend">{end}{(href || onClick) && !end ? <Icon name="arrow" size={16} className="x-chev" /> : null}</span>
+      <span className="x-lend">{end}{count > 0 && <em className="x-cnt">{count > 99 ? '99+' : count}</em>}{(href || onClick) && !end ? <Icon name="arrow" size={16} className="x-chev" /> : null}</span>
     </>
   );
   if (href) return <a className="x-lr" href={href} {...(external ? { target: '_blank', rel: 'noreferrer noopener' } : {})} aria-current={current ? 'page' : undefined}>{body}</a>;

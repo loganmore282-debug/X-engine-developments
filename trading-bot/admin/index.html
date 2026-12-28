@@ -11,7 +11,7 @@
   ; base-uri 'none'; form-action 'none'">
 <meta name="theme-color" content="#0a0d12">
 <title>Pip Pilot · Admin</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%231c2740'/%3E%3Cg transform='rotate(40 32 32)'%3E%3Cpath d='M32 13L23.5 44 32 38.8Z' fill='%23fff'/%3E%3Cpath d='M32 13L40.5 44 32 38.8Z' fill='%236ea2ff'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%2312203F'/%3E%3Cpath d='M7 53.5l9-9 6.5 6.5 5-7' fill='none' stroke='%2335D0A5' stroke-width='4.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath transform='translate%2838.5 25.5%29 rotate%2845%29 scale%281.06%29' d='M0-20c2.7 0 4 4.2 4 8.2v5.600L20 4.500v5L4 5.500v8.300l5 3.700v3.600L0 18.600l-9 2.500v-3.600l5-3.700V5.500L-20 9.500v-5L-4-6.200v-5.600c0-4 1.300-8.2 4-8.2z' fill='%23fff' stroke='%2312203F' stroke-width='5' stroke-linejoin='round' paint-order='stroke'/%3E%3C/svg%3E">
 <style>
 /* ───────────────────────────────────────────────────────────────
    THEME: change the colours here and nowhere else.
@@ -790,14 +790,14 @@ input:not([type=checkbox]):focus, select:focus, textarea:focus { border-color:va
 :root { --edge:inset 0 0 0 1px rgba(255,255,255,.05); }
 h1 { font-weight:700; letter-spacing:-.025em; } h2, h3, h4 { font-weight:600; letter-spacing:-.01em; }
 .phead h1 { font-size:28px; line-height:1.2; }
-.compass { display:block; overflow:visible; } .compass circle { fill:none; } .c-track { stroke:var(--line-2); stroke-width:2; opacity:.6; }
-.c-arc { stroke:var(--accent-text); stroke-width:3; stroke-linecap:round; stroke-dasharray:44 132; transform-origin:32px 32px; animation:c-turn 1.5s linear infinite; }
-.c-dots { stroke:var(--muted); stroke-width:1.6; stroke-dasharray:.1 5.659; stroke-linecap:round; opacity:.7; }
-.c-needle { transform-origin:32px 32px; transform:rotate(40deg); animation:c-seek 2.4s cubic-bezier(.5,0,.2,1) infinite; } .c-n1 { fill:#f4f6fa; } .c-n2 { fill:#6ea2ff; }
-@keyframes c-turn { to { transform:rotate(360deg); } }
-@keyframes c-seek { 0% { transform:rotate(40deg); } 22% { transform:rotate(158deg); } 44% { transform:rotate(8deg); } 62% { transform:rotate(56deg); } 76% { transform:rotate(34deg); } 88%,100% { transform:rotate(40deg); } }
+.flight { display: block; overflow: visible; } .flight circle { fill: none; } .f-track { stroke: var(--line-2); stroke-width: 1.6; stroke-dasharray: 0.1 5.346; stroke-linecap: round; }
+.f-trail, .f-tail { stroke: var(--accent-text); stroke-width: 2.6; stroke-linecap: round; stroke-dasharray: 0 82 32 100; } .f-tail { stroke-dasharray: 0 50 62 100; opacity: 0.28; }
+.f-plane { fill: #f4f6fa; } .f-fly { transform-origin: 32px 32px; animation: f-fly 1.9s linear infinite; }
+.f-c { fill: var(--accent-text); stroke: none; transform-origin: 32px 40px; animation: f-pip 1.9s ease-in-out infinite; } .f-c path { stroke: var(--accent-text); stroke-width: 1.8; stroke-linecap: round; } .f-c3 { fill: #35d0a5; } .f-c3 path { stroke: #35d0a5; } .f-c2 { animation-delay: -0.63s; } .f-c3 { animation-delay: -1.26s; }
+@keyframes f-fly { to { transform: rotate(360deg); } }
+@keyframes f-pip { 0%, 100% { transform: translateY(2.5px); } 50% { transform: translateY(-3px); } }
 .boot { min-height:100dvh; display:grid; place-items:center; } .pg-load { min-height:min(64dvh,560px); display:grid; place-items:center; animation:pgin .3s .12s both; } @keyframes pgin { from { opacity:0; } }
-@media (prefers-reduced-motion:reduce) { .c-arc, .c-needle, .pg-load { animation:none; } }
+@media (prefers-reduced-motion:reduce) { .f-fly, .f-c, .pg-load { animation:none; } }
 .btn { min-height:44px; border-radius:12px; text-transform:none; letter-spacing:0; font-size:14px; font-weight:600; color:var(--text); }
 .btn:hover { background:#262e3a; } .btn.sm { font-size:13.5px; border-radius:10px; } .btn.primary { font-weight:600; } .btn.ghost { color:var(--accent-text); } .btn.danger { color:var(--bad-text); } .btn.full { min-height:52px; font-size:16px; border-radius:14px; }
 input:not([type=checkbox]), select, textarea { min-height:48px; border:1px solid var(--line-2); border-radius:12px; background:var(--sunken); }
@@ -822,7 +822,7 @@ label { font-weight:600; } .hint, label .hint { font-weight:400; }
 .blk { background:var(--raised); border-radius:18px; } .blk-t { font-size:15px !important; text-transform:none; letter-spacing:-.01em; color:var(--text) !important; } .blk .tile { background:#262e3a; }
 .dlg { border:0; border-radius:24px; } .dlg h3 { font-size:21px; font-weight:700; letter-spacing:-.02em; }
 @media (max-width:767px) { .dlg { border-radius:26px 26px 0 0; } }
-.empty .eico { width:52px; height:52px; border:0; border-radius:16px; color:var(--accent-text); } .empty b { font-size:17px; } .empty p { font-size:14px; }
+.empty .eico { width:40px; height:40px; border:0; background:none; color:var(--muted); } .empty .eico .ic { width:28px; height:28px; } .empty b { font-size:17px; } .empty p { font-size:14px; }
 .note { border:0; border-radius:14px; } .toast { border-radius:16px; } .callout { border:0; } .danger-zone { border:0; background:var(--bad-soft); }
 .av { width:42px; height:42px; background:var(--accent); color:#fff; } .preview small { text-transform:none; letter-spacing:0; } .trow .bd { text-transform:none; letter-spacing:0; }
 .t.pay thead tr, .t thead th { background:none; } .t.pay .tx { border:0; }
@@ -830,11 +830,11 @@ label { font-weight:600; } .hint, label .hint { font-weight:400; }
 </head>
 <body>
 
-<div id="boot" class="boot" role="status" aria-label="Loading"><svg class="compass" width="72" height="72" viewBox="0 0 64 64" aria-hidden="true"><circle class="c-track" cx="32" cy="32" r="28"/><circle class="c-arc" cx="32" cy="32" r="28"/><circle class="c-dots" cx="32" cy="32" r="22"/><g class="c-needle"><path class="c-n1" d="M32 13L23.5 44 32 38.8Z"/><path class="c-n2" d="M32 13L40.5 44 32 38.8Z"/></g></svg></div>
+<div id="boot" class="boot" role="status" aria-label="Loading"><svg class="flight" width="72" height="72" viewBox="0 0 64 64" aria-hidden="true"><circle class="f-track" cx="32" cy="32" r="26"/><g class="f-c f-c1"><path d="M22.5 27.5v15"/><rect x="19.75" y="31" width="5.5" height="8" rx="1.6"/></g><g class="f-c f-c2"><path d="M32 23.5v17"/><rect x="29.25" y="27" width="5.5" height="10" rx="1.6"/></g><g class="f-c f-c3"><path d="M41.5 20.5v16"/><rect x="38.75" y="24" width="5.5" height="9" rx="1.6"/></g><g class="f-fly"><circle class="f-tail" cx="32" cy="32" r="26"/><circle class="f-trail" cx="32" cy="32" r="26"/><path class="f-plane" transform="translate(32 6) rotate(92) scale(.6)" d="M0-20c2.7 0 4 4.2 4 8.2v5.600L20 4.500v5L4 5.500v8.300l5 3.700v3.600L0 18.600l-9 2.500v-3.600l5-3.700V5.500L-20 9.500v-5L-4-6.200v-5.600c0-4 1.300-8.2 4-8.2z"/></g></svg></div>
 <div id="login" class="login hide">
   <form class="login-card" id="loginForm">
     <div class="login-brand">
-      <svg width="52" height="52" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="16" fill="#1c2740"/><circle cx="32" cy="32" r="21" fill="none" stroke="#7d8aa5" stroke-width="1.6" stroke-dasharray=".1 5.397" stroke-linecap="round"/><g transform="rotate(40 32 32)"><path d="M32 13L23.5 44 32 38.8Z" fill="#fff"/><path d="M32 13L40.5 44 32 38.8Z" fill="#6ea2ff"/></g></svg>
+      <svg width="52" height="52" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#12203F"/><path d="M7 53.5l9-9 6.5 6.5 5-7" fill="none" stroke="#35D0A5" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"/><path transform="translate(41 23) rotate(45) scale(.98)" d="M0-20c2.7 0 4 4.2 4 8.2v5.600L20 4.500v5L4 5.500v8.300l5 3.700v3.600L0 18.600l-9 2.500v-3.600l5-3.700V5.500L-20 9.500v-5L-4-6.200v-5.600c0-4 1.300-8.2 4-8.2z" fill="#fff" stroke="#12203F" stroke-width="4" stroke-linejoin="round" paint-order="stroke"/></svg>
       <div><b>Pip Pilot</b><small>Admin console</small></div>
     </div>
     <h1>Sign in</h1>
@@ -849,7 +849,7 @@ label { font-weight:600; } .hint, label .hint { font-weight:400; }
 
 <div id="app" class="shell hide">
   <aside class="side">
-    <div class="brand"><svg width="34" height="34" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="16" fill="#1c2740"/><circle cx="32" cy="32" r="21" fill="none" stroke="#7d8aa5" stroke-width="1.6" stroke-dasharray=".1 5.397" stroke-linecap="round"/><g transform="rotate(40 32 32)"><path d="M32 13L23.5 44 32 38.8Z" fill="#fff"/><path d="M32 13L40.5 44 32 38.8Z" fill="#6ea2ff"/></g></svg><span class="b-name">Pip Pilot<small>Admin</small></span></div>
+    <div class="brand"><svg width="34" height="34" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#12203F"/><path d="M7 53.5l9-9 6.5 6.5 5-7" fill="none" stroke="#35D0A5" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"/><path transform="translate(41 23) rotate(45) scale(.98)" d="M0-20c2.7 0 4 4.2 4 8.2v5.600L20 4.500v5L4 5.500v8.300l5 3.700v3.600L0 18.600l-9 2.500v-3.600l5-3.700V5.500L-20 9.500v-5L-4-6.200v-5.600c0-4 1.300-8.2 4-8.2z" fill="#fff" stroke="#12203F" stroke-width="4" stroke-linejoin="round" paint-order="stroke"/></svg><span class="b-name">Pip Pilot<small>Admin</small></span></div>
     <nav class="nav" aria-label="Sections">
       <button class="tab on" aria-current="page" data-tab="dash"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg><span class="t">Dashboard</span></button>
       <button class="tab" data-tab="support"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-8l-5 4v-4H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/><path d="M8 10h8M8 13h5"/></svg><span class="t">Support</span><span class="count info hide" id="supBadge" title="Conversations waiting for an answer">0</span></button>
@@ -988,8 +988,8 @@ const empty = (icon, title, text, action) => '<div class="empty"><span class="ei
 const PAY_TONE = { paid: 'ok', pending: 'warn', confirming: 'warn', review: 'warn', failed: 'bad', expired: 'bad' };
 const PAY_TEXT = { paid: 'Paid', pending: 'Waiting', confirming: 'Confirming', review: 'Needs a look', failed: 'Failed', expired: 'Expired' };
 const payBadge = (k) => badge(PAY_TONE[k] || '', PAY_TEXT[k] || k);
-/* the Pip Pilot compass, while a page is on its way */
-function skeleton() { return '<div class="pg-load" role="status" aria-label="Loading">' + $('#boot .compass').outerHTML + '</div>'; }
+/* the Pip Pilot plane, while a page is on its way */
+function skeleton() { return '<div class="pg-load" role="status" aria-label="Loading">' + $('#boot .flight').outerHTML + '</div>'; }
 function errorBox(v, e) {
   v.innerHTML = '<div class="empty"><span class="eico">' + ic('alert') + '</span><b>' + esc(e.network ? 'No connection' : 'This page could not load') + '</b><p>' + esc(e.message) + '</p><button class="btn primary" id="retry" type="button">Try again</button></div>';
   $('#retry', v).onclick = () => render();

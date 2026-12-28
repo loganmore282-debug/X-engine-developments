@@ -1,5 +1,6 @@
 // The signed-in app: loads what every tab shares (payments, MT5 link, trading figures), draws the current tab inside an error boundary and a
 // loading shape, animates between tabs, restores each tab's scroll, and lets a phone swipe sideways between tabs.
+import { useNotices } from '../notifications/notify';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../../core/api';
 import { holdIdle, releaseIdle } from '../../core/idle';
@@ -22,7 +23,7 @@ import type { Config, Payment, Plan, Symbol, User } from '../../core/types';
 // Which page a screen is.
 function pageOf(loc: ReturnType<typeof parseHash>): (typeof Pages)[keyof typeof Pages] {
   if (loc.page === 'notifications') return Pages.notifications;
-  if (loc.tab === 'me' && loc.sub) return loc.sub === 'security' ? Pages.security : loc.sub === 'support' ? Pages.support : loc.sub === 'about' ? Pages.about : /^(terms|privacy|cookies)$/.test(loc.sub) ? Pages.legal : Pages.me;
+  if (loc.tab === 'me' && loc.sub) return loc.sub === 'plan' ? Pages.plan : loc.sub === 'security' ? Pages.security : loc.sub === 'support' ? Pages.support : loc.sub === 'about' ? Pages.about : /^(terms|privacy|cookies)$/.test(loc.sub) ? Pages.legal : Pages.me;
   return Pages[(loc.tab || 'home') as Tab];
 }
 
@@ -50,11 +51,11 @@ export function Dashboard({ cfg, user, setUser, plans, symbols, onLogout }: { cf
   const lastPaid = history?.find((p) => p.status === 'paid') || null;
   const endedOn = !user.subscribed && user.subscriptionUntil ? user.subscriptionUntil : null;
   const acct = broker.data?.account;
+  const { unread } = useNotices();   // with the support answers, the number on the Account tab
   const flags: Partial<Record<Tab, Flag>> = {
     ...(acct?.botRunning ? { bot: 'on' as const } : {}),
     ...(user.subscribed && acct && acct.hasAccount && (acct.status === 'error' || acct.status === 'reconnecting') ? { mt5: 'warn' as const } : {}),
     ...(!user.subscribed ? { me: 'warn' as const } : {}),
-    ...(supportUnread(support) > 0 ? { me: 'alert' as const } : {}),
   };
 
   // Moving between screens: which way to slide, and where to scroll.
@@ -80,7 +81,7 @@ export function Dashboard({ cfg, user, setUser, plans, symbols, onLogout }: { cf
           </ErrorBoundary>
         </div>
         {loc.page === 'tab' && !loc.sub && <FirstOpen key={`first-${key}`} id={key} />}
-        <TabBar tab={tab} go={goTab} flags={flags} brand={cfg.brandName} user={user} />
+        <TabBar tab={tab} go={goTab} flags={flags} count={unread + supportUnread(support)} brand={cfg.brandName} user={user} />
       </div>
     </DashContext.Provider>
   );

@@ -46,6 +46,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await announce(u.uid, 'Welcome to Pip Pilot', 'Link a demo account first.');             // arrives through the live line, no reload
   await page.waitForSelector('.x-bell .x-badge', { timeout: 8000 }).catch(() => problems.push('the badge should appear by itself when a notification arrives (live event)'));
   ok(/^1$/.test((await page.locator('.x-bell .x-badge').innerText().catch(() => '')).trim()), 'the badge should say 1');
+  ok((await page.locator('.tabs .tab-num').innerText().catch(() => '')).trim() === '1', 'the Account tab carries the same number, on every page');
   ok((await page.locator('.x-bell').getAttribute('aria-label')).includes('1'), 'the bell label should say how many are unread');
   ok(await page.locator('.x-banner:has-text("Welcome to Pip Pilot")').count() === 1, 'an unread announcement should show as a banner on Home');
   // a slow "mark read" answer must not wipe the count of a notice that arrived while it was on its way
@@ -78,7 +79,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const s = await mk('Chat Tester');
   ({ ctx, page } = await open(s.token, { width: 390, height: 844 }));
   await page.goto(BASE + '/#/me'); await page.waitForSelector('.me-card');
-  ok((await page.locator('.x-lr:has-text("Help and support") .x-ic-dot').count()) === 0, 'no unread dot on the Help row at the start');
+  ok((await page.locator('.x-lr:has-text("Help and support") .x-cnt').count()) === 0, 'no number on the Help row at the start');
   await page.click('.x-lr:has-text("Help and support")'); await page.waitForSelector('.x-chat'); ok(page.url().endsWith('#/me/support'), 'the Help row opens #/me/support');
   await page.waitForSelector('text=Say hello');
   await page.click('.x-sup-seg button:has-text("Answers")'); await page.waitForSelector('.x-qa'); ok(await page.locator('.x-qa p').first().isVisible(), 'FAQ answers are always open'); ok((await page.locator('details, summary').count()) === 0, 'no dropdowns in the support screen'); await page.click('.x-sup-seg button:has-text("Chat")');
@@ -98,10 +99,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await page.waitForTimeout(300); await page.screenshot({ path: 'e2e-shots/features/390-support.png' });
   // unread dot while on another page
   await tab(page, 'Home'); await post('/admin/support/reply', { id: tid, text: 'Another answer for you.' }, A);
-  await page.waitForSelector('.tabs .tab:has-text("Account") .tab-flag.alert', { timeout: 8000 }).catch(() => problems.push('Profile tab should get an unread dot when support writes'));
-  await tab(page, 'Account'); ok((await page.locator('.x-lr:has-text("Help and support") .x-ic-dot').count()) === 1, 'the Help row should carry the unread dot');
+  await page.waitForSelector('.tabs .tab:has-text("Account") .tab-num', { timeout: 8000 }).catch(() => problems.push('the Account tab should get a number when support writes'));
+  await tab(page, 'Account'); ok((await page.locator('.x-lr:has-text("Help and support") .x-cnt').innerText().catch(() => '')).trim() === '1', 'the Help row should say 1');
   await page.click('.x-lr:has-text("Help and support")'); await page.waitForSelector('.x-bub-row.theirs:has-text("Another answer")');
-  await page.waitForFunction(() => !document.querySelector('.tab-flag.alert'), null, { timeout: 6000 }).catch(() => problems.push('opening the chat should clear the unread dot'));
+  await page.waitForFunction(() => !document.querySelector('.tab-num'), null, { timeout: 6000 }).catch(() => problems.push('opening the chat should clear the number'));
   await noSideways(page, '390 support');
   // the limit: 20 a minute, shown in plain words, the box is held for a moment
   for (let i = 0; i < 20; i++) await post('/support/message', { text: 'bulk message ' + i }, s.token);

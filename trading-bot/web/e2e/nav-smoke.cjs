@@ -27,9 +27,9 @@ const post = async (path, body, token) => { const r = await fetch(API + path, { 
   const noSideways = async (page, label) => { const w = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]); if (w[0] > w[1]) problems.push(`${label}: page scrolls sideways (${w[0]} > ${w[1]})`); };
   const tapTab = async (page, name) => { await page.click(`.tabs .tab:has-text("${name}")`); await page.waitForTimeout(350); };
 
-  // ---------- the compass loader shows the first time a tab opens, and never blocks a tap
+  // ---------- the plane loader shows the first time a tab opens, and never blocks a tap
   { const u0 = await mk('Loader Tester', true); const o = await open(u0.token, { width: 390, height: 844 }); await o.page.goto(BASE + '/'); await o.page.waitForSelector('.tabs'); await o.page.waitForTimeout(1200);
-    await o.page.click('.tabs .tab:has-text("History")'); if (!(await o.page.waitForSelector('.veil .compass, .pg-load .compass', { timeout: 500 }).catch(() => null))) problems.push('opening a tab for the first time should show the compass loader');
+    await o.page.click('.tabs .tab:has-text("History")'); if (!(await o.page.waitForSelector('.veil .flight, .pg-load .flight', { timeout: 500 }).catch(() => null))) problems.push('opening a tab for the first time should show the plane loader');
     if (await o.page.locator('.veil').count() && (await o.page.locator('.veil').evaluate((e) => getComputedStyle(e).pointerEvents)) !== 'none') problems.push('the loader must not catch taps'); await o.page.click('.tabs .tab:has-text("Account")'); await o.page.waitForTimeout(1100);
     if (await o.page.locator('.veil, .pg-load').count()) problems.push('the loader must go away'); await o.page.click('.tabs .tab:has-text("History")'); await o.page.waitForTimeout(100); if (await o.page.locator('.veil').count()) problems.push('a tab that was already open must not show the loader again'); await o.ctx.close(); }
 
@@ -44,7 +44,7 @@ const post = async (path, body, token) => { const r = await fetch(API + path, { 
   for (const t of await page.locator('.tabs .tab').all()) { const b = await t.boundingBox(); if (b.height < 44 || b.width < 44) problems.push('a tab is smaller than a fingertip: ' + Math.round(b.width) + 'x' + Math.round(b.height)); }
   await page.waitForSelector('text=Continue to connect MT5').catch(() => {});
   await page.waitForTimeout(900); await page.screenshot({ path: 'e2e-shots/nav/390-home-setup.png' });
-  await tapTab(page, 'Bot'); await page.waitForSelector('text=Connect your MT5 account first');
+  await tapTab(page, 'Bot'); await page.waitForSelector('text=Connect your MT5 account first'); if ((await page.locator('.pr').count()) !== 8 || await page.locator('.pr-sw').count()) problems.push('before an account is linked the Bot tab lists the 8 pairs, without switches');
   if (!page.url().endsWith('#/bot')) problems.push('the address should end with #/bot, got ' + page.url());
   await page.waitForTimeout(900); await page.screenshot({ path: 'e2e-shots/nav/390-bot-locked.png' });
   await page.reload(); await page.waitForSelector('.tabs'); if ((await page.locator('.tabs .tab.now .tab-l').innerText()).trim() !== 'Bot') problems.push('a reload should keep the Bot tab');
@@ -54,8 +54,11 @@ const post = async (path, body, token) => { const r = await fetch(API + path, { 
   await tapTab(page, 'History'); await page.waitForSelector('text=No trades yet'); if (await page.locator('.h-filters').count()) problems.push('a brand new account should not see the history filters');
   if (await page.locator('header.top').isVisible()) problems.push('the top bar must not show on History');
   await tapTab(page, 'Home'); if (!(await page.locator('header.top').isVisible())) problems.push('Home must show the top bar');
-  await page.evaluate(() => { location.hash = '#/plan'; }); await page.waitForSelector('.me-card'); if ((await page.locator('.tabs .tab.now .tab-l').innerText()).trim() !== 'Account') problems.push('the old #/plan address should open the account');
-  await tapTab(page, 'Account'); await page.waitForSelector('.plan-c'); for (const x of ['Pairs the bot may trade', 'Payment history', 'Settings', 'About and legal']) if (!(await page.locator(`h2:text-is("${x}")`).count())) problems.push('the account page misses: ' + x);
+  await page.evaluate(() => { location.hash = '#/plan'; }); await page.waitForSelector('.plan-c'); if ((await page.locator('.tabs .tab.now .tab-l').innerText()).trim() !== 'Account') problems.push('the old #/plan address should open Plan and payments inside the account');
+  if (!(await page.locator('h2:text-is("Payment history")').count()) || /Given by admin/.test(await page.locator('.x-planpage').innerText())) problems.push('Plan and payments should list the payments, in words for the user');
+  await tapTab(page, 'Account'); await page.waitForSelector('.me-card'); if (await page.locator('.plan-c, .hist, .pr, .x-chips').count()) problems.push('the account page is a menu: no plan, payments or pairs on it');
+  await page.click('.x-lr:has-text("Plan and payments")'); await page.waitForSelector('.plan-c'); await page.click('.x-back'); await page.waitForSelector('.me-card');
+  for (const x of ['My account', 'Preferences', 'Help and about']) if (!(await page.locator(`h2:text-is("${x}")`).count())) problems.push('the account page misses: ' + x);
   if (await page.locator('footer, #me-risk-t, .x-risk').count()) problems.push('the risk card and the footer line must be gone from the signed-in screens');
   await page.waitForSelector('.me-card'); await page.waitForTimeout(900); await page.screenshot({ path: 'e2e-shots/nav/390-profile.png' });
   for (const n of tabNames) { await tapTab(page, n); await noSideways(page, '390 ' + n); }

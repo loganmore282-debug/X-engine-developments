@@ -33,23 +33,33 @@ const post = async (path, body, token) => { const r = await fetch(API + path, { 
   // right password
   await page.fill('#mt-pw', 'RealPw#77'); await page.click('text=Connect account');
   await page.waitForSelector('text=Run the bot', { timeout: 15000 }).catch(() => problems.push('after linking, the Run screen should open'));
-  await page.waitForSelector('.acct', { timeout: 8000 }).catch(() => problems.push('the account card should show'));
+  if (!/Demo[\s\S]*12345678[\s\S]*Connected/.test(await page.locator('.bot-acct').innerText().catch(() => ''))) problems.push('the Bot tab should name the linked account and say Connected');
+  await page.click('.bot-acct'); await page.waitForSelector('.acct', { timeout: 8000 }).catch(() => problems.push('the account card should show on MT5'));
   const acct = await page.locator('.acct').first().innerText(); if (!/1,000\.00/.test(acct) || !/Demo account/.test(acct) || !/Connected/.test(acct)) problems.push('the account card should show balance 1,000.00, Demo account and Connected, got: ' + acct.replace(/\n/g, ' '));
+  await page.click('.tabs .tab:has-text("Bot")'); await page.waitForSelector('text=Run the bot');
   if (await page.locator('text=RealPw').count()) problems.push('the password must never appear on the page');
   if ((await page.evaluate(() => JSON.stringify(localStorage))).includes('RealPw')) problems.push('the password must never be stored in the browser');
   await shot('13-run-connected');
-  if (!(await page.locator('.map-list').innerText()).includes('XAUUSDm')) problems.push('XAUUSD should map to XAUUSDm');
-  // EURUSD ambiguous -> choose
-  const sel = page.locator('.map-list select'); if (!(await sel.count())) problems.push('EURUSD should ask the user to choose between EURUSD and EURUSDm'); else { await sel.first().selectOption('EURUSD'); await page.waitForTimeout(500); }
+  // Pairs: the broker's own names, a choice when there are two, and a switch for each pair
+  const view = (n) => page.click(`.x-seg-top button:has-text("${n}")`); const row = (n) => page.locator(`.pr:has(b:text-is("${n}"))`);
+  if (!/2 pairs need|One pair needs|pairs need/.test(await page.locator('.panel').first().innerText())) problems.push('Control should say that a pair needs a choice');
+  await view('Pairs'); await page.waitForSelector('.pr'); if (!(await row('XAUUSD').innerText()).includes('XAUUSDm')) problems.push('XAUUSD should show the broker name XAUUSDm');
+  const ask = row('EURUSD').locator('.pr-ask button:text-is("EURUSD")'); if (!(await ask.count())) problems.push('EURUSD should ask the user to choose between EURUSD and EURUSDm'); else { await ask.click(); await row('EURUSD').locator('.pr-ask').waitFor({ state: 'detached', timeout: 4000 }).catch(() => problems.push('after choosing, the question should go away')); }
+  const sws = () => page.locator('.pr-sw[aria-checked=true]').count(); const before = await sws();
+  await row('GBPJPY').locator('.pr-sw').click(); await page.waitForFunction((n) => document.querySelectorAll('.pr-sw[aria-checked=true]').length === n - 1, before, { timeout: 4000 }).catch(() => problems.push('a switch should turn one pair off')); await shot('13a-pairs');
   // the bot's own settings: risk, how picky, which pairs
-  await page.waitForSelector('#bs-risk'); await page.fill('#bs-risk', '5');
+  await view('Control'); await page.waitForSelector('#bs-risk'); await page.fill('#bs-risk', '5');
   await page.waitForSelector('text=Enter a number from 0.1 to'); await shot('13b-risk-too-high');
   if (!(await page.locator('button:has-text("Save settings")').isDisabled())) problems.push('Save should be disabled while the risk is out of range');
-  await page.fill('#bs-risk', '0.3'); await page.click('label.mode:has-text("Careful")'); await page.click('.chip.pick:has-text("GBPJPY")'); await page.click('text=Save settings');
+  await page.fill('#bs-risk', '0.3'); await page.click('label.mode:has-text("Careful")'); await page.click('text=Save settings');
   await page.waitForSelector('text=Saved. The bot uses this'); await shot('13c-settings-saved');
   await page.reload(); await page.waitForSelector('#bs-risk'); if ((await page.inputValue('#bs-risk')) !== '0.3') problems.push('the saved risk should still be 0.3 after a reload');
   if (!(await page.locator('label.mode.on:has-text("Careful")').count())) problems.push('the saved mode (Careful) should still be selected after a reload');
-  if (await page.locator('.chip.pick.on:has-text("GBPJPY")').count()) problems.push('GBPJPY was switched off and should stay off');
+  await view('Pairs'); if ((await row('GBPJPY').locator('.pr-sw').getAttribute('aria-checked')) !== 'false') problems.push('GBPJPY was switched off and should stay off, also after saving the risk');
+  for (let i = 0; i < 12 && (await sws()) > 1; i++) { const n = await sws(); await page.locator('.pr-sw[aria-checked=true]').first().click(); await page.waitForFunction((k) => document.querySelectorAll('.pr-sw[aria-checked=true]').length === k - 1, n, { timeout: 4000 }).catch(() => problems.push('switching pairs off one by one should work')); }
+  await page.locator('.pr-sw[aria-checked=true]').click(); await page.waitForSelector('text=Keep at least one pair on').catch(() => problems.push('the last pair must not switch off (an empty list would mean all pairs)')); if ((await sws()) !== 1) problems.push('the last pair should still be on');
+  await row('XAUUSD').locator('.pr-sw').click(); await page.waitForTimeout(300); await view('Control'); await page.waitForSelector('#bs-risk');
+  if (!(await page.locator('button:has-text("Emergency stop")').count())) problems.push('the emergency stop belongs on the Bot tab');
   if (!(await page.locator('text=trading engine is not switched on yet').count())) problems.push('users should be told when the engine is not switched on');
   if (!(await page.locator('.feed').count())) problems.push('the activity feed should show');
   await page.waitForSelector('text=Start the bot'); await page.click('text=Start the bot');

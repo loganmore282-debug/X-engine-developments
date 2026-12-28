@@ -1,4 +1,4 @@
-// Account: who you are, your plan (or the payment flow when not active), settings, the payment history, the pairs, the legal pages and Log out.
+// Account: who you are, then a short menu. Everything with details has its own page (Plan and payments, Security, Notifications, Help); the pairs live on the Bot tab.
 import { useState } from 'react';
 import { Icon } from '../components/Icon';
 import { useLang, useT } from '../core/i18n';
@@ -8,34 +8,29 @@ import { useNotices } from '../features/notifications/notify';
 import { supportUnread, useSupport } from '../features/support/supportStore';
 import { useTheme, type ThemePref } from '../core/theme';
 import { Group, LRow } from '../components/ui';
-import { CardSkeleton } from '../components/Skeleton';
-import { cx, fmtDate } from '../core/util';
+import { cx, daysLeft, fmtDate } from '../core/util';
 import { navigate } from '../core/route';
 import type { User } from '../core/types';
 import { useDash } from '../features/dashboard/context';
-import { ActivatePanel } from '../features/dashboard/ActivatePanel';
 import { PageHead } from '../features/dashboard/parts';
 import { EditProfile } from '../features/account/EditProfile';
-import { Pairs, PaymentHistory, Subscription } from '../features/account/PlanSections';
 import { CrashProbe } from '../core/testHooks';
 
 function Appearance() {
   const t = useT(); const th = useTheme();
   const opts: { v: ThemePref; label: string; icon: 'sun' | 'moon' | 'monitor' }[] = [{ v: 'light', label: t('Light'), icon: 'sun' }, { v: 'dark', label: t('Dark'), icon: 'moon' }, { v: 'system', label: t('Auto'), icon: 'monitor' }];
   return (
-    <div className="x-appear">
-      <b id="look-h">{t('Appearance')}</b>
-      <div className="appearance" role="radiogroup" aria-labelledby="look-h">
-        {opts.map((o) => <button key={o.v} type="button" role="radio" aria-checked={th.pref === o.v} className={cx(th.pref === o.v && 'on')} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); th.set(o.v, { x: r.left + r.width / 2, y: r.top + r.height / 2 }); }}><Icon name={o.icon} size={18} />{o.label}</button>)}
-      </div>
-    </div>
+    <LRow icon="contrast" title={<span id="look-h">{t('Appearance')}</span>} end={
+      <span className="appearance" role="radiogroup" aria-labelledby="look-h">
+        {opts.map((o) => <button key={o.v} type="button" role="radio" title={o.label} aria-checked={th.pref === o.v} className={cx(th.pref === o.v && 'on')} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); th.set(o.v, { x: r.left + r.width / 2, y: r.top + r.height / 2 }); }}><Icon name={o.icon} size={20} /><span className="sr-only">{o.label}</span></button>)}
+      </span>} />
   );
 }
 
 function LanguageBlock() {
-  const t = useT(); const { enabled } = useLang();
+  const t = useT(); const { enabled, current } = useLang();
   if (!enabled) return null;
-  return <div className="x-langrow"><b id="lang-h">{t('Language')}</b><LanguageList /></div>;
+  return <><LRow icon="globe" title={t('Language')} end={current?.native} /><LanguageList /></>;
 }
 
 function Me({ user, onEdit }: { user: User; onEdit: () => void }) {
@@ -59,7 +54,9 @@ function Me({ user, onEdit }: { user: User; onEdit: () => void }) {
 }
 
 export default function Account() {
-  const t = useT(); const { user, setUser, history, symbols, onLogout } = useDash(); const { unread } = useNotices(); const sup = supportUnread(useSupport()); const [edit, setEdit] = useState(false);
+  const t = useT(); const { user, setUser, open, onLogout } = useDash(); const { unread } = useNotices(); const sup = supportUnread(useSupport()); const [edit, setEdit] = useState(false);
+  const left = daysLeft(user.subscriptionUntil);
+  const plan = user.subscribed ? (left === 1 ? t('1 day left') : t('{n} days left', { n: left })) : open ? t('A payment is waiting') : t('Not active yet. Activate here');
   return (
     <>
       <CrashProbe name="me" />
@@ -67,22 +64,18 @@ export default function Account() {
       <div className="dash-grid x-account">
         <div className="dash-main">
           <Me user={user} onEdit={() => setEdit(true)} />
-          {history === null ? <CardSkeleton /> : user.subscribed ? <Subscription user={user} history={history} /> : <ActivatePanel />}
-          {history && history.length > 0 && <PaymentHistory history={history} />}
-          {symbols.length > 0 && <Pairs symbols={symbols} />}
+          <Group title={t('My account')} id="me-acc">
+            <LRow icon="wallet" title={t('Plan and payments')} sub={plan} dot={!user.subscribed} onClick={() => navigate('#/me/plan')} />
+            <LRow icon="shieldCheck" title={t('Security')} sub={t('Password, two-factor, devices')} onClick={() => navigate('#/me/security')} />
+            <LRow icon="bell" title={t('Notifications')} sub={unread ? t('New for you') : t('All caught up')} count={unread} onClick={() => navigate('#/notifications')} />
+          </Group>
         </div>
         <div className="dash-side">
-          <Group title={t('Settings')} id="me-help">
-            <LRow icon="shieldCheck" tone="ok" title={t('Security')} sub={t('Password, two-factor, devices')} onClick={() => navigate('#/me/security')} />
-            <LRow icon="bell" tone="accent" title={t('Notifications')} sub={unread ? t('{n} unread', { n: unread }) : t('All caught up')} dot={unread > 0} onClick={() => navigate('#/notifications')} />
-            <LRow icon="headset" tone="accent" title={t('Help and support')} sub={sup ? t('{n} new from support', { n: sup }) : t('Chat with us, find answers')} dot={sup > 0} onClick={() => navigate('#/me/support')} />
-            <Appearance /><LanguageBlock />
-          </Group>
-          <Group title={t('About and legal')} id="me-legal">
-            <LRow icon="info" tone="accent" title={t('About us')} onClick={() => navigate('#/about')} />
-            <LRow icon="doc" tone="muted" title={t('Terms and Conditions')} onClick={() => navigate('#/terms')} />
-            <LRow icon="lock" tone="muted" title={t('Privacy Policy')} onClick={() => navigate('#/privacy')} />
-            <LRow icon="cookie" tone="muted" title={t('Cookies Policy')} onClick={() => navigate('#/cookies')} />
+          <Group title={t('Preferences')} id="me-look" className="me-look"><Appearance /><LanguageBlock /></Group>
+          <Group title={t('Help and about')} id="me-help">
+            <LRow icon="headset" title={t('Help and support')} sub={sup ? t('Support has answered') : t('Chat with us, find answers')} count={sup} onClick={() => navigate('#/me/support')} />
+            <LRow icon="info" title={t('About us')} onClick={() => navigate('#/about')} />
+            <LRow icon="doc" title={t('Terms and policies')} sub={t('Terms, privacy, cookies')} onClick={() => navigate('#/terms')} />
           </Group>
           <button type="button" className="btn wide logout" onClick={onLogout}><Icon name="logout" size={18} />{t('Log out')}</button>
         </div>

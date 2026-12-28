@@ -1,13 +1,13 @@
 // Step 4 and 5 of the dashboard: link the user's MT5 account, see it live, and start or stop the bot.
 // Everything shown here comes from the server (GET /broker/status) and is kept fresh by the live events `broker` and `bot`.
 // The user's MT5 password is typed once, sent to our server over HTTPS, and never shown or stored in the browser.
-import { FormEvent, useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { api } from '../../core/api';
 import { onLive } from '../../core/live';
 import { setQueryData, useQuery } from '../../core/query';
 import { Icon } from '../../components/Icon';
 import { cx, supportOf, useLock } from '../../core/util';
-import type { ActivityItem, BotFeed, BotSettings, BrokerAccount, BrokerStatus, Config, Symbol as Sym } from '../../core/types';
+import type { ActivityItem, BotFeed, BotSettings, BrokerAccount, BrokerStatus, Config } from '../../core/types';
 
 // The MT5 link, from the shared query cache. The live `broker` and `bot` events patch it in place at once; `bot` and `subscription` also read it again.
 const BKEY = 'broker:status';
@@ -172,27 +172,24 @@ const MODES: { id: BotSettings['mode']; name: string; text: string }[] = [
   { id: 'aggressive', name: 'Active', text: 'Trades when 3 of 4 signals agree. More trades, more losing ones.' },
 ];
 
-function Settings({ a, b, symbols }: { a: BrokerAccount; b: ReturnType<typeof useBroker>; symbols: Sym[] }) {
+function Settings({ a, b }: { a: BrokerAccount; b: ReturnType<typeof useBroker> }) {
   const lim = b.data?.limits; const cur = a.botSettings;
   const [risk, setRisk] = useState(String(cur?.riskPercent ?? lim?.riskDefault ?? 0.5));
   const [mode, setMode] = useState<BotSettings['mode']>(cur?.mode ?? ((lim?.mode as BotSettings['mode']) || 'auto'));
-  const [pairs, setPairs] = useState<string[] | null>(cur?.symbols ?? null);
   const [busy, setBusy] = useState(false); const [msg, setMsg] = useState(''); const [err, setErr] = useState(''); const lock = useLock();
   const max = lim?.riskMax ?? 1; const r = Number(risk);
   const riskBad = !Number.isFinite(r) || r < 0.1 || r > max;
-  const chosen = (n: string) => (pairs ? pairs.includes(n) : true);
-  const toggle = (n: string) => { const all = symbols.map((x) => x.name); const now = pairs ?? all; const next = now.includes(n) ? now.filter((x) => x !== n) : [...now, n]; setPairs(next.length === all.length ? null : next); };
   async function save(e: FormEvent) {
     e.preventDefault(); if (riskBad) return;
     await lock(async () => {
       setBusy(true); setErr(''); setMsg('');
-      try { const res = await api<{ account: BrokerAccount }>('/broker/bot/settings', { riskPercent: r, mode, symbols: pairs ?? [] }); b.set(res.account); setMsg('Saved. The bot uses this from its next look at the market.'); }
+      try { const res = await api<{ account: BrokerAccount }>('/broker/bot/settings', { riskPercent: r, mode }); b.set(res.account); setMsg('Saved. The bot uses this from its next look at the market.'); }
       catch (e2) { setErr((e2 as Error).message); } finally { setBusy(false); }
     });
   }
   return (
-    <form className="bset" onSubmit={save} noValidate>
-      <h3 className="sec-h">Your bot&apos;s settings</h3>
+    <form className="bset x-card" onSubmit={save} noValidate>
+      <header className="x-card-h"><h2>Bot settings</h2></header>
       <div className={cx('field', riskBad && 'has-err')}>
         <label htmlFor="bs-risk">Risk per trade (percent of your account)</label>
         <input id="bs-risk" inputMode="decimal" value={risk} onChange={(e) => setRisk(e.target.value.replace(',', '.'))} aria-invalid={riskBad} />
@@ -203,9 +200,6 @@ function Settings({ a, b, symbols }: { a: BrokerAccount; b: ReturnType<typeof us
         {MODES.map((m) => (
           <label key={m.id} className={cx('mode', mode === m.id && 'on')}><input type="radio" name="bs-mode" checked={mode === m.id} onChange={() => setMode(m.id)} /><b>{m.name}</b><span>{m.text}</span></label>
         ))}
-      </fieldset>
-      <fieldset className="pairs"><legend>Pairs it may trade</legend>
-        <ul className="chips">{symbols.map((x) => <li key={x.name}><button type="button" className={cx('chip', 'pick', chosen(x.name) && 'on')} aria-pressed={chosen(x.name)} onClick={() => toggle(x.name)}><b>{x.name}</b></button></li>)}</ul>
       </fieldset>
       {err && <div className="note bad" role="alert"><Icon name="warn" size={16} />{err}</div>}
       {msg && <div className="note info" role="status"><Icon name="check" size={16} />{msg}</div>}
@@ -218,25 +212,24 @@ const ago = (iso: string) => { const s = Math.max(0, (Date.now() - new Date(iso)
 
 function Feed({ items }: { items: ActivityItem[] }) {
   return (
-    <div className="feed">
-      <h3 className="sec-h">What the bot is doing</h3>
+    <section className="feed x-card">
+      <header className="x-card-h"><h2>What the bot is doing</h2></header>
       {!items.length ? <p className="muted small">Nothing yet. The bot looks at the market when each 15-minute candle closes, and writes here whenever it opens a trade, moves a stop, or skips one for a reason.</p> : (
         <ul className="feed-list">{items.map((it, i) => <li key={it.at + i} className={cx('feed-i', it.level)}><span className="feed-dot" aria-hidden="true" /><div><span>{it.message}</span><small className="muted">{ago(it.at)}</small></div></li>)}</ul>
       )}
-    </div>
+    </section>
   );
 }
 
-export function Run({ b, subscribed, support, symbols, onManage }: { b: ReturnType<typeof useBroker>; subscribed: boolean; support: Config['support']; symbols: Sym[]; onManage?: () => void }) {
+// Control: is the bot running, start or stop it, its settings, and what it is doing. Balance and equity are on Home and MT5, the pairs in their own section.
+export function Run({ b, subscribed, onManage, onPairs, stop }: { b: ReturnType<typeof useBroker>; subscribed: boolean; onManage?: () => void; onPairs?: () => void; stop?: ReactNode }) {
   const feed = useBotFeed(!!b.data && b.data.account.hasAccount);
   const a = b.data?.account; const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const lock = useLock();
-  const sup = supportOf(support);
   if (!b.data) return <Waiting b={b} />;
   // A link that dropped (reconnecting) still shows the whole panel, so the user can always reach Stop. Only Start needs a live link.
   const linked = !!a && a.hasAccount && (a.status === 'connected' || a.status === 'reconnecting');
   const live = !!a && a.status === 'connected';
   const toggle = (start: boolean) => lock(async () => { setBusy(true); setErr(''); try { const r = await api<{ account: BrokerAccount }>(start ? '/broker/bot/start' : '/broker/bot/stop', {}); b.set(r.account); } catch (e2) { setErr((e2 as Error).message); b.reload(); } finally { setBusy(false); } });
-  async function choose(symbol: string, broker: string) { try { const r = await api<{ account: BrokerAccount }>('/broker/symbol', { symbol, broker }); b.set(r.account); } catch (e2) { setErr((e2 as Error).message); } }
   if (!linked || !a) {
     return (
       <div className="panel">
@@ -248,17 +241,17 @@ export function Run({ b, subscribed, support, symbols, onManage }: { b: ReturnTy
     );
   }
   const mapping = Object.entries(a.mapping || {});
-  const mapped = mapping.filter(([, m]) => m.status === 'mapped').length;
+  const mapped = mapping.filter(([, m]) => m.status === 'mapped').length; const toChoose = mapping.filter(([, m]) => m.status === 'ambiguous').length;
   const stoppedMsg = a.botStoppedReason === 'subscription_expired' ? 'Your activation has expired, so the bot stopped opening new trades. Trades you already have keep their stop-loss and take-profit. Renew to start it again.' : '';
   const busyNow = !!feed && (a.botRunning || feed.trades.length > 0 || feed.activity.length > 0);
   const startOff = busy || !subscribed || mapped === 0 || !live;
-  const why = !subscribed ? 'Renew your plan to start the bot.' : !live ? 'Waiting for the MT5 link to come back.' : mapped === 0 ? 'None of the pairs match your broker yet.' : '';
+  const why = !subscribed ? 'Renew your plan to start the bot.' : !live ? 'Waiting for the MT5 link to come back.' : mapped === 0 ? 'None of the pairs match your broker yet. See Pairs.' : '';
   const results = feed ? <Feed items={feed.activity} /> : null;
   return (
+    <>
     <div className="panel">
       <div className="panel-head"><h2 className="panel-h">Run the bot</h2><span className={cx('state', a.botRunning ? 'ok' : 'idle')}><i className={cx('dot', a.botRunning && 'live')} aria-hidden="true" />{a.botRunning ? 'Running' : 'Stopped'}</span></div>
-      <Stats a={a} />
-      {onManage && <div className="row-actions"><button className="btn ghost manage" onClick={onManage}><Icon name="arrowLeft" size={16} />MT5 account and connection</button></div>}
+      {onManage && <button type="button" className="bot-acct" onClick={onManage}><i className={cx('dot', live ? 'live ok' : 'wait')} aria-hidden="true" /><span>MT5{a.accountType ? ` · ${a.accountType === 'demo' ? 'Demo' : a.accountType === 'real' ? 'Real' : 'Contest'}` : ''} <small>#{a.login}</small></span><em>{live ? 'Connected' : 'Reconnecting'}</em><Icon name="arrow" size={16} /></button>}
       {a.error && <ErrorCard a={a} />}
       {stoppedMsg && !a.botRunning && <div className="note warn" role="status"><Icon name="info" size={16} />{stoppedMsg}</div>}
       {a.lastTradeError && (
@@ -277,32 +270,12 @@ export function Run({ b, subscribed, support, symbols, onManage }: { b: ReturnTy
           : <button className="btn primary lg" onClick={() => toggle(true)} disabled={startOff}>{busy ? 'Please wait' : 'Start the bot'}</button>}
       </div>
       {err && <div className="note bad" role="alert"><Icon name="warn" size={16} />{err}</div>}
-      {busyNow && results}
-      <Settings a={a} b={b} symbols={symbols} />
-      {mapping.length > 0 && (
-        <section className="map x-open-card" aria-labelledby="map-h">
-          <div className="x-open-h"><h3 id="map-h">Your broker&apos;s names for each pair</h3><small>{mapped} of {mapping.length} matched</small></div>
-          <ul className="map-list">
-            {mapping.map(([sym, m]) => (
-              <li key={sym}>
-                <b>{sym}</b>
-                {m.status === 'mapped' && <span className="ok-t"><Icon name="check" size={14} />{m.broker}</span>}
-                {m.status === 'missing' && <span className="muted">Not offered by your broker, skipped</span>}
-                {m.status === 'ambiguous' && (
-                  <label className="choose"><span className="warn-t">Choose which one to trade</span>
-                    <select defaultValue="" onChange={(e) => e.target.value && choose(sym, e.target.value)} aria-label={`Broker symbol for ${sym}`}>
-                      <option value="" disabled>Select…</option>{(m.candidates || []).map((c) => <option key={c} value={c}>{c}</option>)}
-                    </select>
-                  </label>
-                )}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-      {!busyNow && results}
-      <p className="muted small">Trading carries a high risk of loss and no profit is promised.</p>
-      {sup.first && <p className="muted small">Something not right? <a href={sup.first.href} target="_blank" rel="noreferrer">Contact support</a></p>}
+      {toChoose > 0 && onPairs && <div className="note warn" role="status"><Icon name="info" size={16} /><div>{toChoose === 1 ? 'One pair needs' : `${toChoose} pairs need`} your choice. <button type="button" className="link" onClick={onPairs}>Open Pairs</button></div></div>}
+      {stop}
     </div>
+    {busyNow && results}
+    <Settings a={a} b={b} />
+    {!busyNow && results}
+    </>
   );
 }

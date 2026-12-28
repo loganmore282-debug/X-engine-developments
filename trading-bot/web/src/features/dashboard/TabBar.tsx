@@ -9,12 +9,12 @@ import { cx, fmtDate } from '../../core/util';
 import { prefetch } from '../../pages/registry';
 import type { User } from '../../core/types';
 
-export type Flag = 'on' | 'warn' | 'alert';
+export type Flag = 'on' | 'warn';
 export const TABS: { key: Tab; label: string; icon: 'candles' | 'trade' | 'quotes' | 'history' | 'user' }[] = [
   { key: 'home', label: 'Home', icon: 'candles' }, { key: 'bot', label: 'Bot', icon: 'trade' }, { key: 'mt5', label: 'MT5', icon: 'quotes' }, { key: 'history', label: 'History', icon: 'history' }, { key: 'me', label: 'Account', icon: 'user' },
 ];
 
-export function TabBar({ tab, go, flags, brand, user }: { tab: Tab | null; go: (t: Tab) => void; flags: Partial<Record<Tab, Flag>>; brand: string; user: User }) {
+export function TabBar({ tab, go, flags, count, brand, user }: { count: number; tab: Tab | null; go: (t: Tab) => void; flags: Partial<Record<Tab, Flag>>; brand: string; user: User }) {
   const t = useT();
   const idx = Math.max(0, TABS.findIndex((x) => x.key === tab));
   return createPortal(
@@ -27,11 +27,11 @@ export function TabBar({ tab, go, flags, brand, user }: { tab: Tab | null; go: (
           return (
             <li key={x.key}>
               <button type="button" className={cx('tab', tab === x.key && 'now')} aria-current={tab === x.key ? 'page' : undefined} onClick={() => go(x.key)} onPointerDown={warm} onPointerEnter={warm} onTouchStart={warm} onFocus={warm}>
-                <span className="tab-ic"><Icon name={x.icon} size={22} />{flags[x.key] && <i className={`tab-flag ${flags[x.key]}`} aria-hidden="true" />}</span>
+                <span className="tab-ic"><Icon name={x.icon} size={22} />{x.key === 'me' && count > 0 ? <i className="tab-num" aria-hidden="true">{count > 99 ? '99+' : count}</i> : flags[x.key] && <i className={`tab-flag ${flags[x.key]}`} aria-hidden="true" />}</span>
                 <span className="tab-l">{t(x.label)}</span>
                 {flags[x.key] === 'warn' && <span className="sr-only"> {t('needs attention')}</span>}
                 {flags[x.key] === 'on' && <span className="sr-only"> {t('running')}</span>}
-                {flags[x.key] === 'alert' && <span className="sr-only"> {t('unread messages')}</span>}
+                {x.key === 'me' && count > 0 && <span className="sr-only"> {t('{n} unread', { n: count })}</span>}
               </button>
             </li>
           );
