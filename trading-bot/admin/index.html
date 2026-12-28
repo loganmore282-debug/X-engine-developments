@@ -9,7 +9,7 @@
   connect-src
   http://localhost:4100
   ; base-uri 'none'; form-action 'none'">
-<meta name="theme-color" content="#0b0d10">
+<meta name="theme-color" content="#000000">
 <title>Pip Pilot · Admin</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23111419'/%3E%3Crect x='15' y='22' width='9' height='22' rx='2' fill='%233DA9C9'/%3E%3Crect x='27.5' y='14' width='9' height='26' rx='2' fill='%2358B9D6'/%3E%3Crect x='40' y='24' width='9' height='16' rx='2' fill='%233DA9C9'/%3E%3C/svg%3E">
 <style>
@@ -19,17 +19,18 @@
    (ok / warn / bad) are used only to show status.
    ─────────────────────────────────────────────────────────────── */
 :root {
-  --bg:#0b0d10; --surface:#111419; --raised:#171b21; --sunken:#0e1115;
-  --line:#232830; --line-2:#2f3640;
-  --text:#e8eaed; --text-2:#b4bac3; --muted:#8b929c; --faint:#7b838e;
+  --bg:#000000; --surface:#000000; --raised:#11151a; --sunken:#0b0e12;
+  --line:#22272e; --line-2:#323944;
+  --text:#ffffff; --text-2:#d3d8de; --muted:#8e959f; --faint:#7f8791;
 
-  --accent:#3da9c9; --accent-hover:#58b9d6; --accent-ink:#04141b; --accent-text:#6cc3de; --accent-soft:rgba(61,169,201,.12);
-  --ok:#3fb27f;   --ok-text:#5cc796;   --ok-soft:rgba(63,178,127,.12);
+  --accent:#1f62e0; --accent-hover:#3a78ec; --accent-ink:#ffffff; --accent-text:#5a9cff; --accent-soft:rgba(77,146,255,.14);
+  --ok:#2bb8a2;   --ok-text:#3ccdb6;   --ok-soft:rgba(43,184,162,.13);
   --warn:#d9a13b; --warn-text:#e3b45d; --warn-soft:rgba(217,161,59,.12);
-  --bad:#e5645d;  --bad-text:#f08a84;  --bad-soft:rgba(229,100,93,.12); --bad-solid:#c9423b;
+  --bad:#ff6159;  --bad-text:#ff8a83;  --bad-soft:rgba(255,97,89,.12); --bad-solid:#d93a32;
 
-  --r:6px; --r-lg:8px;
-  --font:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --r:10px; --r-lg:14px;
+  --font:Roboto,ui-sans-serif,system-ui,-apple-system,"Segoe UI","Helvetica Neue",Arial,sans-serif;
+  --num:"Roboto Condensed","Arial Narrow","Helvetica Neue Condensed",Roboto,ui-sans-serif,system-ui,sans-serif;
   --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
 
   --side-w:232px; --top:0px; --nav-h:60px; --pad:32px;
@@ -523,6 +524,40 @@ input[type=checkbox]:disabled { opacity:.5; cursor:default; }
   .t.act .c-what { grid-area:what; font-weight:500; overflow-wrap:anywhere; } .t.act .c-when { grid-area:when; font-size:13px; color:var(--muted); } .t.act .c-detail { grid-area:detail; }
 }
 @media (max-width:420px) { .fgrid.three { grid-template-columns:1fr; } }
+
+/* ── MetaTrader 5 look: true black, flat rows, pill buttons, underline tabs, condensed numbers ── */
+html, body { font-size:15px; }
+h1, h2, h3, h4 { font-weight:500; }
+.btn { height:auto; min-height:44px; padding:8px 16px; max-width:100%; white-space:normal; line-height:1.15; text-align:center; border-radius:999px; border:0; background:var(--raised); color:var(--accent-text); text-transform:uppercase; letter-spacing:.02em; font-size:13px; font-weight:500; }
+.btn:hover { background:#1b2027; border-color:transparent; }
+.btn:active { background:#232a33; }
+.btn.primary { background:var(--accent); border-color:transparent; color:#fff; font-weight:500; }
+.btn.primary:hover { background:var(--accent-hover); border-color:transparent; }
+.btn.primary:disabled { background:var(--raised); color:var(--faint); }
+.btn.ghost { background:transparent; color:var(--accent-text); } .btn.ghost:hover { background:var(--raised); color:var(--accent-text); }
+.btn.danger { background:var(--bad-soft); border:0; color:var(--bad-text); } .btn.danger:hover { background:rgba(255,97,89,.2); border:0; }
+.btn.danger-solid { border:0; background:var(--bad-solid); color:#fff; font-weight:500; } .btn.danger-solid:hover { background:#e44b43; border:0; }
+.btn.sm { height:auto; min-height:36px; padding:6px 12px; font-size:12px; } .btn.icon { width:40px; min-height:40px; padding:0; } .btn.full { height:auto; min-height:48px; }
+input:not([type=checkbox]), select, textarea { min-height:48px; border:0; border-bottom:2px solid var(--line-2); border-radius:10px 10px 0 0; background:var(--sunken); }
+textarea { padding-top:12px; }
+input:hover:not(:focus):not([type=checkbox]), select:hover:not(:focus), textarea:hover:not(:focus) { border-color:#47505c; }
+input:not([type=checkbox]):focus, select:focus, textarea:focus { border-color:var(--accent-text); box-shadow:none; }
+.card { background:none; border:0; border-top:1px solid var(--line); border-radius:0; padding:16px 0; }
+.card b { font-family:var(--num); font-weight:700; font-size:36px; letter-spacing:0; }
+.card .lab { font-size:14px; }
+.tabs button { height:48px; text-transform:uppercase; letter-spacing:.03em; font-size:13px; font-weight:500; }
+.tabs button.on { border-bottom-width:3px; }
+.t th { background:none; font-size:12px; }
+.t td.num { font-family:var(--num); font-weight:700; font-size:16px; }
+.chip { border:0; border-radius:999px; padding:2px 10px; background:var(--raised); }
+.tab.on { background:none; color:var(--accent-text); } .tab.on .ic { color:var(--accent-text); }
+.side { border-right-color:var(--line); }
+@media (max-width:1023px), (pointer:coarse) { .btn.sm { min-height:44px; min-width:44px; } .btn.icon, .btn.sm.icon { min-height:44px; min-width:44px; width:44px; } }
+@media (max-width:1023px) {
+  .nav { background:var(--bg); }
+  .tab { color:var(--text); font-weight:500; font-size:12.5px; min-height:52px; }
+  .tab.on { color:var(--accent-text); } .tab.on::before { display:none; }
+}
 </style>
 </head>
 <body>

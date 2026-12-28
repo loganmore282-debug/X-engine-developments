@@ -6,6 +6,16 @@ import type { Config } from './types';
 export function Footer({ cfg, visitor, go, onAuth }: { cfg: Config; visitor: boolean; go: (id: string) => void; onAuth: (m: 'up' | 'in') => void }) {
   const s = supportOf(cfg.support);
   const a = (id: string, t: string) => <li><a href={`#${id}`} onClick={(e) => { e.preventDefault(); go(id); }}>{t}</a></li>;
+  if (!visitor) {
+    return (
+      <footer className="foot foot-mini">
+        <div className="wrap">
+          <details className="risk-mini foot-risk"><summary><Icon name="warn" size={16} />Trading Risk Warning</summary><p>{cfg.riskWarning?.text || 'Trading carries a high risk of loss and you can lose some or all of your money. This is not financial advice and no profit is promised.'}</p></details>
+          <small>© {new Date().getFullYear()} {cfg.brandName}</small>
+        </div>
+      </footer>
+    );
+  }
   return (
     <footer className="foot">
       <div className={`wrap foot-grid${visitor ? '' : ' compact'}`}>

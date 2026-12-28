@@ -122,8 +122,8 @@ function SideNext({ at }: { at: StepKey }) {
 
 // The five places a signed-in user can go. The bar sits at the bottom of the phone (and under the header on a computer); the address hash keeps the place on reload and makes the phone's Back button work.
 type Tab = 'home' | 'bot' | 'mt5' | 'plan' | 'me';
-const TABS: { key: Tab; label: string; icon: 'home' | 'gauge' | 'plug' | 'wallet' | 'user' }[] = [
-  { key: 'home', label: 'Home', icon: 'home' }, { key: 'bot', label: 'Bot', icon: 'gauge' }, { key: 'mt5', label: 'MT5', icon: 'plug' }, { key: 'plan', label: 'Plan', icon: 'wallet' }, { key: 'me', label: 'Profile', icon: 'user' },
+const TABS: { key: Tab; label: string; icon: 'candles' | 'trade' | 'quotes' | 'history' | 'user' }[] = [
+  { key: 'home', label: 'Home', icon: 'candles' }, { key: 'bot', label: 'Bot', icon: 'trade' }, { key: 'mt5', label: 'MT5', icon: 'quotes' }, { key: 'plan', label: 'Plan', icon: 'history' }, { key: 'me', label: 'Profile', icon: 'user' },
 ];
 const tabOf = (): Tab => { const m = location.hash.match(/^#\/(home|bot|mt5|plan|me)$/); return (m ? m[1] : 'home') as Tab; };
 
@@ -147,7 +147,7 @@ function TabBar({ tab, go, flags }: { tab: Tab; go: (t: Tab) => void; flags: Par
     </nav>, document.body);
 }
 
-function PageHead({ title, sub }: { title: string; sub?: string }) { return <div className="hello rise"><h1>{title}</h1>{sub && <p>{sub}</p>}</div>; }
+function PageHead({ title }: { title: string; sub?: string }) { return <div className="hello rise"><h1>{title}</h1></div>; }
 
 function Locked({ title, text, onGo }: { title: string; text: string; onGo: () => void }) {
   return (
@@ -206,6 +206,10 @@ function Appearance() {
 function Profile({ cfg, user, onLogout }: { cfg: Config; user: User; onLogout: () => void }) {
   const s = supportOf(cfg.support);
   const initials = user.name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '?';
+  const riskText = cfg.riskWarning?.text || 'Trading carries a high risk of loss and you can lose some or all of your money. This is not financial advice or a promise of profit.';
+  const row = (icon: 'headset' | 'receipt' | 'info', label: string, value: string, href: string, ext?: boolean) => (
+    <li key={label}><a className="lrow" href={href} {...(ext ? { target: '_blank', rel: 'noreferrer' } : {})}><span className="mi"><Icon name={icon} size={18} /></span><span className="lt"><b>{label}</b><small>{value}</small></span><span className="go"><Icon name="arrow" size={16} /></span></a></li>
+  );
   return (
     <div className="dash-grid">
       <div className="dash-main">
@@ -215,28 +219,26 @@ function Profile({ cfg, user, onLogout }: { cfg: Config; user: User; onLogout: (
             <div><h2 id="me-h">{user.name}</h2>{user.phone && <p>{user.phone}</p>}</div>
             <span className={cx('state', user.subscribed ? 'ok' : 'idle')}><i className="dot" aria-hidden="true" />{user.subscribed ? 'Active' : 'Not active'}</span>
           </div>
-          <div className="mini-tiles"><div className="mini-tile"><span>Plan</span><b>{user.subscribed ? `Active until ${fmtDate(user.subscriptionUntil)}` : 'Not active'}</b></div></div>
-          <div className="menu">
-            <button type="button" onClick={onLogout}><span className="mi red"><Icon name="logout" size={18} /></span><span>Log out</span><span className="go"><Icon name="arrow" size={16} /></span></button>
-          </div>
+          {user.subscribed && <div className="mini-tiles"><div className="mini-tile"><span>Active until</span><b>{fmtDate(user.subscriptionUntil)}</b></div></div>}
         </section>
-      </div>
-      <div className="dash-side">
         <Appearance />
         {s.any && (
-          <section className="sum" aria-labelledby="sup-h">
-            <h3 id="sup-h">Support</h3>
-            <ul className="sup-list">
-              {s.whatsapp && <li><a href={s.whatsapp.href} target="_blank" rel="noreferrer">WhatsApp {s.whatsapp.text}</a></li>}
-              {s.email && <li><a href={s.email.href}>{s.email.text}</a></li>}
-              {s.phone && <li><a href={s.phone.href}>{s.phone.text}</a></li>}
-              {s.hours && <li className="muted">{s.hours}</li>}
+          <section className="panel list" aria-labelledby="sup-h">
+            <h3 id="sup-h" className="list-t">Support</h3>
+            <ul className="lrows">
+              {s.whatsapp && row('headset', 'WhatsApp', s.whatsapp.text, s.whatsapp.href, true)}
+              {s.email && row('receipt', 'Email', s.email.text, s.email.href)}
+              {s.phone && row('info', 'Phone', s.phone.text, s.phone.href)}
             </ul>
+            {s.hours && <p className="muted small lhint">{s.hours}</p>}
           </section>
         )}
-        <section className="sum" aria-labelledby="risk-h">
-          <h3 id="risk-h">Trading Risk Warning</h3>
-          <p className="muted small">{cfg.riskWarning?.text || 'Trading carries a high risk of loss and you can lose some or all of your money. This is not financial advice or a promise of profit.'}</p>
+        <section className="panel list">
+          <details className="lrow-d">
+            <summary><span className="mi warn"><Icon name="warn" size={18} /></span><span className="lt"><b>Trading Risk Warning</b><small>Read before you trade</small></span><span className="go"><Icon name="chevron" size={16} /></span></summary>
+            <p className="muted small">{riskText}</p>
+          </details>
+          <button type="button" className="lrow" onClick={onLogout}><span className="mi red"><Icon name="logout" size={18} /></span><span className="lt"><b>Log out</b></span><span className="go"><Icon name="arrow" size={16} /></span></button>
         </section>
       </div>
     </div>
@@ -279,13 +281,13 @@ export function Dashboard({ cfg, user, setUser, plans, symbols, onLogout }: { cf
     <Activate key={open?.id || 'new'} cfg={cfg} plans={plans} user={user} existing={open} endedOn={endedOn} onPaid={(u) => { setUser(u); setView('confirmed'); goTab('home'); load(); }} />
   );
   const firstName = user.name.split(' ')[0];
-  const lockedText = 'Pay the activation fee first. Then this opens and you can link your MT5 account and run the bot.';
+  const lockedText = 'Activate your account to unlock this.';
 
   let body: ReactNode;
   if (tab === 'home') {
     body = (
       <>
-        <div className="hello rise"><h1>Hi, {firstName}</h1><p>Signed in as {user.name}{user.phone ? ` · ${user.phone}` : ''}</p></div>
+        <div className="hello rise"><h1>Hi, {firstName}</h1></div>
         <Stepper current={shown === 'confirmed' ? 2 : stepIndex} />
         <div className="dash-grid">
           <div className="dash-main">
