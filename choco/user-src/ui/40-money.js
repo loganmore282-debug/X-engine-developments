@@ -39,9 +39,11 @@ function uiAmountPresets(min, mult){
 
 // ── DEPOSIT ──
 var DEP = { method: 'mm' };
+// Uganda recharges go through Uganda Pay only (the owner's rule); the old gateway page returns only when the server's switch gatewayRecharge is on.
+function depUgOnly(){ const s = uiSet(); return REGION.key === 'ug' && s.gatewayRecharge !== true && s.manualPay !== true; }
 function depMethods(){
   const s = uiSet(), out = [];
-  if (s.manualPay === true) out.push(['mm', REGION.key === 'ci' ? 'Wave' : 'Bank / Wallet']); else out.push(['mm', 'Mobile Money']);
+  if (s.manualPay === true) out.push(['mm', REGION.key === 'ci' ? 'Wave' : 'Bank / Wallet']); else if (depUgOnly()) { if (s.ugandaPay === true) out.push(['mm', 'Uganda Pay']); } else out.push(['mm', 'Mobile Money']);
   if (s.usdtEnabled === true) out.push(['usdt', 'USDT']);
   if (s.cardDepositEnabled === true) out.push(['card', 'Card']);
   return out;
@@ -53,15 +55,16 @@ uiDefine('deposit', {
   render(){
     const s = uiSet(), min = Number(s.minDeposit) || 0, methods = depMethods(), right = '<a class="icon-btn cream" href="#" onclick="uiGo(\'transactions\');return false;" aria-label="History">' + ic3Glyph('h-history', 'h3 hh') + '</a>';
     if (s.depositAvailable === false) return { head: uiInnerHead('Deposit', right), body: uiEmpty('empty-box', 'Deposits are paused', 'Recharges are not available right now. Please try again later.', '') };
-    const manual = s.manualPay === true, presets = uiAmountPresets(min, 1);
+    if (methods.length && !methods.some(m => m[0] === DEP.method)) DEP.method = methods[0][0];
+    const manual = s.manualPay === true, ugOnly = depUgOnly(), presets = uiAmountPresets(min, 1);
     const phone = localDigits((STATE.account || {}).phone) || '';
     const mm = '<div data-panel="mm" class="' + (DEP.method === 'mm' ? '' : 'hide') + '"><div class="sec-title"><h2>Amount</h2></div>' + uiAmountField('depAmount', presets[1] || presets[0] || '', '') + uiQuick(presets, 'depAmount', presets[1]) +
       '<p class="help-txt">Minimum deposit ' + uiMoney(min) + '.</p><div class="sec-title"><h2>Pay with</h2></div>' +
-      (manual ? '<div class="stack" style="display:grid;gap:9px">' + uiPayChan(REGION.key === 'ci' ? 'Wave' : 'Bank / Wallet', 'Pay from your own app · follow the steps', true, REGION.key === 'ci' ? '#2d8cff' : '#e3a900', REGION.key === 'ci' ? 'smartphone' : 'bank') + '</div>' :
+      (ugOnly ? '<div class="stack" style="display:grid;gap:9px">' + uiPayChan('Uganda Pay', 'MTN or Airtel · pay to the merchant code', true, '#e3a900') + '</div>' : manual ? '<div class="stack" style="display:grid;gap:9px">' + uiPayChan(REGION.key === 'ci' ? 'Wave' : 'Bank / Wallet', 'Pay from your own app · follow the steps', true, REGION.key === 'ci' ? '#2d8cff' : '#e3a900', REGION.key === 'ci' ? 'smartphone' : 'bank') + '</div>' :
         '<div class="stack" style="display:grid;gap:9px">' + uiPayChan('Mobile Money', s.depositMethod === 'bankpay' ? 'Instant · pay on the secure BankPay page' : 'Instant · approve on your phone', true, '#e3a900') + '</div>' +
         '<div class="field"><label>Mobile money number</label><div class="input">' + uiIc('phone') + '<span class="muted" style="font-weight:700;font-size:13px" data-no-i18n>' + esc(dialPlus()) + '</span><input id="depPhone" type="tel" inputmode="numeric" autocomplete="tel" value="' + esc(phone) + '" placeholder="' + esc(phoneHintBody()) + '" oninput="sanitizePhoneInput(this)"></div></div>') +
-      (REGION.key === 'ug' && s.ugandaPay === true ? '<button class="btn btn-block ugp-btn" type="button" onclick="openUgPay()" style="margin-top:12px"><img src="/art/ugp-flag-s.png" alt="" width="20" height="14" style="margin-right:8px;vertical-align:-2px;border-radius:2px">Pay with Uganda Pay</button>' : '') +
-      '<div class="banner-note mt16">' + uiIc('info') + '<span>' + (manual ? 'Choose the amount, then follow the payment steps. Your balance updates once the payment is confirmed.' : (s.depositMethod === 'bankpay' ? 'You will open the secure BankPay page to pay with MTN or Airtel Mobile Money, then come back here. Never share your PIN.' : 'You will get a prompt on your phone. Enter your mobile money PIN to approve. Never share your PIN.')) + '</span></div></div>';
+      (!ugOnly && REGION.key === 'ug' && s.ugandaPay === true ? '<button class="btn btn-block ugp-btn" type="button" onclick="openUgPay()" style="margin-top:12px"><img src="/art/ugp-flag-s.png" alt="" width="20" height="14" style="margin-right:8px;vertical-align:-2px;border-radius:2px">Pay with Uganda Pay</button>' : '') +
+      '<div class="banner-note mt16">' + uiIc('info') + '<span>' + (manual || ugOnly ? 'Choose the amount, then follow the payment steps. Your balance updates once the payment is confirmed.' : (s.depositMethod === 'bankpay' ? 'You will open the secure BankPay page to pay with MTN or Airtel Mobile Money, then come back here. Never share your PIN.' : 'You will get a prompt on your phone. Enter your mobile money PIN to approve. Never share your PIN.')) + '</span></div></div>';
     const usdtOn = methods.some(m => m[0] === 'usdt'), cardOn = methods.some(m => m[0] === 'card');
     const rate = Number(s.usdtRate) || 0;
     const usdt = !usdtOn ? '' : '<div data-panel="usdt" class="hide"><div class="sec-title"><h2>Amount (USDT)</h2></div><label class="amount-input"><span>USDT</span><input id="usdtAmt" type="number" step="0.01" inputmode="decimal" placeholder="0" oninput="updateUsdtConversion()"></label>' +
@@ -84,6 +87,7 @@ window.depTab = function(id){
 };
 window.depContinue = async function(){
   if (DEP.method === 'card') return doCardDeposit();
+  if (DEP.method === 'mm' && depUgOnly()) return openUgPay();
   const btn = document.getElementById('depSubmitBtn'); if (!btn || btn.disabled) return;
   const s = uiSet(), amount = parseMoneyInput(document.getElementById('depAmount').value);
   if (!amount || amount <= 0) return notify('Enter a valid amount', null, 'err');

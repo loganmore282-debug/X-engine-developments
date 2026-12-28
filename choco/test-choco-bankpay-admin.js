@@ -32,7 +32,7 @@ const serve = (root, port) => new Promise(res => { const s = http.createServer((
   ok(/Connected/.test(card), 'the card says BankPay is connected'); ok(/UGX 123,456/.test(card), "it shows BankPay's balance"); ok(/\/bankpay\/notify/.test(card) && /\/bankpay\/payout-notify/.test(card), 'it shows the two addresses to give BankPay');
   ok(!/SECRET-KEY-VALUE|10086/.test(await p.content()), 'the key (and the merchant id) never reach the panel');
   ok(/In use/.test(card) === false, 'not "in use" while MarzPay is still selected');
-  ok((await p.$$eval('#sDepMethod option', o => o.map(x => x.value))).join() === 'marzpay,pesajet,bankpay', 'recharges can be set to BankPay');
+  ok((await p.$$eval('#sDepMethod option', o => o.map(x => x.value))).join() === 'marzpay,pesajet,bankpay', 'the default gateway can be set to BankPay');
   ok((await p.$$eval('#sWitMethod option', o => o.map(x => x.value))).includes('bankpay'), 'withdrawals can be set to BankPay');
   await p.selectOption('#sDepMethod', 'bankpay'); await p.selectOption('#sWitMethod', 'bankpay'); await p.click('#saveGateway'); await p.waitForTimeout(700);
   let pub = (await h.call('GET', '/public/settings?region=ug')).j; ok((pub.settings || pub).depositMethod === 'bankpay' && (pub.settings || pub).withdrawMethod === 'bankpay', 'both are saved as BankPay');

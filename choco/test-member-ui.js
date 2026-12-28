@@ -80,7 +80,7 @@ async function app(rk) {
     await p.evaluate(() => { loadAccount(0); uiGo('deposit', null, { fast: true }); }); await p.waitForTimeout(900);
     env.posts.length = 0;
     if (rk === 'ug') {
-      env.setSettings({}); await p.evaluate(() => { STATE.settings.usdtEnabled = true; STATE.settings.cardDepositEnabled = true; STATE.settings.manualPay = false; uiRepaint(); }); await p.waitForTimeout(500);
+      env.setSettings({ gatewayRecharge: true }); await p.evaluate(() => { STATE.settings.gatewayRecharge = true; STATE.settings.usdtEnabled = true; STATE.settings.cardDepositEnabled = true; STATE.settings.manualPay = false; uiRepaint(); }); await p.waitForTimeout(500);
       eq(await p.locator('[data-tab]').evaluateAll(els => els.map(e => e.dataset.tab)), ['mm', 'usdt', 'card'], 'ug: mobile money, USDT and card tabs');
       await p.fill('#depAmount', '30000'); await p.fill('#depPhone', '0771234567'); await p.evaluate(() => { depContinue(); }); await p.waitForTimeout(1300);
       const mz = env.posts.filter(x => x[0] === '/deposit/marzpay'); eq(mz.length, 1, 'ug: one mobile-money request'); ok(mz[0][1].amount === 30000 && /771234567/.test(mz[0][1].phone), 'ug: with the amount and phone');

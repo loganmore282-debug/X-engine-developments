@@ -57,10 +57,16 @@ const serve = (root, port) => new Promise(res => { const s = http.createServer((
   const dep = r.j.order.depositId; r = await h.post(m, '/deposit/ugpay/check', { depositId: dep, claim: true }); ok(r.j.state === 'waiting', 'and says they paid', r.j);
   await p.click('.tab[data-tab="deposits"]'); await p.waitForSelector('.dep-card', { timeout: 8000 }); await p.waitForTimeout(600);
   const card = await p.$eval('#depRows', e => e.innerText);
+  ok(/Members recharge with Uganda Pay/.test(await p.$eval('#content', e => e.innerText)) && !/through the gateway chosen in Settings/.test(await p.$eval('#content', e => e.innerText)), 'the Recharges page says members recharge with Uganda Pay and the owner approves');
   ok(/Uganda Pay/.test(card) && /Merchant ID 52654001/.test(card) && /0769968158/.test(card), 'the Recharges card says Uganda Pay with the Merchant ID and the payer number', card.slice(0, 300));
   ok(/UGX 20,000/.test(card), 'and the amount');
   ok(await p.locator('[data-force]').count() >= 1, 'with an Approve button for the owner');
   ok(/Payment message from the member/.test(card) === false, 'it is not shown as a Wave or SMS message');
+  // ── Settings: recharges are by Uganda Pay only; the gateway left there pays withdrawals ──
+  await p.click('.tab[data-tab="settings"]'); await p.waitForSelector('#saveGateway', { timeout: 8000 });
+  const gw = await p.$eval('#saveGateway', e => e.closest('.panel-card').innerText);
+  ok(/Recharges are by Uganda Pay only/.test(gw) && /pay[s]? withdrawals/i.test(gw), 'Settings says recharges are by Uganda Pay only and the gateway pays withdrawals', gw.slice(0, 300));
+  ok(!/Recharges are collected through/.test(gw) && /Default payout gateway/.test(gw) && /The default payout gateway above/.test(await p.$eval('#sWitMethod', e => e.innerText)), 'and no longer calls the gateway a recharge choice');
   // ── removing ──
   await p.click('.tab[data-tab="ugpay"]'); await p.waitForSelector('.ugp-row'); p.once('dialog', d => d.accept());
   await p.locator('.ugp-row[data-kind="mtn"] .ugpDel').click(); await p.waitForTimeout(800);

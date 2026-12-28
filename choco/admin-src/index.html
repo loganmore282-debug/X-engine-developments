@@ -2164,7 +2164,7 @@ async function renderDeposits(){
     <tbody>${dRows.map(d=>`<tr><td>${dayLabel(d.day)}</td><td><b style="font-size:16px">${d.count}</b></td><td>${d.amount?ugx(d.amount):'Not set'}</td></tr>`).join('')}</tbody></table></div></div>` : '';
   $('content').innerHTML = `
     <h2 class="sec" style="margin:0 0 4px">Recharges</h2>
-    ${ADMIN_REGION==='ug'?`<p class="muted" style="margin:0 0 12px">Members pay with MTN or Airtel Mobile Money through the gateway chosen in Settings. A recharge is added to the wallet by itself once the gateway confirms the payment. One that needs you appears under <b>To approve</b>.</p>`:`<p class="muted" style="margin:0 0 12px">Members pay with Wave (set up under Wave payments) or send USDT. When a member sends the payment details, it appears under <b>To approve</b>. Check that the money really arrived, then tap <b>Approve</b> to add it to their wallet &mdash; or <b>Reject</b>.</p>`}
+    ${ADMIN_REGION==='ug'?`<p class="muted" style="margin:0 0 12px">Members recharge with <b>Uganda Pay</b> (your MTN or Airtel Merchant ID). Nothing is added to a wallet until you check your merchant phone and tap <b>Approve</b> under <b>To approve</b>.</p>`:`<p class="muted" style="margin:0 0 12px">Members pay with Wave (set up under Wave payments) or send USDT. When a member sends the payment details, it appears under <b>To approve</b>. Check that the money really arrived, then tap <b>Approve</b> to add it to their wallet &mdash; or <b>Reject</b>.</p>`}
     ${r.truncated?'<div class="panel-card" style="margin-bottom:12px;color:var(--danger)">Showing the first '+_deps.length+' recharges only. The platform has more history than this list can currently display.</div>':''}
     <div class="panel-card" style="margin-bottom:12px"><input id="depSearch" placeholder="Search phone or referral code"></div>
     <div class="subtabs" id="depTabs">${DEP_TABS.map(([k,l])=>`<button class="subtab${_depFilter===k?' active':''}" data-df="${k}">${depTabLabel(k,l)}</button>`).join('')}</div>
@@ -3843,11 +3843,11 @@ async function renderSettings(){
 
     ${(ADMIN_REGION==='ug') ? `<h2 class="sec">Mobile-money gateway (Uganda)</h2>
     <div class="panel-card">
-      <p class="muted" style="margin-top:0">Uganda members recharge and withdraw through an automatic mobile-money gateway (MTN Mobile Money, Airtel Money). The gateway keys live on the server, never here.</p>
-      <label>Recharges are collected through</label>
+      <p class="muted" style="margin-top:0"><b>Recharges are by Uganda Pay only</b> (see the Uganda Pay tab): BankPay, PesaJet and MarzPay no longer take recharges, but their payment notices still credit any order made before. The gateway below pays <b>withdrawals</b> (MTN Mobile Money, Airtel Money). The gateway keys live on the server, never here.</p>
+      <label>Default payout gateway</label>
       <select id="sDepMethod">${[['marzpay','MarzPay'],['pesajet','PesaJet'],['bankpay','BankPay']].map(([k,l])=>`<option value="${k}"${normalizeProv(v('depositMethod','marzpay'))===k?' selected':''}>${l}</option>`).join('')}</select>
       <label>Withdrawals are paid through</label>
-      <select id="sWitMethod">${[['follow','Same gateway as recharges'],['marzpay','MarzPay'],['pesajet','PesaJet'],['bankpay','BankPay'],['manual','By hand (the admin sends each payout)']].map(([k,l])=>`<option value="${k}"${v('withdrawMethod','follow')===k?' selected':''}>${l}</option>`).join('')}</select>
+      <select id="sWitMethod">${[['follow','The default payout gateway above'],['marzpay','MarzPay'],['pesajet','PesaJet'],['bankpay','BankPay'],['manual','By hand (the admin sends each payout)']].map(([k,l])=>`<option value="${k}"${v('withdrawMethod','follow')===k?' selected':''}>${l}</option>`).join('')}</select>
       <button class="btn block" id="saveGateway" style="margin-top:10px">Save gateway settings</button>
     </div>
     <h2 class="sec">BankPay (Uganda)</h2>

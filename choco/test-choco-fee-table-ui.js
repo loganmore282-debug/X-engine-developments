@@ -10,6 +10,8 @@ async function run(rk) {
   const ok = (c, m, x) => { n++; if (!c) { fails++; console.log('FAIL ' + rk + ' ' + m + (x === undefined ? '' : ' ' + JSON.stringify(x).slice(0, 300))); } };
   try {
     await h.start({ TZ: 'UTC' });
+    // Uganda recharges are by Uganda Pay only and the Deposit page is paused until a Merchant ID is saved.
+    await h.admin('POST', '/admin/ugpay/save', { kind: 'mtn', accountName: 'TEST ACCOUNT', merchantCode: '52654001' }, 'ug');
     web = http.createServer((q, r) => { const f = path.join(ROOT, q.url.split('?')[0] === '/' ? 'index.html' : decodeURIComponent(q.url.split('?')[0])); if (!f.startsWith(ROOT) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': MIME[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(r); });
     await new Promise(r => web.listen(0, '127.0.0.1', r)); br = await chromium.launch();
     const ctx = await br.newContext({ viewport: { width: 384, height: 800 }, isMobile: true, hasTouch: true, serviceWorkers: 'block', reducedMotion: 'no-preference', locale: ug ? 'en-GB' : 'fr-FR', timezoneId: ug ? 'Africa/Kampala' : 'Africa/Abidjan' });

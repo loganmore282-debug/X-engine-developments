@@ -45,7 +45,7 @@ const srv = http.createServer((req, res) => {
   const withDbEnv = async fn => { await h.stop(); const { openStore } = require('./localstore'), st = openStore({ dir: h.dir, log: { log() {}, warn() {}, error() {} } }); await fn(st); if (st.close) await st.close(); await h.start(ENV, true); };
   const ug = await h.signup(h.UG(1), { fund: 1000000 }), ci = await h.signup(h.CI(1));
   const set = (rk, s) => h.admin('POST', '/admin/settings/update', { settings: s }, rk);
-  let r = await set('ug', { depositMethod: 'bankpay', withdrawMethod: 'follow', minDeposit: 1000, requireInvestToWithdraw: false, minWithdraw: 5000, withdrawMultiple: 0, maxWithdraw: 0, maxWithdrawalsPerDay: 0, withdrawWindowEnabled: false, bankpayPayoutEmail: 'pay@choco.test' });
+  let r = await set('ug', { gatewayRecharge: true, depositMethod: 'bankpay', withdrawMethod: 'follow', minDeposit: 1000, requireInvestToWithdraw: false, minWithdraw: 5000, withdrawMultiple: 0, maxWithdraw: 0, maxWithdrawalsPerDay: 0, withdrawWindowEnabled: false, bankpayPayoutEmail: 'pay@choco.test' });
   h.eq(r.s, 200, 'admin picks BankPay for Uganda', r.j);
   r = await set('ug', { depositMethod: 'paypal' }); h.eq(r.s, 400, 'an unknown gateway is refused');
   r = await set('ug', { bankpayPayoutEmail: 'not-an-email' }); h.eq(r.s, 400, 'a bad payout email is refused');

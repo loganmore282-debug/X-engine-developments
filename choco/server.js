@@ -922,6 +922,8 @@ const DEFAULT_SETTINGS = {
   // path; there is no PAY A/PAY B choice left for a member to make. Never
   // read this field raw -- always go through depositProvider().
   depositMethod: 'marzpay',
+  // Uganda recharges: OFF = Uganda Pay is the only way to recharge (BankPay, PesaJet and MarzPay orders are refused; their payment notices still credit orders that were already made).
+  gatewayRecharge: false,
   // BankPay (Uganda): the payment type its hosted page is opened with, the email its payout form needs (a contact address, not a secret) and whether the wallet number is sent with a leading 0.
   bankpayBankcode: 'bank', bankpayPayoutEmail: '', bankpayPayoutZero: true, bankpayBanksOn: true,   // bankpayBanksOn: members may withdraw to a bank account (only while BankPay sends the payouts)
   // Owner, after the first version tied payouts to depositMethod: "yeah it
@@ -4037,8 +4039,9 @@ app.get('/public/settings', async (req, res) => {
       // once there is no PAY B to contrast it with.)
       manualPay: manualPayOn,
       ugandaPay: ugpayKinds.length > 0, ugandaPayKinds: ugpayKinds,
-      autoRecharge: payAAvailable(s),
-      depositAvailable: manualPayOn || ugpayKinds.length > 0 || payAAvailable(s) || s.usdtEnabled === true,
+      gatewayRecharge: s.gatewayRecharge === true,
+      autoRecharge: s.gatewayRecharge === true && payAAvailable(s),
+      depositAvailable: manualPayOn || ugpayKinds.length > 0 || (s.gatewayRecharge === true && payAAvailable(s)) || s.usdtEnabled === true,
       referralRequired: await referralRequiredNow(),
       region: publicRegionView(),
     // How many countries this platform runs in. The app only uses it to add
@@ -5580,6 +5583,9 @@ app.post('/deposit/marzpay', async (req, res) => {
     if (uSnap.data().status === 'banned') return res.status(403).json({ status: 'error', code: 'BANNED', message: 'Account suspended. Contact customer service.' });
     if (_userBeingDeleted.has(userId)) return res.status(400).json({ status: 'error', message: 'This account is currently being processed. Try again shortly.' });
     if (uSnap.data().registrationDone === false) return res.status(403).json({ status: 'error', code: 'REGISTRATION_REQUIRED', message: 'Finish signing up before topping up.' });
+    // Uganda recharges go through Uganda Pay only. Refused before anything is written, so a stale app cannot start a gateway order.
+    if (currentRegionKey() === 'ug' && sett.gatewayRecharge !== true)
+      return res.status(400).json({ status: 'error', code: 'UGPAY_ONLY', message: 'Recharge is by Uganda Pay only. Open Deposit and tap Continue.' });
     const provider = depositAutomaticProvider(sett);
     // The gateway has to be able to reach THIS country's phone numbers. Every
     // automatic gateway here is Uganda-only (see GATEWAY_DIAL_CODES), and a
@@ -9745,7 +9751,7 @@ const SETTINGS_CRITICAL_RANGES = {
   // near this), not a business one -- same reasoning as withdrawMultiple.
   usdtRate: [0, MAX_MONEY_AMOUNT],
 };
-const SETTINGS_BOOLEAN_FIELDS = ['maintenanceMode', 'openingCountdownEnabled', 'requireInvestToWithdraw', 'autoApproveWithdrawalsEnabled', 'annEnabled', 'turntableEnabled', 'turntablePerDeposit', 'turntableDailyFree', 'turntablePurchaseSpins', 'requireReferralCode', 'withdrawWindowEnabled', 'blockRootDomain', 'bankOtpRequired', 'usdtEnabled', 'cardDepositEnabled', 'otpVerificationEnabled'];
+const SETTINGS_BOOLEAN_FIELDS = ['gatewayRecharge', 'maintenanceMode', 'openingCountdownEnabled', 'requireInvestToWithdraw', 'autoApproveWithdrawalsEnabled', 'annEnabled', 'turntableEnabled', 'turntablePerDeposit', 'turntableDailyFree', 'turntablePurchaseSpins', 'requireReferralCode', 'withdrawWindowEnabled', 'blockRootDomain', 'bankOtpRequired', 'usdtEnabled', 'cardDepositEnabled', 'otpVerificationEnabled'];
 // subagent-audit-caught XSS: these free-text fields are rendered straight
 // into `href="${esc(...)}"` (Help Centre buttons, the announcement dialog's
 // OK button) in user-src/original_module.js. esc() only HTML-escapes

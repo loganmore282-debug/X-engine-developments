@@ -8,7 +8,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 (async () => {
   const env = await kit.start({ region: 'ug' });
   try {
-    env.setSettings({ withdrawFeePct: 0, minWithdraw: 5000, withdrawMultiple: 5000, minDeposit: 15000, manualPay: false, withdrawalPinRequired: false, withdrawWindowEnabled: false });
+    env.setSettings({ gatewayRecharge: true, withdrawFeePct: 0, minWithdraw: 5000, withdrawMultiple: 5000, minDeposit: 15000, manualPay: false, withdrawalPinRequired: false, withdrawWindowEnabled: false });
     const p = await env.open({ signed: true, wait: 3500 });
     await p.evaluate(() => { try { closeAnnouncement(); } catch (_) {} });
     // 1. api(): malformed answers release the caller, a mutation never leaves after the session changed, a stalled token refresh can be cancelled

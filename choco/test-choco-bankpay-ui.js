@@ -30,7 +30,7 @@ async function run(rk) {
     await p.evaluate(() => showAuthTab('register')); await p.fill('#regUsername', 'user' + Math.random().toString(36).slice(2, 8)); await p.fill('#regPhone', phone); await p.fill('#regPassword', PW); await p.fill('#regPassword2', PW); if (await p.locator('#regTermsBox').getAttribute('aria-checked') !== 'true') await p.locator('#regTermsBox').click();
     await p.click('#regBtn'); await p.waitForFunction(() => STATE.user && STATE.page === 'home' && getComputedStyle(document.getElementById('app')).display !== 'none', null, { timeout: 15000 }); await p.waitForTimeout(1200);
     const uid = await p.evaluate(() => STATE.user.uid), tok = () => p.evaluate(() => JSON.parse(localStorage.getItem('choco_auth_session')).token), acc = async () => (await h.call('GET', '/account', null, await tok())).j.account;
-    await h.admin('POST', '/admin/settings/update', { settings: { depositMethod: 'bankpay', minDeposit: 1000 } }, 'ug'); await p.waitForTimeout(300);
+    await h.admin('POST', '/admin/settings/update', { settings: { gatewayRecharge: true, depositMethod: 'bankpay', minDeposit: 1000 } }, 'ug'); await p.waitForTimeout(300);
     await p.evaluate(() => { try { localStorage.removeItem('choco_pending_card_deposit'); } catch (_) {} return loadSettings(0); });
     await go('deposit', null, 700);
     const note = await p.locator('[data-panel="mm"] .banner-note').first().innerText();

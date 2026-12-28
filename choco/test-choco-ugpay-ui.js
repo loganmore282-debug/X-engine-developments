@@ -30,7 +30,8 @@ async function run(rk) {
     // ── nothing is offered until the owner saves a Merchant ID ──
     await h.admin('POST', '/admin/settings/update', { settings: { minDeposit: 10000, maxDeposit: 5000000, depositMethod: 'bankpay' } }, 'ug'); await p.waitForTimeout(300);
     await p.evaluate(() => loadSettings(0)); await go('deposit', null, 700);
-    ok(await p.locator('.ugp-btn').count() === 0, 'before a Merchant ID is saved the Deposit page offers no Uganda Pay');
+    ok(await p.locator('.ugp-btn').count() === 0 && await p.locator('#depPhone').count() === 0, 'before a Merchant ID is saved the Deposit page offers no Uganda Pay (and no gateway either, even with BankPay chosen)');
+    ok(/paused/i.test(await p.locator('#pageHost').innerText()), 'and says deposits are paused', await p.locator('#pageHost').innerText());
     const pubBefore = (await h.call('GET', '/public/settings?region=ug', null, null)).j.settings || {};
     ok(pubBefore.ugandaPay === false, 'the public settings say Uganda Pay is off', pubBefore.ugandaPay);
     let r = await h.admin('POST', '/admin/ugpay/save', { kind: 'mtn', accountName: 'JULIET NABIFO', merchantCode: '52654001' }, 'ug'); ok(r.j.status === 'success', 'the owner saves the MTN Merchant ID', r.j);
@@ -39,14 +40,17 @@ async function run(rk) {
     ok(pub.ugandaPay === true && JSON.stringify(pub.ugandaPayKinds) === '["mtn","airtel"]', 'the public settings now offer MTN and Airtel', [pub.ugandaPay, pub.ugandaPayKinds]);
     ok(!/52654001|6012345/.test(JSON.stringify(pub)), 'and never carry a Merchant ID');
     await p.evaluate(() => loadSettings(0)); await go('home', null, 300); await go('deposit', null, 800);
-    ok(await p.locator('.ugp-btn').count() === 1 && /Pay with Uganda Pay/.test(await p.locator('.ugp-btn').innerText()), 'once saved, the Deposit page offers "Pay with Uganda Pay"');
-    ok((await p.locator('.ugp-btn img').getAttribute('src')).includes('ugp-flag'), 'with the Uganda flag picture (no emoji)');
-    await p.evaluate(() => { document.getElementById('depAmount').value = ''; openUgPay(); }); await p.waitForTimeout(400);
+    const dtxt = await p.locator('#pageHost').innerText();
+    ok(/Uganda Pay/.test(dtxt) && !/BankPay|PesaJet|MarzPay/i.test(dtxt), 'once saved, the Deposit page shows Uganda Pay as the way to pay and names no gateway', dtxt.slice(0, 400));
+    ok(await p.locator('#depPhone').count() === 0 && await p.locator('.ugp-btn').count() === 0, 'with no mobile-money number box and no second button: one way to pay');
+    ok(await p.locator('[data-tab]').count() === 0, 'and no tabs (USDT and card are off)');
+    ok((await h.call('GET', '/public/settings?region=ug')).j.settings.gatewayRecharge === false, 'the public settings say gateway recharges are off');
+    await p.fill('#depAmount', ''); await p.click('#depSubmitBtn'); await p.waitForTimeout(400);
     ok(await p.locator('#ugp').count() === 0, 'with no amount typed the page does not open');
-    await p.fill('#depAmount', '5000'); await p.evaluate(() => openUgPay()); await p.waitForTimeout(400);
+    await p.fill('#depAmount', '5000'); await p.click('#depSubmitBtn'); await p.waitForTimeout(400);
     ok(await p.locator('#ugp').count() === 0, 'an amount under the minimum does not open it');
     // ── the form ──
-    await p.fill('#depAmount', '10000'); await p.evaluate(() => openUgPay()); await p.waitForSelector('#ugpMain', { timeout: 8000 }); await p.waitForTimeout(700);
+    await p.fill('#depAmount', '10000'); await p.click('#depSubmitBtn'); await p.waitForSelector('#ugpMain', { timeout: 8000 }); await p.waitForTimeout(700);
     ok(await p.evaluate(() => document.body.classList.contains('ugp-open')), 'the page is open over the Deposit page');
     const vw = await p.evaluate(() => innerWidth); const box = async q => p.evaluate(q => { const e = document.querySelector(q); if (!e) return null; const r = e.getBoundingClientRect(), sc = document.getElementById('ugp').scrollTop; return { x: r.left, y: r.top + sc, w: r.width, h: r.height }; }, q);
     const near = (a, b, t) => Math.abs(a - b) <= (t || 1);
@@ -89,7 +93,7 @@ async function run(rk) {
     ok(await p.locator('#ugp').count() === 0 && !(await p.evaluate(() => document.body.classList.contains('ugp-open'))), 'the phone Back button closes Uganda Pay');
     ok(await p.evaluate(() => UI.cur) === 'deposit' && await p.locator('#depAmount').count() === 1, 'and the member is back on the Deposit page, not outside it');
     // ── resume: the same payment again does not make a second order ──
-    await p.fill('#depAmount', '10000'); await p.evaluate(() => openUgPay()); await p.waitForSelector('.ugp-c1', { timeout: 8000 });
+    await p.fill('#depAmount', '10000'); await p.click('#depSubmitBtn'); await p.waitForSelector('.ugp-c1', { timeout: 8000 });
     ok(/52654001/.test(await p.textContent('#ugp')) && await p.evaluate(() => _ugp.order.depositId) === dep, 'opening it again with the same amount resumes the same order (no second order)');
     li = await h.admin('POST', '/admin/deposits/list', {}, 'ug'); const rows = (li.j.deposits || li.j.rows || []).filter(d => d.ugpay); ok(rows.length === 1, 'the owner has exactly one order', rows.map(d => d.status));
     // ── the owner approves ──
@@ -100,10 +104,14 @@ async function run(rk) {
     ok(seen, 'and the member is told "Recharge successful"');
     ok(await p.evaluate(() => UI.cur) === 'home', 'and lands on Home');
     ok(await p.evaluate(() => STATE.account.walletBalance) === bal0 + 10000, 'with the new balance shown', await p.evaluate(() => STATE.account.walletBalance));
+    // ── BankPay, PesaJet and MarzPay recharges are refused for Uganda unless the owner's switch is on ──
+    r = await h.call('POST', '/deposit/marzpay', { amount: 20000, phone: '0769968158' }, await tok()); ok(r.s === 400 && r.j.code === 'UGPAY_ONLY', 'a gateway recharge is refused: Uganda Pay only', r.j);
+    ok(/Uganda Pay only/.test(r.j.message), 'with words that point to Uganda Pay');
+    ok(!(await h.admin('POST', '/admin/deposits/list', {}, 'ug')).j.deposits.some(d => d.method !== 'manual'), 'and nothing was written for it');
     // ── a Cote d'Ivoire member is never offered it (the page drawn for that region has no button, whatever the settings say) ──
-    const drawn = rk2 => p.evaluate(k => { const was = REGION.key; REGION.key = k; try { const o = UI_PAGES.deposit.render(); return JSON.stringify(o).includes('ugp-btn') + '/' + ugpKinds().length; } finally { REGION.key = was; } }, rk2);
-    ok(await drawn('ug') === 'true/2', 'the page drawn for Uganda has the button and two operators', await drawn('ug'));
-    ok(await drawn('ci') === 'false/0', 'the page drawn for Cote d\'Ivoire has no button and no operator', await drawn('ci'));
+    const drawn = rk2 => p.evaluate(k => { const was = REGION.key; REGION.key = k; try { const o = UI_PAGES.deposit.render(); return JSON.stringify(o).includes('Uganda Pay') + '/' + ugpKinds().length; } finally { REGION.key = was; } }, rk2);
+    ok(await drawn('ug') === 'true/2', 'the page drawn for Uganda shows Uganda Pay and offers two operators', await drawn('ug'));
+    ok(await drawn('ci') === 'false/0', 'the page drawn for Cote d\'Ivoire never mentions Uganda Pay and offers no operator', await drawn('ci'));
     ok(!errs.length, 'no script errors', errs);
   } catch (e) { fails++; console.log('FAIL ' + rk + ' ' + String(e.stack || e).slice(0, 600)); }
   finally { try { br && await br.close(); } catch (_) {} try { web && web.close(); } catch (_) {} try { await h.stop(); } catch (_) {} }
