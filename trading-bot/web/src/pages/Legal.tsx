@@ -39,7 +39,7 @@ const PRIVACY: Section[] = [
   ['Why we use it', ['To run the service you asked for: signing you in, linking MT5, trading and showing your results.', 'To check payments and keep records the law requires.', 'To protect your account and stop abuse.', 'To answer you, and to send notices about your trades, plan and security. News and offers can be switched off.']],
   ['What we do not do', 'We do not sell your data, show adverts, or use advertising or tracking tools.'],
   ['Who receives some of it', [
-    'The MT5 connection provider (MetaApi) receives your MT5 login, server and password, so it can connect to your broker.',
+    'Your MT5 login, server and password are used to connect to your broker, from our own server or through a connection provider (MetaApi).',
     'Your broker receives the orders the bot sends.',
     'Blockchain services are asked about your transaction ID. Blockchain records are public and permanent.',
     'If you pay by mobile money, the payment company receives your phone number and the amount.',

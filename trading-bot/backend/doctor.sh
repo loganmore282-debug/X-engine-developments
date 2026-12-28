@@ -16,7 +16,12 @@ echo "== 2. Server =="; systemctl is-active trading-bot
 echo "== 3. MT5 connections =="
 here=$(cd "$(dirname "$0")" && pwd); live=/opt/trading-bot/backend
 export MONGODB_URI="$(grep -m1 '^MONGODB_URI=' /etc/trading-bot/.env | cut -d= -f2- | sed "s/^[\"']//; s/[\"']\$//")"
+export MT5_SOCKET="$(grep -m1 '^MT5_SOCKET=' /etc/trading-bot/.env | cut -d= -f2-)"
 NODE_PATH="$here/node_modules:$live/node_modules" timeout 90 node "$here/doctor.js"
 echo "== 4. Last messages from the broker service =="
 journalctl -u trading-bot --since "6 hours ago" --no-pager -o cat 2>/dev/null | grep -E '^\[(broker|metaapi)\]' | tail -n 8 | sed -E 's/user [0-9a-f]{24}/user/; s/\b[0-9]{3,}([0-9]{3})\b/***\1/g' | cut -c1-330
+if [ -n "$MT5_SOCKET" ]; then
+  echo "== 5. MT5 on this server =="; echo "service: $(systemctl is-active pip-mt5)"
+  journalctl -u pip-mt5 --since "6 hours ago" --no-pager -o cat 2>/dev/null | grep -E '^\[mt5\]' | tail -n 10 | sed -E 's/\b[0-9]{3,}([0-9]{3})\b/***\1/g' | cut -c1-300
+fi
 echo "== End =="

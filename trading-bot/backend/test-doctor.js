@@ -32,5 +32,12 @@ let bad = 0; const ck = (ok, l) => { if (!ok) bad++; console.log((ok ? 'PASS  ' 
   ck(!lines.join().includes('secret-'), 'the keys are never printed');
   for (const k of Object.keys(got)) delete got[k]; ck(await copyKeys({ secrets: { TRONGRID_API_KEY: K, BSC_RPC_URL: U }, save, fetchImpl: net(false), out }) === 0 && !Object.keys(got).length, 'a key that does not work is not saved');
   ck(await copyKeys({ secrets: {}, save, fetchImpl: net(true), out }) === 0, 'missing keys change nothing');
+  // MT5 on our own server
+  const ownDoc = async (row, health, settings = {}) => { const d = makeDb(); await d.collection('settings').insertOne({ _id: 'app', ...settings }); if (row) await d.collection('brokerAccounts').insertOne({ login: '12345848', server: 'Exness-MT5Trial10', updatedAt: new Date(), ...row });
+    lines.length = 0; await report({ db: d, out, own: async () => { if (health instanceof Error) throw health; return health; } }); return lines.join('\n'); };
+  const H = (a) => ({ max: 4, freeMb: 3000, accounts: a }); const A1 = { id: 'own-1', login: '***848', server: 'Exness-MT5Trial10', state: 'starting', stage: 'signing_in', memoryMb: 200 };
+  const o1 = await ownDoc({ status: 'connecting', connectorAccountId: 'own-1' }, H([A1])); ck(/1 of 4 places/.test(o1) && /still being connected/.test(o1) && !/12345848|MetaApi/.test(o1), 'own server: still connecting is said plainly, without the account number');
+  ck(/automated trading is OFF/.test(await ownDoc({ status: 'connected', connectorAccountId: 'own-1' }, H([{ ...A1, state: 'connected', stage: null, terminal: { algo: false } }]))), 'own server: warns when a terminal would refuse orders');
+  ck(/does not answer/.test(await ownDoc({ status: 'reconnecting' }, new Error('ECONNREFUSED'))), 'own server: a stopped service is said'); ck(/ready/.test(await ownDoc(null, H([]))), 'own server: ready for the first account');
   console.log(bad ? bad + ' check(s) failed' : 'all doctor checks pass'); process.exit(bad ? 1 : 0);
 })();

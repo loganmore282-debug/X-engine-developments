@@ -224,9 +224,14 @@ const security = require('./security').create({ getDb, vault });   // sign-in hi
 let brokerConnector = null;   // tests plug a pretend connector in here
 let metaCache = { key: '', conn: null };
 // The real connector is built from the admin's settings (token never leaves the server) and rebuilt when they change. null = not set up yet.
+// MT5 runs on our own server once deploy/mt5/setup-mt5.sh has been run there (it puts MT5_SOCKET in the server's settings); MetaApi is the other way.
+const ownMt5 = process.env.MT5_SOCKET ? require('./mt5-own-connector').createOwnConnector({ socketPath: process.env.MT5_SOCKET }) : null;
 async function currentConnector() {
   if (brokerConnector) return brokerConnector;
   const s = await settingsLib.getSettings();
+  return require('./mt5-own-connector').pickConnector({ choice: s.mt5Connector, installed: !!ownMt5, own: ownMt5, meta: metaConnector(s) });
+}
+function metaConnector(s) {
   if (!s.metaApiToken) return null;
   const key = [s.metaApiToken, s.metaApiRegion, s.metaApiReliability].join('|');
   if (metaCache.key !== key) { try { metaCache = { key, conn: createMetaApiConnector({ token: s.metaApiToken, region: s.metaApiRegion || 'new-york', reliability: s.metaApiReliability || 'regular' }) }; } catch (e) { console.error('MetaApi connector not usable:', e.message); metaCache = { key, conn: null }; } }
@@ -403,9 +408,13 @@ app.post('/admin/runner', ah(async (req, res) => {
 // "Test the connector": proves the saved MetaApi token works (lists accounts, creates nothing).
 app.post('/admin/connector/test', ah(async (req, res) => {
   const c = await currentConnector();
-  if (!c) return res.json({ status: 'success', result: { ok: false, message: 'No MetaApi token is saved yet.' } });
+  if (!c) return res.json({ status: 'success', result: { ok: false, message: 'MT5 is not set up on this server yet, and no MetaApi token is saved.' } });
   try {
-    const r = await c.ping(); 
+    const r = await c.ping();
+    if (r.own) {
+      const off = r.detail.some((a) => a.terminal && (!a.terminal.algo || a.terminal.apiOff));
+      return res.json({ status: 'success', result: { ok: !off, accounts: r.accounts, message: `MT5 runs on your own server. ${r.accounts} of ${r.max} places used, ${r.freeMb} MB of memory free.${off ? ' Automated trading is switched off in a terminal, so its orders would be refused.' : ''}` } });
+    }
     const about = !r.regions ? '' : r.using === r.region ? ` Region ${r.region} is available.` : ` Your plan does not have region ${r.region}, so ${r.using} is used.`;
     res.json({ status: 'success', result: { ok: true, accounts: r.accounts, region: r.region, message: `The token works. ${r.accounts} cloud account(s) exist.${about}` } });
   }
