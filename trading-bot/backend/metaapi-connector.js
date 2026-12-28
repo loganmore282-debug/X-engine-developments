@@ -116,6 +116,20 @@ function createMetaApiConnector({
     })().finally(() => { statusInflight = null; });
     return statusInflight;
   }
+  // The regions this MetaApi plan may use (null when the service does not say). A new account asked for in a region the plan lacks just hangs until it times out,
+  // so such a request goes to one the plan has instead: a normal region first, a "backup-..." one last.
+  let regionsCache = null;
+  async function planRegions(force) {
+    if (!force && regionsCache && now() - regionsCache.at < 3600000) return regionsCache.list;
+    try {
+      const r = await http('GET', H.provisioning, '/users/current/regions', { where: 'list regions' });
+      const list = (Array.isArray(r) ? r : []).map((x) => String((x && (x.id || x.name)) || x)).filter((x) => REGION.test(x));
+      if (list.length) regionsCache = { at: now(), list };
+      return list.length ? list : null;
+    } catch (_) { return null; }
+  }
+  const pickRegion = (list) => (!list || list.includes(region) ? region : list.find((x) => !x.startsWith('backup')) || list[0]);
+
   const getAccount = async (id) => { const a = await prov('GET', '/' + encodeURIComponent(id), { where: 'read account' }); remember(a); return a; };
 
   // Waits until the cloud terminal is started AND signed in at the broker. A first start is slow (MetaApi's own SDK allows 5 minutes for each half),
@@ -183,8 +197,10 @@ function createMetaApiConnector({
         await prov('PUT', '/' + encodeURIComponent(id), { body: { password, server, name: `${accountNamePrefix}-${login}` }, where: 'update account' });   // the user may have a NEW password
         await deployIfNeeded(await getAccount(id));
       } else {
+        const where = pickRegion(await planRegions());
+        if (where !== region) (log.warn || log.log).call(log, `[metaapi] region ${region} is not on this plan: using ${where}`);
         const r = await prov('POST', '', { retryOn202: true, maxWaitMs: connectTimeoutMs, timeoutMs: createTimeoutMs, cancelled, where: 'create account', headers: { 'transaction-id': transactionId || crypto.randomBytes(16).toString('hex') },
-          body: { name: `${accountNamePrefix}-${login}`, login: String(login), password, server, platform: platform === 'mt4' ? 'mt4' : 'mt5', type: 'cloud-g2', magic, manualTrades: false, reliability, region, tags: ['pip-pilot'] } });
+          body: { name: `${accountNamePrefix}-${login}`, login: String(login), password, server, platform: platform === 'mt4' ? 'mt4' : 'mt5', type: 'cloud-g2', magic, manualTrades: false, reliability, region: where, tags: ['pip-pilot'] } });
         id = accountId(r) ? String(accountId(r)) : null; created = true;
         if (!id) throw Object.assign(new Error('create account: no account id returned'), { code: 'connector_unavailable' });
         await report({ stage: 'starting', accountId: id });
@@ -223,9 +239,8 @@ function createMetaApiConnector({
   // For the admin "Test the connector" button: proves the token works without creating anything.
   // `regions`: where this MetaApi plan may run terminals (null when the service does not say).
   async function ping() {
-    const list = await listAll(); let regions = null;
-    try { const r = await http('GET', H.provisioning, '/users/current/regions', { where: 'list regions' }); if (Array.isArray(r) && r.length) regions = r.map((x) => String((x && (x.id || x.name)) || x)).filter((x) => REGION.test(x)); } catch (_) { /* only a help */ }
-    return { ok: true, accounts: list.length, region, regions: regions && regions.length ? regions : null };
+    const list = await listAll(); const regions = await planRegions(true);
+    return { ok: true, accounts: list.length, region, regions, using: pickRegion(regions) };
   }
 
   // ── for the strategy runner (not wired yet) ─────────────────────────────

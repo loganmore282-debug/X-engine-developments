@@ -8,7 +8,10 @@ for x in backend web admin; do
   a=$(cat $W/$x.tree 2>/dev/null); b=$(runuser -u tbdeploy -- git -C $W/repo rev-parse "HEAD:trading-bot/$x" 2>/dev/null)
   if [ -n "$a" ] && [ "$a" = "$b" ]; then echo "$x: up to date"; else echo "$x: OLD version is running"; fi
 done
-tail -n 6 $W/deploy.log 2>/dev/null | cut -c1-220
+if ! flock -n $W/lock true 2>/dev/null; then echo "An update is being installed right now. Run this again in a few minutes."; fi
+echo "Last finished update: $(grep 'live now:' $W/deploy.log 2>/dev/null | tail -n 1 | cut -c1-120)"
+# what stopped an update, if something did (looked for in the part of the log after the last finished one)
+awk '/live now:/{n=0; next} {l[++n]=$0} END{for(i=1;i<=n;i++) print l[i]}' $W/deploy.log 2>/dev/null | grep -aE '^FAIL|✗|npm (ERR|error)|[Ee]rror:|Killed|No space|did not start' | tail -n 8 | cut -c1-260
 echo "== 2. Server =="; systemctl is-active trading-bot
 echo "== 3. MT5 connections =="
 here=$(cd "$(dirname "$0")" && pwd); live=/opt/trading-bot/backend

@@ -14,7 +14,7 @@ let bad = 0; const ck = (ok, l) => { if (!ok) bad++; console.log((ok ? 'PASS  ' 
   ck(/RESULT: The terminal runs, but the broker does not let it in/.test(t), 'a refused sign-in is explained');
   ck(!/12345678|secret-token|ENCRYPTED|Private Person/.test(t) && t.includes('***678'), 'no full account number, token, password or name is printed');
   const two = (regions) => async (u) => ({ ok: true, status: 200, json: async () => (/regions$/.test(u) ? regions : []) });
-  ck(/new-york is available/.test(await run(two(['new-york', 'london']))) && /NOT available.*london, singapore/.test(await run(two([{ id: 'london' }, { id: 'singapore' }]))), 'the region is checked against what the plan offers');
+  ck(/new-york is available/.test(await run(two(['new-york', 'london']))) && /NOT on this plan.*london, singapore/.test(await run(two([{ id: 'london' }, { id: 'singapore' }]))), 'the region is checked against what the plan offers');
   ck(/token/.test((await run(ans(401, { message: 'bad token ' + TOKEN }))).split('RESULT')[1]) && !lines.join().includes(TOKEN), 'a refused token is explained and not echoed');
   ck(/plan or balance/.test(await run(ans(403, { message: 'Please top up your account' }))), 'an empty MetaApi balance is explained');
   ck(/has no terminal/.test(await run(ans(200, { items: [] }))), 'a missing cloud account is explained');

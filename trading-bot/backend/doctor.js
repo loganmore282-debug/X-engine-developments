@@ -43,7 +43,7 @@ async function report({ db, fetchImpl = fetch, out = console.log, base = 'https:
   try {
     const r = await fetchImpl(base + '/users/current/regions', { headers: { 'auth-token': token, Accept: 'application/json' }, signal: AbortSignal.timeout(15000) }); const body = await r.json().catch(() => null);
     const ids = r.ok && Array.isArray(body) ? body.map((x) => String((x && (x.id || x.name)) || x)).filter((x) => /^[a-z0-9-]{2,30}$/.test(x)) : [];
-    if (ids.length) out(`Region: ${region} is ${ids.includes(region) ? 'available, so the region is not the problem' : 'NOT available on this plan. Choose one of: ' + ids.join(', ') + ' in admin > Settings'}.`);
+    if (ids.length) out(`Region: ${region} is ${ids.includes(region) ? 'available, so the region is not the problem' : 'NOT on this plan (it has: ' + ids.join(', ') + '). The newest version of Pip Pilot uses one of those by itself'}.`);
     else out(`Region: ${region} (MetaApi did not say which regions this plan has).`);
   } catch (_) { out(`Region: ${region} (could not be checked).`); }
   const newest = rows[0]; if (!newest) return;

@@ -405,9 +405,9 @@ app.post('/admin/connector/test', ah(async (req, res) => {
   const c = await currentConnector();
   if (!c) return res.json({ status: 'success', result: { ok: false, message: 'No MetaApi token is saved yet.' } });
   try {
-    const r = await c.ping(); const okRegion = !r.regions || r.regions.includes(r.region);
-    const about = !r.regions ? '' : okRegion ? ` Region ${r.region} is available.` : ` But region ${r.region} is not available on your plan. Choose one of: ${r.regions.join(', ')}.`;
-    res.json({ status: 'success', result: { ok: okRegion, accounts: r.accounts, region: r.region, message: `The token works. ${r.accounts} cloud account(s) exist.${about}` } });
+    const r = await c.ping(); 
+    const about = !r.regions ? '' : r.using === r.region ? ` Region ${r.region} is available.` : ` Your plan does not have region ${r.region}, so ${r.using} is used.`;
+    res.json({ status: 'success', result: { ok: true, accounts: r.accounts, region: r.region, message: `The token works. ${r.accounts} cloud account(s) exist.${about}` } });
   }
   catch (e) { res.json({ status: 'success', result: { ok: false, message: String(e.message || 'Failed').replace(/auth-token[^\s]*/gi, '').slice(0, 300) } }); }
 }));

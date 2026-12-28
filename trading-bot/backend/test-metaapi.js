@@ -192,7 +192,10 @@ const code = async (fn) => { try { await fn(); return null; } catch (e) { return
   await cr.getPrice('a1', 'EURUSD'); await cr.getPrice('a1', 'EURUSD'); await cr.getCandles('a1', 'EURUSD', 'H1');
   ck(asked.filter((x) => x.startsWith('mt-client-api-v1.london.')).length === 2 && asked.some((x) => x.startsWith('mt-market-data-client-api-v1.london.')) && !asked.some((x) => x.includes('new-york')), 'an account made in another region is asked at ITS region, not at the saved one');
   ck(asked.filter((x) => x.startsWith('mt-provisioning')).length === 1, 'its region is looked up once');
-  const pg = await cr.ping(); ck(pg.regions.join() === 'london,singapore' && pg.region === 'new-york', 'the connector test knows which regions the plan has');
+  const pg = await cr.ping(); ck(pg.regions.join() === 'london,singapore' && pg.using === 'london', 'the connector test knows which regions the plan has');
+  let made = null; const cn = createMetaApiConnector({ token: 't'.repeat(60), region: 'new-york', log: quiet, sleep: async () => {}, fetchImpl: async (u, o) => { const p = new URL(u).pathname;
+    if (/regions$/.test(p)) return ans(['backup-new-york', 'london']); if (o.method === 'POST') { made = JSON.parse(o.body); return { status: 400, headers: new Map(), text: async () => '{"message":"stop here"}' }; } return ans([]); } });
+  await code(() => cn.connect(creds())); ck(made && made.region === 'london', 'a new account goes to a region the plan has (a normal one before a backup one)');
 
   console.log(bad ? `\n${bad} check(s) failed` : '\nall MetaApi connector checks pass'); process.exit(bad ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });
