@@ -1,16 +1,17 @@
-// The signed-in address, kept in the hash: #/home, #/bot, #/mt5, #/history, #/me (the account), plus the pages inside the account (#/me/plan, #/me/security, #/me/support)
+// The signed-in address, kept in the hash: #/home, #/charts, #/bot, #/history, #/me (the account), plus the pages inside the account (#/mt5, #/me/plan, #/me/security, #/me/support)
 // and #/notifications, #/terms, #/privacy, #/cookies, #/about. Pushing through navigate() marks the history entry as ours, so a "Back" arrow on a page can use the real Back
 // (the phone's Back button does the same) and only falls back to the parent page when the page was opened directly.
 // This file also remembers how far each page was scrolled: Back returns to that spot, going forward starts at the top.
 import { useSyncExternalStore } from 'react';
 
-export type Tab = 'home' | 'bot' | 'mt5' | 'history' | 'me';
-export const TAB_ORDER: Tab[] = ['home', 'bot', 'mt5', 'history', 'me'];
+export type Tab = 'home' | 'charts' | 'bot' | 'history' | 'me';
+export const TAB_ORDER: Tab[] = ['home', 'charts', 'bot', 'history', 'me'];
 export interface Loc { tab: Tab | null; sub: string; page: 'tab' | 'notifications' }
-const TAB_RE = /^#\/(home|bot|mt5|history|me)(?:\/([a-z]+))?$/;
+const TAB_RE = /^#\/(home|charts|bot|history|me)(?:\/([a-z]+))?$/;
 
 export function parseHash(h: string = location.hash): Loc {
   if (h === '#/plan') return { tab: 'me', sub: 'plan', page: 'tab' };   // the old Plan address
+  if (h === '#/mt5') return { tab: 'me', sub: 'mt5', page: 'tab' };   // the MT5 link: reached from Home, Bot and Account
   if (h === '#/notifications') return { tab: null, sub: '', page: 'notifications' };
   const legal = h.match(/^#\/(terms|privacy|cookies|about)$/); if (legal) return { tab: 'me', sub: legal[1], page: 'tab' };   // public addresses, drawn inside the account when signed in
   const m = h.match(TAB_RE);

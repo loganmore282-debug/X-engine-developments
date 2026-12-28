@@ -10,5 +10,6 @@ import './app-shell.css';
 import './app-screens.css';
 import './history.css';
 import './modern.css';
+import './fresh.css';
 import './system.css';
 import './guard.css';

@@ -64,7 +64,7 @@ export default defineConfig(({ mode }) => {
     esbuild: mode === 'production' ? { drop: ['console', 'debugger'], legalComments: 'none' } : {},
     build: {
       target: 'es2020', sourcemap: false, chunkSizeWarningLimit: 900, minify: 'esbuild',
-      rollupOptions: { output: { manualChunks: { vendor: ['react', 'react-dom'] } } },
+      rollupOptions: { output: { manualChunks: { vendor: ['react', 'react-dom'], candles: ['lightweight-charts'] } } },
     },
   };
 });

@@ -111,7 +111,7 @@ export default function App() {
   const onHome = !user || (loc.page === 'tab' && loc.tab === 'home');
   const mode: AuthMode = route || 'in'; const legal = /^#\/(terms|privacy|cookies)$/.test(hash);
   return (
-    <div className={`app${user ? ' has-tabs' : ''}`} data-home={onHome ? '1' : '0'}>
+    <div className={`app${user ? ' has-tabs' : ''}`} data-home={onHome ? '1' : '0'} data-live={live ? 'on' : 'off'}>
       {helpers}
       <a className="skip" href="#main" onClick={(e) => { e.preventDefault(); document.getElementById('main')?.focus(); }}>Skip to content</a>
       <header className="top">
@@ -119,7 +119,7 @@ export default function App() {
           <button className="brand-btn" onClick={() => toRoute(null)} aria-label={`${cfg.brandName}, home`}><Logo name={cfg.brandName} /></button>
           <div className="top-actions">
             <button type="button" className="theme-btn" aria-label={th.theme === 'dark' ? 'Switch to the light theme' : 'Switch to the dark theme'} title={th.theme === 'dark' ? 'Light theme' : 'Dark theme'} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); th.set(th.theme === 'dark' ? 'light' : 'dark', { x: r.left + r.width / 2, y: r.top + r.height / 2 }); }}><Icon name={th.theme === 'dark' ? 'sun' : 'moon'} size={20} /></button>
-            {user ? <><LanguagePicker /><Bell /><span className={`live-dot ${live ? 'on' : 'off'}`} role="status" aria-label={live ? 'Live updates: connected' : 'Live updates: reconnecting'} title={live ? 'Live updates: connected' : 'Reconnecting…'}><i aria-hidden="true" /><em aria-hidden="true">{live ? 'Live' : 'Offline'}</em></span><span className="who">{user.name.split(' ')[0]}</span>{desktop && <button className="btn ghost sm" onClick={logout}>{t('Log out')}</button>}</>
+            {user ? <><LanguagePicker /><Bell /><span className="who">{user.name.split(' ')[0]}</span>{desktop && <button className="btn ghost sm" onClick={logout}>{t('Log out')}</button>}</>
               : null}
           </div>
         </div>

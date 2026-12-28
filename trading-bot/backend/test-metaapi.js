@@ -48,7 +48,9 @@ const code = async (fn) => { try { await fn(); return null; } catch (e) { return
   e = await code(() => c.connect(creds({ password: 'INVESTOR' }))); ck(e && classify(e).code === 'investor_password' && f.st.accounts.size === 0, 'the view-only investor password is recognised and cleaned up');
   f.st.info.tradeAllowed = false; e = await code(() => c.connect(creds())); f.st.info.tradeAllowed = true;
   ck(e && classify(e).code === 'no_trading_permission' && f.st.accounts.size === 0, 'an account where trading is not allowed is refused and cleaned up');
-  e = await code(() => c.connect(creds({ password: 'NEVER' }))); ck(e && (classify(e).retry === 'backoff') && f.st.accounts.size === 0, 'a terminal that never connects times out, is reported as a retryable problem, and is cleaned up');
+  const fast = mk(f, { connectTimeoutMs: 60 });
+  e = await code(() => fast.connect(creds({ password: 'NEVER' }))); ck(e && classify(e).retry === 'backoff' && f.st.accounts.size === 1 && e.accountId === [...f.st.accounts.keys()][0], 'a terminal that is slow to start is a retryable problem, and its cloud account is KEPT so the next try goes on with it');
+  f.st.accounts.clear();
   const wrong = mk(f, { token: 'W'.repeat(60) });
   e = await code(() => wrong.connect(creds())); ck(e && e.code === 'connector_unavailable' && classify(e).title !== 'Invalid MT5 password' && !e.message.includes('WWWW'), 'OUR token being rejected is never blamed on the user\'s password, and the token is not echoed');
 
@@ -109,6 +111,43 @@ const code = async (fn) => { try { await fn(); return null; } catch (e) { return
   await c.closePartial(aid, 777, 0.01); ck(f.st.lastTrade.actionType === 'POSITION_PARTIAL' && f.st.lastTrade.volume === 0.01, 'a partial close sends POSITION_PARTIAL with the volume');
   await c.closePosition(aid, 777); ck(f.st.lastTrade.actionType === 'POSITION_CLOSE_ID', 'closing one position uses POSITION_CLOSE_ID (for the runner\'s own exits only)');
   ck(!JSON.stringify(f.st.requests.map((x) => x.body)).includes('"password":"undefined"'), 'no request ever sent a missing password');
+
+  console.log('— a slow first connection —');
+  {
+    const g = await startFake({ connectAfterPolls: 30 }); const realSleep = (ms) => new Promise((r) => setTimeout(r, Math.min(ms, 10)));
+    const events = []; const ck2 = { t: Date.UTC(2026, 4, 1, 10) }; const V = createVault({ CREDENTIAL_KEY: generateKey() });
+    const mkLink = (over = {}, o2 = {}) => createLink({ getDb: () => db, connector: mk(g, { sleep: realSleep, statusTtlMs: 0, ...over }), vault: V, getSettings: async () => ({ storeBrokerPassword: true }), symbolNames: async () => NAMES, now: () => ck2.t, publish: (ch, ev, p) => events.push(p), log: quiet, graceMs: 40, ...o2 });
+    const until = async (fn, ms = 4000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await fn()) return true; await new Promise((r) => setTimeout(r, 10)); } return false; };
+    const S = 'user-slow'; const l = mkLink();
+    const t0 = Date.now(); const first = await l.connect(S, { login: '55566677', password: 'Real#1', server: 'Pretend-Server' });
+    ck(first.ok && first.account.status === 'connecting' && first.account.login === '55566677' && Date.now() - t0 < 1500, 'the answer comes at once ("connecting"), nobody waits minutes for a page');
+    ck((await l.connect(S, { login: '55566677', password: 'Real#1', server: 'Pretend-Server' })).status === 429, 'a second press while it is connecting does not start a second connection');
+    ck(await until(async () => (await l.status(S)).status === 'connected') && g.st.accounts.size === 1, 'and it finishes by itself in the background with ONE cloud account');
+    const stages = events.filter((x) => x && x.login === '55566677').map((x) => x.stage).filter((x, i, arr) => x && x !== arr[i - 1]);
+    ck(stages.join() === 'preparing,starting' || stages.join() === 'preparing,starting,signing_in', 'the page is told the stage live: ' + stages.join(' > '));
+    // The time limit passes: the same account is used again, nothing starts over.
+    g.st.polls = 100000; const S2 = 'user-slow2'; const l2 = mkLink({ connectTimeoutMs: 120 });
+    await l2.connect(S2, { login: '55566688', password: 'Real#2', server: 'Pretend-Server' });
+    await until(async () => !!(await l2.status(S2)).nextRetryAt); const creates = () => g.st.requests.filter((x) => x.m === 'POST' && x.p === '/users/current/accounts').length; const c0 = creates();
+    ck((await l2.status(S2)).status === 'connecting' && (await l2.status(S2)).nextRetryAt, 'still not ready after the limit: it stays "connecting" and plans the next try');
+    g.st.polls = 5; ck2.t += 5000; await l2.tick();
+    ck(await until(async () => (await l2.status(S2)).status === 'connected') && creates() === c0, 'the next try goes on with the same cloud account instead of making a new one');
+    // The server restarts in the middle: a new link (no memory) carries on from the saved row.
+    g.st.polls = 100000; const S3 = 'user-restart'; const l3 = mkLink(); await l3.connect(S3, { login: '55566699', password: 'Real#3', server: 'Pretend-Server' });
+    await until(async () => [...g.st.accounts.values()].some((x) => x.login === '55566699')); const c1 = creates();
+    g.st.polls = 1; const l4 = mkLink(); await l4.tick(); ck(await until(async () => (await l4.status(S3)).status === 'connected') && creates() === c1, 'a server restart in the middle does not lose the connection');
+    // Cancel while connecting.
+    g.st.polls = 100000; const S4 = 'user-cancel'; await l.connect(S4, { login: '55566611', password: 'Real#4', server: 'Pretend-Server' });
+    await until(async () => [...g.st.accounts.values()].some((x) => x.login === '55566611')); await l.disconnect(S4);
+    ck((await l.status(S4)).status === 'disconnected' && await until(async () => ![...g.st.accounts.values()].some((x) => x.login === '55566611')), 'cancelling while it connects stops it and removes the cloud account');
+    // Never works: gives up after three tries and leaves nothing running.
+    const S5 = 'user-never'; const l5 = mkLink({ connectTimeoutMs: 40 }); await l5.connect(S5, { login: '55566622', password: 'NEVER', server: 'Pretend-Server' });
+    for (let i = 0; i < 6 && (await l5.status(S5)).status !== 'error'; i += 1) { await until(async () => { const x = await l5.status(S5); return x.status === 'error' || x.nextRetryAt; }); ck2.t += 400000; await l5.tick(); await new Promise((r) => setTimeout(r, 80)); }
+    const st5 = await l5.status(S5); ck(st5.status === 'error' && st5.login === '55566622' && st5.server === 'Pretend-Server' && ![...g.st.accounts.values()].some((x) => x.login === '55566622'), 'after three tries it stops, keeps the login and server for the form, and leaves no cloud account running');
+    ck(!JSON.stringify(st5).includes('detail') && !JSON.stringify(events).includes('Real#'), 'the technical wording stays with the owner and no password is ever sent to the page');
+    for (const u of [S, S2, S3, S5]) await db.collection('brokerAccounts').deleteOne({ userId: u });
+    await g.close();
+  }
 
   console.log('— the link, end to end with this connector —');
   const clock = { t: Date.UTC(2026, 3, 1, 10) };

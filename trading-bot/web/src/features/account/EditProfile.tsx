@@ -8,6 +8,7 @@ import { emailOk } from '../../core/phone';
 import { useLock } from '../../core/util';
 import type { User } from '../../core/types';
 import { Field, PwInput } from '../security/shared';
+import { Btn } from '../../components/Btn';
 
 export function EditProfile({ user, onSaved, onClose }: { user: User; onSaved: (u: User) => void; onClose: () => void }) {
   const t = useT(); const uid = useId(); const lock = useLock();
@@ -37,7 +38,7 @@ export function EditProfile({ user, onSaved, onClose }: { user: User; onSaved: (
         {newMail && <Field id={`${uid}-p`} label={t('Your password')} error={show('pw')} hint={t('Needed to change your email.')}><PwInput id={`${uid}-p`} value={pw} onChange={setPw} auto="current-password" invalid={!!show('pw')} /></Field>}
         {user.phone && <Field id={`${uid}-t`} label={t('Phone number')} hint={t('To change your number, write to support.')}><input id={`${uid}-t`} value={user.phoneDisplay || user.phone} readOnly dir="ltr" /></Field>}
         {err && <div className="note bad" role="alert"><Icon name="warn" size={18} />{err}</div>}
-        <button className="btn primary wide lg" disabled={busy}>{busy ? <><span className="spin" aria-hidden="true" />{t('Please wait')}</> : t('Save')}</button>
+        <Btn className="primary wide lg" busy={busy}>{t('Save')}</Btn>
       </form>
     </Sheet>
   );

@@ -41,7 +41,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   // ================= 1. The bell and the notifications page =================
   const u = await mk('Bell Tester');
   let { ctx, page } = await open(u.token, { width: 390, height: 844 });
-  await page.goto(BASE + '/'); await page.waitForSelector('.tabs'); await page.waitForSelector('.live-dot.on');
+  await page.goto(BASE + '/'); await page.waitForSelector('.tabs'); await page.waitForSelector('[data-live=on]');
   ok((await page.locator('.x-bell .x-badge').count()) === 0, 'a new user has no unread notifications, so no badge');
   await announce(u.uid, 'Welcome to Pip Pilot', 'Link a demo account first.');             // arrives through the live line, no reload
   await page.waitForSelector('.x-bell .x-badge', { timeout: 8000 }).catch(() => problems.push('the badge should appear by itself when a notification arrives (live event)'));
@@ -181,7 +181,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const translations = {}; for (const str of b.strings) if (!/\{/.test(str) || true) translations[str] = `[${b.lang}] ${str}`; await route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify({ status: 'success', lang: b.lang, translations }) });
   });
   await page.goto(BASE + '/'); await page.waitForSelector('.tabs'); await page.waitForSelector('.x-pop-wrap');
-  ok((await page.locator('.tabs .tab-l').allInnerTexts()).join(',') === 'Home,Bot,MT5,History,Account', 'English is shown first');
+  ok((await page.locator('.tabs .tab-l').allInnerTexts()).join(',') === 'Home,Charts,Bot,History,Account', 'English is shown first');
   await page.click('.x-pop-wrap .x-hbtn'); await page.click('[role="menuitemradio"]:has-text("Kiswahili")'); await page.waitForTimeout(1200);
   ok((await page.locator('.tabs .tab-l').first().innerText()).includes('[sw] Home'), 'after choosing Swahili the nav shows the translated word, got ' + (await page.locator('.tabs .tab-l').first().innerText()));
   ok(asked.length >= 1 && asked.every((b) => b.lang === 'sw' && b.strings.length <= 80), 'strings are asked in batches of at most 80');

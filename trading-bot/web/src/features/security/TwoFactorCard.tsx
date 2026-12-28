@@ -5,6 +5,7 @@ import { Icon } from '../../components/Icon';
 import { useT } from '../../core/i18n';
 import { cx, useCopy, useLock } from '../../core/util';
 import { Field, PwInput, digits, type SecInfo } from './shared';
+import { Btn } from '../../components/Btn';
 
 interface Setup { secret: string; otpauthUrl: string }
 export function TwoFactorCard({ info, reload }: { info: SecInfo; reload: () => void }) {
@@ -30,7 +31,7 @@ export function TwoFactorCard({ info, reload }: { info: SecInfo; reload: () => v
         <span className={cx('state', on ? 'ok' : 'idle')}><i className="dot" aria-hidden="true" />{on ? t('On') : t('Off')}</span>
       </div>
       {done && <div className="note info" role="status"><Icon name="check" size={18} />{done}</div>}
-      {!on && !setup && <button type="button" className="btn wide" onClick={begin} disabled={busy}>{busy ? <><span className="spin" aria-hidden="true" />{t('Please wait')}</> : t('Set up two-factor')}</button>}
+      {!on && !setup && <Btn type="button" className="wide" onClick={begin} busy={busy}>{t('Set up two-factor')}</Btn>}
       {!on && setup && (
         <form className="x-setup" onSubmit={enable} noValidate>
           <ol className="x-steps">
@@ -42,7 +43,7 @@ export function TwoFactorCard({ info, reload }: { info: SecInfo; reload: () => v
               <Field id={`${uid}-code`} label={t('6-digit code')} error={undefined}><input id={`${uid}-code`} inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]*" value={code} onChange={(x) => setCode(digits(x.target.value))} placeholder="123456" /></Field></li>
           </ol>
           {err && <div className="note bad" role="alert"><Icon name="warn" size={18} />{err}</div>}
-          <div className="x-btns"><button className="btn primary" disabled={busy}>{busy ? <><span className="spin" aria-hidden="true" />{t('Please wait')}</> : t('Turn on')}</button><button type="button" className="btn ghost" onClick={reset} disabled={busy}>{t('Cancel')}</button></div>
+          <div className="x-btns"><Btn className="primary" busy={busy}>{t('Turn on')}</Btn><button type="button" className="btn ghost" onClick={reset} disabled={busy}>{t('Cancel')}</button></div>
         </form>
       )}
       {on && !off && <button type="button" className="btn" onClick={() => { setOff(true); setDone(''); setErr(''); }}>{t('Turn off two-factor')}</button>}
@@ -51,7 +52,7 @@ export function TwoFactorCard({ info, reload }: { info: SecInfo; reload: () => v
           <Field id={`${uid}-pw`} label={t('Your password')}><PwInput id={`${uid}-pw`} value={pw} onChange={setPw} auto="current-password" /></Field>
           <Field id={`${uid}-oc`} label={t('6-digit code')} hint={t('A code you already used cannot be used again. Wait for the next one.')}><input id={`${uid}-oc`} inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]*" value={code} onChange={(x) => setCode(digits(x.target.value))} placeholder="123456" /></Field>
           {err && <div className="note bad" role="alert"><Icon name="warn" size={18} />{err}</div>}
-          <div className="x-btns"><button className="btn danger" disabled={busy}>{busy ? <><span className="spin" aria-hidden="true" />{t('Please wait')}</> : t('Turn off')}</button><button type="button" className="btn ghost" onClick={reset} disabled={busy}>{t('Cancel')}</button></div>
+          <div className="x-btns"><Btn className="danger" busy={busy}>{t('Turn off')}</Btn><button type="button" className="btn ghost" onClick={reset} disabled={busy}>{t('Cancel')}</button></div>
         </form>
       )}
       {((on && !off) || (!on && !setup)) && err && <div className="note bad" role="alert"><Icon name="warn" size={18} />{err}</div>}

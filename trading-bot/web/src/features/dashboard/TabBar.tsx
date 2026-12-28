@@ -10,8 +10,8 @@ import { prefetch } from '../../pages/registry';
 import type { User } from '../../core/types';
 
 export type Flag = 'on' | 'warn';
-export const TABS: { key: Tab; label: string; icon: 'candles' | 'trade' | 'quotes' | 'history' | 'user' }[] = [
-  { key: 'home', label: 'Home', icon: 'candles' }, { key: 'bot', label: 'Bot', icon: 'trade' }, { key: 'mt5', label: 'MT5', icon: 'quotes' }, { key: 'history', label: 'History', icon: 'history' }, { key: 'me', label: 'Account', icon: 'user' },
+export const TABS: { key: Tab; label: string; icon: 'home' | 'candles' | 'trade' | 'history' | 'user' }[] = [
+  { key: 'home', label: 'Home', icon: 'home' }, { key: 'charts', label: 'Charts', icon: 'candles' }, { key: 'bot', label: 'Bot', icon: 'trade' }, { key: 'history', label: 'History', icon: 'history' }, { key: 'me', label: 'Account', icon: 'user' },
 ];
 
 export function TabBar({ tab, go, flags, count, brand, user }: { count: number; tab: Tab | null; go: (t: Tab) => void; flags: Partial<Record<Tab, Flag>>; brand: string; user: User }) {

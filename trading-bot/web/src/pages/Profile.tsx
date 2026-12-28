@@ -54,8 +54,9 @@ function Me({ user, onEdit }: { user: User; onEdit: () => void }) {
 }
 
 export default function Account() {
-  const t = useT(); const { user, setUser, open, onLogout } = useDash(); const { unread } = useNotices(); const sup = supportUnread(useSupport()); const [edit, setEdit] = useState(false);
-  const left = daysLeft(user.subscriptionUntil);
+  const t = useT(); const { user, setUser, open, onLogout, broker } = useDash(); const { unread } = useNotices(); const sup = supportUnread(useSupport()); const [edit, setEdit] = useState(false);
+  const left = daysLeft(user.subscriptionUntil); const m = broker.data?.account; const mtBad = !!m && (m.status === 'error' || m.status === 'reconnecting');
+  const mt5 = !m || !m.hasAccount ? t('Not connected yet') : m.status === 'connected' ? `${m.login} · ${m.server}` : m.status === 'connecting' ? t('Connecting') : m.status === 'reconnecting' ? t('Reconnecting') : t('Needs your attention');
   const plan = user.subscribed ? (left === 1 ? t('1 day left') : t('{n} days left', { n: left })) : open ? t('A payment is waiting') : t('Not active yet. Activate here');
   return (
     <>
@@ -65,6 +66,7 @@ export default function Account() {
         <div className="dash-main">
           <Me user={user} onEdit={() => setEdit(true)} />
           <Group title={t('My account')} id="me-acc">
+            <LRow icon="plug" title={t('MT5 account')} sub={mt5} dot={mtBad} onClick={() => navigate('#/mt5')} />
             <LRow icon="wallet" title={t('Plan and payments')} sub={plan} dot={!user.subscribed} onClick={() => navigate('#/me/plan')} />
             <LRow icon="shieldCheck" title={t('Security')} sub={t('Password, two-factor, devices')} onClick={() => navigate('#/me/security')} />
             <LRow icon="bell" title={t('Notifications')} sub={unread ? t('New for you') : t('All caught up')} count={unread} onClick={() => navigate('#/notifications')} />

@@ -11,7 +11,7 @@ export const current = (): 'light' | 'dark' => (document.documentElement.dataset
 
 function paint(t: 'light' | 'dark') {
   document.documentElement.dataset.theme = t;
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', t === 'dark' ? '#0A0D12' : '#F3F5F9');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', t === 'dark' ? '#000000' : '#FFFFFF');
   window.dispatchEvent(new CustomEvent('tb:theme', { detail: t }));
 }
 

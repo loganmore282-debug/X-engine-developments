@@ -2,7 +2,7 @@
 // tell the user in plain words what is wrong, and start/stop the bot.
 //
 // It talks to the broker only through a CONNECTOR object (the MetaApi adapter comes with the demo-testing stage; tests use a pretend one):
-//   connector.connect({ login, password, server, platform })  -> { accountId, info:{ balance, equity, freeMargin, currency, leverage, accountType('demo'|'real'), name, server }, symbols:[{symbol, contractSize?, tradeMode?}] }
+//   connector.connect({ login, password, server, platform, transactionId, onProgress, cancelled })  -> { accountId, info:{ balance, equity, freeMargin, currency, leverage, accountType('demo'|'real'), name, server }, symbols:[{symbol, contractSize?, tradeMode?}] }
 //   connector.isConnected(accountId)                          -> boolean
 //   connector.reconnect(accountId, creds?)                    -> same shape as connect() (creds are passed only if the connector lost the account and must be re-created)
 //   connector.disconnect(accountId)  /  connector.remove(accountId)
@@ -12,6 +12,7 @@
 // Stored in `brokerAccounts` (one per user): login, server, platform, passwordEnc (AES-256-GCM via vault.js, bound to the user id; never returned by
 // any route and never logged), connectorAccountId, status, error, account info, symbol mapping, botRunning.
 'use strict';
+const crypto = require('crypto');
 const { classify } = require('./broker-errors');
 const { mapSymbols } = require('./symbol-mapper');
 const live = require('./live');
@@ -21,7 +22,7 @@ const SLOW_WAIT = 10 * 60 * 1000;                                   // after man
 const MANY_FAILS = 12;
 const STATUS = { DISCONNECTED: 'disconnected', CONNECTING: 'connecting', CONNECTED: 'connected', RECONNECTING: 'reconnecting', ERROR: 'error' };
 
-function createLink({ getDb, connector, vault, getSettings, symbolNames, now = () => Date.now(), publish = live.publish, log = console, notify = null }) {
+function createLink({ getDb, connector, vault, getSettings, symbolNames, now = () => Date.now(), publish = live.publish, log = console, notify = null, graceMs = 8000 }) {
   const col = () => getDb().collection('brokerAccounts');
   // Notifications (the bell): `notify(userId, { type, title, body, data, dedupeKey })`. Optional, and never allowed to break a connection: errors are swallowed.
   let notifier = notify;
@@ -47,6 +48,9 @@ function createLink({ getDb, connector, vault, getSettings, symbolNames, now = (
     } catch (_) { return false; }
   }
   const locks = new Set();   // one connect/reconnect at a time per user
+  const jobs = new Map();    // userId -> the first connection that is being made in the background: { cancelled }
+  // Waits for a background job, but not longer than `ms` (a first connection can take minutes; nobody should hold a page or the tick for that).
+  const settle = (job, ms) => { let timer; return Promise.race([job, new Promise((done) => { timer = setTimeout(done, ms); if (timer.unref) timer.unref(); })]).finally(() => clearTimeout(timer)); };
   const namesNow = async () => (typeof symbolNames === 'function' ? await symbolNames() : (symbolNames || []));
   const clean = (v, n = 80) => String(v == null ? '' : v).trim().slice(0, n);
 
@@ -55,9 +59,10 @@ function createLink({ getDb, connector, vault, getSettings, symbolNames, now = (
     hasAccount: true, status: a.status, login: a.login, server: a.server, platform: a.platform, accountType: (a.info || {}).accountType || null,
     account: a.info ? { balance: a.info.balance, equity: a.info.equity, freeMargin: a.info.freeMargin, currency: a.info.currency, leverage: a.info.leverage, name: a.info.name } : null,
     botRunning: !!a.botRunning, botStoppedReason: a.botStoppedReason || '', botNote: a.botNote || '', botSettings: a.botSettings || null,
-    error: a.error ? { code: a.error.code, title: a.error.title, message: a.error.message, at: a.error.at, fixBy: a.error.fixBy } : null,
+    error: a.error ? { code: a.error.code, title: a.error.title, message: a.error.message, at: a.error.at, fixBy: a.error.fixBy, suggestions: a.error.suggestions || undefined } : null,
     lastTradeError: a.lastTradeError ? { code: a.lastTradeError.code, title: a.lastTradeError.title, message: a.lastTradeError.message, symbol: a.lastTradeError.symbol || null, at: a.lastTradeError.at } : null,
-    connectedAt: a.connectedAt || null, nextRetryAt: a.status === STATUS.RECONNECTING ? a.nextRetryAt || null : null, attempts: a.attempts || 0,
+    connectedAt: a.connectedAt || null, stage: a.status === STATUS.CONNECTING ? a.stage || 'preparing' : null, startedAt: a.status === STATUS.CONNECTING ? a.startedAt || null : null,
+    nextRetryAt: a.status === STATUS.RECONNECTING || a.status === STATUS.CONNECTING ? a.nextRetryAt || null : null, attempts: a.attempts || 0,
     mapping: a.mapping ? Object.fromEntries(Object.entries(a.mapping).map(([k, v]) => [k, { status: v.status, broker: v.broker, candidates: v.status === 'ambiguous' ? v.candidates : undefined, reason: v.reason }])) : null,
   };
   const emit = (userId, a) => { try { publish('user:' + userId, 'broker', publicView(a)); publish('admin', 'broker', { userId: String(userId), status: a.status, botRunning: !!a.botRunning, error: a.error ? a.error.title : '' }); } catch (_) { /* live is best effort */ } };
@@ -82,10 +87,16 @@ function createLink({ getDb, connector, vault, getSettings, symbolNames, now = (
     const attempts = (a.attempts || 0) + 1;
     // The real reason goes to the server log (already stripped of the token; never the password), so a problem can be diagnosed with journalctl.
     try { (log.warn || log.log).call(log, `[broker] user ${userId} link problem #${attempts}: ${c.code} | http=${err && err.status || '-'} ${err && err.stringCode || ''} | ${String((err && err.message) || err).replace(/\s+/g, ' ').slice(0, 240)}`); } catch (_) { /* logging must never break a reconnect */ }
-    const base = { error: { code: c.code, title: c.title, message: c.message, fixBy: c.fixBy, at: new Date(now()) }, attempts };
+    // `detail` is the service's own wording: shown to the owner in the admin panel only (publicView never returns it), so a problem can be understood without the server log.
+    const detail = String((err && err.message) || '').replace(/\s+/g, ' ').slice(0, 240);
+    const base = { error: { code: c.code, title: c.title, message: c.message, fixBy: c.fixBy, at: new Date(now()), detail, ...(err && err.suggestions && err.suggestions.length ? { suggestions: err.suggestions } : {}) }, attempts };
+    const first = prev === STATUS.CONNECTING;   // never signed in with these details yet
     // An account that was never created at the connector is retried only a few times by itself: every try logs in to the broker with the saved password.
-    const giveUp = c.retry === 'never' || (!a.connectorAccountId && attempts >= 3);
+    const giveUp = c.retry === 'never' || ((first || !a.connectorAccountId) && attempts >= 3);
     if (giveUp) {
+      // Giving up on a first connection: do not leave a cloud account running (it is billed) that has never worked.
+      const left = first && ((err && err.accountId) || a.connectorAccountId);
+      if (left) { try { await connector.remove(left); } catch (_) { /* best effort */ } base.connectorAccountId = null; }
       const stops = c.stopBot && a.botRunning;
       const saved = await save(userId, { ...base, status: STATUS.ERROR, nextRetryAt: null, botRunning: c.stopBot ? false : a.botRunning, botStoppedReason: c.stopBot ? c.code : a.botStoppedReason, ...(stops ? { botStoppedAt: new Date(now()) } : {}) });
       if (prev !== STATUS.ERROR) await tell(userId, { type: 'link', title: 'MT5 link problem: ' + c.title, body: c.message, data: { state: 'error', code: c.code }, dedupeKey: `link:error:${c.code}:${bucket(TEN)}` });
@@ -93,9 +104,29 @@ function createLink({ getDb, connector, vault, getSettings, symbolNames, now = (
       return saved;
     }
     const wait = attempts >= MANY_FAILS ? SLOW_WAIT : WAITS[Math.min(attempts - 1, WAITS.length - 1)];
-    const saved = await save(userId, { ...base, status: STATUS.RECONNECTING, nextRetryAt: new Date(now() + wait) });
+    const saved = await save(userId, { ...base, status: first ? STATUS.CONNECTING : STATUS.RECONNECTING, nextRetryAt: new Date(now() + wait) });
     if (prev === STATUS.CONNECTED) await tell(userId, { type: 'link', title: 'MT5 connection lost', body: 'We are trying to reconnect. Trades you already have keep their stop-loss and take-profit.', data: { state: 'reconnecting' }, dedupeKey: `link:lost:${bucket(TEN)}` });
     return saved;
+  }
+
+  // Makes the first connection. Saved step by step (stage, cloud account id, transaction id), so a server restart goes on where it was.
+  // The caller holds the lock; it is released here, unless the user cancelled meanwhile (then it already was).
+  async function firstLink(uid, creds) {
+    const job = { cancelled: false }; jobs.set(uid, job); let known = null;
+    const row = () => col().findOne({ userId: uid });
+    const dropCloud = async (id) => { if (!id) return; const cur = await row(); if (cur && cur.connectorAccountId === id) return; try { await connector.remove(id); } catch (_) { /* best effort */ } };
+    try {
+      const a0 = await row();
+      try {
+        const res = await connector.connect({ ...creds, names: await namesNow(), transactionId: a0 && a0.linkTx, cancelled: () => job.cancelled,
+          onProgress: async ({ stage, accountId }) => { if (accountId) known = accountId; if (!job.cancelled) await save(uid, { stage, ...(accountId ? { connectorAccountId: accountId } : {}) }); } });
+        if (job.cancelled) { await dropCloud(res.accountId); return null; }
+        return await applySuccess(uid, await row(), res);
+      } catch (err) {
+        if (job.cancelled) { await dropCloud(known); return null; }
+        return await applyFailure(uid, await row(), err);
+      }
+    } finally { if (jobs.get(uid) === job) { jobs.delete(uid); locks.delete(uid); } }
   }
 
   // First connection (or a new password): the user gave login, password and the broker server.
@@ -108,22 +139,22 @@ function createLink({ getDb, connector, vault, getSettings, symbolNames, now = (
     if (!vault.ready) return { ok: false, status: 503, message: 'Account linking is not available yet. Please try again later.' };
     if (locks.has(uid)) return { ok: false, status: 429, message: 'A connection is already being made. Please wait a moment.' };
     locks.add(uid);
+    let job;
     try {
       const existing = await col().findOne({ userId: uid });
       const passwordEnc = vault.encrypt(password, 'broker:' + uid);
-      await col().updateOne({ userId: uid }, { $set: { userId: uid, login, server, platform, passwordEnc, status: STATUS.CONNECTING, error: null, attempts: 0, updatedAt: new Date(now()) }, $setOnInsert: { botRunning: false, createdAt: new Date(now()) } }, { upsert: true });
-      let a = await col().findOne({ userId: uid });
-      if (existing && existing.connectorAccountId && existing.login !== login) { try { await connector.remove(existing.connectorAccountId); } catch (_) { /* best effort */ } a = await save(uid, { connectorAccountId: null }); }
-      try {
-        const res = await connector.connect({ login, password, server, platform, names: await namesNow() });
-        a = await applySuccess(uid, a, res);
-        return { ok: true, status: 200, account: publicView(a) };
-      } catch (err) {
-        a = await applyFailure(uid, a, err);
-        // A wrong password is not retried by itself: the user must fix it (repeated bad logins can lock the broker account).
-        return { ok: false, status: 422, message: a.error.title + '. ' + a.error.message, account: publicView(a) };
-      }
-    } finally { locks.delete(uid); }
+      if (existing && existing.connectorAccountId && existing.login !== login) { try { await connector.remove(existing.connectorAccountId); } catch (_) { /* best effort */ } await save(uid, { connectorAccountId: null }); }
+      await col().updateOne({ userId: uid }, { $set: { userId: uid, login, server, platform, passwordEnc, status: STATUS.CONNECTING, stage: 'preparing', startedAt: new Date(now()), linkTx: crypto.randomBytes(16).toString('hex'), nextRetryAt: null, error: null, attempts: 0, updatedAt: new Date(now()) }, $setOnInsert: { botRunning: false, createdAt: new Date(now()) } }, { upsert: true });
+      emit(uid, await col().findOne({ userId: uid }));
+      job = firstLink(uid, { login, password, server, platform });
+    } catch (e) { locks.delete(uid); throw e; }
+    job.catch((e) => { log.error('[broker] first connection failed unexpectedly:', e && e.message); });
+    // A wrong password is known within seconds, so wait a moment for a straight answer; a slow first start goes on in the background.
+    await settle(job, graceMs);
+    const a = await col().findOne({ userId: uid });
+    if (!a) return { ok: false, status: 409, message: 'The connection was cancelled.' };
+    if (a.status === STATUS.CONNECTED || a.status === STATUS.CONNECTING) return { ok: true, status: 200, account: publicView(a) };
+    return { ok: false, status: 422, message: a.error ? a.error.title + '. ' + a.error.message : 'We could not connect that account.', account: publicView(a) };
   }
 
   const status = async (userId) => publicView(await col().findOne({ userId: String(userId) }));
@@ -131,6 +162,7 @@ function createLink({ getDb, connector, vault, getSettings, symbolNames, now = (
   async function disconnect(userId) {
     const uid = String(userId); const a = await col().findOne({ userId: uid });
     if (!a) return { ok: true };
+    const running = jobs.get(uid); if (running) { running.cancelled = true; jobs.delete(uid); locks.delete(uid); }   // still connecting: stop waiting and let the user start again
     try { if (a.connectorAccountId) await connector.remove(a.connectorAccountId); } catch (_) { /* the account is deleted on our side anyway */ }
     await col().deleteOne({ userId: uid });
     emit(uid, { status: STATUS.DISCONNECTED, botRunning: false });
@@ -187,7 +219,7 @@ function createLink({ getDb, connector, vault, getSettings, symbolNames, now = (
   // Runs every few seconds: reconnect what dropped, and notice connections that died silently.
   async function tick() {
     const t = now(); let acted = 0;
-    const rows = await col().find({ status: { $in: [STATUS.CONNECTED, STATUS.RECONNECTING] } }).toArray();
+    const rows = await col().find({ status: { $in: [STATUS.CONNECTED, STATUS.RECONNECTING, STATUS.CONNECTING] } }).toArray();
     for (const a of rows) {
       const uid = a.userId; if (locks.has(uid)) continue;
       if (a.status === STATUS.CONNECTED) {
@@ -198,6 +230,16 @@ function createLink({ getDb, connector, vault, getSettings, symbolNames, now = (
         continue;                                  // the retry happens on the next tick (no hammering within the same second)
       }
       if (a.nextRetryAt && new Date(a.nextRetryAt).getTime() > t) continue;
+      if (a.status === STATUS.CONNECTING) {        // a first connection: the next try, or one that a server restart interrupted
+        let creds = null;
+        try { creds = a.passwordEnc ? { login: a.login, server: a.server, platform: a.platform, password: vault.decrypt(a.passwordEnc, 'broker:' + uid) } : null; } catch (e) { log.error('[broker] cannot read a stored credential:', e.code); }
+        acted += 1;
+        if (!creds) { await save(uid, { status: STATUS.ERROR, nextRetryAt: null, error: { code: 'connection_lost', title: 'Please connect again', message: 'The connection was interrupted. Enter your MT5 password again to connect.', fixBy: 'user', at: new Date(t) } }); continue; }
+        locks.add(uid);
+        const job = firstLink(uid, creds); job.catch((e) => { log.error('[broker] first connection failed unexpectedly:', e && e.message); });
+        await settle(job, Math.min(graceMs, 1000));
+        continue;
+      }
       locks.add(uid); acted += 1;
       try {
         let creds = null;

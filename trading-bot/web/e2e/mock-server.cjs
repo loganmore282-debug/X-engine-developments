@@ -51,7 +51,8 @@ async function seedTrades(n) {
   }
 }
 // the test remote control lives on its own port (the real app has a catch-all 404 after its routes)
-require('http').createServer((req, res) => { let b = ''; req.on('data', (c) => { b += c; }); req.on('end', async () => { try { const q = JSON.parse(b || '{}'); if (q.seedTrades) { await seedTrades(Number(q.seedTrades)); res.end('{}'); return; } } catch (e) { console.error(e); } try { CONF = Number(JSON.parse(b || '{}').n) || 3; } catch (_) { /* keep */ } res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify({ ok: true, CONF })); }); }).listen(4012);
+require('http').createServer((req, res) => { let b = ''; req.on('data', (c) => { b += c; }); req.on('end', async () => { try { const q = JSON.parse(b || '{}'); if (q.allPairs && fakeMeta) { const S = fakeMeta.st.symbols; for (const [k, d] of [['GBPUSD', 5], ['USDJPY', 3], ['US30', 2], ['NAS100', 2], ['BTCUSD', 2]]) S[k] = { ...S.EURUSD, digits: d }; delete S.EURUSDm; res.end('{}'); return; }   // a broker that offers every pair
+    if (q.seedTrades) { await seedTrades(Number(q.seedTrades)); res.end('{}'); return; } } catch (e) { console.error(e); } try { CONF = Number(JSON.parse(b || '{}').n) || 3; } catch (_) { /* keep */ } res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify({ ok: true, CONF })); }); }).listen(4012);
 setReadersForTests(crypto.makeReaders({ fetchImpl: fakeFetch }));
 
 (async () => {
@@ -61,6 +62,7 @@ setReadersForTests(crypto.makeReaders({ fetchImpl: fakeFetch }));
     cryptoEnabled: true, wallets: OUR, plans: [{ id: 'act', name: 'Annual activation', price: 0, usd: 120, days: 365 }] });
   if (process.env.MOCK_METAAPI === '1') {
     fakeMeta = await require(path.join(backend, 'metaapi-fake.testlib')).startFake({ connectAfterPolls: 3 });
+    fakeMeta.st.candleGen = true;   // made-up candles, for the charts (test data only)
     await settings.saveSettings({ metaApiToken: fakeMeta.token, metaApiRegion: 'new-york' });
   }
   // MOCK_I18N=1: translation is switched on and answered by the backend's pretend provider (it upper-cases the words and prefixes "[sw] ").

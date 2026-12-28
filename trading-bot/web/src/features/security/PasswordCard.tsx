@@ -8,6 +8,7 @@ import { fmtDate } from '../../core/util';
 import { useT } from '../../core/i18n';
 import { useLock } from '../../core/util';
 import { Field, PwInput, bytes } from './shared';
+import { Btn } from '../../components/Btn';
 
 export function PasswordRow({ changedAt }: { changedAt?: string | null }) {
   const t = useT(); const [open, setOpen] = useState(false);
@@ -41,7 +42,7 @@ function PasswordForm({ onClose }: { onClose: () => void }) {
         <Field id={`${uid}-a`} label={t('Repeat the new password')} error={show('again')}><PwInput id={`${uid}-a`} value={again} onChange={setAgain} auto="new-password" invalid={!!show('again')} describedBy={show('again') ? `${uid}-a-err` : undefined} /></Field>
         {err && <div className="note bad" role="alert"><Icon name="warn" size={18} />{err}</div>}
         {ok && <div className="note info" role="status"><Icon name="check" size={18} />{t('Password changed. Other devices were signed out, and you stay signed in here.')}</div>}
-        {ok ? <button type="button" className="btn wide lg" onClick={onClose}>{t('Done')}</button> : <button className="btn primary wide lg" disabled={busy}>{busy ? <><span className="spin" aria-hidden="true" />{t('Please wait')}</> : t('Change password')}</button>}
+        {ok ? <button type="button" className="btn wide lg" onClick={onClose}>{t('Done')}</button> : <Btn className="primary wide lg" busy={busy}>{t('Change password')}</Btn>}
       </form>
   );
 }

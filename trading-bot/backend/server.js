@@ -414,6 +414,10 @@ app.post('/admin/activity', ah(async (req, res) => res.json({ status: 'success',
 const notifier = require('./notifications').create({ getDb, live });
 const featureCtx = { app, ah, fail, toId, requireAuth, getDb, live, audit, settingsLib, link, runner, calendar, vault, authLib, billing, rateLimit, subscribed, currentConnector, connectorProxy, notifier, cleanName, publicUser, security };
 require('./routes-trading').mount(featureCtx);
+// Charts tab: live market prices from the user's own broker (charts.js).
+const chartsLib = require('./charts');
+const charts = chartsLib.createCharts({ getDb, connector: connectorProxy, getSettings: settingsLib.getSettings, symbols: async () => enabledSymbols(await settingsLib.getSettings()) });
+chartsLib.mount({ app, ah, fail, requireAuth, rateLimit, charts });
 require('./routes-support').mount(featureCtx);
 app.use((req, res) => fail(res, 404, 'Not found'));
 app.use((err, req, res, next) => { // eslint-disable-line no-unused-vars

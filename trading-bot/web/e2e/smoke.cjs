@@ -16,14 +16,17 @@ const MAIL = `amina${Date.now()}@example.com`;
   await page.goto(BASE + '/');
   // there is no landing page: a visitor starts at the sign-in form, and creates an account from there
   await page.waitForSelector('.auth'); await shot('01-signin');
-  if (!/^Sign in to /.test(await page.locator('.auth-title').innerText())) problems.push('a visitor should start on the sign-in form');
+  if (!/^Welcome back/.test(await page.locator('.auth-title').innerText())) problems.push('a visitor should start on the sign-in form');
   if (await page.locator('.hero, .price-fig, footer').count()) problems.push('the landing page and its footer must be gone');
   if (await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)) problems.push('horizontal scroll on the sign-in page at 390px');
   await page.click('.switch-line button'); await page.waitForSelector('input[autocomplete=name]');
   if (!/\$120 per year/.test(await page.locator('.auth .sub').innerText())) problems.push('the sign-up form should say what activation costs, from the data');
   await page.click('form button.primary'); await page.waitForSelector('.field-err'); await shot('02-auth-error');
-  if ((await page.locator('.field-err').count()) < 5) problems.push('empty sign-up should show five inline errors (name, email, phone, password and the risk warning)');
-  await page.fill('input[autocomplete=name]', 'Amina Nakato'); await page.fill('input[type=email]', MAIL); await page.fill('input[inputmode=tel]', PHONE); await page.fill('input[autocomplete=new-password]', 'study2026!');
+  if ((await page.locator('.field-err').count()) !== 2) problems.push('the first step of an empty sign-up should show two inline errors (name and email)');
+  await page.fill('input[autocomplete=name]', 'Amina Nakato'); await page.fill('input[type=email]', MAIL); await page.click('form button.primary'); await page.waitForSelector('input[inputmode=tel]');
+  await page.click('form button.primary'); await page.waitForSelector('.field-err'); if ((await page.locator('.field-err').count()) !== 3) problems.push('the second step should show three (phone, password and the risk warning)');
+  await page.click('button:text-is("Back")'); if ((await page.inputValue('input[autocomplete=name]')) !== 'Amina Nakato') problems.push('Back must keep what was typed'); await page.click('form button.primary');
+  await page.fill('input[inputmode=tel]', PHONE); await page.fill('input[autocomplete=new-password]', 'study2026!');
   await page.waitForSelector('.bars.s4, .bars.s3');
   // The Trading Risk Warning must be accepted: without the tick the account is not created.
   await page.click('form button.primary'); await page.waitForSelector('[id$="-risk-err"]');
@@ -66,14 +69,14 @@ const MAIL = `amina${Date.now()}@example.com`;
   const shot2 = async (n) => { await p2.waitForTimeout(700); await p2.screenshot({ path: `e2e-shots/${n}.png` }); };
   const PHONE2 = '07' + String(Math.floor(10000000 + Math.random() * 89999999));
   await p2.goto(BASE + '/#/signup'); await p2.waitForSelector('.auth');
-  await p2.fill('input[autocomplete=name]', 'Brian Okello'); await p2.fill('input[type=email]', 'b' + MAIL); await p2.fill('input[inputmode=tel]', PHONE2); await p2.fill('input[autocomplete=new-password]', 'study2026'); await p2.check('.risk-accept input');
+  await p2.fill('input[autocomplete=name]', 'Brian Okello'); await p2.fill('input[type=email]', 'b' + MAIL); await p2.click('form button.primary'); await p2.fill('input[inputmode=tel]', PHONE2); await p2.fill('input[autocomplete=new-password]', 'study2026'); await p2.check('.risk-accept input');
   await p2.click('form button.primary'); await p2.waitForSelector('.stepper');
   await p2.click('button.primary:has-text("Pay with")'); await p2.waitForSelector('.addr');
   const API = process.env.API_URL || 'http://localhost:4011';
   const tokenOf = () => p2.evaluate(() => localStorage.getItem('tb_token'));
   const poke = async (id) => { await p2.waitForTimeout(10500); /* the server asks the chain at most every 10 s per payment */ const t = await tokenOf(); await fetch(`${API}/payments/${id}/status`, { headers: { Authorization: 'Bearer ' + t } }); }; // makes the server re-read the chain
   const setConf = (n) => fetch(process.env.CTL_URL || 'http://localhost:4012', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ n }) });
-  await p2.waitForSelector('.live-dot.on', { timeout: 8000 }).catch(() => problems.push('the Live dot should turn green once the stream connects'));
+  await p2.waitForSelector('[data-live=on]', { timeout: 8000 }).catch(() => problems.push('the live line should turn green once the stream connects'));
   await setConf(3);
   await p2.fill('input[aria-label="Transaction ID"]', 'c'.repeat(63) + '7'); await p2.click('.tx-form button.primary');
   await p2.waitForSelector('.status-card.confirming'); await shot2('06b-confirming');

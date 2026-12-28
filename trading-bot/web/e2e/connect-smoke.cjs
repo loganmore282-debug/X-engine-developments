@@ -31,7 +31,11 @@ const post = async (path, body, token) => { const r = await fetch(API + path, { 
   await page.click('text=Connect account'); await page.waitForSelector('.note.bad');
   const bad = await page.locator('.note.bad').first().innerText(); if (!/Invalid MT5 password/.test(bad) || bad.includes('BADPW')) problems.push('a wrong password should say "Invalid MT5 password" without echoing it, got: ' + bad); await shot('12-connect-bad-password');
   // right password
-  await page.fill('#mt-pw', 'RealPw#77'); await page.click('text=Connect account');
+  if ((await page.inputValue('#mt-login')) !== '12345678' || (await page.inputValue('#mt-server')) !== 'Pretend-Server') problems.push('after a failed try the login and server should still be filled in');
+  // the button must keep exactly its size while it works
+  await page.route('**/broker/connect', async (r) => { await new Promise((x) => setTimeout(x, 1200)); r.continue(); }); await page.waitForTimeout(400);
+  const btn = page.locator('form button.primary'); const b0 = await btn.boundingBox();
+  await page.fill('#mt-pw', 'RealPw#77'); await page.click('text=Connect account'); await page.waitForSelector('form button.is-busy .spin'); const b1 = await btn.boundingBox(); if (Math.abs(b0.width - b1.width) > 0.5 || Math.abs(b0.height - b1.height) > 0.5) problems.push(`the busy button changed size: ${b0.width}x${b0.height} to ${b1.width}x${b1.height}`); await shot('12b-connect-busy');
   await page.waitForSelector('text=Run the bot', { timeout: 15000 }).catch(() => problems.push('after linking, the Run screen should open'));
   if (!/Demo[\s\S]*12345678[\s\S]*Connected/.test(await page.locator('.bot-acct').innerText().catch(() => ''))) problems.push('the Bot tab should name the linked account and say Connected');
   await page.click('.bot-acct'); await page.waitForSelector('.acct', { timeout: 8000 }).catch(() => problems.push('the account card should show on MT5'));

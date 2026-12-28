@@ -23,7 +23,7 @@ const post = async (path, body, token) => { const r = await fetch(API + path, { 
     page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) problems.push('console error: ' + m.text()); });
     return { ctx, page };
   };
-  const tabNames = ['Home', 'Bot', 'MT5', 'History', 'Account'];
+  const tabNames = ['Home', 'Charts', 'Bot', 'History', 'Account'];
   const noSideways = async (page, label) => { const w = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]); if (w[0] > w[1]) problems.push(`${label}: page scrolls sideways (${w[0]} > ${w[1]})`); };
   const tapTab = async (page, name) => { await page.click(`.tabs .tab:has-text("${name}")`); await page.waitForTimeout(350); };
 
@@ -49,7 +49,8 @@ const post = async (path, body, token) => { const r = await fetch(API + path, { 
   await page.waitForTimeout(900); await page.screenshot({ path: 'e2e-shots/nav/390-bot-locked.png' });
   await page.reload(); await page.waitForSelector('.tabs'); if ((await page.locator('.tabs .tab.now .tab-l').innerText()).trim() !== 'Bot') problems.push('a reload should keep the Bot tab');
   await page.goBack(); await page.waitForTimeout(400); if ((await page.locator('.tabs .tab.now .tab-l').innerText()).trim() !== 'Home') problems.push('the phone Back button should go back to Home, it is on ' + (await page.locator('.tabs .tab.now .tab-l').innerText()));
-  await tapTab(page, 'MT5'); await page.waitForSelector('text=Connect your MT5 account'); await page.waitForTimeout(900); await page.screenshot({ path: 'e2e-shots/nav/390-mt5.png' });
+  await tapTab(page, 'Charts'); await page.waitForSelector('text=Connect MT5 to see live charts'); if ((await page.locator('.ck-t').count()) !== 8 || /\d\.\d{2}/.test(await page.locator('.ck-all').innerText())) problems.push('without a linked account Charts lists the 8 pairs and shows no prices');
+  await page.click('.ck button:has-text("Connect MT5")'); await page.waitForSelector('text=Connect your MT5 account'); await page.click('.x-back'); await page.waitForSelector('text=Connect MT5 to see live charts'); await tapTab(page, 'Account'); await page.waitForSelector('.me-card'); await page.click('.x-lr:has-text("MT5 account")'); await page.waitForSelector('text=Connect your MT5 account'); await page.waitForTimeout(900); await page.screenshot({ path: 'e2e-shots/nav/390-mt5.png' });
   if (await page.locator('header.top').isVisible()) problems.push('the top bar belongs to Home only, it shows on MT5');
   await tapTab(page, 'History'); await page.waitForSelector('text=No trades yet'); if (await page.locator('.h-filters').count()) problems.push('a brand new account should not see the history filters');
   if (await page.locator('header.top').isVisible()) problems.push('the top bar must not show on History');
@@ -80,6 +81,14 @@ const post = async (path, body, token) => { const r = await fetch(API + path, { 
   await page.click('.h-chip:text-is("BTCUSD")'); await page.waitForSelector('text=No trades match'); await page.click('text=Show all trades'); await page.waitForSelector('.h-row');
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('text=Download as a spreadsheet')]); const csv = fs.readFileSync(await dl.path(), 'utf8'); if (csv.split('\r\n').length !== 46) problems.push('the spreadsheet should have a heading and 45 trades');
   await noSideways(page, '390 history'); await page.click('.h-tabs button:has-text("Results")'); await page.waitForSelector('text=Profit over time'); await noSideways(page, '390 results');
+  // charts: all pairs, a real candle chart, timeframes, and tapping a pair
+  await tapTab(page, 'Charts'); await page.waitForSelector('.ck-plot[data-state=ready]', { timeout: 10000 }).catch(() => problems.push('the candle chart never loaded'));
+  if ((await page.locator('.ck-t').count()) !== 8) problems.push('Charts should list all 8 pairs');
+  if ((await page.locator('.ck-canvas canvas').count()) < 1 || (await page.locator('.ck-t .mini-l').count()) < 3) problems.push('the big chart and the small charts should be drawn');
+  await page.waitForFunction(() => /\d/.test(document.querySelector('.ck-q dd').textContent), null, { timeout: 8000 }).catch(() => problems.push('the live sell and buy prices should show'));
+  const asked = page.waitForRequest((r) => /charts\/candles\?symbol=EURUSD&tf=M15/.test(r.url()), { timeout: 6000 }).catch(() => problems.push('choosing EUR/USD and M15 should ask for those candles'));
+  await page.click('.ck-t:has-text("EUR/USD")'); await page.click('.ck-tf button:text-is("M15")'); await asked; await page.waitForSelector('.ck-plot[data-state=ready]'); if ((await page.locator('.ck-id h2').innerText()) !== 'EUR/USD') problems.push('the big chart should show the tapped pair');
+  await page.waitForTimeout(700); await page.screenshot({ path: 'e2e-shots/nav/390-charts.png' });
   await tapTab(page, 'Account'); await page.click('button:has-text("Log out")'); await page.waitForSelector('.auth'); if (await page.locator('.tabs').count()) problems.push('the bar must disappear after logging out');
   await ctx.close();
 

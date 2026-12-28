@@ -4,6 +4,7 @@ import { onLive, useLive } from '../../core/live';
 import { Icon } from '../../components/Icon';
 import { cx, fmtDate, fmtTime, lengthWords, mmss, periodWords, reducedMotion, supportOf, useCopy, useLock, useNow, usd as money } from '../../core/util';
 import type { Config, Payment, Plan, User } from '../../core/types';
+import { Btn } from '../../components/Btn';
 
 const NEED: Record<string, number> = { TRC20: 19, BEP20: 15, BTC: 2 }; // the usual defaults; the server may send the real number
 const HEX64 = /^[0-9a-f]{64}$/i;
@@ -171,7 +172,7 @@ export function Activate({ cfg, plans, existing, onPaid, endedOn }: { cfg: Confi
           )}
           {coin === 'BTC' && <p className="hint"><Icon name="info" size={15} />The Bitcoin amount is worked out from the live price and locked for 60 minutes.</p>}
           {err && <div className="note bad" role="alert"><Icon name="warn" size={18} /><span>{err}</span></div>}
-          <button className="btn primary wide lg" disabled={busy} onClick={create}>{busy ? <><span className="spin" aria-hidden="true" />Getting your amount</> : `Pay with ${coin}${coin !== 'BTC' ? ' on ' + netShort(network) : ''}`}</button>
+          <Btn className="primary wide lg" busy={busy} onClick={create}>{`Pay with ${coin}${coin !== 'BTC' ? ' on ' + netShort(network) : ''}`}</Btn>
         </div>
       )}
 
@@ -213,7 +214,7 @@ export function Activate({ cfg, plans, existing, onPaid, endedOn }: { cfg: Confi
             </div>
             {txErr && <p className="field-err" id="txid-err" role="alert"><Icon name="warn" size={15} />{txErr}</p>}
             {err && <div className="note bad" role="alert"><Icon name="warn" size={18} /><span>{err}</span></div>}
-            <button className="btn primary wide lg" disabled={busy || !txid.trim()}>{busy ? <><span className="spin" aria-hidden="true" />Checking the network</> : 'Verify my payment'}</button>
+            <Btn className="primary wide lg" busy={busy} disabled={!txid.trim()}>Verify my payment</Btn>
           </form>
           <button className="link center-link" onClick={startOver}>Choose a different coin or network</button>
           <Next need={need} network={pay.networkLabel || ''} />
@@ -237,7 +238,7 @@ export function Activate({ cfg, plans, existing, onPaid, endedOn }: { cfg: Confi
           )}
           {err && <div className="note bad" role="alert"><Icon name="warn" size={18} /><span>{err}</span></div>}
           <div className="tx-mini"><small>Transaction ID</small><code>{pay.txid}</code></div>
-          <button className="btn wide" disabled={busy} onClick={() => verify()}>{busy ? <><span className="spin" aria-hidden="true" />Checking</> : 'Check now'}</button>
+          <Btn className="wide" busy={busy} onClick={() => verify()}>Check now</Btn>
           <section className="more x-open-card" aria-labelledby="pd-h">
             <div className="x-open-h"><h3 id="pd-h">Payment details</h3></div>
             <dl><div><dt>Amount</dt><dd>{pay.cryptoAmount} {pay.coin}</dd></div><div><dt>Network</dt><dd>{pay.networkLabel}</dd></div><div><dt>Address</dt><dd className="mono breakall">{pay.address}</dd></div></dl>

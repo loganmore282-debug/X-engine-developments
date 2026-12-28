@@ -28,7 +28,7 @@ const sleepReal = (ms) => new Promise((r) => setTimeout(r, ms));
 function createMetaApiConnector({
   token, region = 'new-york', domain = 'agiliumtrade.agiliumtrade.ai', reliability = 'regular', magic = 20260101, accountNamePrefix = 'PipPilot',
   hosts = {}, fetchImpl = fetch, sleep = sleepReal, now = () => Date.now(), log = console,
-  requestTimeoutMs = 20000, connectTimeoutMs = 90000, pollMs = 5000, maxRetryWaitMs = 60000, statusTtlMs = 15000, redeployCooldownMs = 10 * 60000,
+  requestTimeoutMs = 20000, createTimeoutMs = 70000, connectTimeoutMs = 10 * 60000, pollMs = 5000, maxRetryWaitMs = 60000, statusTtlMs = 15000, redeployCooldownMs = 10 * 60000,
 } = {}) {
   if (!token || /\s/.test(token) || token.length < 40) throw Object.assign(new Error('The MetaApi token is missing or malformed'), { code: 'connector_unavailable' });
   if (!/^[a-z0-9-]{2,30}$/.test(region)) throw Object.assign(new Error('Bad MetaApi region'), { code: 'connector_unavailable' });
@@ -49,23 +49,29 @@ function createMetaApiConnector({
     const detailText = redact(body && body.details ? JSON.stringify(body.details) : '').slice(0, 400);
     const e = new Error(`${where}: ${msg}`);
     e.status = status; e.stringCode = body && body.stringCode; e.numericCode = body && body.numericCode; e.details = body && body.details ? JSON.parse(redact(JSON.stringify(body.details)).slice(0, 2000) || 'null') : undefined; e.classifyText = `${msg} ${detailText}`;
-    if (status === 401 || status === 403) { e.code = 'connector_unavailable'; log.error(`[metaapi] ${where}: the service refused our token (HTTP ${status}). Check the token in admin > Settings.`); }
+    if (status === 403 && /top ?up|balance|billing|payment|subscription|quota|limit/i.test(msg)) { e.code = 'connector_capacity'; log.error(`[metaapi] ${where}: the MetaApi plan or balance does not allow this (HTTP 403): ${msg}`); }
+    else if (status === 401 || status === 403) { e.code = 'connector_unavailable'; log.error(`[metaapi] ${where}: the service refused our token (HTTP ${status}): ${msg}. Check the token in admin > Settings.`); }
     else if (status === 404) e.notFound = true;
     else if (status === 429) e.code = CREDENTIALS_BLOCKED.test(msg) ? 'credentials_blocked' : 'too_many_requests';
     else if (status >= 500) e.code = 'connector_unavailable';
     return e;
   }
-  async function http(method, base, path, { query, body, headers = {}, where = path, retryOn202 = false, maxWaitMs = maxRetryWaitMs } = {}) {
+  async function http(method, base, path, { query, body, headers = {}, where = path, retryOn202 = false, maxWaitMs = maxRetryWaitMs, timeoutMs = requestTimeoutMs, cancelled } = {}) {
     const url = new URL(base + path);
     for (const [k, v] of Object.entries(query || {})) if (v !== undefined && v !== null) url.searchParams.set(k, String(v));
     const started = now(); let attempt = 0;
     for (;;) {
       attempt += 1; let res;
-      try { res = await fetchImpl(url, { method, headers: { 'auth-token': token, Accept: 'application/json', ...(body ? { 'Content-Type': 'application/json' } : {}), ...headers }, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(requestTimeoutMs) }); }
-      catch (e) { throw Object.assign(new Error(`${where}: ${redact(e && e.name === 'TimeoutError' ? 'request timed out' : e && e.message)}`), { code: e && e.name === 'TimeoutError' ? 'timeout' : 'connection_lost' }); }
+      try { res = await fetchImpl(url, { method, headers: { 'auth-token': token, Accept: 'application/json', ...(body ? { 'Content-Type': 'application/json' } : {}), ...headers }, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(timeoutMs) }); }
+      catch (e) {
+        // Making the account can take longer than one request. Asking again with the SAME transaction id continues it (it never makes a second one).
+        if (retryOn202 && !(cancelled && cancelled()) && now() - started + 5000 < maxWaitMs) { await sleep(5000); continue; }
+        throw Object.assign(new Error(`${where}: ${redact(e && e.name === 'TimeoutError' ? 'request timed out' : e && e.message)}`), { code: e && e.name === 'TimeoutError' ? 'timeout' : 'connection_lost' });
+      }
       let data = null; const text = await res.text().catch(() => ''); if (text) { try { data = JSON.parse(text); } catch (_) { data = { message: text.slice(0, 200) }; } }
       if (res.status === 202 && retryOn202) {
         const ra = Number(res.headers.get('retry-after')) || Number(data && data.metadata && data.metadata.recommendedRetryTime) || 3;
+        if (cancelled && cancelled()) throw Object.assign(new Error(`${where}: cancelled`), { code: 'cancelled' });
         if (now() - started + ra * 1000 > maxWaitMs) throw Object.assign(new Error(`${where}: still being prepared, try again`), { code: 'timeout' });
         await sleep(ra * 1000); continue;
       }
@@ -101,17 +107,24 @@ function createMetaApiConnector({
   }
   const getAccount = (id) => prov('GET', '/' + encodeURIComponent(id), { where: 'read account' });
 
-  async function waitConnected(id, timeoutMs) {
-    const end = now() + timeoutMs; let last = null;
+  // Waits until the cloud terminal is started AND signed in at the broker. A first start is slow (MetaApi's own SDK allows 5 minutes for each half),
+  // so one failed or refused status question in between is not the end. `onStage('starting' | 'signing_in')` tells the user where it is.
+  async function waitConnected(id, timeoutMs, { onStage, cancelled, first } = {}) {
+    const end = now() + timeoutMs; let last = null; let stage = '';
     for (;;) {
-      const a = await getAccount(id); last = a;
-      if (a.state === 'DEPLOY_FAILED') throw Object.assign(new Error('The trading terminal failed to start'), { code: 'connector_unavailable' });
-      if (a.state === 'DEPLOYED' && a.connectionStatus === 'CONNECTED') return a;
+      if (cancelled && cancelled()) throw Object.assign(new Error('cancelled'), { code: 'cancelled' });
+      let a = null;
+      try { a = await getAccount(id); last = a; }
+      catch (e) { if (!first || e.notFound || !['timeout', 'connection_lost', 'too_many_requests', 'connector_unavailable'].includes(e.code) || e.status === 401 || e.status === 403) throw e; }
+      if (a && a.state === 'DEPLOY_FAILED') throw Object.assign(new Error('The trading terminal failed to start'), { code: 'connector_unavailable' });
+      if (a && a.state === 'DEPLOYED' && a.connectionStatus === 'CONNECTED') return a;
+      const at = a && a.state === 'DEPLOYED' ? 'signing_in' : 'starting';
+      if (a && onStage && at !== stage) { stage = at; await onStage(at); }
       if (now() >= end) break;
       await sleep(pollMs);
     }
-    const why = last && last.connectionStatus === 'DISCONNECTED_FROM_BROKER' ? 'The broker did not accept the connection in time' : 'The connection was not ready in time';
-    throw Object.assign(new Error(why), { code: last && last.connectionStatus === 'DISCONNECTED_FROM_BROKER' ? 'connection_lost' : 'timeout' });
+    const refused = last && last.connectionStatus === 'DISCONNECTED_FROM_BROKER';
+    throw Object.assign(new Error(refused ? 'The broker did not accept the connection in time' : `The connection was not ready in time (state ${last && last.state}, ${last && last.connectionStatus})`), { code: refused ? (first ? 'broker_refused' : 'connection_lost') : 'timeout' });
   }
 
   const normSymbolSpec = (s, name) => ({ symbol: name, contractSize: s && s.contractSize != null ? Number(s.contractSize) : null, tradeMode: s && s.tradeMode || null, digits: s && s.digits, tickSize: s && s.tickSize, minVolume: s && s.minVolume, maxVolume: s && s.maxVolume, volumeStep: s && s.volumeStep, point: s && s.point, stopsLevel: s && s.stopsLevel != null ? Number(s.stopsLevel) : null });
@@ -142,29 +155,39 @@ function createMetaApiConnector({
   }
 
   // First connection. Re-uses an account we already created for this login+server (no duplicate cloud accounts: they are billed), else creates one.
-  async function connect({ login, password, server, platform = 'mt5', names }) {
+  // It may take several minutes. `transactionId` is the caller's (saved) id, so a later call continues the same creation instead of starting over;
+  // `onProgress({ stage, accountId })` reports preparing -> starting -> signing_in; `cancelled()` ends the wait early.
+  // A definite "no" (wrong password, investor password, trading not allowed) removes the cloud account again. A slow start does NOT: the next try goes on
+  // with the same account (error.accountId), and the caller removes it if it gives up.
+  async function connect({ login, password, server, platform = 'mt5', names, transactionId, onProgress, cancelled }) {
     secrets.add(String(password || ''));
-    const existing = [...(await statuses(true)).entries()].find(([, v]) => v.login === String(login) && String(v.server).toLowerCase() === String(server).toLowerCase());
+    const report = async (p) => { if (onProgress) { try { await onProgress(p); } catch (_) { /* progress is best effort */ } } };
     let id; let created = false;
     try {
+      await report({ stage: 'preparing' });
+      const existing = [...(await statuses(true)).entries()].find(([, v]) => v.login === String(login) && String(v.server).toLowerCase() === String(server).toLowerCase());
       if (existing) {
         id = existing[0];
+        await report({ stage: 'starting', accountId: id });
         await prov('PUT', '/' + encodeURIComponent(id), { body: { password, server, name: `${accountNamePrefix}-${login}` }, where: 'update account' });   // the user may have a NEW password
         await deployIfNeeded(await getAccount(id));
       } else {
-        const r = await prov('POST', '', { retryOn202: true, where: 'create account', headers: { 'transaction-id': crypto.randomBytes(16).toString('hex') },
+        const r = await prov('POST', '', { retryOn202: true, maxWaitMs: connectTimeoutMs, timeoutMs: createTimeoutMs, cancelled, where: 'create account', headers: { 'transaction-id': transactionId || crypto.randomBytes(16).toString('hex') },
           body: { name: `${accountNamePrefix}-${login}`, login: String(login), password, server, platform: platform === 'mt4' ? 'mt4' : 'mt5', type: 'cloud-g2', magic, manualTrades: false, reliability, region, tags: ['pip-pilot'] } });
-        id = String(accountId(r)); created = true;
-        if (!id || id === 'undefined') throw Object.assign(new Error('create account: no account id returned'), { code: 'connector_unavailable' });
+        id = accountId(r) ? String(accountId(r)) : null; created = true;
+        if (!id) throw Object.assign(new Error('create account: no account id returned'), { code: 'connector_unavailable' });
+        await report({ stage: 'starting', accountId: id });
         if (r.state && r.state !== 'DEPLOYED' && r.state !== 'DEPLOYING') await deployIfNeeded({ id, state: r.state });
       }
-      await waitConnected(id, connectTimeoutMs);
+      await waitConnected(id, connectTimeoutMs, { first: true, cancelled, onStage: (stage) => report({ stage, accountId: id }) });
       statusCache.at = 0;   // the list we read before creating the account is out of date now
       return await ready(id, names);
     } catch (e) {
-      // Never leave a half-made cloud account behind (it would be billed): remove what THIS call created.
-      if (created && id) { try { await prov('DELETE', '/' + encodeURIComponent(id), { where: 'clean up' }); } catch (_) { /* best effort */ } }
       if (e.classifyText && !e.code) { const c = classify({ message: e.classifyText, stringCode: e.stringCode }); e.code = c.code === 'unknown' ? undefined : c.code; }
+      if (created && id && (e.code === 'cancelled' || classify(e).retry === 'never')) { try { await prov('DELETE', '/' + encodeURIComponent(id), { where: 'clean up' }); } catch (_) { /* best effort */ } }
+      else if (id) e.accountId = id;
+      // MetaApi suggests the right names when the server name is unknown: pass them on (they are public broker server names).
+      const by = e.details && e.details.serversByBrokers; if (by && typeof by === 'object') e.suggestions = [...new Set(Object.values(by).flat().map(String))].filter((x) => /^[\w .-]{3,60}$/.test(x)).slice(0, 6);
       throw e;
     }
   }

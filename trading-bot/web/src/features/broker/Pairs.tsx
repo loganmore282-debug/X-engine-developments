@@ -2,7 +2,8 @@
 // Before an MT5 account is linked it is a plain list of what the bot can trade.
 import { useState } from 'react';
 import { api } from '../../core/api';
-import { Icon, kindIcon } from '../../components/Icon';
+import { Icon } from '../../components/Icon';
+import { PairIcon } from '../../components/PairIcon';
 import { useT } from '../../core/i18n';
 import { cx, useLock } from '../../core/util';
 import type { BrokerAccount, MapEntry, Symbol as Sym } from '../../core/types';
@@ -32,7 +33,7 @@ export function PairsPanel({ symbols, b }: { symbols: Sym[]; b?: ReturnType<type
           const m: MapEntry | undefined = linked ? a!.mapping?.[x.name] : undefined; const missing = m?.status === 'missing'; const ask = m?.status === 'ambiguous'; const isOn = on.includes(x.name) && !missing;
           return (
             <li key={x.name} className={cx('pr', linked && !isOn && 'off')}>
-              <span className="x-ic muted" aria-hidden="true"><Icon name={kindIcon(x.kind)} size={20} /></span>
+              <PairIcon symbol={x.name} size={38} />
               <span className="x-lt"><b>{x.name}</b><small>{x.label}</small>
                 {m?.status === 'mapped' && m.broker !== x.name && <small className="pr-b">{t('Your broker calls it {name}', { name: m.broker || '' })}</small>}
                 {missing && <small className="pr-b">{t('Your broker does not offer it')}</small>}

@@ -10,7 +10,7 @@ export interface DashCtx {
   cfg: Config; user: User; setUser: (u: User) => void; plans: Plan[]; symbols: Symbol[]; onLogout: () => void;
   history: Payment[] | null; reloadHistory: () => void; open: Payment | null; lastPaid: Payment | null; endedOn: string | null;
   broker: ReturnType<typeof useBroker>; tr: Trading; linkedOk: boolean;
-  shown: StepKey; stepIndex: number; setView: (v: StepKey | null) => void; goTab: (t: Tab) => void;
+  shown: StepKey; stepIndex: number; setView: (v: StepKey | null) => void; goTab: (t: Tab | 'mt5') => void;
 }
 export const DashContext = createContext<DashCtx | null>(null);
 export function useDash(): DashCtx { const c = useContext(DashContext); if (!c) throw new Error('useDash outside the dashboard'); return c; }

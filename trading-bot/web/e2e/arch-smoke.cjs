@@ -64,19 +64,19 @@ const post = async (path, body, token) => { const r = await fetch(API + path, { 
   await page.click('.tabs .tab:has-text("Home")'); await page.waitForSelector('.stepper');
   await ctx.close();
 
-  // ---------- 3. offline banner, reconnect refresh, and the Live dot
+  // ---------- 3. offline banner, reconnect refresh, and the live line
   console.log('3. offline banner + reconnect');
   const u3 = await mk('Offline Tester', { link: true });
   ({ ctx, page } = await open(u3.token, { tolerate: ['net::ERR'] }));
   let overviewCalls = 0; page.on('request', (r) => { if (r.url().includes('/broker/overview')) overviewCalls++; });
-  await page.goto(BASE + '/#/home'); await page.waitForSelector('.x-hero'); await page.waitForSelector('.live-dot.on', { timeout: 8000 }).catch(() => fail('the Live dot should be green once connected'));
+  await page.goto(BASE + '/#/home'); await page.waitForSelector('.x-hero'); await page.waitForSelector('[data-live=on]', { timeout: 8000 }).catch(() => fail('the live line should be green once connected'));
   await ctx.setOffline(true); await page.waitForSelector('.conn-offline', { timeout: 6000 }).catch(() => fail('going offline should show the offline banner'));
   if (!(await page.locator('.x-hero').count())) fail('the page must keep showing saved data while offline');
-  await page.waitForSelector('.live-dot.off', { timeout: 8000 }).catch(() => fail('the Live dot should go grey when the line drops'));
+  await page.waitForSelector('[data-live=off]', { timeout: 8000 }).catch(() => fail('the live line should go grey when the line drops'));
   await shot(page, 'offline');
   const before = overviewCalls; await ctx.setOffline(false);
   await page.waitForSelector('.conn-offline', { state: 'detached', timeout: 8000 }).catch(() => fail('the offline banner should go away when the connection is back'));
-  await page.waitForSelector('.live-dot.on', { timeout: 20000 }).catch(() => fail('the Live dot should come back'));
+  await page.waitForSelector('[data-live=on]', { timeout: 20000 }).catch(() => fail('the live line should come back'));
   await page.waitForTimeout(1500); if (overviewCalls <= before) fail('cached queries must refresh when the connection or the live line comes back');
   await ctx.close();
 
@@ -108,9 +108,10 @@ const post = async (path, body, token) => { const r = await fetch(API + path, { 
     for (let i = 1; i <= steps; i++) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x0 + ((x1 - x0) * i) / steps, y: y0 + ((y1 - y0) * i) / steps }] }); await sleep(12); }
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await page.waitForTimeout(450);
   };
-  await swipe(320, 400, 80, 410); if ((await activeTab(page)) !== 'Bot') fail('swiping left on Home should open Bot, it is on ' + (await activeTab(page)));
-  if (!page.url().endsWith('#/bot')) fail('the address should follow the swipe');
-  await swipe(80, 400, 330, 405); if ((await activeTab(page)) !== 'Home') fail('swiping right on Bot should go back to Home');
+  await swipe(320, 400, 80, 410); if ((await activeTab(page)) !== 'Charts') fail('swiping left on Home should open Charts, it is on ' + (await activeTab(page)));
+  if (!page.url().endsWith('#/charts')) fail('the address should follow the swipe');
+  await page.waitForSelector('.ck-plot[data-state=ready]'); await swipe(80, 400, 330, 405); if ((await activeTab(page)) !== 'Charts') fail('dragging the candle chart must move the chart, not change the tab');
+  await swipe(80, 740, 330, 745); if ((await activeTab(page)) !== 'Home') fail('swiping right on Charts should go back to Home');
   await swipe(200, 300, 210, 600); if ((await activeTab(page)) !== 'Home') fail('a vertical drag must not change the tab');
   await swipe(320, 400, 80, 620); if ((await activeTab(page)) !== 'Home') fail('a mostly diagonal drag must not change the tab');
   // scroll restoration on Home
@@ -138,7 +139,7 @@ const post = async (path, body, token) => { const r = await fetch(API + path, { 
   await cdp2.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: ib.x + ib.width - 20, y: ib.y + 10 }] });
   for (let i = 1; i <= 8; i++) { await cdp2.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: ib.x + ib.width - 20 - i * 30, y: ib.y + 10 }] }); await sleep(12); }
   await cdp2.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await page.waitForTimeout(500);
-  if ((await activeTab(page)) !== 'MT5') fail('a swipe that starts inside an input must not change the tab');
+  if ((await activeTab(page)) !== 'Account') fail('a swipe that starts inside an input must not change the tab');
   await ctx.close();
 
   // ---------- 7. lazy chunks: the QR library is not in the first download

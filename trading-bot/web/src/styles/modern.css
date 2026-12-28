@@ -1,16 +1,17 @@
 /* ===== The current look (loaded after the older files, so it wins) =====
-   White or slate cards on a tinted page, one blue, 20px cards and 14px controls, sentence-case buttons, boxed fields,
+   Like MT5: a white page or a true black one, neutral greys, blue only for what is chosen or can be tapped, 20px cards and 14px controls, sentence-case buttons, boxed fields,
    condensed bold numbers. Lines only inside a card. No gradients, no glow. */
 :root {
-  --bg: #f3f5f9; --surface: #ffffff; --sunk: #e9edf4; --line: #e8ebf1; --line-2: #d3d9e3;
-  --card: #ffffff; --card-in: #f3f5f9; --tabs-bg: #ffffff; --press: #dfe5ee;
-  --r: 14px; --edge: inset 0 0 0 1px rgba(16, 24, 40, 0.06);
+  --bg: #ffffff; --surface: #ffffff; --sunk: #eef2f7; --line: #e7e8ea; --line-2: #d2d5d9;
+  --ink: #000000; --ink-2: #3a3533; --muted: #666260; --accent: #0b61d8; --accent-tint: rgba(11, 97, 216, 0.09);
+  --card: #ffffff; --card-in: #f4f5f6; --tabs-bg: #ffffff; --press: #e2e5e9; --on: #ffffff;
+  --r: 14px; --edge: inset 0 0 0 1px #e4e5e7;
 }
 :root[data-theme='dark'] {
-  --bg: #0a0d12; --surface: #131820; --sunk: #1b212b; --line: #222935; --line-2: #333c4a;
-  --ink: #f4f6fa; --ink-2: #cfd5de; --muted: #949dab;
-  --card: #131820; --card-in: #1c232d; --tabs-bg: #0e1218; --press: #262e3a;
-  --edge: inset 0 0 0 1px rgba(255, 255, 255, 0.05);
+  --bg: #000000; --surface: #0e0e0f; --sunk: #202124; --line: #232426; --line-2: #37393c; --line-3: #55585c;
+  --ink: #ffffff; --ink-2: #dedfe1; --muted: #9a9c9f; --accent: #4c94ff; --accent-tint: rgba(76, 148, 255, 0.15);
+  --card: #101112; --card-in: #1c1d1f; --tabs-bg: #000000; --press: #2c2d30; --on: #3a3c40; --hover: rgba(255, 255, 255, 0.06); --dot-idle: #77797c; --placeholder: #8a8c8f;
+  --edge: inset 0 0 0 1px #202123;
 }
 h1, h2, h3, h4 { font-weight: 700; letter-spacing: -0.015em; }
 
@@ -44,7 +45,7 @@ input[readonly] { color: var(--muted); }
 label, .field > label { font-size: 14px; font-weight: 600; color: var(--ink-2); } .field { gap: 8px; }
 .pw input { padding-right: 56px !important; } .pw button { min-width: 48px; padding: 0; display: grid; place-items: center; color: var(--muted); border-radius: 14px; } .pw button:hover { color: var(--ink); background: none; }
 .x-seg { background: var(--sunk); border-radius: 14px; } .x-seg button { border-radius: 11px; font-weight: 600; } .x-seg button.on { background: var(--card); color: var(--ink); font-weight: 600; box-shadow: 0 1px 3px rgba(10, 13, 18, 0.12); }
-:root[data-theme='dark'] .x-seg button.on { background: #2b3442; }
+:root[data-theme='dark'] .x-seg button.on { background: var(--on); }
 .note { border-radius: 14px; padding: 12px 14px; }
 
 /* ── Cards and headings ── */
@@ -112,12 +113,12 @@ label, .field > label { font-size: 14px; font-weight: 600; color: var(--ink-2); 
 @media (min-width: 900px) {
   .auth-wrap { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0; padding: 32px 0; min-height: 100dvh; align-items: stretch; }
   .auth { margin: auto; } .auth-brand { display: none; }
-  .auth-side { display: flex; flex-direction: column; gap: 22px; padding: 44px; border-radius: 28px; background: #101725; color: #fff; }
-  .as-top { display: flex; align-items: center; gap: 12px; } .as-top b { font-size: 19px; font-weight: 700; } .as-top svg rect { fill: #1c2740; }
+  .auth-side { display: flex; flex-direction: column; gap: 22px; padding: 44px; border-radius: 28px; background: #1f62e0; color: #fff; }
+  .as-top { display: flex; align-items: center; gap: 12px; } .as-top b { font-size: 19px; font-weight: 700; } .as-top svg rect { fill: #154db8; }
   .auth-side-h { font-size: clamp(30px, 3vw, 42px); font-weight: 700; letter-spacing: -0.035em; line-height: 1.1; max-width: 13ch; margin: auto 0 0; }
-  .auth-side .mini-steps { margin: 8px 0 auto; } .auth-side .mini-steps li { color: #aab4c5; padding-bottom: 18px; font-size: 15px; } .auth-side .mini-steps li b { color: #fff; font-weight: 600; } .auth-side .mini-steps li small { color: #aab4c5; font-size: 13.5px; }
-  .auth-side .mini-steps span { width: 28px; height: 28px; border-radius: 50%; border: 0; background: #223050; color: #cfe0ff; font: 700 13px var(--num); } .auth-side .mini-steps li.now span { background: var(--accent-fill); color: #fff; } .auth-side .mini-steps li::before { left: 13.5px; top: 32px; bottom: 4px; border-color: #2a3654; } .auth-side .mini-steps li { gap: 14px; } .auth-side .mini-steps li div { padding-top: 3px; }
-  .as-foot { color: #aab4c5; font-size: 13.5px; max-width: 48ch; }
+  .auth-side .mini-steps { margin: 8px 0 auto; } .auth-side .mini-steps li { color: #f2f6ff; padding-bottom: 18px; font-size: 15px; } .auth-side .mini-steps li b { color: #fff; font-weight: 600; } .auth-side .mini-steps li small { color: #f2f6ff; font-size: 13.5px; }
+  .auth-side .mini-steps span { width: 28px; height: 28px; border-radius: 50%; border: 0; background: #154db8; color: #fff; font: 700 13px var(--num); } .auth-side .mini-steps li.now span { background: #fff; color: #1f62e0; } .auth-side .mini-steps li::before { left: 13.5px; top: 32px; bottom: 4px; border-color: rgba(255, 255, 255, 0.3); } .auth-side .mini-steps li { gap: 14px; } .auth-side .mini-steps li div { padding-top: 3px; }
+  .as-foot { color: #f2f6ff; font-size: 13.5px; max-width: 48ch; }
 }
 
 /* ── Account ── */
@@ -134,7 +135,7 @@ label, .field > label { font-size: 14px; font-weight: 600; color: var(--ink-2); 
 .appearance { margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 4px; background: var(--sunk); border-radius: 14px; }
 .x-appear .appearance { margin-top: 0; }
 .appearance button { display: inline-flex; flex-direction: row; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding: 0 6px; border: 0; border-radius: 11px; background: none; color: var(--muted); font-size: 14px; font-weight: 600; }
-.appearance button.on { background: var(--card); color: var(--ink); box-shadow: 0 1px 3px rgba(10, 13, 18, 0.12); } :root[data-theme='dark'] .appearance button.on { background: #2b3442; }
+.appearance button.on { background: var(--card); color: var(--ink); box-shadow: 0 1px 3px rgba(10, 13, 18, 0.12); } :root[data-theme='dark'] .appearance button.on { background: var(--on); }
 .x-chips { display: flex; flex-wrap: wrap; gap: 8px; } .x-chips li { background: var(--card-in); border-radius: 10px; padding: 8px 12px; font: 600 14px var(--num); letter-spacing: 0.01em; }
 .logout { background: var(--card) !important; box-shadow: var(--edge); color: var(--bad); } .logout:hover { color: var(--bad); }
 .edit-form { padding-bottom: 6px; }
@@ -181,7 +182,7 @@ label, .field > label { font-size: 14px; font-weight: 600; color: var(--ink-2); 
 
 /* ── Paying, bot and history ── */
 .plan, .opt, .net-btn, .mode { border: 1px solid transparent; background: var(--card-in); border-radius: 14px; } :is(.plan, .opt, .net-btn, .mode).on { border-color: var(--accent); background: var(--accent-tint); }
-.h-tabs { gap: 4px; padding: 4px; background: var(--sunk); border: 0; border-radius: 14px; } .h-tabs button { flex: 1; min-height: 44px; border-radius: 11px; font-size: 14px; } .h-tabs button.on { background: var(--card); box-shadow: 0 1px 3px rgba(10, 13, 18, 0.12); } .h-tabs button.on::after { display: none; } :root[data-theme='dark'] .h-tabs button.on { background: #2b3442; }
+.h-tabs { gap: 4px; padding: 4px; background: var(--sunk); border: 0; border-radius: 14px; } .h-tabs button { flex: 1; min-height: 44px; border-radius: 11px; font-size: 14px; } .h-tabs button.on { background: var(--card); box-shadow: 0 1px 3px rgba(10, 13, 18, 0.12); } .h-tabs button.on::after { display: none; } :root[data-theme='dark'] .h-tabs button.on { background: var(--on); }
 .h-chip { box-shadow: var(--edge); border-radius: 12px; font-weight: 600; } .h-chip.on { background: var(--ink); color: var(--bg); box-shadow: none; }
 .hist .h-end { text-align: end; }
 

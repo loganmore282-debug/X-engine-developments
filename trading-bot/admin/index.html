@@ -9,9 +9,9 @@
   connect-src
   http://localhost:4100
   ; base-uri 'none'; form-action 'none'">
-<meta name="theme-color" content="#0a0d12">
+<meta name="theme-color" content="#000000">
 <title>Pip Pilot · Admin</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%2312203F'/%3E%3Cpath d='M7 53.5l9-9 6.5 6.5 5-7' fill='none' stroke='%2335D0A5' stroke-width='4.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath transform='translate%2838.5 25.5%29 rotate%2845%29 scale%281.06%29' d='M0-20c2.7 0 4 4.2 4 8.2v5.600L20 4.500v5L4 5.500v8.300l5 3.700v3.600L0 18.600l-9 2.500v-3.600l5-3.700V5.500L-20 9.500v-5L-4-6.200v-5.600c0-4 1.300-8.2 4-8.2z' fill='%23fff' stroke='%2312203F' stroke-width='5' stroke-linejoin='round' paint-order='stroke'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%231F62E0'/%3E%3Cpath d='M7 53.5l9-9 6.5 6.5 5-7' fill='none' stroke='%23A9CCFF' stroke-width='4.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath transform='translate%2838.5 25.5%29 rotate%2845%29 scale%281.06%29' d='M0-20c2.7 0 4 4.2 4 8.2v5.600L20 4.500v5L4 5.500v8.300l5 3.700v3.600L0 18.600l-9 2.500v-3.600l5-3.700V5.500L-20 9.500v-5L-4-6.200v-5.600c0-4 1.300-8.2 4-8.2z' fill='%23fff' stroke='%231F62E0' stroke-width='5' stroke-linejoin='round' paint-order='stroke'/%3E%3C/svg%3E">
 <style>
 /* ───────────────────────────────────────────────────────────────
    THEME: change the colours here and nowhere else.
@@ -19,9 +19,9 @@
    (ok / warn / bad) are used only to show status.
    ─────────────────────────────────────────────────────────────── */
 :root {
-  --bg:#0a0d12; --surface:#131820; --raised:#1c232d; --sunken:#1c232d;
-  --line:#222935; --line-2:#333c4a;
-  --text:#f4f6fa; --text-2:#cfd5de; --muted:#949dab; --faint:#8993a1;
+  --bg:#000000; --surface:#101112; --raised:#1c1d1f; --sunken:#1c1d1f;
+  --line:#232426; --line-2:#37393c;
+  --text:#ffffff; --text-2:#dedfe1; --muted:#9a9c9f; --faint:#8f9194;
 
   --accent:#1f62e0; --accent-hover:#3a78ec; --accent-ink:#ffffff; --accent-text:#5a9cff; --accent-soft:rgba(77,146,255,.14);
   --ok:#2bb8a2;   --ok-text:#3ccdb6;   --ok-soft:rgba(43,184,162,.13);
@@ -792,7 +792,7 @@ h1 { font-weight:700; letter-spacing:-.025em; } h2, h3, h4 { font-weight:600; le
 .phead h1 { font-size:28px; line-height:1.2; }
 .flight { display: block; overflow: visible; } .flight circle { fill: none; } .f-track { stroke: var(--line-2); stroke-width: 1.6; stroke-dasharray: 0.1 5.346; stroke-linecap: round; }
 .f-trail, .f-tail { stroke: var(--accent-text); stroke-width: 2.6; stroke-linecap: round; stroke-dasharray: 0 82 32 100; } .f-tail { stroke-dasharray: 0 50 62 100; opacity: 0.28; }
-.f-plane { fill: #f4f6fa; } .f-fly { transform-origin: 32px 32px; animation: f-fly 1.9s linear infinite; }
+.f-plane { fill: #ffffff; } .f-fly { transform-origin: 32px 32px; animation: f-fly 1.9s linear infinite; }
 .f-c { fill: var(--accent-text); stroke: none; transform-origin: 32px 40px; animation: f-pip 1.9s ease-in-out infinite; } .f-c path { stroke: var(--accent-text); stroke-width: 1.8; stroke-linecap: round; } .f-c3 { fill: #35d0a5; } .f-c3 path { stroke: #35d0a5; } .f-c2 { animation-delay: -0.63s; } .f-c3 { animation-delay: -1.26s; }
 @keyframes f-fly { to { transform: rotate(360deg); } }
 @keyframes f-pip { 0%, 100% { transform: translateY(2.5px); } 50% { transform: translateY(-3px); } }
@@ -805,10 +805,10 @@ input:not([type=checkbox]):focus, select:focus, textarea:focus { border-color:va
 label { font-weight:600; } .hint, label .hint { font-weight:400; }
 .login-card { max-width:400px; padding:32px 28px; gap:18px; border:0; border-radius:28px; box-shadow:var(--edge); } .login-brand { gap:14px; } .login-brand b { font-size:19px; font-weight:700; } .login-card h1 { font-size:28px; }
 @media (max-width:479px) { .login { padding:16px; place-items:start center; padding-top:max(9dvh,32px); } .login-card { background:none; box-shadow:none; padding:8px; } }
-.side { background:#0e1218; } .tab { min-height:44px; border-radius:12px; font-weight:500; } .tab.on { background:var(--accent-soft); color:var(--accent-text); font-weight:600; } .tab.on::before { display:none; }
+.side { background:#000000; } .tab { min-height:44px; border-radius:12px; font-weight:500; } .tab.on { background:var(--accent-soft); color:var(--accent-text); font-weight:600; } .tab.on::before { display:none; }
 .b-name { font-weight:700; }
 @media (max-width:767px) {
-  .side { background:var(--bg); border-bottom:0; } .nav { background:#0e1218; border-top:1px solid var(--line); } .tab { color:var(--muted); font-weight:600; font-size:12px; } .tab.on { background:none !important; font-weight:700; color:var(--accent-text); }
+  .side { background:var(--bg); border-bottom:0; } .nav { background:#000000; border-top:1px solid var(--line); } .tab { color:var(--muted); font-weight:600; font-size:12px; } .tab.on { background:none !important; font-weight:700; color:var(--accent-text); }
   .nav .tab > .ic { width:50px; height:29px; padding:4px 14px; border-radius:15px; } .nav .tab .count { top:4px; } .nav .tab.on > .ic { background:var(--accent-soft); }
 }
 .card { background:var(--surface); border:0; box-shadow:var(--edge); border-radius:18px; padding:16px; gap:4px; } .card b { font-size:30px; line-height:1.15; } .card .lab { font-size:14px; color:var(--muted); }
@@ -834,7 +834,7 @@ label { font-weight:600; } .hint, label .hint { font-weight:400; }
 <div id="login" class="login hide">
   <form class="login-card" id="loginForm">
     <div class="login-brand">
-      <svg width="52" height="52" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#12203F"/><path d="M7 53.5l9-9 6.5 6.5 5-7" fill="none" stroke="#35D0A5" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"/><path transform="translate(41 23) rotate(45) scale(.98)" d="M0-20c2.7 0 4 4.2 4 8.2v5.600L20 4.500v5L4 5.500v8.300l5 3.700v3.600L0 18.600l-9 2.500v-3.600l5-3.700V5.500L-20 9.500v-5L-4-6.200v-5.600c0-4 1.300-8.2 4-8.2z" fill="#fff" stroke="#12203F" stroke-width="4" stroke-linejoin="round" paint-order="stroke"/></svg>
+      <svg width="52" height="52" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#1F62E0"/><path d="M7 53.5l9-9 6.5 6.5 5-7" fill="none" stroke="#A9CCFF" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"/><path transform="translate(41 23) rotate(45) scale(.98)" d="M0-20c2.7 0 4 4.2 4 8.2v5.600L20 4.500v5L4 5.500v8.300l5 3.700v3.600L0 18.600l-9 2.500v-3.600l5-3.700V5.500L-20 9.500v-5L-4-6.200v-5.600c0-4 1.300-8.2 4-8.2z" fill="#fff" stroke="#1F62E0" stroke-width="4" stroke-linejoin="round" paint-order="stroke"/></svg>
       <div><b>Pip Pilot</b><small>Admin console</small></div>
     </div>
     <h1>Sign in</h1>
@@ -849,7 +849,7 @@ label { font-weight:600; } .hint, label .hint { font-weight:400; }
 
 <div id="app" class="shell hide">
   <aside class="side">
-    <div class="brand"><svg width="34" height="34" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#12203F"/><path d="M7 53.5l9-9 6.5 6.5 5-7" fill="none" stroke="#35D0A5" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"/><path transform="translate(41 23) rotate(45) scale(.98)" d="M0-20c2.7 0 4 4.2 4 8.2v5.600L20 4.500v5L4 5.500v8.300l5 3.700v3.600L0 18.600l-9 2.500v-3.600l5-3.700V5.500L-20 9.500v-5L-4-6.200v-5.600c0-4 1.300-8.2 4-8.2z" fill="#fff" stroke="#12203F" stroke-width="4" stroke-linejoin="round" paint-order="stroke"/></svg><span class="b-name">Pip Pilot<small>Admin</small></span></div>
+    <div class="brand"><svg width="34" height="34" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#1F62E0"/><path d="M7 53.5l9-9 6.5 6.5 5-7" fill="none" stroke="#A9CCFF" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"/><path transform="translate(41 23) rotate(45) scale(.98)" d="M0-20c2.7 0 4 4.2 4 8.2v5.600L20 4.500v5L4 5.500v8.300l5 3.700v3.600L0 18.600l-9 2.500v-3.600l5-3.700V5.500L-20 9.500v-5L-4-6.200v-5.600c0-4 1.300-8.2 4-8.2z" fill="#fff" stroke="#1F62E0" stroke-width="4" stroke-linejoin="round" paint-order="stroke"/></svg><span class="b-name">Pip Pilot<small>Admin</small></span></div>
     <nav class="nav" aria-label="Sections">
       <button class="tab on" aria-current="page" data-tab="dash"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg><span class="t">Dashboard</span></button>
       <button class="tab" data-tab="support"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-8l-5 4v-4H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/><path d="M8 10h8M8 13h5"/></svg><span class="t">Support</span><span class="count info hide" id="supBadge" title="Conversations waiting for an answer">0</span></button>
@@ -1173,7 +1173,7 @@ document.addEventListener('focusin', (e) => { if (e.target.matches('input:not([t
 document.addEventListener('focusout', () => setTimeout(() => { if (!document.activeElement || !document.activeElement.matches('input:not([type=checkbox]), textarea, select')) document.documentElement.classList.remove('typing'); }, 80));
 
 /* ── plain words for the details of an activity entry (the server stores short field names) ── */
-const FIELD_WORDS = { brandName: 'brand name', supportPhone: 'support phone', supportWhatsapp: 'WhatsApp number', supportEmail: 'support email', supportHours: 'support hours', signupsOpen: 'sign-ups', singleDevice: 'one device per user', cryptoEnabled: 'crypto payments', paymentsEnabled: 'mobile money payments', wallets: 'wallet addresses', confirmations: 'confirmations', news: 'news filter', metaApiRegion: 'MetaApi region', metaApiReliability: 'MetaApi reliability', metaApiToken: 'MetaApi token', tronApiKey: 'TronGrid key', bscRpcUrl: 'BNB node address', marzpayKey: 'MarzPay key', runnerEnabled: 'trading engine switch', runnerAllowReal: 'real accounts switch', engineMode: 'strategy mode', riskMaxPercent: 'risk cap', storeBrokerPassword: 'keeping MT5 passwords', riskWarning: 'risk warning text', plans: 'plans', symbols: 'pairs', riskDefaults: 'starting risk' };
+const FIELD_WORDS = { chartsFeedLogin: 'charts price source', brandName: 'brand name', supportPhone: 'support phone', supportWhatsapp: 'WhatsApp number', supportEmail: 'support email', supportHours: 'support hours', signupsOpen: 'sign-ups', singleDevice: 'one device per user', cryptoEnabled: 'crypto payments', paymentsEnabled: 'mobile money payments', wallets: 'wallet addresses', confirmations: 'confirmations', news: 'news filter', metaApiRegion: 'MetaApi region', metaApiReliability: 'MetaApi reliability', metaApiToken: 'MetaApi token', tronApiKey: 'TronGrid key', bscRpcUrl: 'BNB node address', marzpayKey: 'MarzPay key', runnerEnabled: 'trading engine switch', runnerAllowReal: 'real accounts switch', engineMode: 'strategy mode', riskMaxPercent: 'risk cap', storeBrokerPassword: 'keeping MT5 passwords', riskWarning: 'risk warning text', plans: 'plans', symbols: 'pairs', riskDefaults: 'starting risk' };
 const words = (k) => String(k).replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').toLowerCase();
 const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 const yesNo = (x) => (x === true || x === 'true' || x === 'yes' ? true : x === false || x === 'false' || x === 'no' ? false : null);
@@ -1400,7 +1400,7 @@ async function settings(v) {
         '<div class="note warn">No real-market results exist yet. The numbers in the engine are conventional starting values, not proven ones. No profit is promised to anyone.</div>') +
       sect('MT5 link (MetaApi)', 'The cloud service that logs into each user\'s MT5 account for the bot. It is saved on the server and never shown again. Each linked user is one cloud account on your MetaApi plan, billed by MetaApi.',
         '<div class="fgrid">' + fld('MetaApi API token' + keyState(s.metaApiTokenSet), '<input id="metaApiToken" type="password" autocomplete="off" placeholder="' + (s.metaApiTokenSet ? 'Type a new token to replace it' : 'paste token') + '">', s.metaApiTokenSet ? 'A token is saved. It is never shown again.' : '') +
-        fld('Region', '<input id="metaApiRegion" value="' + esc(s.metaApiRegion || 'new-york') + '" placeholder="new-york">') + fld('Reliability', '<select id="metaApiReliability"><option value="regular" ' + (s.metaApiReliability !== 'high' ? 'selected' : '') + '>Regular</option><option value="high" ' + (s.metaApiReliability === 'high' ? 'selected' : '') + '>High (about double the cost)</option></select>') + '</div>' +
+        fld('Charts price source (MT5 login)', '<input id="chartsFeedLogin" inputmode="numeric" value="' + esc(s.chartsFeedLogin || '') + '" placeholder="Optional">', 'A linked demo account of yours. People who have not linked MT5 yet then see its live prices. Only prices are shown, never the account.') + fld('Region', '<input id="metaApiRegion" value="' + esc(s.metaApiRegion || 'new-york') + '" placeholder="new-york">') + fld('Reliability', '<select id="metaApiReliability"><option value="regular" ' + (s.metaApiReliability !== 'high' ? 'selected' : '') + '>Regular</option><option value="high" ' + (s.metaApiReliability === 'high' ? 'selected' : '') + '>High (about double the cost)</option></select>') + '</div>' +
         '<div class="inline"><button class="btn" type="button" id="connTest">Test the connector</button><span id="connOut" class="test-out" role="status"></span></div>' +
         '<div class="note">After saving a token, press Test. Then link ONE demo account yourself before opening linking to users.</div>') +
       sect('Pairs the bot may trade', 'Symbols users can choose from. Names must match what the broker calls them (the mapper handles suffixes such as m or pro).',
@@ -1460,7 +1460,7 @@ async function settings(v) {
       signupsOpen: $('#signupsOpen').checked, singleDevice: $('#singleDevice').checked, cryptoEnabled: $('#cryptoEnabled').checked, paymentsEnabled: $('#paymentsEnabled').checked,
       wallets: { tron: $('#w_tron').value, bsc: $('#w_bsc').value, btc: $('#w_btc').value }, confirmations: { tron: Number($('#c_tron').value), bsc: Number($('#c_bsc').value), btc: Number($('#c_btc').value) },
       news: { enabled: $('#n_on').checked, minutesBefore: Number($('#n_before').value), minutesAfter: Number($('#n_after').value), failMode: $('#n_fail').value, tier1: { enabled: $('#n_t1').checked } },
-      metaApiRegion: $('#metaApiRegion').value, metaApiReliability: $('#metaApiReliability').value,
+      chartsFeedLogin: $('#chartsFeedLogin').value, metaApiRegion: $('#metaApiRegion').value, metaApiReliability: $('#metaApiReliability').value,
       runnerEnabled: $('#runnerEnabled').checked, runnerAllowReal: $('#runnerAllowReal').checked, engineMode: $('#engineMode').value, riskMaxPercent: Number($('#riskMaxPercent').value),
       storeBrokerPassword: $('#storeBrokerPassword').checked, riskWarning: { text: $('#riskText').value }, legal: { operator: $('#legalOperator').value, country: $('#legalCountry').value, about: $('#legalAbout').value },
       plans: read(plansBox), symbols: read(symsBox), riskDefaults: { riskPercent: Number($('#r_risk').value), maxDailyLossPercent: Number($('#r_day').value), maxOpenTrades: Number($('#r_open').value) },
@@ -2034,7 +2034,7 @@ function mt5Block(b) {
   const bot = b.botRunning ? badge('ok', 'Running') + (b.botSince ? ' <span class="muted small">since ' + esc(when(b.botSince)) + '</span>' : '') : badge('', 'Stopped') + (b.botStoppedReason ? ' <span class="muted small">(' + esc(stopWords(b.botStoppedReason)) + ')</span>' : '');
   return '<section class="blk" aria-label="MT5 account"><h4 class="blk-t">MT5 account</h4><dl class="kv2"><dt>Link</dt><dd>' + badge(tone, label) + '</dd><dt>Account</dt><dd>' + (b.accountType ? '<span class="chip">' + esc(cap(b.accountType)) + '</span> ' : '') + '<span class="mono">' + esc(b.login || '–') + '</span> <span class="muted">' + esc(b.server || '') + '</span></dd>' +
     '<dt>Balance</dt><dd class="num">' + esc(amt(b.balance, b.currency)) + '</dd><dt>Equity</dt><dd class="num">' + esc(amt(b.equity, b.currency)) + '</dd><dt>Bot</dt><dd>' + bot + '</dd>' +
-    (b.error ? '<dt>Problem</dt><dd class="neg">' + esc(b.error.title || b.error.code) + '</dd>' : '') + (b.lastTradeError ? '<dt>Last refusal</dt><dd>' + esc(b.lastTradeError.title || b.lastTradeError.code) + (b.lastTradeError.at ? ' <span class="muted small">' + esc(when(b.lastTradeError.at)) + '</span>' : '') + '</dd>' : '') + '</dl></section>';
+    (b.error ? '<dt>Problem</dt><dd class="neg">' + esc(b.error.title || b.error.code) + (b.error.detail ? '<br><span class="muted small">' + esc(b.error.detail) + '</span>' : '') + '</dd>' : '') + (b.lastTradeError ? '<dt>Last refusal</dt><dd>' + esc(b.lastTradeError.title || b.lastTradeError.code) + (b.lastTradeError.at ? ' <span class="muted small">' + esc(when(b.lastTradeError.at)) + '</span>' : '') + '</dd>' : '') + '</dl></section>';
 }
 function statsBlock(s) {
   if (!s) return '';

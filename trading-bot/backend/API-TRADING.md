@@ -314,3 +314,11 @@ Everything above ran only against a pretend broker. Specifically NOT verified ag
 - Browser/UA parsing is a small table, not a full parser: unusual browsers show as `Unknown device`.
 - Real client IP depends on the proxy setting of the VPS (`trust proxy`); behind a wrong setting every IP would show the proxy's address.
 - Mobile-money style behaviours do not apply here (crypto activation); payment notifications fire from the same announcement point the live `payment` event uses.
+
+## Connecting (first time)
+`POST /broker/connect` answers within about 8 seconds. `account.status` is `connected`, or `connecting` with `stage` (`preparing`, `starting`, `signing_in`), `startedAt` and, between tries, `nextRetryAt`. Progress arrives as live `broker` events. `POST /broker/disconnect` cancels. A refused server name may carry `error.suggestions` (server names).
+
+## Charts (signed in)
+- `GET /charts/list` → `{ source: 'own'|'feed'|'none', items: [{ symbol, label, kind, digits, price, change, base, points: [[quarter hour of the day 0-95, close]], at, missing?, failed? }] }`. With `none` there are no prices.
+- `GET /charts/candles?symbol=XAUUSD&tf=H1&before=<ms>` → `{ source, symbol, tf, digits, candles: [[time ms, open, high, low, close]] }`, up to 300, oldest first. 409 when no account is linked.
+- `GET /charts/price?symbol=XAUUSD` → `{ symbol, bid, ask, time }`.

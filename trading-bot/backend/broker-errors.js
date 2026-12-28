@@ -30,7 +30,7 @@ const STRING_CODES = {
 
 const CATALOG = {
   credentials_blocked: { title: 'Login paused for about an hour', message: 'Your broker login was rejected too many times, so the connection service has paused it. Check your MT5 login number, your main trading password and the server name, then try again after an hour. Please do not keep trying: that can lock your broker account.', retry: 'never', stopBot: true, fixBy: 'user' },
-  invalid_credentials: { title: 'Invalid MT5 password', message: 'The broker did not accept that MT5 login or password. Check them (use the main trading password, not the investor password) and connect again.', retry: 'never', stopBot: true, fixBy: 'user' },
+  invalid_credentials: { title: 'Invalid MT5 password', message: 'The broker did not accept that MT5 login or password. Check both, and that the server name is the one for this account. Use the main trading password, not the investor password.', retry: 'never', stopBot: true, fixBy: 'user' },
   investor_password: { title: 'Read-only password', message: 'That is the investor (view-only) password, which cannot place trades. Use your main MT5 trading password.', retry: 'never', stopBot: true, fixBy: 'user' },
   invalid_server: { title: 'Broker server not found', message: 'We could not find that MT5 server name. Copy it exactly as shown in your MT5 login (for example Exness-MT5Real8).', retry: 'never', stopBot: true, fixBy: 'user' },
   account_disabled: { title: 'MT5 account disabled', message: 'The broker says this account is disabled or expired. Contact your broker.', retry: 'never', stopBot: true, fixBy: 'user' },
@@ -52,6 +52,8 @@ const CATALOG = {
   symbol_not_found: { title: 'Symbol not found at your broker', message: 'We could not find this instrument on your broker. It will be skipped.', retry: 'never', stopBot: false, fixBy: 'none' },
   too_many_requests: { title: 'Broker is busy', message: 'The broker is rate-limiting us. We will slow down and retry.', retry: 'backoff', stopBot: false, fixBy: 'none' },
   timeout: { title: 'Broker did not answer in time', message: 'The broker was slow to respond. We will retry.', retry: 'backoff', stopBot: false, fixBy: 'none' },
+  broker_refused: { title: 'The broker did not let us sign in', message: 'We kept trying for 10 minutes. Check the login number, the main trading password and the exact server name in MetaTrader 5, then connect again.', retry: 'never', stopBot: true, fixBy: 'user' },
+  broker_setup: { title: 'Still preparing your broker', message: 'The connection service is learning the settings of this broker server. We will try again by ourselves.', retry: 'backoff', stopBot: false, fixBy: 'none' },
   connection_lost: { title: 'Connection to your broker was lost', message: 'We lost the connection and are reconnecting. Trades you already have stay protected by their stop-loss and take-profit.', retry: 'backoff', stopBot: false, fixBy: 'none' },
   connector_unavailable: { title: 'Trading service temporarily unavailable', message: 'Our link to MT5 is temporarily down. We are retrying; your open trades keep their stop-loss and take-profit.', retry: 'backoff', stopBot: false, fixBy: 'none' },
   connector_capacity: { title: 'Trading service is at capacity', message: 'Our link to MT5 cannot take another account right now. Please contact support.', retry: 'backoff', stopBot: false, fixBy: 'none' },
@@ -63,6 +65,7 @@ const PHRASES = [
   [/investor|read[- ]?only password|trading is disabled for investor/i, 'investor_password'],
   [/invalid (account|login|credentials)|authentication (failed|error)|wrong password|incorrect password|invalid password|e_auth|unauthori[sz]ed|bad credentials|login failed/i, 'invalid_credentials'],
   [/server (not found|is invalid|name)|unknown server|invalid server|no broker (server|settings)|e_srv_not_found|server.*not.*found/i, 'invalid_server'],
+  [/e_server_timezone|settings detection/i, 'broker_setup'],
   [/e_resource_slots|resource slots|account limit|too many accounts/i, 'connector_capacity'],
   [/account (is )?(disabled|expired|blocked|closed)|e_account_disabled|trade (is )?disabled for (this )?account/i, 'account_disabled'],
   [/(not enough|insufficient|no) (money|margin|free margin|funds)|margin.*(insufficient|not enough)/i, 'insufficient_margin'],

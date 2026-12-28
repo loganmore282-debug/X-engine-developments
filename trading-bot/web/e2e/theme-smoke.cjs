@@ -43,7 +43,7 @@ const post = async (path, body, token) => { const r = await fetch(API + path, { 
   await ctx.addInitScript((a) => { try { localStorage.setItem('tb_token', a[0]); localStorage.setItem('tb_theme', 'dark'); } catch (e) {} }, [reg.json.token]);
   page = await ctx.newPage(); page.on('pageerror', (e) => problems.push('page error: ' + e.message));
   await page.goto(BASE + '/'); await page.waitForSelector('.hero-card', { timeout: 15000 });
-  for (const [name, tab] of [['home', 'Home'], ['bot', 'Bot'], ['mt5', 'MT5'], ['history', 'History'], ['account', 'Account']]) { await page.click(`.tabs .tab:has-text("${tab}")`); await page.waitForTimeout(900); await page.screenshot({ path: `e2e-shots/theme/${name}-dark.png` }); }
+  for (const [name, tab] of [['home', 'Home'], ['bot', 'Bot'], ['charts', 'Charts'], ['history', 'History'], ['account', 'Account']]) { await page.click(`.tabs .tab:has-text("${tab}")`); await page.waitForTimeout(900); await page.screenshot({ path: `e2e-shots/theme/${name}-dark.png` }); }
   await page.click('.appearance button:has-text("Light")'); await page.waitForTimeout(1000); if ((await theme(page)) !== 'light') problems.push('the Appearance buttons should switch to light');
   await page.click('.appearance button:has-text("Auto")'); await page.waitForTimeout(900); if ((await page.evaluate(() => localStorage.getItem('tb_theme'))) !== null) problems.push('Auto should forget the saved choice');
   await ctx.close(); await browser.close();

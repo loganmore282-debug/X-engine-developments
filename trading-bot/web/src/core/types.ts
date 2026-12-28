@@ -17,7 +17,8 @@ export interface BrokerAccount {
   hasAccount: boolean; status: 'disconnected' | 'connecting' | 'connected' | 'reconnecting' | 'error'; login?: string; server?: string; platform?: string; accountType?: 'demo' | 'real' | 'contest' | null;
   account?: { balance: number; equity: number; freeMargin: number; currency: string; leverage: number; name?: string } | null;
   botRunning: boolean; botStoppedReason?: string; botNote?: string; botSettings?: BotSettings | null;
-  error?: { code: string; title: string; message: string; at?: string; fixBy?: string } | null;
+  error?: { code: string; title: string; message: string; at?: string; fixBy?: string; suggestions?: string[] } | null;
+  stage?: 'preparing' | 'starting' | 'signing_in' | null; startedAt?: string | null;
   lastTradeError?: { code: string; title: string; message: string; symbol?: string | null; at?: string } | null;
   connectedAt?: string | null; nextRetryAt?: string | null; attempts?: number; mapping?: Record<string, MapEntry> | null;
 }

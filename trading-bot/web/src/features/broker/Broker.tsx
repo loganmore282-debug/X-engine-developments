@@ -8,6 +8,8 @@ import { setQueryData, useQuery } from '../../core/query';
 import { Icon } from '../../components/Icon';
 import { cx, supportOf, useLock } from '../../core/util';
 import type { ActivityItem, BotFeed, BotSettings, BrokerAccount, BrokerStatus, Config } from '../../core/types';
+import { Flight } from '../../components/Loader';
+import { Btn } from '../../components/Btn';
 
 // The MT5 link, from the shared query cache. The live `broker` and `bot` events patch it in place at once; `bot` and `subscription` also read it again.
 const BKEY = 'broker:status';
@@ -70,6 +72,22 @@ export function Stats({ a }: { a: BrokerAccount }) {
   );
 }
 
+// The first connection: MetaTrader 5 is started for this account in the cloud, which can take some minutes. It goes on by itself when the page is closed.
+const STAGES = [{ k: 'preparing', l: 'Preparing your secure connection' }, { k: 'starting', l: 'Starting MetaTrader 5' }, { k: 'signing_in', l: 'Signing in at your broker' }] as const;
+function Connecting({ a, onCancel, busy }: { a: BrokerAccount; onCancel: () => void; busy: boolean }) {
+  const at = Math.max(0, STAGES.findIndex((x) => x.k === a.stage));
+  return (
+    <div className="cn" role="status">
+      <Flight size={76} />
+      <h2>Connecting to your broker</h2>
+      <p className="muted">{a.server} · {a.login}</p>
+      <ol>{STAGES.map((x, i) => <li key={x.k} className={i < at ? 'done' : i === at ? 'now' : ''}><span aria-hidden="true">{i < at ? <Icon name="check" size={16} /> : i === at ? <span className="spin" /> : null}</span>{x.l}</li>)}</ol>
+      <p className="muted small">{a.error && a.nextRetryAt ? `${a.error.message} Next try ${when(a.nextRetryAt)}.` : 'The first time usually takes 2 to 10 minutes. You can leave this page. We will tell you when it is ready.'}</p>
+      <button type="button" className="btn wide" onClick={onCancel} disabled={busy}>Cancel</button>
+    </div>
+  );
+}
+
 export function Connect({ cfg, b, onConnected }: { cfg: Config; b: ReturnType<typeof useBroker>; onConnected: () => void }) {
   const a = b.data?.account; const support = supportOf(cfg.support);
   const [sure, setSure] = useState(false); const lock = useLock();
@@ -81,10 +99,12 @@ export function Connect({ cfg, b, onConnected }: { cfg: Config; b: ReturnType<ty
     if (!loginOk || !server.trim() || !pw) return;
     await lock(async () => {
       setBusy(true);
-      try { const r = await api<{ account: BrokerAccount }>('/broker/connect', { login: login.trim(), server: server.trim(), password: pw, platform: 'mt5' }); b.set(r.account); setPw(''); onConnected(); }
+      try { const r = await api<{ account: BrokerAccount }>('/broker/connect', { login: login.trim(), server: server.trim(), password: pw, platform: 'mt5' }); b.set(r.account); setPw(''); if (r.account.status === 'connected') onConnected(); }
       catch (e2) { setErr((e2 as Error).message); b.reload(); } finally { setBusy(false); }
     });
   }
+  // Back from a failed try: the login and server are still there, only the password is asked again.
+  useEffect(() => { if (a?.login) setLogin((v) => v || a.login || ''); if (a?.server) setServer((v) => v || a.server || ''); }, [a?.login, a?.server]);
   const disconnect = () => lock(async () => { setBusy(true); try { await api('/broker/disconnect', {}); setSure(false); b.reload(); } catch (e2) { setErr((e2 as Error).message); } finally { setBusy(false); } });
 
   if (!b.data) return <Waiting b={b} />;
@@ -103,6 +123,7 @@ export function Connect({ cfg, b, onConnected }: { cfg: Config; b: ReturnType<ty
     );
   }
   const linked = a?.hasAccount && (a.status === 'connected' || a.status === 'reconnecting');
+  if (a?.hasAccount && a.status === 'connecting') return <Connecting a={a} onCancel={disconnect} busy={busy} />;
   return (
     <div className="panel">
       <div className="panel-head"><h2 className="panel-h">{linked ? 'Your MT5 account' : 'Connect your MT5 account'}</h2></div>
@@ -118,9 +139,11 @@ export function Connect({ cfg, b, onConnected }: { cfg: Config; b: ReturnType<ty
           )}
         </>
       ) : (
-        <form onSubmit={submit} noValidate>
-          {a?.error && <ErrorCard a={a} />}
-          <p className="muted">Use the same details you use to sign in to MetaTrader 5. <b>We recommend starting with a demo account.</b> Use your main trading password, not the investor (view-only) password.</p>
+        <form className="fl" onSubmit={submit} noValidate>
+          {a?.error && !err && <ErrorCard a={a} />}
+          {err && <div className="note bad" role="alert"><Icon name="warn" size={16} />{err}</div>}
+          {!!a?.error?.suggestions?.length && <div className="sg"><p>Servers with a similar name:</p>{a.error.suggestions.map((x) => <button key={x} type="button" onClick={() => setServer(x)}>{x}</button>)}</div>}
+          <p className="muted">The same details you use in MetaTrader 5. Start with a demo account if you can.</p>
           {a?.error?.code === 'credentials_blocked' && <p className="hint"><Icon name="clock" size={15} />Please wait the full hour before you try again. Each wrong try can lock your broker account.</p>}
           <div className={cx('field', tried && !loginOk && 'has-err')}>
             <label htmlFor="mt-login">MT5 login number</label>
@@ -139,11 +162,10 @@ export function Connect({ cfg, b, onConnected }: { cfg: Config; b: ReturnType<ty
               <input id="mt-pw" type={show ? 'text' : 'password'} autoComplete="off" value={pw} onChange={(e) => setPw(e.target.value)} aria-invalid={tried && !pw} />
               <button type="button" onClick={() => setShow(!show)} aria-pressed={show} aria-label={show ? 'Hide password' : 'Show password'}><Icon name={show ? 'eyeOff' : 'eye'} size={20} /></button>
             </span>
-            <p className="hint"><Icon name="lock" size={15} />Sent over a secure connection and stored encrypted. Your money stays with your broker.</p>
+            <p className="hint"><Icon name="lock" size={15} />Your main trading password, not the investor one. It is stored encrypted.</p>
             {tried && !pw && <p className="field-err" role="alert"><Icon name="warn" size={15} />Enter your trading password.</p>}
           </div>
-          {err && <div className="note bad" role="alert"><Icon name="warn" size={16} />{err}</div>}
-          <button className="btn primary wide lg" disabled={busy}>{busy ? <><span className="spin" aria-hidden="true" />Connecting, up to a minute</> : 'Connect account'}</button>
+          <Btn className="primary wide lg" busy={busy}>Connect account</Btn>
         </form>
       )}
     </div>
@@ -234,9 +256,9 @@ export function Run({ b, subscribed, onManage, onPairs, stop }: { b: ReturnType<
     return (
       <div className="panel">
         <div className="panel-head"><h2 className="panel-h">Run the bot</h2><span className="state idle"><Icon name="lock" size={14} />Locked</span></div>
-        <p className="muted">{a?.hasAccount ? 'Your MT5 link needs attention before the bot can run.' : 'Connect your MT5 account first. Then you can start and stop the bot here and see what it is doing.'}</p>
+        <p className="muted">{a?.status === 'connecting' ? 'Your MT5 account is being connected. This can take a few minutes the first time.' : a?.hasAccount ? 'Your MT5 link needs attention before the bot can run.' : 'Connect your MT5 account first. Then you can start and stop the bot here and see what it is doing.'}</p>
         {a?.error && <ErrorCard a={a} />}
-        {onManage && <div className="row-actions"><button className="btn primary" onClick={onManage}>{a?.hasAccount ? 'Fix the connection' : 'Connect MT5'}<Icon name="arrow" size={16} /></button></div>}
+        {onManage && <div className="row-actions"><button className="btn primary" onClick={onManage}>{a?.status === 'connecting' ? 'See progress' : a?.hasAccount ? 'Fix the connection' : 'Connect MT5'}<Icon name="arrow" size={16} /></button></div>}
       </div>
     );
   }

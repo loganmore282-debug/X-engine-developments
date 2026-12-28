@@ -23,7 +23,7 @@ import type { Config, Payment, Plan, Symbol, User } from '../../core/types';
 // Which page a screen is.
 function pageOf(loc: ReturnType<typeof parseHash>): (typeof Pages)[keyof typeof Pages] {
   if (loc.page === 'notifications') return Pages.notifications;
-  if (loc.tab === 'me' && loc.sub) return loc.sub === 'plan' ? Pages.plan : loc.sub === 'security' ? Pages.security : loc.sub === 'support' ? Pages.support : loc.sub === 'about' ? Pages.about : /^(terms|privacy|cookies)$/.test(loc.sub) ? Pages.legal : Pages.me;
+  if (loc.tab === 'me' && loc.sub) return loc.sub === 'plan' ? Pages.plan : loc.sub === 'mt5' ? Pages.mt5 : loc.sub === 'security' ? Pages.security : loc.sub === 'support' ? Pages.support : loc.sub === 'about' ? Pages.about : /^(terms|privacy|cookies)$/.test(loc.sub) ? Pages.legal : Pages.me;
   return Pages[(loc.tab || 'home') as Tab];
 }
 
@@ -31,7 +31,7 @@ export function Dashboard({ cfg, user, setUser, plans, symbols, onLogout }: { cf
   const t = useT();
   const [view, setView] = useState<StepKey | null>(null);
   const hash = useHash(); const loc = parseHash(hash); const tab: Tab | null = loc.tab; const support = useSupport();
-  const goTab = useCallback((x: Tab) => { navigate(`#/${x}`); }, []);
+  const goTab = useCallback((x: Tab | 'mt5') => { navigate(`#/${x}`); }, []);
 
   // Payments: shared by Home, the account and the idle guard. Refreshed by the live `payment` and `subscription` events.
   const pq = useQuery<{ payments: Payment[] }>('payments:mine', () => api('/payments/mine'), { staleMs: 30000, live: ['payment', 'subscription'] });
@@ -45,6 +45,12 @@ export function Dashboard({ cfg, user, setUser, plans, symbols, onLogout }: { cf
   const broker = useBroker(user.subscribed);
   // A link that is reconnecting still counts as linked: the user is on step 5 and must be able to reach Stop.
   const linkedOk = !!broker.data && broker.data.account.hasAccount && (broker.data.account.status === 'connected' || broker.data.account.status === 'reconnecting');
+  // The account became connected while the MT5 page was open (it can take minutes): go on to the bot. On Home the dashboard simply takes the place of the steps.
+  const wasLink = useRef<string | undefined>(undefined); const link = broker.data?.account.status;
+  useEffect(() => {
+    const before = wasLink.current; wasLink.current = link;
+    if (link === 'connected' && before && before !== 'connected' && before !== 'reconnecting' && loc.sub === 'mt5') { setView(null); goTab('bot'); }
+  }, [link]);   // eslint-disable-line react-hooks/exhaustive-deps
   const tr = useTrading(user.subscribed && linkedOk);
   const stepIndex = user.subscribed ? (linkedOk ? 4 : 3) : 1;
   const shown: StepKey = view || STEPS[stepIndex].key;
@@ -54,7 +60,7 @@ export function Dashboard({ cfg, user, setUser, plans, symbols, onLogout }: { cf
   const { unread } = useNotices();   // with the support answers, the number on the Account tab
   const flags: Partial<Record<Tab, Flag>> = {
     ...(acct?.botRunning ? { bot: 'on' as const } : {}),
-    ...(user.subscribed && acct && acct.hasAccount && (acct.status === 'error' || acct.status === 'reconnecting') ? { mt5: 'warn' as const } : {}),
+    ...(user.subscribed && acct && acct.hasAccount && (acct.status === 'error' || acct.status === 'reconnecting') ? { me: 'warn' as const } : {}),
     ...(!user.subscribed ? { me: 'warn' as const } : {}),
   };
 

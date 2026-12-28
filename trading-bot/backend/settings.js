@@ -30,6 +30,7 @@ const DEFAULTS = {
   engineConfig: null,         // overrides for the strategy engine (validated by the engine itself); null = the engine's own defaults
   riskMaxPercent: 1,          // the most a user may risk per trade (the engine itself never allows more than 2)
   metaApiToken: '',           // MetaApi API token (secret: never sent back); the cloud MT5 bridge
+  chartsFeedLogin: '',        // MT5 login of a linked account whose market prices feed the charts of people who have not linked one yet ('' = off)
   metaApiRegion: 'new-york',  // where the user's cloud terminals run
   metaApiReliability: 'regular', // 'high' doubles the cost (redundant servers)
   // Support chat help page (support.js has the defaults used while these are null) and the translation API (i18n.js).
@@ -118,6 +119,7 @@ async function saveSettings(input) {
     if (t && (/\s/.test(t) || t.length < 40 || t.length > 4000)) return { ok: false, message: 'That does not look like a MetaApi token. Copy the whole API token from your MetaApi account.' };
     next.metaApiToken = t;   // '' removes it
   }
+  if (input.chartsFeedLogin !== undefined) { const v = String(input.chartsFeedLogin).trim(); if (v && !/^\d{4,12}$/.test(v)) return { ok: false, message: 'The price source is an MT5 login number (digits only).' }; next.chartsFeedLogin = v; }
   if (input.metaApiRegion !== undefined) { const r = String(input.metaApiRegion).trim().toLowerCase(); if (!/^[a-z0-9-]{2,30}$/.test(r)) return { ok: false, message: 'Region names use letters, digits and dashes, like new-york.' }; next.metaApiRegion = r; }
   if (input.metaApiReliability !== undefined) next.metaApiReliability = input.metaApiReliability === 'high' ? 'high' : 'regular';
   if (input.runnerEnabled !== undefined) next.runnerEnabled = !!input.runnerEnabled;
