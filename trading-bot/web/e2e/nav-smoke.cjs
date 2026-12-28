@@ -45,6 +45,7 @@ const post = async (path, body, token) => { const r = await fetch(API + path, { 
   await page.waitForSelector('text=Continue to connect MT5').catch(() => {});
   await page.waitForTimeout(900); await page.screenshot({ path: 'e2e-shots/nav/390-home-setup.png' });
   await tapTab(page, 'Bot'); await page.waitForSelector('text=Connect your MT5 account first'); if ((await page.locator('.pr').count()) !== 12 || await page.locator('.pr-sw').count()) problems.push('before an account is linked the Bot tab lists the 12 pairs, without switches');
+  { const c = await page.locator('.tabs .tab').evaluateAll((l) => l.map((b) => [b.classList.contains('now'), getComputedStyle(b.querySelector('.tab-ic > svg')).color, b.querySelectorAll('svg rect[fill]').length])); const rest = c.filter((x) => !x[0]); if (c.length !== 5 || new Set(rest.map((x) => x[1])).size !== 1 || c.find((x) => x[0])[1] === rest[0][1] || c.some((x) => x[2])) problems.push('all tab icons share one colour, only the open one is blue: ' + JSON.stringify(c)); await page.locator('.tabs').screenshot({ path: 'e2e-shots/tabs-bot.png' }); }
   if (!page.url().endsWith('#/bot')) problems.push('the address should end with #/bot, got ' + page.url());
   await page.waitForTimeout(900); await page.screenshot({ path: 'e2e-shots/nav/390-bot-locked.png' });
   await page.reload(); await page.waitForSelector('.tabs'); if ((await page.locator('.tabs .tab.now .tab-l').innerText()).trim() !== 'Bot') problems.push('a reload should keep the Bot tab');

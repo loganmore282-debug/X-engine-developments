@@ -1,5 +1,7 @@
 // One small icon set, drawn for this site: 24px grid, 1.75 round strokes, no fills. Decorative unless a label is given.
 const P: Record<string, string> = {
+  // the plane of our logo as a line icon (Home tab)
+  plane: '<path transform="translate(11.6 12.4) rotate(45) scale(.5)" stroke-width="3.5" d="M0-20c2.7 0 4 4.2 4 8.2v5.6L20 4.5v5L4 5.5v8.3l5 3.7v3.6L0 18.6l-9 2.5v-3.6l5-3.7V5.5L-20 9.5v-5L-4-6.2v-5.6c0-4 1.3-8.2 4-8.2z"/>',
   userPlus: '<circle cx="10" cy="8" r="3.6"/><path d="M3.5 20c.6-3.8 3.1-6 6.5-6s5.9 2.2 6.5 6"/><path d="M19 6.5v6M16 9.5h6"/>',
   wallet: '<path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H17v3"/><path d="M4 7.5V17a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2H6.5A2.5 2.5 0 0 1 4 7.5Z"/><circle cx="16" cy="13.5" r=".9"/>',
   shieldCheck: '<path d="M12 3l7 3v5.5c0 4.2-2.8 7.5-7 9.5-4.2-2-7-5.3-7-9.5V6l7-3Z"/><path d="M8.8 12l2.2 2.2 4.2-4.4"/>',
