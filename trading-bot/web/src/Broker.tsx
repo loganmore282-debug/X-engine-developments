@@ -246,7 +246,6 @@ export function Run({ b, subscribed, support, symbols, onManage }: { b: ReturnTy
   }
   const mapping = Object.entries(a.mapping || {});
   const mapped = mapping.filter(([, m]) => m.status === 'mapped').length;
-  const needsChoice = mapping.some(([, m]) => m.status === 'ambiguous');
   const stoppedMsg = a.botStoppedReason === 'subscription_expired' ? 'Your activation has expired, so the bot stopped opening new trades. Trades you already have keep their stop-loss and take-profit. Renew to start it again.' : '';
   const busyNow = !!feed && (a.botRunning || feed.trades.length > 0 || feed.activity.length > 0);
   const startOff = busy || !subscribed || mapped === 0 || !live;
@@ -278,8 +277,8 @@ export function Run({ b, subscribed, support, symbols, onManage }: { b: ReturnTy
       {busyNow && results}
       <Settings a={a} b={b} symbols={symbols} />
       {mapping.length > 0 && (
-        <details className="map more" open={needsChoice || undefined}>
-          <summary><span>Your broker&apos;s names for each pair<small>{mapped} of {mapping.length} matched</small></span><Icon name="chevron" size={16} /></summary>
+        <section className="map x-open-card" aria-labelledby="map-h">
+          <div className="x-open-h"><h3 id="map-h">Your broker&apos;s names for each pair</h3><small>{mapped} of {mapping.length} matched</small></div>
           <ul className="map-list">
             {mapping.map(([sym, m]) => (
               <li key={sym}>
@@ -296,7 +295,7 @@ export function Run({ b, subscribed, support, symbols, onManage }: { b: ReturnTy
               </li>
             ))}
           </ul>
-        </details>
+        </section>
       )}
       {!busyNow && results}
       <p className="muted small">Trading carries a high risk of loss and no profit is promised.</p>

@@ -1,5 +1,6 @@
 import { useId, useState, type FormEvent, type ReactNode } from 'react';
-import { api, setToken } from './api';
+import { api, ApiError, setToken } from './api';
+import { useT } from './i18n';
 import { Icon } from './components/Icon';
 import { cx, periodWords, useLock, usd as money } from './util';
 import type { AuthMode, Config, Plan, User } from './types';
@@ -25,11 +26,43 @@ function Field({ id, label, error, hint, children }: { id: string; label: string
   );
 }
 
+// Second step for accounts with two-factor sign-in: the password was right, now the 6-digit code from the authenticator app.
+function TwoStep({ challenge, onBack, onDone, onExpired }: { challenge: string; onBack: () => void; onDone: (u: User) => void; onExpired: (msg: string) => void }) {
+  const t = useT(); const uid = useId(); const lock = useLock(); const [code, setCode] = useState(''); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
+  const submit = async (e: FormEvent) => {
+    e.preventDefault(); setErr(''); if (code.length !== 6) { setErr(t('Enter the 6 digits from your authenticator app.')); return; }
+    await lock(async () => {
+      setBusy(true);
+      try { const r = await api<{ token: string; user: User }>('/auth/login/2fa', { challenge, code }, false); setToken(r.token); onDone(r.user); }
+      catch (x) {
+        const d = x instanceof ApiError ? x.data : null;
+        if (x instanceof ApiError && x.status === 401 && d && typeof d.triesLeft !== 'number' && !/code/i.test(x.message)) onExpired(x.message);   // the step timed out or was used up: back to the password
+        else setErr(x instanceof ApiError && d && typeof d.triesLeft === 'number' ? `${x.message} ${t('{n} tries left.', { n: d.triesLeft })}` : (x as Error).message);
+        setCode('');
+      } finally { setBusy(false); }
+    });
+  };
+  return (
+    <div className="auth-body fade-swap">
+      <h1 className="auth-title">{t('Enter your code')}</h1>
+      <p className="sub">{t('Open your authenticator app and type the 6-digit code for this account.')}</p>
+      <form onSubmit={submit} noValidate>
+        <Field id={`${uid}-code`} label={t('6-digit code')}>
+          <input id={`${uid}-code`} inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]*" autoFocus value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))} placeholder="123456" aria-describedby={err ? `${uid}-e` : undefined} />
+        </Field>
+        {err && <div className="note bad" role="alert" id={`${uid}-e`}><Icon name="warn" size={18} />{err}</div>}
+        <button className="btn primary wide lg" disabled={busy}>{busy ? <><span className="spin" aria-hidden="true" />{t('Please wait')}</> : t('Sign in')}</button>
+      </form>
+      <p className="switch-line"><button type="button" className="link" onClick={onBack}>{t('Use a different account')}</button></p>
+    </div>
+  );
+}
+
 export function AuthCard({ mode, setMode, cfg, plans = [], flash, onDone }: { mode: AuthMode; setMode: (m: AuthMode) => void; cfg: Config; plans?: Plan[]; flash: string; onDone: (u: User) => void }) {
   const uid = useId();
   const [name, setName] = useState(''); const [phone, setPhone] = useState(''); const [password, setPassword] = useState('');
   const [show, setShow] = useState(false); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
-  const [accept, setAccept] = useState(false); const [tried, setTried] = useState(false); const [touched, setTouched] = useState<Record<string, boolean>>({});
+  const [challenge, setChallenge] = useState<string | null>(null); const [accept, setAccept] = useState(false); const [tried, setTried] = useState(false); const [touched, setTouched] = useState<Record<string, boolean>>({});
   const up = mode === 'up'; const lock = useLock();
 
   const errors: Record<string, string> = {};
@@ -48,8 +81,9 @@ export function AuthCard({ mode, setMode, cfg, plans = [], flash, onDone }: { mo
     await lock(async () => {
       setBusy(true);
       try {
-        const r = await api<{ token: string; user: User }>(up ? '/auth/register' : '/auth/login', up ? { name: name.trim(), phone, password, acceptRisk: true } : { phone, password }, false);
-        setToken(r.token); onDone(r.user);
+        const r = await api<{ status?: string; token?: string; user?: User; challenge?: string }>(up ? '/auth/register' : '/auth/login', up ? { name: name.trim(), phone, password, acceptRisk: true } : { phone, password }, false);
+        if (r.status === '2fa_required' && r.challenge) { setChallenge(r.challenge); return; }
+        setToken(r.token as string); onDone(r.user as User);
       } catch (e2) { setErr((e2 as Error).message); } finally { setBusy(false); }
     });
   }
@@ -71,6 +105,7 @@ export function AuthCard({ mode, setMode, cfg, plans = [], flash, onDone }: { mo
         <p className="muted small">Trading carries a high risk of loss and no profit is promised.</p>
       </aside>
       <div className="auth rise" style={{ animationDelay: '60ms' }}>
+        {challenge ? <TwoStep challenge={challenge} onBack={() => { setChallenge(null); setPassword(''); setErr(''); }} onDone={onDone} onExpired={(m) => { setChallenge(null); setPassword(''); setErr(m); }} /> : <>
         <div className="seg" role="group" aria-label="Create account or sign in">
           <button type="button" aria-pressed={up} className={up ? 'on' : ''} onClick={() => switchMode('up')}>Create account</button>
           <button type="button" aria-pressed={!up} className={!up ? 'on' : ''} onClick={() => switchMode('in')}>Sign in</button>
@@ -120,6 +155,7 @@ export function AuthCard({ mode, setMode, cfg, plans = [], flash, onDone }: { mo
           )}
           <p className="switch-line">{up ? 'Already have an account?' : 'New here?'} <button type="button" className="link" onClick={() => switchMode(up ? 'in' : 'up')}>{up ? 'Sign in' : 'Create an account'}</button></p>
         </div>
+        </>}
       </div>
     </div>
   );

@@ -55,5 +55,11 @@ setReadersForTests(crypto.makeReaders({ fetchImpl: fakeFetch }));
     fakeMeta = await require(path.join(backend, 'metaapi-fake.testlib')).startFake({ connectAfterPolls: 3 });
     await settings.saveSettings({ metaApiToken: fakeMeta.token, metaApiRegion: 'new-york' });
   }
+  // MOCK_I18N=1: translation is switched on and answered by the backend's pretend provider (it upper-cases the words and prefixes "[sw] ").
+  if (process.env.MOCK_I18N === '1') {
+    const fake = await require(path.join(backend, 'i18n-fake.testlib')).startProviderFake();
+    const r = await settings.saveSettings({ i18nEnabled: true, i18nProvider: 'libretranslate', i18nApiUrl: fake.base, i18nApiKey: fake.st.libreKey, i18nLanguages: ['en', 'sw', 'ar'], i18nDefaultLang: 'en' });
+    if (!r.ok) console.error('i18n settings refused:', r.message);
+  }
   app.listen(4011, () => console.log('trading-bot mock server up on 4011'));
 })();

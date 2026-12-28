@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, getToken, hasToken, setToken } from './api';
 import { onLive, startLive, stopLive, useLive } from './live';
 import { Logo } from './components/Logo';
@@ -9,6 +9,11 @@ import { Footer } from './Footer';
 import { reducedMotion } from './util';
 import { Icon } from './components/Icon';
 import { useTheme } from './theme';
+import { initI18n, LanguagePicker, useT } from './i18n';
+import { Bell } from './Notifications';
+import { refreshNotices, startNotices } from './notify';
+import { refreshSupport, startSupport } from './supportStore';
+import { useMedia } from './ui';
 import type { AuthMode, Config, Plan, Symbol, User } from './types';
 
 const routeOf = (): AuthMode | null => (location.hash === '#/signup' ? 'up' : location.hash === '#/signin' ? 'in' : null);
@@ -23,10 +28,10 @@ export default function App() {
   useEffect(() => { const t = window.setTimeout(() => setSlow(true), 4000); return () => window.clearTimeout(t); }, []);
 
   useEffect(() => {
-    api<{ config: Config }>('/config', undefined, false).then((r) => { setCfg(r.config); document.title = `${r.config.brandName} | Automated forex bot for MT5`; }).catch(() => setCfg(FALLBACK));
+    api<{ config: Config }>('/config', undefined, false).then((r) => { setCfg(r.config); initI18n(r.config.i18n); document.title = `${r.config.brandName} | Automated forex bot for MT5`; }).catch(() => { initI18n(null); setCfg(FALLBACK); });
     api<{ plans: Plan[] }>('/plans', undefined, false).then((r) => setPlans(r.plans)).catch(() => {});
     api<{ symbols: Symbol[] }>('/symbols', undefined, false).then((r) => setSymbols(r.symbols)).catch(() => {});
-    if (hasToken()) api<{ user: User }>('/me').then((r) => setUser(r.user)).catch(() => setToken(null)).finally(() => setReady(true));
+    if (hasToken()) api<{ user: User }>('/me').then((r) => setUser(r.user)).catch((e) => { if (e && e.status === 401) setToken(null); }).finally(() => setReady(true));   // only a refused token ends the session; a slow or busy server must not sign anyone out
   }, []);
   useEffect(() => {
     const onHash = () => setRoute(routeOf());
@@ -48,14 +53,17 @@ export default function App() {
   useEffect(() => {
     if (!userId) { stopLive(); return; }
     startLive(getToken);
-    const offs = [
+    const offs = [startNotices(), startSupport(),
       onLive('subscription', (d) => setUser((u) => (u ? { ...u, subscribed: d && d.removed ? false : d && typeof d.subscribed === 'boolean' ? d.subscribed : u.subscribed, subscriptionUntil: d && d.removed ? null : d && d.until ? d.until : u.subscriptionUntil } : u))),
       onLive('signed_out', (d) => { setToken(null); setUser(null); setFlash((d && d.message) || 'You were signed out. Please sign in again.'); toRoute('in'); }),
     ];
     return () => { offs.forEach((f) => f()); };
   }, [userId, toRoute]);
   const live = useLive();
-  const th = useTheme();
+  const th = useTheme(); const t = useT(); const desktop = useMedia('(min-width: 1024px)');
+  // After the live line comes back, anything that happened while it was down is read again (the bell and the support chat).
+  const dropped = useRef(false);
+  useEffect(() => { if (!userId) { dropped.current = false; return; } if (!live) { dropped.current = true; return; } if (dropped.current) { dropped.current = false; refreshNotices(); refreshSupport(); } }, [live, userId]);
 
   const go = useCallback((id: string) => {
     const scroll = () => document.getElementById(id)?.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' });
@@ -82,7 +90,7 @@ export default function App() {
           )}
           <div className="top-actions">
             <button type="button" className="theme-btn" aria-label={th.theme === 'dark' ? 'Switch to the light theme' : 'Switch to the dark theme'} title={th.theme === 'dark' ? 'Light theme' : 'Dark theme'} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); th.set(th.theme === 'dark' ? 'light' : 'dark', { x: r.left + r.width / 2, y: r.top + r.height / 2 }); }}><Icon name={th.theme === 'dark' ? 'sun' : 'moon'} size={20} /></button>
-            {user ? <><span className={`live-dot ${live ? 'on' : 'off'}`} role="status" aria-label={live ? 'Live updates: connected' : 'Live updates: reconnecting'} title={live ? 'Live updates: connected' : 'Reconnecting…'}><i aria-hidden="true" /><em aria-hidden="true">{live ? 'Live' : 'Offline'}</em></span><span className="who">{user.name.split(' ')[0]}</span><button className="btn ghost sm" onClick={logout}>Log out</button></>
+            {user ? <><LanguagePicker /><Bell /><span className={`live-dot ${live ? 'on' : 'off'}`} role="status" aria-label={live ? 'Live updates: connected' : 'Live updates: reconnecting'} title={live ? 'Live updates: connected' : 'Reconnecting…'}><i aria-hidden="true" /><em aria-hidden="true">{live ? 'Live' : 'Offline'}</em></span><span className="who">{user.name.split(' ')[0]}</span>{desktop && <button className="btn ghost sm" onClick={logout}>{t('Log out')}</button>}</>
               : <><button className="btn ghost sm" onClick={() => toRoute('in')}>Sign in</button><button className="btn primary sm" onClick={() => toRoute('up')}><span className="long">Create account</span><span className="short">Sign up</span></button></>}
           </div>
         </div>

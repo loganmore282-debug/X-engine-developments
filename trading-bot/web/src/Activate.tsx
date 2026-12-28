@@ -237,10 +237,10 @@ export function Activate({ cfg, plans, existing, onPaid, endedOn }: { cfg: Confi
           {err && <div className="note bad" role="alert"><Icon name="warn" size={18} /><span>{err}</span></div>}
           <div className="tx-mini"><small>Transaction ID</small><code>{pay.txid}</code></div>
           <button className="btn wide" disabled={busy} onClick={() => verify()}>{busy ? <><span className="spin" aria-hidden="true" />Checking</> : 'Check now'}</button>
-          <details className="more">
-            <summary>Payment details<Icon name="chevron" size={16} /></summary>
+          <section className="more x-open-card" aria-labelledby="pd-h">
+            <div className="x-open-h"><h3 id="pd-h">Payment details</h3></div>
             <dl><div><dt>Amount</dt><dd>{pay.cryptoAmount} {pay.coin}</dd></div><div><dt>Network</dt><dd>{pay.networkLabel}</dd></div><div><dt>Address</dt><dd className="mono breakall">{pay.address}</dd></div></dl>
-          </details>
+          </section>
           <Next need={need} network={pay.networkLabel || ''} />
         </div>
       )}

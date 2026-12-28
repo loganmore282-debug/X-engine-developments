@@ -7,12 +7,10 @@ export function Footer({ cfg, visitor, go, onAuth }: { cfg: Config; visitor: boo
   const s = supportOf(cfg.support);
   const a = (id: string, t: string) => <li><a href={`#${id}`} onClick={(e) => { e.preventDefault(); go(id); }}>{t}</a></li>;
   if (!visitor) {
+    // Signed in: only one quiet line. The full Trading Risk Warning is in Profile (and on the landing page and the sign-up form).
     return (
       <footer className="foot foot-mini">
-        <div className="wrap">
-          <details className="risk-mini foot-risk"><summary><Icon name="warn" size={16} />Trading Risk Warning</summary><p>{cfg.riskWarning?.text || 'Trading carries a high risk of loss and you can lose some or all of your money. This is not financial advice and no profit is promised.'}</p></details>
-          <small>© {new Date().getFullYear()} {cfg.brandName}</small>
-        </div>
+        <div className="wrap"><small>Trading carries a high risk of loss. © {new Date().getFullYear()} {cfg.brandName}</small></div>
       </footer>
     );
   }
