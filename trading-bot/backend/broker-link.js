@@ -14,13 +14,19 @@
 'use strict';
 const crypto = require('crypto');
 const { classify } = require('./broker-errors');
-const { mapSymbols } = require('./symbol-mapper');
+const { mapSymbols, mapOne } = require('./symbol-mapper'); const { identify, byRank } = require('./instruments'); const { MAX_ON } = require('./symbols');
 const live = require('./live');
 
 const WAITS = [2, 5, 15, 30, 60, 120, 300].map((s) => s * 1000);   // reconnect back-off
 const SLOW_WAIT = 10 * 60 * 1000;                                   // after many failures: one try every 10 minutes, forever
 const MANY_FAILS = 12;
 const STATUS = { DISCONNECTED: 'disconnected', CONNECTING: 'connecting', CONNECTED: 'connected', RECONNECTING: 'reconnecting', ERROR: 'error' };
+
+// The pairs this account's bot watches: the user's own choice, otherwise the ones that are on for a new bot. A pair the admin closed is not in the mapping.
+function pairsOn(a) {
+  const map = (a && a.mapping) || {}; const mine = a && a.botSettings && a.botSettings.symbols; const all = Object.keys(map); const def = all.some((k) => map[k].def) ? all.filter((k) => map[k].def) : all.slice(0, MAX_ON);
+  return (mine && mine.length ? mine.filter((k) => map[k]) : def).slice(0, MAX_ON);
+}
 
 function createLink({ getDb, connector, vault, getSettings, symbolNames, now = () => Date.now(), publish = live.publish, log = console, notify = null, graceMs = 8000 }) {
   const col = () => getDb().collection('brokerAccounts');
@@ -51,7 +57,19 @@ function createLink({ getDb, connector, vault, getSettings, symbolNames, now = (
   const jobs = new Map();    // userId -> the first connection that is being made in the background: { cancelled }
   // Waits for a background job, but not longer than `ms` (a first connection can take minutes; nobody should hold a page or the tick for that).
   const settle = (job, ms) => { let timer; return Promise.race([job, new Promise((done) => { timer = setTimeout(done, ms); if (timer.unref) timer.unref(); })]).finally(() => clearTimeout(timer)); };
-  const namesNow = async () => (typeof symbolNames === 'function' ? await symbolNames() : (symbolNames || []));
+  // The admin's list: strings, or { name, enabled, label, kind }. On it and enabled = on for a new bot; on it and switched off = closed to everyone.
+  const adminList = async () => ((typeof symbolNames === 'function' ? await symbolNames() : symbolNames) || []).map((x) => (typeof x === 'string' ? { name: x, enabled: true } : x));
+  const namesNow = async () => (await adminList()).filter((x) => x.enabled !== false).map((x) => x.name);
+  // Our name -> the broker's name, for every instrument on the broker's list that we recognise. `def` marks the pairs that are on for a new bot.
+  const keyOf = (list) => 'v2:' + list.map((x) => x.name + (x.enabled === false ? '-' : '')).join();
+  async function mapFor(symbols, choices) {
+    const list = await adminList(); const names = list.filter((x) => x.enabled !== false).map((x) => x.name); const mapping = mapSymbols(names, symbols, choices);
+    for (const x of list) if (mapping[x.name]) { const i = identify(x.name) || {}; Object.assign(mapping[x.name], { label: x.label || i.label || '', kind: x.kind || i.kind || 'other', def: true }); }
+    const listed = new Set(list.flatMap((x) => [x.name, (identify(x.name) || {}).name])); const groups = {};
+    for (const s of symbols) { const i = identify(typeof s === 'string' ? s : s.symbol); if (i && !listed.has(i.name)) (groups[i.name] = groups[i.name] || []).push(s); }
+    for (const n of Object.keys(groups).sort(byRank)) { const m = mapOne(n, groups[n], choices && choices[n]); if (m.status !== 'missing') { const i = identify(n); mapping[n] = { ...m, label: i.label, kind: i.kind }; } }
+    return { mapping, mapKey: keyOf(list) };
+  }
   const clean = (v, n = 80) => String(v == null ? '' : v).trim().slice(0, n);
 
   // What the user may see: never the password, never the encrypted text.
@@ -63,7 +81,8 @@ function createLink({ getDb, connector, vault, getSettings, symbolNames, now = (
     lastTradeError: a.lastTradeError ? { code: a.lastTradeError.code, title: a.lastTradeError.title, message: a.lastTradeError.message, symbol: a.lastTradeError.symbol || null, at: a.lastTradeError.at } : null,
     connectedAt: a.connectedAt || null, stage: a.status === STATUS.CONNECTING ? a.stage || 'preparing' : null, startedAt: a.status === STATUS.CONNECTING ? a.startedAt || null : null,
     nextRetryAt: a.status === STATUS.RECONNECTING || a.status === STATUS.CONNECTING ? a.nextRetryAt || null : null, attempts: a.attempts || 0,
-    mapping: a.mapping ? Object.fromEntries(Object.entries(a.mapping).map(([k, v]) => [k, { status: v.status, broker: v.broker, candidates: v.status === 'ambiguous' ? v.candidates : undefined, reason: v.reason }])) : null,
+    // Only the pairs that are on, or are on for a new bot: this view goes out every few seconds and a broker may have hundreds. All of them: pairs().
+    mapping: a.mapping ? ((on) => Object.fromEntries(Object.entries(a.mapping).filter(([k, v]) => on.has(k) || v.def).map(([k, v]) => [k, { status: v.status, broker: v.broker, candidates: v.status === 'ambiguous' ? v.candidates : undefined, reason: v.reason, label: v.label || '', kind: v.kind || '', on: on.has(k) }])))(new Set(pairsOn(a))) : null,
   };
   const emit = (userId, a) => { try { publish('user:' + userId, 'broker', publicView(a)); publish('admin', 'broker', { userId: String(userId), status: a.status, botRunning: !!a.botRunning, error: a.error ? a.error.title : '' }); } catch (_) { /* live is best effort */ } };
 
@@ -71,10 +90,9 @@ function createLink({ getDb, connector, vault, getSettings, symbolNames, now = (
 
   async function applySuccess(userId, a, res) {
     const prev = a.status;   // read before saving: the row object may be updated in place
-    const names = typeof symbolNames === 'function' ? await symbolNames() : (symbolNames || []);
-    const mapping = mapSymbols(names, res.symbols || [], a.symbolChoices || {});
+    const mapped = await mapFor(res.symbols || [], a.symbolChoices || {});
     const s = (await getSettings()) || {};
-    const patch = { status: STATUS.CONNECTED, connectorAccountId: res.accountId || a.connectorAccountId, info: res.info || a.info, symbols: (res.symbols || []).map((x) => (typeof x === 'string' ? { symbol: x } : { symbol: x.symbol, contractSize: x.contractSize || null })).slice(0, 3000), mapping, error: null, attempts: 0, nextRetryAt: null, connectedAt: new Date(now()) };
+    const patch = { status: STATUS.CONNECTED, connectorAccountId: res.accountId || a.connectorAccountId, info: res.info || a.info, symbols: (res.symbols || []).map((x) => (typeof x === 'string' ? { symbol: x } : { symbol: x.symbol, contractSize: x.contractSize || null })).slice(0, 3000), ...mapped, error: null, attempts: 0, nextRetryAt: null, connectedAt: new Date(now()) };
     // Owner's switch: with `storeBrokerPassword` off we erase our copy as soon as the connector has the account (the connector keeps it for itself).
     if (s.storeBrokerPassword === false) patch.passwordEnc = null;
     const saved = await save(userId, patch);
@@ -176,8 +194,8 @@ function createLink({ getDb, connector, vault, getSettings, symbolNames, now = (
     if (!subscribed) return { ok: false, status: 402, message: 'Your activation has expired. Renew it to start the bot.' };
     if (!a) return { ok: false, status: 409, message: 'Connect your MT5 account first.' };
     if (a.status !== STATUS.CONNECTED) return { ok: false, status: 409, message: a.error ? a.error.title + '. ' + a.error.message : 'Your MT5 account is not connected right now.' };
-    const mapping = a.mapping || {}; const ready = Object.values(mapping).filter((m) => m.status === 'mapped').length;
-    if (!ready) return { ok: false, status: 409, message: 'None of the bot\'s symbols were found at your broker.' };
+    const mapping = a.mapping || {}; const ready = pairsOn(a).filter((n) => mapping[n] && mapping[n].status === 'mapped').length;
+    if (!ready) return { ok: false, status: 409, message: 'None of the pairs that are on can be traded at your broker. Switch on another pair first.' };
     const wasRunning = !!a.botRunning;
     const next = await save(uid, { botRunning: true, botStoppedReason: '', botSince: wasRunning && a.botSince ? a.botSince : new Date(now()), error: a.error && a.error.fixBy === 'user' ? a.error : null });
     if (!wasRunning) { await snapshot(uid, next.info, { force: true }); await tell(uid, { type: 'bot', title: 'Bot started', body: 'The bot is running and will look for trades on your chosen pairs.', data: { running: true } }); }
@@ -208,12 +226,27 @@ function createLink({ getDb, connector, vault, getSettings, symbolNames, now = (
   }
   async function chooseSymbol(userId, canonical, brokerName) {
     const uid = String(userId); const a = await col().findOne({ userId: uid }); if (!a) return { ok: false, status: 409, message: 'Connect your MT5 account first.' };
-    const names = typeof symbolNames === 'function' ? await symbolNames() : symbolNames;
-    if (!names.includes(canonical)) return { ok: false, status: 400, message: 'Unknown symbol.' };
+    if (!(await namesNow()).includes(canonical) && !(a.mapping || {})[canonical]) return { ok: false, status: 400, message: 'Unknown symbol.' };
     if (!(a.symbols || []).some((s) => s.symbol === brokerName)) return { ok: false, status: 400, message: 'Your broker has no symbol with that name.' };
     const choices = { ...(a.symbolChoices || {}), [canonical]: brokerName };
-    const mapping = mapSymbols(names, a.symbols || [], choices);
-    return { ok: true, status: 200, account: publicView(await save(uid, { symbolChoices: choices, mapping })) };
+    return { ok: true, status: 200, account: publicView(await save(uid, { symbolChoices: choices, ...(await mapFor(a.symbols || [], choices)) })) };
+  }
+  // Every pair this broker offers, for the Pairs screen: the ones that are on first, then the best known.
+  async function pairs(userId) {
+    const a = await col().findOne({ userId: String(userId) }); if (!a) return { pairs: [], max: MAX_ON };
+    const on = new Set(pairsOn(a)); const row = ([name, m]) => ({ name, label: m.label || '', kind: m.kind || 'other', status: m.status, broker: m.broker, candidates: m.status === 'ambiguous' ? m.candidates : undefined, on: on.has(name), def: !!m.def });
+    return { max: MAX_ON, pairs: Object.entries(a.mapping || {}).map(row).sort((x, y) => Number(y.on) - Number(x.on) || byRank(x.name, y.name)) };
+  }
+  // An account that connected before the list changed (or before this version) gets the new pairs without connecting again.
+  const remapAt = new Map();
+  async function refreshPairs(a) {
+    const uid = a.userId; if (a.mapKey === keyOf(await adminList()) || now() - (remapAt.get(uid) || -Infinity) < 60000) return;
+    remapAt.set(uid, now());
+    try {
+      const symbols = await connector.listSymbols(a.connectorAccountId, await namesNow()); if (!symbols || !symbols.length) return;
+      const cur = await col().findOne({ userId: uid }); if (!cur || cur.connectorAccountId !== a.connectorAccountId) return;
+      await save(uid, { symbols: symbols.map((x) => ({ symbol: x.symbol, contractSize: x.contractSize || null })).slice(0, 3000), ...(await mapFor(symbols, cur.symbolChoices || {})) });
+    } catch (e) { log.warn('[broker] could not read the list of pairs again: ' + String((e && e.message) || e).slice(0, 120)); }
   }
 
   // Runs every few seconds: reconnect what dropped, and notice connections that died silently.
@@ -224,7 +257,7 @@ function createLink({ getDb, connector, vault, getSettings, symbolNames, now = (
       const uid = a.userId; if (locks.has(uid)) continue;
       if (a.status === STATUS.CONNECTED) {
         let alive = true; try { alive = a.connectorAccountId ? await connector.isConnected(a.connectorAccountId) : false; } catch (_) { alive = false; }
-        if (alive) continue;
+        if (alive) { await refreshPairs(a); continue; }
         if (!(await save(uid, { status: STATUS.RECONNECTING, error: { code: 'connection_lost', ...pick(classify({ code: 'connection_lost' })), at: new Date(t) }, nextRetryAt: new Date(t), attempts: 0 }))) continue;      // disconnected by the user meanwhile: nothing was lost
         await tell(uid, { type: 'link', title: 'MT5 connection lost', body: 'We are trying to reconnect. Trades you already have keep their stop-loss and take-profit.', data: { state: 'reconnecting' }, dedupeKey: `link:lost:${bucket(TEN)}` });
         continue;                                  // the retry happens on the next tick (no hammering within the same second)
@@ -280,12 +313,13 @@ function createLink({ getDb, connector, vault, getSettings, symbolNames, now = (
     if (input.mode !== undefined) { if (!['auto', 'conservative', 'aggressive'].includes(input.mode)) return { ok: false, status: 400, message: 'Choose auto, conservative or aggressive.' }; next.mode = input.mode; }
     if (input.symbols !== undefined) {
       if (!Array.isArray(input.symbols)) return { ok: false, status: 400, message: 'Choose which pairs to trade.' };
-      const want = [...new Set(input.symbols.map((x) => String(x).toUpperCase()))]; const ok = new Set(enabled.map((x) => String(x).toUpperCase()));
+      const want = [...new Set(input.symbols.map((x) => String(x).toUpperCase()))]; const ok = new Set([...enabled.map((x) => String(x).toUpperCase()), ...Object.keys(a.mapping || {})]);
       if (want.some((x) => !ok.has(x))) return { ok: false, status: 400, message: 'One of those pairs is not available.' };
-      next.symbols = want.length ? want : null;   // none chosen = all
+      if (want.length > MAX_ON) return { ok: false, status: 400, message: `A bot can watch ${MAX_ON} pairs at most. Switch one off first.` };
+      next.symbols = want.length ? want : null;   // none chosen = the ones that are on for a new bot
     }
     return { ok: true, status: 200, account: publicView(await save(uid, { botSettings: next })) };
   }
-  return { connect, status, disconnect, startBot, stopBot, recordTradeError, chooseSymbol, tick, publicView, updateInfo, setBotNote, setBotSettings, setNotifier, snapshot, STATUS };
+  return { connect, status, disconnect, startBot, stopBot, recordTradeError, chooseSymbol, pairs, tick, publicView, updateInfo, setBotNote, setBotSettings, setNotifier, snapshot, STATUS };
 }
-module.exports = { createLink, WAITS, SLOW_WAIT, MANY_FAILS, STATUS };
+module.exports = { pairsOn, createLink, WAITS, SLOW_WAIT, MANY_FAILS, STATUS };

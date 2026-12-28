@@ -51,7 +51,7 @@ async function seedTrades(n) {
   }
 }
 // the test remote control lives on its own port (the real app has a catch-all 404 after its routes)
-require('http').createServer((req, res) => { let b = ''; req.on('data', (c) => { b += c; }); req.on('end', async () => { try { const q = JSON.parse(b || '{}'); if (q.allPairs && fakeMeta) { const S = fakeMeta.st.symbols; for (const [k, d] of [['GBPUSD', 5], ['USDJPY', 3], ['US30', 2], ['NAS100', 2], ['BTCUSD', 2]]) S[k] = { ...S.EURUSD, digits: d }; delete S.EURUSDm; res.end('{}'); return; }   // a broker that offers every pair
+require('http').createServer((req, res) => { let b = ''; req.on('data', (c) => { b += c; }); req.on('end', async () => { try { const q = JSON.parse(b || '{}'); if (q.allPairs && fakeMeta) { const S = fakeMeta.st.symbols; for (const [k, d] of [['GBPUSD', 5], ['USDJPY', 3], ['US30', 2], ['NAS100', 2], ['BTCUSD', 2], ['AUDUSDm', 5], ['USDCADm', 5], ['EURJPYm', 3], ['NZDUSDm', 5], ['EURCHFm', 5], ['USDZARm', 5], ['USDUGXm', 2], ['XAGUSDm', 3], ['XPTUSDm', 2], ['XAUEURm', 2], ['ETHUSDm', 2], ['ADAUSDm', 5], ['SOLUSDm', 2], ['XRPUSDm', 5], ['TONUSDm', 4], ['BTCJPYm', 0], ['BATUSDm', 5], ['DE30m', 1], ['JP225m', 0], ['USOILm', 3], ['XNGUSDm', 3]]) S[k] = { ...S.EURUSD, digits: d }; delete S.EURUSDm; res.end('{}'); return; }   // a broker that offers every pair
     if (q.seedTrades) { await seedTrades(Number(q.seedTrades)); res.end('{}'); return; } } catch (e) { console.error(e); } try { CONF = Number(JSON.parse(b || '{}').n) || 3; } catch (_) { /* keep */ } res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify({ ok: true, CONF })); }); }).listen(4012);
 setReadersForTests(crypto.makeReaders({ fetchImpl: fakeFetch }));
 

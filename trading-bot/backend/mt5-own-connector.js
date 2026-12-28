@@ -2,7 +2,7 @@
 // An account id starts with "own-". The bridge does the waiting; this file asks it how far it is.
 'use strict';
 const http = require('http'); const crypto = require('crypto');
-const { mapOne } = require('./symbol-mapper');
+const { mapOne } = require('./symbol-mapper'); const { identify } = require('./instruments');
 const TF_MS = { M1: 60e3, M5: 300e3, M15: 900e3, M30: 1800e3, H1: 3600e3, H4: 14400e3, D1: 86400e3, W1: 604800e3, MN: 2678400e3 };
 const SOCKET = process.env.MT5_SOCKET || '/run/pip-mt5/bridge.sock';
 const fail = (code, message, extra) => Object.assign(new Error(message), { code }, extra);
@@ -29,10 +29,13 @@ function createOwnConnector({ socketPath = SOCKET, call = socketCall(socketPath)
   const ask = (id, cmd, a) => call('call', { id, cmd, a });
   const idFrom = (x) => 'own-' + crypto.createHash('sha1').update(String(x)).digest('hex').slice(0, 24);
 
+  // Everything on the broker's list that we recognise, and whatever could be one of `names`.
+  const pickSymbols = (list, names) => (list || []).filter(([s]) => !names || !names.length || identify(s) || names.some((n) => mapOne(n, [s]).status !== 'missing')).slice(0, 1500)
+    .map(([symbol, contractSize, mode]) => ({ symbol, contractSize, tradeMode: mode ? 'SYMBOL_TRADE_MODE_' + mode : null }));
+  const listSymbols = async (id, names) => pickSymbols((await ask(id, 'ready')).symbols, names);
   async function ready(id, names) {
     const [r, info] = await Promise.all([ask(id, 'ready'), ask(id, 'info')]);
-    const wanted = (r.symbols || []).filter(([s]) => !names || !names.length || names.some((n) => mapOne(n, [s]).status !== 'missing')).slice(0, 300);
-    return { accountId: id, info, symbols: wanted.map(([symbol, contractSize, mode]) => ({ symbol, contractSize, tradeMode: mode ? 'SYMBOL_TRADE_MODE_' + mode : null })) };
+    return { accountId: id, info, symbols: pickSymbols(r.symbols, names) };
   }
   async function waitFor(id, ms, { onProgress, cancelled } = {}) {
     const end = now() + ms; let shown = '';
@@ -78,7 +81,7 @@ function createOwnConnector({ socketPath = SOCKET, call = socketCall(socketPath)
     if (Number.isNaN(from) || Number.isNaN(to)) throw fail('unknown', 'read deals: bad time range');
     return ask(id, 'deals', { from, to });
   }
-  return {
+  return { listSymbols,
     connect, isConnected, reconnect, remove, disconnect: remove, ping, getCandles, getDeals,
     getAccountInfo: (id) => ask(id, 'info'), getPositions: (id) => ask(id, 'positions'), getSymbolSpec: (id, symbol) => ask(id, 'spec', { symbol }), getPrice: (id, symbol) => ask(id, 'price', { symbol }),
     placeOrder: (id, { symbol, side, volume, stopLoss, takeProfit, clientId, comment }) => ask(id, 'order', { symbol, side, volume, stopLoss, takeProfit, clientId, comment }),

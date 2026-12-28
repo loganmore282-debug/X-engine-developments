@@ -18,7 +18,7 @@
 'use strict';
 const crypto = require('crypto');
 const { classify } = require('./broker-errors');
-const { mapOne } = require('./symbol-mapper');
+const { mapOne } = require('./symbol-mapper'); const { identify } = require('./instruments');
 
 const TF = { M1: '1m', M5: '5m', M15: '15m', M30: '30m', H1: '1h', H4: '4h', D1: '1d', W1: '1w', MN: '1mn' };
 const TF_MS = { M1: 60e3, M5: 300e3, M15: 900e3, M30: 1800e3, H1: 3600e3, H4: 14400e3, D1: 86400e3, W1: 604800e3, MN: 2592000e3 };
@@ -162,6 +162,8 @@ function createMetaApiConnector({
       try { out.push(normSymbolSpec(await client(id, `/symbols/${encodeURIComponent(sym)}/specification`, { where: 'read symbol' }), sym)); }
       catch (e) { if (e.code === 'connector_unavailable') throw e; out.push({ symbol: sym, contractSize: null, tradeMode: null }); }
     }
+    // The other instruments on the list: their details are read when they are used, not hundreds of requests now.
+    if (names && names.length) for (const sym of list) if (identify(sym) && !wanted.includes(sym)) out.push({ symbol: sym, contractSize: null, tradeMode: null });
     return out;
   }
   async function accountInfo(id) {
@@ -307,6 +309,6 @@ function createMetaApiConnector({
   // Closes ONE position. Exists for the runner's own exit logic; the link, the sweep and the subscription expiry NEVER call it.
   const closePosition = (id, positionId) => trade(id, { actionType: 'POSITION_CLOSE_ID', positionId: String(positionId) }, 'close position');
 
-  return { connect, isConnected, reconnect, remove, disconnect, ping, getAccountInfo: accountInfo, getPositions, getSymbolSpec, getPrice, getCandles, getDeals, placeOrder, modifyPosition, closePartial, closePosition, _hosts: H, _redact: redact };
+  return { connect, listSymbols: symbolsFor, isConnected, reconnect, remove, disconnect, ping, getAccountInfo: accountInfo, getPositions, getSymbolSpec, getPrice, getCandles, getDeals, placeOrder, modifyPosition, closePartial, closePosition, _hosts: H, _redact: redact };
 }
 module.exports = { createMetaApiConnector, TF, OK_TRADE };

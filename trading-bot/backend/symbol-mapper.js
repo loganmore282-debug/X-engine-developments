@@ -21,7 +21,9 @@ const ALIASES = {
   NAS100: ['NAS100', 'USTEC', 'US100', 'NDX100', 'NDX', 'USTECH100', 'NASDAQ100', 'NQ100', 'USA100'],
   US500: ['US500', 'SPX500', 'SP500', 'USA500', 'SPX'], GER40: ['GER40', 'DE40', 'DAX40', 'DE30', 'GER30', 'DAX'], UK100: ['UK100', 'FTSE100', 'UKX100'],
   BTCUSD: ['BTCUSD', 'BTC/USD', 'BITCOIN', 'BTCUSD.'], ETHUSD: ['ETHUSD', 'ETH/USD', 'ETHEREUM'],
-  USOIL: ['USOIL', 'WTI', 'XTIUSD', 'CL-OIL'], UKOIL: ['UKOIL', 'BRENT', 'XBRUSD'],
+  USOIL: ['USOIL', 'WTI', 'XTIUSD', 'CL-OIL'], UKOIL: ['UKOIL', 'BRENT', 'XBRUSD'], XNGUSD: ['XNGUSD', 'NATGAS', 'NGAS', 'NATURALGAS'],
+  US2000: ['US2000', 'RUSSELL2000', 'RTY', 'USA2000'], JP225: ['JP225', 'JPN225', 'NIKKEI225', 'NI225', 'NIKKEI'], HK50: ['HK50', 'HSI', 'HKG50', 'HKG33'], CN50: ['CN50', 'CHINA50', 'CHINAA50'], AUS200: ['AUS200', 'AU200', 'ASX200'],
+  FR40: ['FR40', 'FRA40', 'CAC40'], EU50: ['EU50', 'STOXX50', 'EUSTX50', 'EURO50', 'ESTX50'], ES35: ['ES35', 'ESP35', 'SPA35', 'IBEX35'], IT40: ['IT40', 'ITA40'], NL25: ['NL25', 'NETH25', 'AEX25'], CH20: ['CH20', 'SWI20', 'SMI20'], IN50: ['IN50', 'NIFTY50'], DXY: ['DXY', 'USDX', 'USDINDEX'],
 };
 // Suffixes brokers append (compared in upper case, after stripping separators from the tail).
 const SUFFIXES = new Set(['M', 'C', 'Z', 'I', 'X', 'R', 'A', 'B', 'S', 'E', 'PRO', 'RAW', 'ECN', 'CASH', 'MICRO', 'STD', 'STP', 'SB', 'MINI', 'PLUS', 'NDD', 'ZERO', 'RAWSPREAD', 'CFD', 'SPOT', 'LOW', 'ULTRA']);
@@ -46,7 +48,7 @@ function suffixOf(name, base) {
 }
 
 // A trailing C means "cent account" at some brokers (EURUSDc), but after a crypto pair it is the USDC coin: BTCUSDC is a different instrument.
-const stableCoinClash = (alias, suffix) => /^(BTC|ETH|LTC|XRP|SOL|BNB|ADA|DOGE)/.test(alias) && /^C$/i.test(String(suffix).replace(/^[._\-]+/, ''));
+const stableCoinClash = (alias, suffix) => /^(?!X(AU|AG|PT|PD))(BTC|ETH|LTC|XRP|SOL|BNB|ADA|DOGE|BCH|DOT|LINK|AVAX|TRX|TON|XLM|UNI|ATOM|ETC|FIL|AAVE|MATIC|POL|NEAR|ALGO|SUI|SHIB|PEPE|APT|ARB)/.test(alias) && /^C$/i.test(String(suffix).replace(/^[._\-]+/, ''));
 const tradable = (s) => !(s && (s.tradeMode === 'SYMBOL_TRADE_MODE_DISABLED' || s.tradeMode === 'SYMBOL_TRADE_MODE_CLOSEONLY' || s.tradable === false || s.disabled === true));
 
 function mapOne(canonical, brokerSymbols, chosen) {
@@ -84,4 +86,4 @@ function brokerNameFor(mapping, canonical) {
   if (!m || m.status !== 'mapped' || !m.broker) throw Object.assign(new Error(`No broker symbol for ${canonical}${m ? ': ' + m.reason : ''}`), { code: 'symbol_not_found' });
   return m.broker;
 }
-module.exports = { mapSymbols, mapOne, brokerNameFor, suffixOf, ALIASES, SUFFIXES };
+module.exports = { mapSymbols, mapOne, brokerNameFor, suffixOf, stableCoinClash, ALIASES, SUFFIXES };

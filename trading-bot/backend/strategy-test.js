@@ -2,7 +2,7 @@
 // Only reads prices: it opens no trade and changes no setting. Prints no account number, name or key.
 'use strict';
 const engine = require('../engine/strategyEngine'); const { runBacktest, stats } = require('../engine/backtest'); const { atr } = require('../engine/indicators');
-const { engineSpec } = require('./engine-spec');
+const { engineSpec } = require('./engine-spec'); const { engineConfigFor } = require('./instruments');
 const PAGE = 1000; const ENOUGH = 30;
 const median = (a) => { const b = [...a].sort((x, y) => x - y); return b.length ? b[Math.floor(b.length / 2)] : 0; };
 
@@ -34,7 +34,7 @@ async function strategyTest({ connector, account, settings, pairs, mode, days = 
       // Accounts with almost no spread pay a commission instead, which MT5 does not tell. Every trade is charged at least a tenth of a normal candle.
       const a = median(atr(m15, 14).filter((v) => v !== null)); const spread = median(data.M15.map((c) => c.spread)); const slippage = 0.1 * spread + Math.max(0, 0.1 * a - spread) / 2;
       const start = m15[Math.min(300, m15.length - 1)].time; from = Math.min(from, start);
-      const res = runBacktest({ symbol: sym, spec: sp.spec, data, config: settings.engineConfig || undefined, mode: used, costs: { slippage }, account: { balance: 10000, leverage: info.leverage || 100 }, risk: { riskPercent: 0.5 }, from: start });
+      const res = runBacktest({ symbol: sym, spec: sp.spec, data, config: engineConfigFor(settings.engineConfig, [sym]), mode: used, costs: { slippage }, account: { balance: 10000, leverage: info.leverage || 100 }, risk: { riskPercent: 0.5 }, from: start });
       all.push(...res.trades); out(`${pad(sym, 8)} ${res.trades.length} trades`);
     } catch (e) { out(`${sym}: skipped, ${String((e && e.message) || e).replace(/\d{6,}/g, '***').slice(0, 120)}`); }
   }
@@ -50,12 +50,12 @@ async function strategyTest({ connector, account, settings, pairs, mode, days = 
 module.exports = { strategyTest, history, verdict };
 
 if (require.main === module) (async () => {
-  const { MongoClient } = require('mongodb'); const { enabledSymbols } = require('./symbols'); const { DEFAULTS } = require('./settings'); const { createOwnConnector } = require('./mt5-own-connector');
+  const { MongoClient } = require('mongodb'); const { pairsOn } = require('./broker-link'); const { DEFAULTS } = require('./settings'); const { createOwnConnector } = require('./mt5-own-connector');
   if (!process.env.MT5_SOCKET) { console.log('RESULT: MT5 is not set up on this server.'); process.exit(0); }
   const client = new MongoClient(process.env.MONGODB_URI, { serverSelectionTimeoutMS: 8000 }); await client.connect(); const db = client.db();
   const settings = { ...DEFAULTS, ...((await db.collection('settings').findOne({ _id: 'app' })) || {}) };
   const rows = await db.collection('brokerAccounts').find({ status: 'connected' }).sort({ updatedAt: -1 }).toArray(); const account = rows.find((a) => /^own-/.test(String(a.connectorAccountId || '')) && a.info && a.info.accountType === 'demo') || rows.find((a) => /^own-/.test(String(a.connectorAccountId || '')));
   if (!account) console.log('RESULT: no connected MT5 account. Connect one in the app first.');
-  else { console.log('Testing on real past prices. This takes a few minutes. No trade is opened.'); await strategyTest({ connector: createOwnConnector({ socketPath: process.env.MT5_SOCKET }), account, settings, pairs: enabledSymbols(settings).map((x) => String(x.name || x).toUpperCase()), mode: ['auto', 'conservative', 'aggressive'].includes(process.argv[2]) ? process.argv[2] : undefined }); }
+  else { console.log('Testing on real past prices. This takes a few minutes. No trade is opened.'); await strategyTest({ connector: createOwnConnector({ socketPath: process.env.MT5_SOCKET }), account, settings, pairs: pairsOn(account), mode: ['auto', 'conservative', 'aggressive'].includes(process.argv[2]) ? process.argv[2] : undefined }); }
   await client.close(); process.exit(0);
 })().catch((e) => { console.log('RESULT: the test could not run: ' + String(e && e.message).replace(/mongodb(\+srv)?:\/\/\S+/g, '<database>').slice(0, 200)); process.exit(1); });

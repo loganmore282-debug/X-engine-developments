@@ -65,10 +65,10 @@ async function goTab(pg, t) { const b = pg.locator(`.side .tab[data-tab=${t}]`);
   await page.unroute('**/admin/settings/save'); await page.waitForSelector('.toast:has-text("Saved")'); await page.waitForTimeout(500);
   { const c = await (await fetch('http://127.0.0.1:4021/config')).json(); const lg = (c.config || c).legal || {}; if (lg.operator !== 'Pilot Works Ltd' || lg.country !== 'Uganda' || lg.about !== 'We trade too.\nSo we built this.') problems.push('the legal name and country should reach the website: ' + JSON.stringify(lg)); }
   await goTab(page, 'settings'); await page.waitForSelector('#save'); await shot('04-settings');
-  if ((await page.locator('#plans .edrow').count()) < 1 || (await page.locator('#syms .edrow').count()) !== 8) problems.push('settings should show the plan and the eight symbols');
+  if ((await page.locator('#plans .edrow').count()) < 1 || (await page.locator('#syms .edrow').count()) !== 12) problems.push('settings should show the plan and the twelve starting pairs');
   const spill = await page.locator('.edrow .rm').evaluateAll((l) => l.filter((b) => b.scrollWidth > b.clientWidth + 1 || b.clientHeight < 44 || b.clientWidth < 44).length); if (spill) problems.push(spill + ' Remove buttons do not hold their text');
   await page.locator('#syms .edrow').first().scrollIntoViewIfNeeded(); await shot('04c-remove');
-  await page.click('#addSym'); await page.locator('#syms .edrow').last().locator('[data-k=name]').fill('AUDUSD'); await page.click('#save'); await page.waitForSelector('.toast:has-text("Saved")');
+  await page.click('#addSym'); await page.locator('#syms .edrow').last().locator('[data-k=name]').fill('NZDUSD'); await page.click('#save'); await page.waitForSelector('.toast:has-text("Saved")');
 
   // A user signs up and starts a crypto payment through the real API and pastes a transaction that the chain does not know.
   const reg = await post('/auth/register', { name: 'Jon Okello', phone: '0701000001', password: 'secret1', acceptRisk: true });

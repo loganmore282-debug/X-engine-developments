@@ -6,7 +6,7 @@
 // Only market prices leave this file: nothing about the feed account itself (login, balance, name) is ever returned.
 // Read-only. Every answer is cached for a few seconds and shared, so many open pages cost the connector one request.
 'use strict';
-const { mapOne } = require('./symbol-mapper');
+const { mapOne } = require('./symbol-mapper'); const { pairsOn } = require('./broker-link');
 const FRAMES = { M1: 60e3, M5: 300e3, M15: 900e3, M30: 1800e3, H1: 3600e3, H4: 14400e3, D1: 86400e3, W1: 604800e3 };
 const DAY = 86400e3;
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
@@ -47,8 +47,10 @@ function createCharts({ getDb, connector, getSettings, symbols, now = () => Date
   const brokerName = (a, name) => { const m = (a.mapping || {})[name]; if (m) return m.status === 'mapped' ? m.broker : m.status === 'ambiguous' ? (m.candidates || [])[0] || null : null; /* two contracts of one instrument have the same price: a chart needs no choice */ const r = mapOne(name, (a.symbols || []).map((s) => s.symbol)); return r.status === 'mapped' ? r.broker : r.status === 'ambiguous' ? r.candidates[0] || null : null; };
   const digitsOf = (id, bs) => cached(`d:${id}:${bs}`, 6 * 3600e3, async () => ({ d: num((await connector.getSymbolSpec(id, bs)).digits) })).then((r) => r.d).catch(() => null);
 
+  // Your own account: the pairs your bot watches. Prices of the hundreds of others would keep the user's MT5 busy for nothing.
+  const mineOf = (a) => pairsOn(a).map((name) => ({ name, label: a.mapping[name].label || '', kind: a.mapping[name].kind || '' }));
   async function list(userId) {
-    const { kind, a } = await source(userId); const all = await symbols(); const items = new Array(all.length); let next = 0;
+    const { kind, a } = await source(userId); const own = kind === 'own' ? mineOf(a) : []; const std = await symbols(); const all = own.length ? own.map((x) => ({ ...(std.find((s) => s.name === x.name) || {}), ...x, label: x.label || (std.find((s) => s.name === x.name) || {}).label || '' })) : std; const items = new Array(all.length); let next = 0;
     const one = async (i) => {
       const s = all[i]; const base = { symbol: s.name, label: s.label || '', kind: s.kind || '', digits: null, price: null, change: null, base: null, points: [], at: null };
       const bs = a ? brokerName(a, s.name) : null;
@@ -63,8 +65,8 @@ function createCharts({ getDb, connector, getSettings, symbols, now = () => Date
   }
 
   async function resolve(userId, symbol) {
-    const known = (await symbols()).some((s) => s.name === symbol); if (!known) throw Object.assign(new Error('Unknown pair.'), { http: 400 });
-    const { kind, a } = await source(userId); if (!a) throw Object.assign(new Error('Connect your MT5 account to see live charts.'), { http: 409 });
+    const { kind, a } = await source(userId); const known = (kind === 'own' && a.mapping && Object.hasOwn(a.mapping, symbol)) || (await symbols()).some((s) => s.name === symbol); if (!known) throw Object.assign(new Error('Unknown pair.'), { http: 400 });
+    if (!a) throw Object.assign(new Error('Connect your MT5 account to see live charts.'), { http: 409 });
     const bs = brokerName(a, symbol); if (!bs) throw Object.assign(new Error('Your broker does not offer this pair.'), { http: 404 });
     return { kind, id: a.connectorAccountId, bs };
   }

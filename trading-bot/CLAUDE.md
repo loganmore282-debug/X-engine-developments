@@ -189,3 +189,11 @@ Full contract for the web and admin UIs: `backend/API-TRADING.md` (every route, 
 - `riskMaxPercent` default 2 (the engine's hard ceiling). An old saved 1 without `riskMaxSet` counts as the old default. The 3 percent total-risk and 3 percent daily-loss limits are unchanged, so at 2 percent only one trade fits and the day stops after about two losses.
 - `backend/strategy-test.sh [mode]` (root, on the server): real past prices of the connected demo account through all strategies, result per strategy and pair, opens no trade. Not yet run on real prices.
 - Performance has `byStrategy`; History > Results shows it, and each trade shows its strategy.
+
+## All pairs of the broker, two badges per pair (2026-12-28, owner request)
+- `backend/instruments.js` recognises every currency pair, metal, coin, share index and oil/gas by the broker's name (`identify`). Left out on purpose: single company shares (they jump overnight past a stop-loss), USDT/USDC look-alikes, futures, leveraged "x10" variants.
+- The admin's list (`settings.symbols`, 12 by default) = pairs ON for a new bot. A pair switched OFF there is closed to everyone. Everything else at the user's broker is listed in Bot > Pairs, off until the user turns it on; at most 30 on at once (`MAX_ON`). `botSettings.symbols` null = follow the starting list. The old saved eight become the new list unless the owner saved the list himself (`symbolsSet`).
+- `GET /broker/pairs` = the full list; the live account view carries only pairs that are on or in the starting list. Linked accounts get the full list by themselves (`refreshPairs` in broker-link tick).
+- `engineConfigFor`: coins trade round the clock, and one trade per currency, coins, metals, indices, oil/gas and direction.
+- `components/PairIcon.tsx`: two rounds for every pair (what is traded in front, the money it is priced in behind); indices have one flag. Coin pictures: `cryptocurrency-icons` (CC0), copied to `/coins/` by vite.config.ts; add new coins in `core/coins.ts`.
+- Tests: `backend/test-pairs.js`, `web/e2e/pairs-smoke.cjs`. The mock broker offers many pairs after POST http://localhost:4012 {"allPairs":true}. NOT seen yet: the owner's real broker list.

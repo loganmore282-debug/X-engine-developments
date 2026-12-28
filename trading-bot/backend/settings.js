@@ -113,7 +113,7 @@ async function saveSettings(input) {
   if (input.symbols !== undefined) {
     const r = cleanSymbols(input.symbols);
     if (!r.ok) return r;
-    next.symbols = r.symbols;
+    next.symbols = r.symbols; next.symbolsSet = true;
   }
   if (input.riskDefaults && typeof input.riskDefaults === 'object') {
     const d = cur.riskDefaults || DEFAULTS.riskDefaults;

@@ -54,7 +54,7 @@ const post = async (path, body, token) => { const r = await fetch(API + path, { 
   if ((await page.evaluate(() => JSON.stringify(localStorage))).includes('RealPw')) problems.push('the password must never be stored in the browser');
   await shot('13-run-connected');
   // Pairs: the broker's own names, a choice when there are two, and a switch for each pair
-  const view = (n) => page.click(`.x-seg-top button:has-text("${n}")`); const row = (n) => page.locator(`.pr:has(b:text-is("${n}"))`);
+  const view = (n) => page.click(`.x-seg-top button:has-text("${n}")`); const row = (n) => page.locator(`.pr[data-pair="${n}"]`);
   if (!/2 pairs need|One pair needs|pairs need/.test(await page.locator('.panel').first().innerText())) problems.push('Control should say that a pair needs a choice');
   await view('Pairs'); await page.waitForSelector('.pr'); if (!(await row('XAUUSD').innerText()).includes('XAUUSDm')) problems.push('XAUUSD should show the broker name XAUUSDm');
   const ask = row('EURUSD').locator('.pr-ask button:text-is("EURUSD")'); if (!(await ask.count())) problems.push('EURUSD should ask the user to choose between EURUSD and EURUSDm'); else { await ask.click(); await row('EURUSD').locator('.pr-ask').waitFor({ state: 'detached', timeout: 4000 }).catch(() => problems.push('after choosing, the question should go away')); }

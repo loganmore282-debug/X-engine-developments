@@ -16,6 +16,7 @@
 // Rules (owner): only impact "High"; a symbol is blocked when ANY of its currencies has a High event within `minutesBefore` before or
 // `minutesAfter` after now (default 30 / 30); new trades only: trades already open keep their stop-loss, take-profit and trailing stop.
 'use strict';
+const { identify } = require('./instruments');
 const crypto = require('crypto');
 
 const HOUR = 3600000;
@@ -48,6 +49,7 @@ const INSTRUMENTS = [ // indices, metals, oil and crypto are priced in a currenc
 function currenciesFor(symbol, overrides = {}) {
   const raw = String(symbol || '').toUpperCase().trim();
   if (overrides[raw]) return overrides[raw].map(String);
+  const known = identify(raw); if (known) return known.currencies;
   const clean = raw.replace(/[^A-Z0-9]/g, '');
   for (const [re, list] of INSTRUMENTS) if (re.test(clean)) return list;
   const m = clean.match(/^([A-Z]{3})([A-Z]{3})/);

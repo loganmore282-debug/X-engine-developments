@@ -241,7 +241,7 @@ function metaConnector(s) {
   return metaCache.conn;
 }
 const connectorProxy = new Proxy({}, { get: (_, m) => async (...a) => { const c = await currentConnector(); if (!c) throw Object.assign(new Error('connector unavailable'), { code: 'connector_unavailable' }); return c[m](...a); } });
-const link = createLink({ getDb, connector: connectorProxy, vault, getSettings: settingsLib.getSettings, symbolNames: async () => enabledSymbols(await settingsLib.getSettings()).map((x) => x.name) });
+const link = createLink({ getDb, connector: connectorProxy, vault, getSettings: settingsLib.getSettings, symbolNames: async () => symbolList(await settingsLib.getSettings()) });
 // The runner trades for every user whose bot is ON. It is OFF until the owner switches it on in admin > Settings, and it trades demo accounts only until real ones are allowed too.
 const runner = createRunner({ getDb, connector: connectorProxy, engine: engineLib, calendar, link, getSettings: settingsLib.getSettings });
 // Wrong logins can lock a broker account, so connecting is slow on purpose: 6 attempts per 10 minutes per user.
@@ -266,6 +266,8 @@ app.post('/broker/bot/settings', requireAuth, ah(async (req, res) => {
 }));
 // What the bot did and why (plain words), its trades, and its last decision per pair. Read-only.
 app.get('/broker/activity', requireAuth, ah(async (req, res) => res.json({ status: 'success', activity: await runner.activityOf(req.userId, 40), trades: await runner.tradesOf(req.userId, 30), ...(await runner.decisionsOf(req.userId)) })));
+// Every pair the user's broker offers, and which ones the bot watches.
+app.get('/broker/pairs', requireAuth, ah(async (req, res) => res.json({ status: 'success', ...(await link.pairs(req.userId)) })));
 app.post('/broker/symbol', requireAuth, ah(async (req, res) => { const r = await link.chooseSymbol(req.userId, String((req.body || {}).symbol || ''), String((req.body || {}).broker || '')); r.ok ? res.json({ status: 'success', account: r.account }) : fail(res, r.status, r.message); }));
 
 app.post('/payments/callback', callbackLimiter, ah(async (req, res) => { await billing.handleCallback(req.body, marz); res.json({ status: 'success' }); }));

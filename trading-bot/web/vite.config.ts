@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import JavaScriptObfuscator from 'javascript-obfuscator';
+import { COIN_LOGOS } from './src/core/coins';
 
 // __BUILD__ identifies this build: saved translations are keyed to it, so a new build (new or changed English strings) starts from a clean cache.
 const BUILD = Date.now().toString(36);
@@ -56,10 +57,20 @@ function flags(): Plugin {
   };
 }
 
+// Coin logos (CC0, cryptocurrency-icons), the same way, under /coins/.
+function coins(): Plugin {
+  const from = join(process.cwd(), 'node_modules', 'cryptocurrency-icons', 'svg', 'color');
+  return {
+    name: 'tb-coins',
+    configureServer(server) { server.middlewares.use('/coins', (req, res, next) => { const k = (req.url || '').replace(/^\/|\.svg.*$/g, ''); if (!COIN_LOGOS.includes(k)) return next(); res.setHeader('Content-Type', 'image/svg+xml'); res.end(readFileSync(join(from, k + '.svg'))); }); },
+    closeBundle() { const to = join(process.cwd(), 'dist', 'coins'); mkdirSync(to, { recursive: true }); for (const k of COIN_LOGOS) copyFileSync(join(from, k + '.svg'), join(to, k + '.svg')); },
+  };
+}
+
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), 'VITE_');
   return {
-    plugins: [react(), cspMeta(env.VITE_API_BASE || ''), obfuscate(), swVersion(), flags()],
+    plugins: [react(), cspMeta(env.VITE_API_BASE || ''), obfuscate(), swVersion(), flags(), coins()],
     define: { __BUILD__: JSON.stringify(BUILD) },
     esbuild: mode === 'production' ? { drop: ['console', 'debugger'], legalComments: 'none' } : {},
     build: {

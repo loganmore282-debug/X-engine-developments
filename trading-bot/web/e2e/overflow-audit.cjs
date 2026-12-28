@@ -50,6 +50,7 @@ const measure = (opts) => {
 const textScale = (z) => { const sc = (css) => { const px = (t) => t.replace(/([\d.]+)px/g, (m, n) => (parseFloat(n) * z) + 'px'); return css.replace(/font-size:\s*([^;}]+)/g, (m, v) => 'font-size:' + (/^clamp\(/.test(v.trim()) ? px(v) : px(v))).replace(/font:\s*([^;}]+)/g, (m, v) => 'font:' + v.replace(/(^|\s)(clamp\([^)]*\)|[\d.]+px)(?=(\/[\d.]+(px)?)?(\s|$))/, (mm, sp, sz) => sp + px(sz))); }; const go = () => { document.querySelectorAll('link[rel=stylesheet]').forEach(async (l) => { const t = await (await fetch(l.href)).text(); const st = document.createElement('style'); st.textContent = sc(t); l.replaceWith(st); document.documentElement.setAttribute('data-text-scale', String(z)); }); }; if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go(); };
 
 (async () => {
+  await fetch('http://localhost:4012', { method: 'POST', body: JSON.stringify({ allPairs: true }) });   // a broker with many pairs
   const problems = []; const adm = await post('/admin/login', { key: 'a-long-test-admin-key-with-lots-of-characters-123' }); const A = adm.json.token || adm.json.adminToken;
   const browser = await chromium.launch();
   const open = async (w, h, token) => {

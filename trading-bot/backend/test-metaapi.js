@@ -28,7 +28,7 @@ const code = async (fn) => { try { await fn(); return null; } catch (e) { return
   ck(f.st.requests.some((x) => x.m === 'GET' && /^\/users\/current\/accounts\/[0-9a-f]{24}$/.test(x.p)), 'it waits (polls) until the terminal reports CONNECTED');
   ck(r.info.balance === 1000 && r.info.equity === 1005.5 && r.info.freeMargin === 995.5 && r.info.accountType === 'demo' && r.info.currency === 'USD' && r.info.leverage === 500, 'balance, equity, free margin, currency, leverage and Demo/Real come from the account');
   const names = r.symbols.map((s) => s.symbol).sort();
-  ck(names.join() === 'EURUSD,EURUSDm,XAUUSDm' && !names.includes('BTCUSDT') && !names.includes('GBPJPY'), 'only symbols that could be OUR instruments are returned (look-alike BTCUSDT and unrelated GBPJPY are left out)');
+  ck(names.join() === 'EURUSD,EURUSDm,GBPJPY,XAUUSDm', 'every instrument we recognise is returned (look-alike BTCUSDT is left out)');
   ck(r.symbols.find((s) => s.symbol === 'EURUSD').contractSize === 100000 && r.symbols.find((s) => s.symbol === 'EURUSDm').contractSize === 1000, 'with their contract sizes, so the symbol mapper can tell standard from micro');
   ck(f.st.requests.filter((x) => x.m === 'POST' && x.p.endsWith('/deploy')).length === 0, 'a fresh account is already deploying, so no extra deploy call');
 

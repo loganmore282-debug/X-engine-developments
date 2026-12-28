@@ -12,7 +12,8 @@ export interface Payment {
 export interface Symbol { name: string; label: string; kind: string }
 export type AuthMode = 'up' | 'in';
 
-export interface MapEntry { status: 'mapped' | 'ambiguous' | 'missing'; broker: string | null; candidates?: string[]; reason?: string }
+export interface MapEntry { status: 'mapped' | 'ambiguous' | 'missing'; broker: string | null; candidates?: string[]; reason?: string; label?: string; kind?: string; on?: boolean }
+export interface PairRow { name: string; label: string; kind: string; status: MapEntry['status']; broker: string | null; candidates?: string[]; on: boolean; def: boolean }
 export interface BrokerAccount {
   hasAccount: boolean; status: 'disconnected' | 'connecting' | 'connected' | 'reconnecting' | 'error'; login?: string; server?: string; platform?: string; accountType?: 'demo' | 'real' | 'contest' | null;
   account?: { balance: number; equity: number; freeMargin: number; currency: string; leverage: number; name?: string } | null;

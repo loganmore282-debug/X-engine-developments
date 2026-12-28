@@ -1,5 +1,5 @@
 // Charts: one large live candle chart, and every pair below it (beside it on a computer) with its own small chart of today. Tapping a pair puts it in the large chart.
-import { Suspense, lazy, useCallback, useMemo, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../core/api';
 import { useT } from '../core/i18n';
 import { priceOf } from '../core/fmt';
@@ -38,8 +38,9 @@ function Mini({ x }: { x: Item }) {
 }
 
 export default function Charts() {
-  const t = useT(); const { symbols, tr, user } = useDash();
-  const q = useQuery<List>('charts:list', () => api('/charts/list'), { staleMs: 7000, pollMs: 10000, live: ['broker'] });
+  const t = useT(); const { symbols, tr, user, linkedOk, goTab } = useDash();
+  const q = useQuery<List>('charts:list', () => api('/charts/list'), { staleMs: 7000, pollMs: 10000, live: ['bot'] });
+  const watched = symbols.map((x) => x.name).join(); const seen = useRef(watched); useEffect(() => { if (seen.current !== watched) { seen.current = watched; q.refetch(); } }, [watched]);   // eslint-disable-line react-hooks/exhaustive-deps
   const [sym, setSym] = useState(() => remember<string>('charts.symbol', '')); const [frame, setFrame] = useState<Frame>(() => remember<Frame>('charts.frame', 'H1'));
   const [quote, setQuote] = useState<(Quote & { symbol: string }) | null>(null);
   const items: Item[] = q.data ? q.data.items : symbols.map((s) => ({ symbol: s.name, label: s.label, digits: null, price: null, base: null, change: null, points: [] }));
@@ -74,7 +75,7 @@ export default function Charts() {
             )}
         </section>
         <section className="ck-all" aria-labelledby="ck-all-h">
-          <h2 id="ck-all-h">{t('All pairs')}</h2>
+          <header className="ck-all-t"><h2 id="ck-all-h">{t('Your pairs')}</h2>{linkedOk && <button type="button" className="btn sm" onClick={() => { memorize('bot.view', 'pairs'); goTab('bot'); }}><Icon name="plus" size={16} />{t('Add pairs')}</button>}</header>
           <ul>
             {items.map((x) => (
               <li key={x.symbol}>

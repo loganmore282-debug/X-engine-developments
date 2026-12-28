@@ -54,7 +54,7 @@ body:has(.conn) .auth-wrap { padding-bottom: 92px; }   /* the offline line must 
 /* Instrument badges. */
 .pi { position: relative; display: inline-block; flex: none; border-radius: 50%; } .pi img, .pi svg { position: absolute; border-radius: 50%; object-fit: cover; }
 .pi img { outline: 1px solid rgba(120, 124, 130, 0.35); outline-offset: -1px; } .pi.one { overflow: hidden; } .pi.one > * { inset: 0; width: 100%; height: 100%; } .pi.txt { display: grid; place-items: center; background: var(--sunk); font: 700 12px var(--num); }
-.pi.two img { width: 68%; height: 68%; } .pi.two .q { right: 0; top: 0; } .pi.two .b { left: 0; bottom: 0; box-shadow: 0 0 0 2px var(--card); }
+.pi.two :is(img, svg) { width: 68%; height: 68%; } .pi img.coin { outline: 0; } .pi.two .q { right: 0; top: 0; } .pi.two .b { left: 0; bottom: 0; box-shadow: 0 0 0 2px var(--card); }
 
 .pr { grid-template-columns: 40px minmax(0, 1fr) auto; column-gap: 14px; } .pr .pi { align-self: center; }
 
@@ -70,7 +70,7 @@ body:has(.conn) .auth-wrap { padding-bottom: 92px; }   /* the offline line must 
 .ck-ohlc { position: absolute; z-index: 3; top: 4px; inset-inline-start: 14px; display: flex; flex-wrap: wrap; gap: 0 10px; font: 500 12px var(--num); color: var(--muted); pointer-events: none; } .ck-ohlc b { font-weight: 600; font-variant-numeric: tabular-nums; } .ck-ohlc.up b { color: var(--ok); } .ck-ohlc.dn b { color: var(--bad); }
 .ck-over { position: absolute; inset: 0; z-index: 4; display: grid; place-content: center; justify-items: center; gap: 14px; padding: 20px; text-align: center; background: var(--card); } .ck-over .spin { width: 28px; height: 28px; border-color: var(--line-2); border-top-color: var(--accent); }
 .ck-q { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid var(--line); margin: 8px 16px 0; } .ck-q > div { padding: 10px 0; display: grid; gap: 1px; } .ck-q > div:nth-child(2) { justify-items: center; } .ck-q > div:nth-child(3) { justify-items: end; } .ck-q dt { font-size: 13px; color: var(--muted); } .ck-q dd { margin: 0; font: 700 17px var(--num); font-variant-numeric: tabular-nums; }
-.ck-all h2 { font-size: 19px; margin-bottom: 12px; } .ck-all ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.ck-all-t { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; margin-bottom: 12px; } .ck-all h2 { font-size: 19px; margin: 0; } .ck-all-t .btn { background: var(--card); } .ck-all ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .ck-t { width: 100%; display: grid; gap: 10px; padding: 14px 0 12px; border: 0; border-radius: 20px; background: var(--card); box-shadow: var(--edge); color: var(--ink); text-align: start; overflow: hidden; transition: transform 0.12s, box-shadow 0.15s; } .ck-t:active { transform: scale(0.98); } .ck-t.on { box-shadow: inset 0 0 0 2px var(--accent-fill); } .ck-t:disabled { opacity: 0.6; }
 .ck-t-h { display: flex; align-items: center; gap: 9px; padding: 0 14px; min-width: 0; } .ck-t-h b { font-size: 15.5px; font-weight: 700; white-space: nowrap; }
 .ck-t-f { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 8px; padding: 0 14px; } .ck-t-f > b { font: 700 17px var(--num); font-variant-numeric: tabular-nums; }

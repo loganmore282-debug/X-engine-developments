@@ -279,10 +279,10 @@ export function Run({ b, subscribed, onManage, onPairs, stop }: { b: ReturnType<
       </div>
     );
   }
-  const mapping = Object.entries(a.mapping || {});
+  const mapping = Object.entries(a.mapping || {}).filter(([, m]) => m.on !== false);
   const mapped = mapping.filter(([, m]) => m.status === 'mapped').length; const toChoose = mapping.filter(([, m]) => m.status === 'ambiguous').length;
   const stoppedMsg = a.botStoppedReason === 'subscription_expired' ? 'Your activation has expired, so the bot stopped opening new trades. Trades you already have keep their stop-loss and take-profit. Renew to start it again.' : '';
-  const looked = mapping.filter(([k, m]) => m.status === 'mapped' && (!a.botSettings?.symbols?.length || a.botSettings.symbols.includes(k))).map(([k]) => k);
+  const looked = mapping.filter(([k, m]) => m.status === 'mapped' && m.on !== false).map(([k]) => k);
   const busyNow = !!feed && (a.botRunning || feed.trades.length > 0 || feed.activity.length > 0);
   const startOff = busy || !subscribed || mapped === 0 || !live;
   const why = !subscribed ? 'Renew your plan to start the bot.' : !live ? 'Waiting for the MT5 link to come back.' : mapped === 0 ? 'None of the pairs match your broker yet. See Pairs.' : '';

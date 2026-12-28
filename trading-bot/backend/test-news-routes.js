@@ -23,7 +23,7 @@ const MIN = 60000;
   const r = await call('/admin/news', {}, tok);
   ck(r.status === 200 && r.json.news.count === 1 && r.json.news.upcoming[0].currency === 'USD', 'it lists the coming High-Impact events');
   const paused = r.json.news.paused.map((p) => p.symbol).sort().join();
-  ck(paused === 'BTCUSD,EURUSD,GBPUSD,NAS100,US30,USDJPY,XAUUSD' && !paused.includes('GBPJPY'), 'it shows which symbols are paused right now (all the dollar ones, not GBPJPY)');
+  ck(paused === 'AUDUSD,BTCUSD,ETHUSD,EURUSD,GBPUSD,NAS100,US30,USDCAD,USDJPY,XAUUSD', 'it shows which symbols are paused right now (all the dollar ones, not GBPJPY or EURJPY)');
   ck(r.json.news.paused[0].reason === 'Paused due to High-Impact News', 'with the exact reason');
   const s0 = await call('/admin/settings/get', {}, tok);
   ck(s0.json.settings.news.minutesBefore === 30 && s0.json.settings.news.minutesAfter === 30 && s0.json.settings.news.enabled === true, 'defaults: 30 minutes before and 30 after, on');

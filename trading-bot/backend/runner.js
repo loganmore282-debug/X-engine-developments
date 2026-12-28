@@ -22,7 +22,7 @@ const crypto = require('crypto');
 const { classify } = require('./broker-errors');
 const { isActive } = require('./subscription-sweep');
 const { summarize, RETRY_WINDOW_MS } = require('./trade-results');
-const { enabledSymbols } = require('./symbols');
+const { symbolList } = require('./symbols'); const { isCrypto, engineConfigFor } = require('./instruments'); const { pairsOn } = require('./broker-link');
 const { engineSpec } = require('./engine-spec');
 const live = require('./live');
 
@@ -37,7 +37,7 @@ const day = (t) => new Date(t).toISOString().slice(0, 10);
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 // Forex, metals and indices are closed from Friday 22:00 to Sunday 21:00 UTC; crypto is not. (The engine has its own weekend filter; this only saves calls.)
 function marketClosed(sym, t) {
-  if (/^(BTC|ETH)/.test(sym)) return false;
+  if (isCrypto(sym)) return false;
   const d = new Date(t); const w = d.getUTCDay(); const h = d.getUTCHours();
   return w === 6 || (w === 5 && h >= 22) || (w === 0 && h < 21);
 }
@@ -54,6 +54,13 @@ function createRunner({ getDb, connector, engine, calendar, link, getSettings, p
   const status = { enabled: false, lastTickAt: null, lastTickMs: null, usersLastTick: 0, ordersTotal: 0, errorsTotal: 0, lastError: null, running: false };
   let ticking = false; let lastReconcileAt = 0;
   const ObjectId = () => require('mongodb').ObjectId;
+  // The admin's engine settings plus what this set of pairs needs (coins trade at weekends, look-alike trades count as one). Checked once, then remembered.
+  const configs = new Map();
+  function configFor(base, names) {
+    const key = JSON.stringify([base || 0, [...names].sort()]); if (configs.has(key)) return configs.get(key);
+    const raw = engineConfigFor(base, names); const v = engine.validateConfig ? engine.validateConfig(raw) : null; const r = v && v.ok ? v.config : raw;
+    if (configs.size > 200) configs.clear(); configs.set(key, r); return r;
+  }
   // Notifications (the bell): optional, and never allowed to disturb trading.
   let notifier = notify;
   const setNotifier = (fn) => { notifier = fn; };
@@ -215,13 +222,12 @@ function createRunner({ getDb, connector, engine, calendar, link, getSettings, p
       if (!st.infoAt || t - st.infoAt > 15000) { const prev = a.info || {}; if (prev.balance !== info.balance || prev.equity !== info.equity) { try { await link.updateInfo(uid, info); } catch (_) { /* ignore */ } } st.infoAt = t; }
 
       const mapping = a.mapping || {}; const symbolsByBroker = {}; for (const [k, m] of Object.entries(mapping)) if (m.status === 'mapped' && m.broker) symbolsByBroker[m.broker] = k;
-      const enabled = enabledSymbols(s).map((x) => String(x.name || x).toUpperCase());
       const bs = a.botSettings || {};
-      const chosen = (bs.symbols && bs.symbols.length ? bs.symbols : enabled).filter((x) => enabled.includes(x));
-      const todo = chosen.filter((x) => mapping[x] && mapping[x].status === 'mapped');
+      const closed = new Set(symbolList(s).filter((x) => x.enabled === false).map((x) => x.name));      // the admin's switch works at once, before the mapping is renewed
+      const todo = pairsOn(a).filter((x) => mapping[x].status === 'mapped' && !closed.has(x));
       const riskPercent = Math.min(isNum(bs.riskPercent) ? bs.riskPercent : (s.riskDefaults || {}).riskPercent || 0.5, s.riskMaxPercent == null ? 2 : s.riskMaxPercent);
       const mode = bs.mode || s.engineMode || 'auto';
-      const cfg = s.engineConfig || undefined;
+      const cfg = configFor(s.engineConfig, [...new Set([...todo, ...positions.map((p) => symbolsByBroker[p.symbol]).filter(Boolean)])]);
 
       // 1. our trades: find the ones whose order answer was lost, and the ones that have closed
       const trades = await col('botTrades').find({ userId: uid, status: { $in: ['pending', 'open'] } }).toArray();

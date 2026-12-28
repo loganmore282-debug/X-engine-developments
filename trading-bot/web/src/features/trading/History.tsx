@@ -76,6 +76,8 @@ export function TradeHistory({ symbols, currency }: { symbols: Symbol[]; currenc
     return out;
   }, [h.rows, t]);
   const filtered = f.period !== 'all' || !!f.symbol || !!f.side; const s = h.sum; const fresh = !!s && s.ever === 0;   // never traded: the filters would only be in the way
+  // also pairs that were traded and are switched off now
+  const chips = [...new Set([...symbols.map((x) => x.name), ...(h.rows || []).map((r) => r.symbol), ...(f.symbol ? [f.symbol] : [])])].map((name) => ({ name }));
   const csv = async () => { if (saving) return; setSaving(true); try { await downloadCsv(h.q); } catch (e) { showToast({ text: (e as Error).message, tone: 'warn' }); } finally { setSaving(false); } };
   return (
     <div className="h-page">
@@ -85,7 +87,7 @@ export function TradeHistory({ symbols, currency }: { symbols: Symbol[]; currenc
           {(['buy', 'sell'] as const).map((x) => <button key={x} type="button" aria-pressed={f.side === x} className={cx('h-chip', f.side === x && 'on')} onClick={() => set({ side: f.side === x ? '' : x })}>{x === 'buy' ? t('Buy') : t('Sell')}</button>)}
           <i className="h-chip-sep" aria-hidden="true" />
           <button type="button" aria-pressed={!f.symbol} className={cx('h-chip', !f.symbol && 'on')} onClick={() => set({ symbol: '' })}>{t('All pairs')}</button>
-          {symbols.map((x) => <button key={x.name} type="button" aria-pressed={f.symbol === x.name} className={cx('h-chip', f.symbol === x.name && 'on')} onClick={() => set({ symbol: f.symbol === x.name ? '' : x.name })}>{x.name}</button>)}
+          {chips.map((x) => <button key={x.name} type="button" aria-pressed={f.symbol === x.name} className={cx('h-chip', f.symbol === x.name && 'on')} onClick={() => set({ symbol: f.symbol === x.name ? '' : x.name })}>{x.name}</button>)}
         </div>
       </div>}
 

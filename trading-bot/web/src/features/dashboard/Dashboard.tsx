@@ -27,7 +27,7 @@ function pageOf(loc: ReturnType<typeof parseHash>): (typeof Pages)[keyof typeof 
   return Pages[(loc.tab || 'home') as Tab];
 }
 
-export function Dashboard({ cfg, user, setUser, plans, symbols, onLogout }: { cfg: Config; user: User; setUser: (u: User) => void; plans: Plan[]; symbols: Symbol[]; onLogout: () => void }) {
+export function Dashboard({ cfg, user, setUser, plans, symbols: starters, onLogout }: { cfg: Config; user: User; setUser: (u: User) => void; plans: Plan[]; symbols: Symbol[]; onLogout: () => void }) {
   const t = useT();
   const [view, setView] = useState<StepKey | null>(null);
   const hash = useHash(); const loc = parseHash(hash); const tab: Tab | null = loc.tab; const support = useSupport();
@@ -52,6 +52,9 @@ export function Dashboard({ cfg, user, setUser, plans, symbols, onLogout }: { cf
     if (link === 'connected' && before && before !== 'connected' && before !== 'reconnecting' && loc.sub === 'mt5') { setView(null); goTab('bot'); }
   }, [link]);   // eslint-disable-line react-hooks/exhaustive-deps
   const tr = useTrading(user.subscribed && linkedOk);
+  // The pairs this person's bot watches. Before an account is linked: the ones every new bot starts with. Kept as one object until the list really changes.
+  const map = linkedOk ? broker.data!.account.mapping : null; const pairKey = map ? Object.keys(map).filter((k) => map[k].on !== false).join() : '';
+  const symbols = useMemo(() => (map && pairKey ? pairKey.split(',').map((name) => ({ name, label: map[name].label || starters.find((x) => x.name === name)?.label || '', kind: map[name].kind || '' })) : starters), [pairKey, starters]);   // eslint-disable-line react-hooks/exhaustive-deps
   const stepIndex = user.subscribed ? (linkedOk ? 4 : 3) : 1;
   const shown: StepKey = view || STEPS[stepIndex].key;
   const lastPaid = history?.find((p) => p.status === 'paid') || null;
