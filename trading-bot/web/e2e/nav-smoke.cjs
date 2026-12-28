@@ -55,7 +55,7 @@ const post = async (path, body, token) => { const r = await fetch(API + path, { 
   if (await page.locator('header.top').isVisible()) problems.push('the top bar must not show on History');
   await tapTab(page, 'Home'); if (!(await page.locator('header.top').isVisible())) problems.push('Home must show the top bar');
   await page.evaluate(() => { location.hash = '#/plan'; }); await page.waitForSelector('.me-card'); if ((await page.locator('.tabs .tab.now .tab-l').innerText()).trim() !== 'Account') problems.push('the old #/plan address should open the account');
-  await tapTab(page, 'Account'); await page.waitForSelector('.plan-c'); for (const x of ['Pairs the bot may trade', 'Payment history', 'Settings', 'Legal']) if (!(await page.locator(`h2:text-is("${x}")`).count())) problems.push('the account page misses: ' + x);
+  await tapTab(page, 'Account'); await page.waitForSelector('.plan-c'); for (const x of ['Pairs the bot may trade', 'Payment history', 'Settings', 'About and legal']) if (!(await page.locator(`h2:text-is("${x}")`).count())) problems.push('the account page misses: ' + x);
   if (await page.locator('footer, #me-risk-t, .x-risk').count()) problems.push('the risk card and the footer line must be gone from the signed-in screens');
   await page.waitForSelector('.me-card'); await page.waitForTimeout(900); await page.screenshot({ path: 'e2e-shots/nav/390-profile.png' });
   for (const n of tabNames) { await tapTab(page, n); await noSideways(page, '390 ' + n); }

@@ -78,7 +78,8 @@ export default function Account() {
             <LRow icon="headset" tone="accent" title={t('Help and support')} sub={sup ? t('{n} new from support', { n: sup }) : t('Chat with us, find answers')} dot={sup > 0} onClick={() => navigate('#/me/support')} />
             <Appearance /><LanguageBlock />
           </Group>
-          <Group title={t('Legal')} id="me-legal">
+          <Group title={t('About and legal')} id="me-legal">
+            <LRow icon="info" tone="accent" title={t('About us')} onClick={() => navigate('#/about')} />
             <LRow icon="doc" tone="muted" title={t('Terms and Conditions')} onClick={() => navigate('#/terms')} />
             <LRow icon="lock" tone="muted" title={t('Privacy Policy')} onClick={() => navigate('#/privacy')} />
             <LRow icon="cookie" tone="muted" title={t('Cookies Policy')} onClick={() => navigate('#/cookies')} />

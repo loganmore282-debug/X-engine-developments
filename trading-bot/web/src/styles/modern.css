@@ -175,6 +175,10 @@ label, .field > label { font-size: 14px; font-weight: 600; color: var(--ink-2); 
 .lg p, .lg li, .lg-risk { font-size: 15.5px; line-height: 1.65; color: var(--ink-2); } .lg section > :is(p, ul) { margin-inline-start: 26px; } .lg ul { display: grid; gap: 8px; } .lg li { position: relative; padding-inline-start: 18px; } .lg li::before { content: ''; position: absolute; inset-inline-start: 2px; top: 0.68em; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
 .lg-risk { white-space: pre-wrap; padding-bottom: 8px; }
 @media (max-width: 480px) { .lg section > :is(p, ul) { margin-inline-start: 0; } }
+.ab-hero { display: grid; justify-items: center; gap: 8px; text-align: center; padding: 28px 20px !important; } .ab-hero h2 { font-size: 24px; margin-top: 6px; } .ab-hero p { color: var(--ink-2); max-width: 32ch; line-height: 1.5; } .ab-hero small { color: var(--muted); font-size: 14px; overflow-wrap: anywhere; }
+.ab-story { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink-2); font-size: 15.5px; line-height: 1.65; padding: 0 0 12px; }
+/* Signed out, the bar only holds the theme button and floats over the page: taps must reach what is under its empty part (the back arrow) */
+.app:not(.has-tabs) .top, .app:not(.has-tabs) .top-in { pointer-events: none; } .app:not(.has-tabs) .top :is(button, a) { pointer-events: auto; }
 .app:not(.has-tabs) .x-legal { margin: 0 auto; padding: 12px 0 40px; }
 
 /* ── Paying, bot and history ── */

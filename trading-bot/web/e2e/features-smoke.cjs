@@ -129,7 +129,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   // ================= 3. Change password, stay signed in =================
   const p = await mk('Pass Tester');
   ({ ctx, page } = await open(p.token, { width: 390, height: 844 }));
-  await page.goto(BASE + '/#/me/security'); await page.click('.x-lr:has-text("Password")'); await page.waitForSelector('.x-pwform');
+  // the details come late on purpose: the "Sign out of all devices" row also has the word password in it, so the row is matched by its exact title
+  await page.route('**/me/security', async (r) => { await page.waitForTimeout(800); await r.continue(); }, { times: 1 });
+  await page.goto(BASE + '/#/me/security'); await page.click('.x-lr:has(b:text-is("Password"))'); await page.waitForSelector('.x-pwform');
   await page.click('.x-pwform button.primary'); await page.waitForSelector('.x-pwform .field-err'); ok((await page.locator('.x-pwform .field-err').count()) >= 2, 'an empty password form shows inline errors');
   const pw = page.locator('.x-pwform input'); await pw.nth(0).fill('wrong-password'); await pw.nth(1).fill('newpass2027!'); await pw.nth(2).fill('newpass2027!'); await page.click('.x-pwform button.primary');
   await page.waitForSelector('.x-pwform .note.bad'); ok(!!(await page.locator('.tabs').count()), 'a wrong current password must not sign you out');

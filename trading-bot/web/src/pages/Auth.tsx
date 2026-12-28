@@ -164,7 +164,7 @@ export function AuthCard({ mode, setMode, cfg, plans = [], flash, onDone }: { mo
             <p className="switch-line">{up ? t('Already have an account?') : t('New here?')} <button type="button" className="link" onClick={() => switchMode(up ? 'in' : 'up')}>{up ? t('Sign in') : t('Create an account')}</button></p>
           </div>
         )}
-        <nav className="auth-legal" aria-label={t('Legal pages')}>{LEGAL.map((x) => <a key={x.k} href={`#/${x.k}`}>{t(x.short)}</a>)}{help.first && <a href={help.first.href} target="_blank" rel="noreferrer">{t('Get help')}</a>}</nav>
+        <nav className="auth-legal" aria-label={t('About and legal pages')}><a href="#/about">{t('About us')}</a>{LEGAL.map((x) => <a key={x.k} href={`#/${x.k}`}>{t(x.short)}</a>)}{help.first && <a href={help.first.href} target="_blank" rel="noreferrer">{t('Get help')}</a>}</nav>
       </div>
       {doc && <LegalSheet doc={doc} cfg={cfg} onClose={() => setDoc(null)} />}
     </div>

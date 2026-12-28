@@ -196,6 +196,10 @@ function fakeMarz() {
   settingsLib.invalidate();
   const sym2 = await j(await get('/symbols'));
   ck(sym2.symbols.length === 8 && !sym2.symbols.some((s) => s.name === 'BTCUSD') && sym2.symbols.some((s) => s.name === 'AUDUSD'), 'a disabled symbol disappears for users and a new one appears');
+  await apost('/admin/settings/save', { legal: { operator: 'Pilot Ltd', country: 'Uganda', about: 'We trade too.\r\n<b>So</b> we built this.' } });
+  ck((await settingsLib.getSettings()).legal.about === 'We trade too.\n b So /b  we built this.', 'the About us story keeps its line breaks and loses its tags');
+  await apost('/admin/settings/save', { legal: { country: 'Kenya' } }); { const l = (await settingsLib.getSettings()).legal; ck(l.about.startsWith('We trade') && l.operator === 'Pilot Ltd' && l.country === 'Kenya', 'saving one legal field keeps the others'); }
+  ck((await apost('/admin/settings/save', { legal: { about: 'x'.repeat(1501) } })).status === 400, 'a story that is too long is refused');
   ck((await apost('/admin/settings/save', { riskDefaults: { riskPercent: 50 } })).status === 200 && (await settingsLib.getSettings()).riskDefaults.riskPercent === 0.5, 'a silly risk setting is ignored, the safe value stays');
 
   const act = await j(await apost('/admin/activity', {}));

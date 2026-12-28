@@ -58,9 +58,9 @@ async function goTab(pg, t) { const b = pg.locator(`.side .tab[data-tab=${t}]`);
   if (!/valid TRON/.test(await page.locator('.toast').first().innerText())) problems.push('a bad TRON address should be refused with a clear message');
   await page.waitForTimeout(2800);
   await page.fill('#w_tron', tronAddr('aa'.repeat(20))); await page.fill('#w_bsc', '0x' + 'bb'.repeat(20)); await page.fill('#w_btc', 'bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq');
-  await page.fill('#legalOperator', 'Pilot Works Ltd'); await page.fill('#legalCountry', 'Uganda');
+  await page.fill('#legalOperator', 'Pilot Works Ltd'); await page.fill('#legalCountry', 'Uganda'); await page.fill('#legalAbout', 'We trade too.\nSo we built this.');
   await page.click('#save'); await page.waitForSelector('.toast:has-text("Saved")'); await page.waitForTimeout(500);
-  { const c = await (await fetch('http://127.0.0.1:4021/config')).json(); const lg = (c.config || c).legal || {}; if (lg.operator !== 'Pilot Works Ltd' || lg.country !== 'Uganda') problems.push('the legal name and country should reach the website: ' + JSON.stringify(lg)); }
+  { const c = await (await fetch('http://127.0.0.1:4021/config')).json(); const lg = (c.config || c).legal || {}; if (lg.operator !== 'Pilot Works Ltd' || lg.country !== 'Uganda' || lg.about !== 'We trade too.\nSo we built this.') problems.push('the legal name and country should reach the website: ' + JSON.stringify(lg)); }
   await goTab(page, 'settings'); await page.waitForSelector('#save'); await shot('04-settings');
   if ((await page.locator('#plans .edrow').count()) < 1 || (await page.locator('#syms .edrow').count()) !== 8) problems.push('settings should show the plan and the eight symbols');
   await page.click('#addSym'); await page.locator('#syms .edrow').last().locator('[data-k=name]').fill('AUDUSD'); await page.click('#save'); await page.waitForSelector('.toast:has-text("Saved")');

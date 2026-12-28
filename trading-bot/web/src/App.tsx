@@ -19,7 +19,7 @@ import { initI18n, useT } from './core/i18n';
 import { Bell } from './features/notifications/Bell';
 import { startNotices } from './features/notifications/notify';
 import { startSupport } from './features/support/supportStore';
-import { AuthCard, Dashboard, LegalPage } from './pages/registry';
+import { AuthCard, Dashboard, AboutPage, LegalPage } from './pages/registry';
 import type { AuthMode, Config, Plan, Symbol, User } from './core/types';
 
 const routeOf = (): AuthMode | null => (location.hash === '#/signup' ? 'up' : location.hash === '#/signin' ? 'in' : null);
@@ -126,6 +126,7 @@ export default function App() {
       </header>
       <main id="main" tabIndex={-1} className="wrap">
         {user ? <Suspense fallback={<PageLoader />}><Dashboard cfg={cfg} user={user} setUser={setUser} plans={plans} symbols={symbols} onLogout={logout} /></Suspense>
+          : hash === '#/about' ? <Suspense fallback={<PageLoader />}><AboutPage cfg={cfg} back="#/signin" signedIn={false} /></Suspense>
           : legal ? <Suspense fallback={<PageLoader />}><LegalPage cfg={cfg} back="#/signin" /></Suspense>
           : <Suspense fallback={<PageLoader />}><AuthCard mode={mode} setMode={(m) => toRoute(m)} cfg={cfg} plans={plans} flash={flash} onDone={signedIn} /></Suspense>}
       </main>

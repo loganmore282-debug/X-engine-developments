@@ -22,7 +22,7 @@ import type { Config, Payment, Plan, Symbol, User } from '../../core/types';
 // Which page a screen is.
 function pageOf(loc: ReturnType<typeof parseHash>): (typeof Pages)[keyof typeof Pages] {
   if (loc.page === 'notifications') return Pages.notifications;
-  if (loc.tab === 'me' && loc.sub) return loc.sub === 'security' ? Pages.security : loc.sub === 'support' ? Pages.support : /^(terms|privacy|cookies)$/.test(loc.sub) ? Pages.legal : Pages.me;
+  if (loc.tab === 'me' && loc.sub) return loc.sub === 'security' ? Pages.security : loc.sub === 'support' ? Pages.support : loc.sub === 'about' ? Pages.about : /^(terms|privacy|cookies)$/.test(loc.sub) ? Pages.legal : Pages.me;
   return Pages[(loc.tab || 'home') as Tab];
 }
 

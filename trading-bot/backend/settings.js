@@ -42,7 +42,7 @@ const DEFAULTS = {
   i18nLanguages: ['en', 'sw', 'fr', 'ar', 'pt', 'es', 'hi', 'lg'],
   i18nDailyCharBudget: 200000, // characters per UTC day sent to the provider, all visitors together
   storeBrokerPassword: true,  // keep the user's MT5 password (AES-256 encrypted) so a dropped link can be rebuilt; OFF = erased once the connector has the account
-  legal: { operator: '', country: '' },   // shown in the Terms, Privacy and Cookies pages: who runs the service and whose law applies (blank = general wording)
+  legal: { operator: '', country: '', about: '' },   // shown in the Terms, Privacy and Cookies pages: who runs the service and whose law applies (blank = general wording)
   riskWarning: {
     version: 1,
     text: 'Trading foreign exchange, gold, indices and crypto with leverage carries a high level of risk and can result in the loss of all the money in your trading account. Past results do not guarantee future results. This bot follows fixed rules and can lose money, including during news, fast markets and gaps. Nothing here is financial advice or a promise of profit. The activation fee pays for access to the software only, it is not an investment. Only trade with money you can afford to lose.',
@@ -69,7 +69,7 @@ const num = (v, lo, hi, fallback) => { const n = Number(v); return Number.isFini
 function publicConfig(s) {
   return {
     brandName: s.brandName, paymentsEnabled: s.paymentsEnabled === true, signupsOpen: s.signupsOpen !== false,
-    cryptoAssets: cryptoAssetsOn(s), legal: { operator: (s.legal || DEFAULTS.legal).operator || '', country: (s.legal || DEFAULTS.legal).country || '' }, riskWarning: { version: (s.riskWarning || DEFAULTS.riskWarning).version, text: (s.riskWarning || DEFAULTS.riskWarning).text },
+    cryptoAssets: cryptoAssetsOn(s), legal: { operator: (s.legal || DEFAULTS.legal).operator || '', country: (s.legal || DEFAULTS.legal).country || '', about: (s.legal || DEFAULTS.legal).about || '' }, riskWarning: { version: (s.riskWarning || DEFAULTS.riskWarning).version, text: (s.riskWarning || DEFAULTS.riskWarning).text },
     support: { phone: s.supportPhone, whatsapp: s.supportWhatsapp, email: s.supportEmail, hours: s.supportHours },
     i18n: require('./i18n').publicI18n(s),
   };
@@ -167,7 +167,10 @@ async function saveSettings(input) {
   if (input.storeBrokerPassword !== undefined) next.storeBrokerPassword = !!input.storeBrokerPassword;
   if (input.legal && typeof input.legal === 'object') {
     const d = cur.legal || DEFAULTS.legal; const one = (v, was) => (v === undefined ? was || '' : String(v == null ? '' : v).replace(/[\u0000-\u001f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80));
-    next.legal = { operator: one(input.legal.operator, d.operator), country: one(input.legal.country, d.country) };
+    // the owner's own words for the About us page: plain text, line breaks kept
+    const about = input.legal.about === undefined ? d.about || '' : String(input.legal.about == null ? '' : input.legal.about).replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f<>]/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
+    if (about.length > 1500) return { ok: false, message: 'The About us text can have at most 1500 characters.' };
+    next.legal = { operator: one(input.legal.operator, d.operator), country: one(input.legal.country, d.country), about };
   }
   if (input.riskWarning && typeof input.riskWarning === 'object') {
     const d = cur.riskWarning || DEFAULTS.riskWarning; const text = String(input.riskWarning.text == null ? d.text : input.riskWarning.text).trim();

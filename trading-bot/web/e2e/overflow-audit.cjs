@@ -77,7 +77,7 @@ const textScale = (z) => { const sc = (css) => { const px = (t) => t.replace(/([
     const check = checker(page, w);
     await page.goto(BASE + '/'); await page.waitForSelector('.auth'); await check('first-screen');
     await page.goto(BASE + '/#/signup'); await page.waitForSelector('.auth'); await page.click('form button.primary'); await page.waitForSelector('.field-err'); await check('signup-errors'); await page.click('.risk-accept a[data-doc=terms]'); await page.waitForSelector('.h-sheet[open]'); await check('terms-sheet'); await page.keyboard.press('Escape'); await page.waitForSelector('.h-sheet', { state: 'detached' }); await page.click('.phone-cc'); await page.fill('.cc-search input', 'island'); await check('countries'); await page.click('.sheet-x'); await page.waitForSelector('.h-sheet', { state: 'detached' });
-    await page.click('.switch-line button'); await page.waitForSelector('input[autocomplete=current-password]'); await check('signin'); for (const d of ['terms', 'privacy', 'cookies']) { await page.goto(BASE + '/#/' + d); await page.waitForSelector('.x-legal'); await check('legal-' + d); }
+    await page.click('.switch-line button'); await page.waitForSelector('input[autocomplete=current-password]'); await check('signin'); for (const d of ['about', 'terms', 'privacy', 'cookies']) { await page.goto(BASE + '/#/' + d); await page.waitForSelector('.x-legal'); await check('legal-' + d); }
     // signed in, no plan yet: choose, then the pay screen with a very long transaction ID typed and a long server note
     await ctx.addInitScript((t) => { try { localStorage.setItem('tb_token', t); } catch (e) {} }, reg.json.token);
     await page.goto(BASE + '/'); await page.reload(); await page.waitForSelector('.dash'); await check('activate');
