@@ -70,6 +70,7 @@ const forget = (w) => db.collection('botState').deleteMany({ userId: w.userId })
   await w.run(); ck(w.broker.orders.length === 1, 'running again on the same candle sends nothing');
   await forget(w); await w.run(); ck(w.broker.orders.length === 1 && (await w.trades()).length === 1, 'even if the candle is looked at again, the same signal is never sent twice');
   const st = (await w.runner.decisionsOf(w.userId)); ck(st.decisions.EURUSD && st.decisions.EURUSD.decision === 'enter' && st.dayStart && st.dayStart.balance === 10000, 'the last decision and the start-of-day figures are stored');
+  ck(st.decisions.EURUSD.passed >= 3 && st.decisions.EURUSD.needed >= 3 && st.decisions.EURUSD.side, 'and how many of the four signals agreed, for the dashboard');
 
   console.log('— things that must stop it —');
   w = await world({ s: { runnerEnabled: false } }); await w.runner.tick(); ck(w.broker.calls.length === 0, 'with the runner switched off (the default) nothing is read or sent');

@@ -226,3 +226,10 @@ label, .field > label { font-size: 14px; font-weight: 600; color: var(--ink-2); 
 .x-twof-top, .x-events li { grid-template-columns: 28px minmax(0, 1fr) auto; gap: 16px; }
 @media (min-width: 1024px) { nav.tabs .tab { position: relative; } nav.tabs .tab-ic { position: static; } nav.tabs .tab-num { top: 50%; inset-inline: auto 12px; transform: translateY(-50%); min-width: 22px; height: 22px; box-shadow: none; } nav.tabs .tab-flag { top: 50%; right: 18px; transform: translateY(-50%); } }
 .pr { align-content: start; } .note:has(.link) { align-items: center; } .note:has(.link) > svg { margin-top: 0; } .panel > .x-estop { margin-top: 10px; }
+
+/* The bot's last look at each pair: name, reason, and four dots for its four signals. */
+.lk-t { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lk ul { display: grid; margin: 0; padding: 0; list-style: none; } .lk li { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; gap: 14px; align-items: center; min-height: 60px; padding: 8px 0; border-top: 1px solid var(--line); } .lk li:first-child { border-top: 0; }
+.lk-n { display: grid; gap: 2px; min-width: 0; } .lk-n b { font-size: 15.5px; } .lk-n small { font-size: 13px; line-height: 1.4; color: var(--muted); overflow-wrap: anywhere; }
+.lk-s { display: flex; gap: 5px; } .lk-s i { width: 8px; height: 8px; border-radius: 50%; background: var(--line-3); } .lk-s i.on { background: var(--accent); } .lk-s.go i.on { background: var(--ok); }
+@media (min-width: 1024px) { .lk ul { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 32px; } .lk li:nth-child(2) { border-top: 0; } }

@@ -252,20 +252,21 @@ function createRunner({ getDb, connector, engine, calendar, link, getSettings, p
           try {
             const nc = calendar.check(sym, t, s.news);
             if (nc.blocked) {
+              st.decisions[sym] = { at: t, decision: 'wait', why: 'news', blockedBy: ['news_pause'] };
               const ev = nc.event ? ` ${nc.event.currency} ${nc.event.title}${nc.minutesUntil >= 0 ? ' in ' + nc.minutesUntil : ', ' + Math.abs(nc.minutesUntil) + ' minutes ago,'} min.` : '';
               await activity(uid, 'warn', 'news_pause', sym, `Paused due to High-Impact News: ${sym}.${ev}${nc.resumesAt ? ' New trades resume at ' + new Date(nc.resumesAt).toISOString().slice(11, 16) + ' UTC.' : ''}${nc.event ? '' : ' ' + nc.reason}`, { dedupeMs: 45 * MIN });
               continue;
             }
             const price = await connector.getPrice(id, brokerSym);
             const sp = await specFor(a, info, sym, brokerSym, price, t);
-            if (sp.problem) { await activity(uid, 'warn', 'skip_symbol', sym, `${sym} is skipped: ${sp.problem}.`, { dedupeMs: 6 * 60 * MIN }); continue; }
+            if (sp.problem) { st.decisions[sym] = { at: t, decision: 'wait', why: String(sp.problem).slice(0, 200), blockedBy: ['pair_problem'] }; await activity(uid, 'warn', 'skip_symbol', sym, `${sym} is skipped: ${sp.problem}.`, { dedupeMs: 6 * 60 * MIN }); continue; }
             specs[sym] = sp.spec;
             const [h4, h1, m15] = [await candles(a, brokerSym, 'H4', t), await candles(a, brokerSym, 'H1', t), await candles(a, brokerSym, 'M15', t)];
             if (lastClosedOpenOf(a, brokerSym, 'M15') < lastClosed && t < boundary + MIN) { mark = false; continue; }   // the broker has not sent the newest candle yet: look again shortly
             const history = m15.slice(-100).map((c) => (isNum(c.spread) ? c.spread * sp.point : null)).filter((v) => v > 0);
             out.analysed += 1;
             const d = engine.analyzeSymbol({ symbol: sym, spec: sp.spec, candles: { H4: h4, H1: h1, M15: m15 }, now: t, spread: price.ask - price.bid, spreadHistory: history, config: cfg, mode, newsEvents });
-            st.decisions[sym] = { at: t, decision: d.decision, regime: d.regime && d.regime.state, why: (d.reasons || [])[0] || '', blockedBy: d.blockedBy || [] };
+            st.decisions[sym] = { at: t, decision: d.decision, regime: d.regime && d.regime.state, why: (d.reasons || [])[0] || '', blockedBy: d.blockedBy || [], side: d.side || null, passed: d.confluence ? d.confluence.passed : null, needed: d.confluence ? d.confluence.required : null };
             if (d.decision !== 'enter') continue;
 
             const size = engine.sizeOrder({ decision: d, account, spec: sp.spec, risk: { riskPercent }, config: cfg });
@@ -279,7 +280,7 @@ function createRunner({ getDb, connector, engine, calendar, link, getSettings, p
             }
             const sent = await openTrade({ a, uid, sym, brokerSym, d, size, spec: sp.spec, t });
             if (sent) { out.orders += 1; status.ordersTotal += 1; live.push({ id: sent.positionId || 'new', symbol: sym, side: d.side, entry: d.entry, sl: d.sl, lots: size.lots, riskAmount: size.riskAmount }); }
-          } catch (e) { await tradeFailure(a, uid, e, sym, 'analysing ' + sym); mark = t >= boundary + MIN; }   // try again for a minute, then give this candle up
+          } catch (e) { if (!st.decisions[sym] || st.decisions[sym].at !== t) st.decisions[sym] = { at: t, decision: 'wait', why: '', blockedBy: ['no_answer'] }; await tradeFailure(a, uid, e, sym, 'analysing ' + sym); mark = t >= boundary + MIN; }   // try again for a minute, then give this candle up
           finally { if (mark) st.lastM15[sym] = lastClosed; else waiting = true; }
         }
       }
@@ -287,6 +288,7 @@ function createRunner({ getDb, connector, engine, calendar, link, getSettings, p
       if (!waiting && t >= boundary + entryDelayMs) st.checkedM15 = lastClosed;
       st.updatedAt = new Date(t);
       const { _id, ...rest } = st; await col('botState').updateOne({ userId: uid }, { $set: rest }, { upsert: true });
+      if (due.length && t >= boundary + entryDelayMs) { try { publish('user:' + uid, 'look', { at: t }); } catch (_) { /* ignore */ } }      // the dashboard shows what was decided for each pair
       return out;
     } finally { locks.delete(uid); }
   }

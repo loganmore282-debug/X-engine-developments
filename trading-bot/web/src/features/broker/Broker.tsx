@@ -10,6 +10,7 @@ import { cx, supportOf, useLock } from '../../core/util';
 import type { ActivityItem, BotFeed, BotSettings, BrokerAccount, BrokerStatus, Config } from '../../core/types';
 import { Flight } from '../../components/Loader';
 import { Btn } from '../../components/Btn';
+import { Looks } from './Looks';
 
 // The MT5 link, from the shared query cache. The live `broker` and `bot` events patch it in place at once; `bot` and `subscription` also read it again.
 const BKEY = 'broker:status';
@@ -186,8 +187,8 @@ export function useBotFeed(enabled: boolean) {
     if (!enabled) return;
     let t: number | undefined; const soon = () => { window.clearTimeout(t); t = window.setTimeout(load, 400); };
     const offA = onLive('activity', (it: ActivityItem) => setFeed((f) => (f ? { ...f, activity: [it, ...f.activity].slice(0, 40) } : f)));
-    const offT = onLive('trade', soon);
-    return () => { window.clearTimeout(t); offA(); offT(); };
+    const offT = onLive('trade', soon); const offL = onLive('look', soon);
+    return () => { window.clearTimeout(t); offA(); offT(); offL(); };
   }, [enabled, load]);
   return feed;
 }
@@ -239,8 +240,8 @@ const ago = (iso: string) => { const s = Math.max(0, (Date.now() - new Date(iso)
 function Feed({ items }: { items: ActivityItem[] }) {
   return (
     <section className="feed x-card">
-      <header className="x-card-h"><h2>What the bot is doing</h2></header>
-      {!items.length ? <p className="muted small">Nothing yet. The bot looks at the market when each 15-minute candle closes, and writes here whenever it opens a trade, moves a stop, or skips one for a reason.</p> : (
+      <header className="x-card-h"><h2>Activity</h2></header>
+      {!items.length ? <p className="muted small">Nothing yet. Trades it opens, stops it moves and signals it skips appear here.</p> : (
         <ul className="feed-list">{items.map((it, i) => <li key={it.at + i} className={cx('feed-i', it.level)}><span className="feed-dot" aria-hidden="true" /><div><span>{it.message}</span><small className="muted">{ago(it.at)}</small></div></li>)}</ul>
       )}
     </section>
@@ -269,6 +270,7 @@ export function Run({ b, subscribed, onManage, onPairs, stop }: { b: ReturnType<
   const mapping = Object.entries(a.mapping || {});
   const mapped = mapping.filter(([, m]) => m.status === 'mapped').length; const toChoose = mapping.filter(([, m]) => m.status === 'ambiguous').length;
   const stoppedMsg = a.botStoppedReason === 'subscription_expired' ? 'Your activation has expired, so the bot stopped opening new trades. Trades you already have keep their stop-loss and take-profit. Renew to start it again.' : '';
+  const looked = mapping.filter(([k, m]) => m.status === 'mapped' && (!a.botSettings?.symbols?.length || a.botSettings.symbols.includes(k))).map(([k]) => k);
   const busyNow = !!feed && (a.botRunning || feed.trades.length > 0 || feed.activity.length > 0);
   const startOff = busy || !subscribed || mapped === 0 || !live;
   const why = !subscribed ? 'Renew your plan to start the bot.' : !live ? 'Waiting for the MT5 link to come back.' : mapped === 0 ? 'None of the pairs match your broker yet. See Pairs.' : '';
@@ -299,6 +301,7 @@ export function Run({ b, subscribed, onManage, onPairs, stop }: { b: ReturnType<
       {toChoose > 0 && onPairs && <div className="note warn" role="status"><Icon name="info" size={16} /><div>{toChoose === 1 ? 'One pair needs' : `${toChoose} pairs need`} your choice. <button type="button" className="link" onClick={onPairs}>Open Pairs</button></div></div>}
       {stop}
     </div>
+    {a.botRunning && feed && !!b.data.limits?.engineOn && <Looks decisions={feed.decisions} pairs={looked} />}
     {busyNow && results}
     <Settings a={a} b={b} />
     {!busyNow && results}
