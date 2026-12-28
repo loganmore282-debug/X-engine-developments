@@ -34,6 +34,7 @@ class Fail(Exception):
 
 term = None          # the terminal's process
 me = {}              # login and server of this account (no password)
+denied = 0           # since when trading is refused (0 = it is allowed)
 offset = 0           # broker clock minus UTC, in seconds: MT5 gives every time in the broker's own clock
 offset_seen = {}     # offset -> when it was last measured
 
@@ -162,7 +163,7 @@ def start(a):
                 if not said and (ok or c == -6): said = True; say({'stage': 'signing_in'})
                 if ok:
                     for _ in range(30):
-                        if signed_in(): return ready()
+                        if signed_in(): return ready(began, pw)
                         time.sleep(1)
                 code, words = reason(began)
                 if code in FINAL: raise Fail(words or text, code)
@@ -180,10 +181,26 @@ def start(a):
     finally:
         if ini: forget(ini)
 
-def ready():
+def allowed():
+    """None when this account may trade by program; otherwise (code, words). MT5 also says no while it is still fetching the account, or without a connection."""
+    a = mt5.account_info(); t = mt5.terminal_info()
+    if a is None or t is None or not t.connected: return 'connection_lost', 'the account is not ready yet'
+    if not a.trade_allowed: return 'no_trading_permission', 'trading is not allowed on this account'
+    if not a.trade_expert: return 'autotrading_off_server', 'the broker does not allow automated trading'
+    return None
+
+def ready(began, pw):
     for _ in range(20):
         if (mt5.symbols_total() or 0) > 0: break
         time.sleep(1)
+    end = time.time() + PAUSE * 20; no = allowed(); first = no
+    while no and time.time() < end: time.sleep(min(1, PAUSE)); no = allowed()
+    if first and not no: say({'note': 'trading was allowed only after %d s' % (PAUSE * 20 - (end - time.time()))})
+    if no:
+        a = mt5.account_info(); t = mt5.terminal_info()
+        say({'note': 'account: ' + ', '.join('%s=%s' % (k, getattr(o, k, '?')) for o, ks in ((a, ('trade_allowed', 'trade_expert', 'trade_mode', 'margin_mode', 'leverage', 'currency')), (t, ('connected', 'trade_allowed', 'tradeapi_disabled', 'community_account'))) if o for k in ks)})
+        code, words = close_and_explain(began, pw)
+        raise Fail(words if code == 'investor_password' else no[1], code if code == 'investor_password' else no[0])
     clock()
     return {'info': info({}), 'symbols': [[s.name, float(s.trade_contract_size), SMODE.get(s.trade_mode)] for s in (mt5.symbols_get() or ())][:6000], 'terminal': about({})}
 
@@ -207,9 +224,12 @@ utc = lambda t: int((t - offset) * 1000)
 def info(_):
     a = mt5.account_info()
     if a is None: lost('read account')
-    if not a.trade_allowed:
-        raise Fail('trading is not allowed on this account', 'investor_password' if reason(0)[0] == 'investor_password' else 'no_trading_permission')
-    if not a.trade_expert: raise Fail('the broker does not allow automated trading', 'autotrading_off_server')
+    global denied
+    no = allowed()
+    if not no: denied = 0
+    else:                                                       # a short "no" is a hiccup of the connection; only a lasting one may stop the bot
+        denied = denied or time.time()
+        raise Fail(no[1], no[0] if time.time() - denied > PAUSE * 40 else 'connection_lost')
     return {'balance': a.balance, 'equity': a.equity, 'margin': a.margin, 'freeMargin': a.margin_free, 'currency': a.currency, 'leverage': a.leverage,
             'accountType': {0: 'demo', 1: 'contest', 2: 'real'}.get(a.trade_mode), 'name': a.name or None, 'server': a.server or None, 'broker': a.company or None, 'login': str(a.login), 'tradeAllowed': True}
 

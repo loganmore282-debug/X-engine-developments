@@ -29,11 +29,12 @@ def initialize(path=None, portable=False, timeout=60000, login=None, password=No
     if password == 'wrong': write_log('authorization on %s failed (Invalid account)' % server); return bool(fail(-6, 'Terminal: Authorization failed'))
     if password == 'crash': os._exit(3)
     write_log('authorization on %s through Access Server (ping: 20 ms)' % server); st.update(login=login, server=server, investor=password == 'view', err=(1, 'Success'))
-    if st['investor']: write_log('trading has been disabled - investor mode')
+    if st['investor']: open(os.path.join(st['base'], 'pending'), 'wb').write(("XX\t0\t10:00:00.000\tNetwork\t'%s': trading has been disabled - investor mode\r\n" % login).encode('utf-16-le'))      # like the real one: on disk only after it closes
+    st['allowed_at'] = time.time() + (1.0 if server.startswith('Late') else 0) + (9999 if server.startswith('Never') else 0)
     return True
 def shutdown(): st['login'] = None
 def terminal_info(): return N(connected=not flag('offline'), build=5000, trade_allowed=True, tradeapi_disabled=False)
-def account_info(): return st['login'] and N(login=st['login'], balance=10000.0, equity=10000.0 + sum(p.profit for p in st['pos'].values()), margin=10.0, margin_free=9990.0, currency='USD', leverage=200, trade_mode=0, name='Pretend', server=st['server'], company='Pretend Broker', trade_allowed=not st['investor'], trade_expert=True)
+def account_info(): return st['login'] and N(login=st['login'], balance=10000.0, equity=10000.0 + sum(p.profit for p in st['pos'].values()), margin=10.0, margin_free=9990.0, currency='USD', leverage=200, trade_mode=0, name='Pretend', server=st['server'], company='Pretend Broker', trade_allowed=not st['investor'] and time.time() >= st['allowed_at'] and not flag('refused'), trade_expert=True)
 def sym(name, contract, digits, price, fill, mode=4):
     pt = 10 ** -digits; return N(name=name, trade_contract_size=float(contract), trade_mode=mode, digits=digits, point=pt, trade_tick_size=pt, volume_min=0.01, volume_max=100.0, volume_step=0.01, trade_stops_level=0, visible=True, filling_mode=fill, p=price, time=now(), trade_tick_value_profit=1.0, trade_tick_value_loss=1.0)
 SY = {s.name: s for s in (sym('EURUSDm', 100000, 5, 1.1, 1), sym('XAUUSDm', 100, 2, 2650.0, 2), sym('BTCUSDm', 1, 2, 64000.0, 0), sym('USTECm', 1, 1, 19800.0, 1), sym('ZZZ', 1, 2, 5.0, 1))}
