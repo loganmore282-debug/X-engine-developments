@@ -45,14 +45,14 @@ const post = async (path, body, token) => { const r = await fetch(API + path, { 
   await page.goBack(); await page.waitForTimeout(400); if ((await page.locator('.tabs .tab.now .tab-l').innerText()).trim() !== 'Home') problems.push('the phone Back button should go back to Home, it is on ' + (await page.locator('.tabs .tab.now .tab-l').innerText()));
   await tapTab(page, 'MT5'); await page.waitForSelector('text=Connect your MT5 account'); await page.waitForTimeout(900); await page.screenshot({ path: 'e2e-shots/nav/390-mt5.png' });
   await tapTab(page, 'Plan'); await page.waitForSelector('text=Subscription'); await page.waitForTimeout(900); await page.screenshot({ path: 'e2e-shots/nav/390-plan.png' });
-  await tapTab(page, 'Profile'); await page.waitForSelector('text=Your details'); await page.waitForTimeout(900); await page.screenshot({ path: 'e2e-shots/nav/390-profile.png' });
+  await tapTab(page, 'Profile'); await page.waitForSelector('.me-card'); await page.waitForTimeout(900); await page.screenshot({ path: 'e2e-shots/nav/390-profile.png' });
   for (const n of tabNames) { await tapTab(page, n); await noSideways(page, '390 ' + n); }
   // link an account through the API, then the Home page becomes the overview
   const linked = await post('/broker/connect', { login: '12345678', server: 'Exness-MT5Real8', password: 'RealPw#77', platform: 'mt5' }, u1.token);
   if (linked.status !== 200) problems.push('could not link the pretend account: ' + linked.status + ' ' + JSON.stringify(linked.json).slice(0, 120));
-  await page.goto(BASE + '/#/home'); await page.reload(); await page.waitForSelector('.overview', { timeout: 15000 }).catch(() => problems.push('Home should show the overview once an account is linked'));
+  await page.goto(BASE + '/#/home'); await page.reload(); await page.waitForSelector('.hero-card', { timeout: 15000 }).catch(() => problems.push('Home should show the overview once an account is linked'));
   await page.waitForTimeout(900); await page.screenshot({ path: 'e2e-shots/nav/390-home-overview.png' });
-  await page.click('.overview >> text=Open the bot'); await page.waitForSelector('text=Start the bot'); if ((await page.locator('.tabs .tab.now .tab-l').innerText()).trim() !== 'Bot') problems.push('Open the bot should select the Bot tab');
+  await page.click('.hero-card >> text=Open the bot'); await page.waitForSelector('text=Start the bot'); if ((await page.locator('.tabs .tab.now .tab-l').innerText()).trim() !== 'Bot') problems.push('Open the bot should select the Bot tab');
   await page.waitForTimeout(900); await page.screenshot({ path: 'e2e-shots/nav/390-bot.png' });
   await tapTab(page, 'Profile'); await page.click('button:has-text("Log out")'); await page.waitForSelector('.hero'); if (await page.locator('.tabs').count()) problems.push('the bar must disappear after logging out');
   await ctx.close();

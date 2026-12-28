@@ -7,6 +7,8 @@ import { AuthCard } from './Auth';
 import { Dashboard } from './Dashboard';
 import { Footer } from './Footer';
 import { reducedMotion } from './util';
+import { Icon } from './components/Icon';
+import { useTheme } from './theme';
 import type { AuthMode, Config, Plan, Symbol, User } from './types';
 
 const routeOf = (): AuthMode | null => (location.hash === '#/signup' ? 'up' : location.hash === '#/signin' ? 'in' : null);
@@ -53,6 +55,7 @@ export default function App() {
     return () => { offs.forEach((f) => f()); };
   }, [userId, toRoute]);
   const live = useLive();
+  const th = useTheme();
 
   const go = useCallback((id: string) => {
     const scroll = () => document.getElementById(id)?.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' });
@@ -78,6 +81,7 @@ export default function App() {
             </nav>
           )}
           <div className="top-actions">
+            <button type="button" className="theme-btn" aria-label={th.theme === 'dark' ? 'Switch to the light theme' : 'Switch to the dark theme'} title={th.theme === 'dark' ? 'Light theme' : 'Dark theme'} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); th.set(th.theme === 'dark' ? 'light' : 'dark', { x: r.left + r.width / 2, y: r.top + r.height / 2 }); }}><Icon name={th.theme === 'dark' ? 'sun' : 'moon'} size={20} /></button>
             {user ? <><span className={`live-dot ${live ? 'on' : 'off'}`} role="status" aria-label={live ? 'Live updates: connected' : 'Live updates: reconnecting'} title={live ? 'Live updates: connected' : 'Reconnecting…'}><i aria-hidden="true" /><em aria-hidden="true">{live ? 'Live' : 'Offline'}</em></span><span className="who">{user.name.split(' ')[0]}</span><button className="btn ghost sm" onClick={logout}>Log out</button></>
               : <><button className="btn ghost sm" onClick={() => toRoute('in')}>Sign in</button><button className="btn primary sm" onClick={() => toRoute('up')}><span className="long">Create account</span><span className="short">Sign up</span></button></>}
           </div>

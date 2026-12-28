@@ -5,6 +5,8 @@ import { onLive } from './live';
 import { Activate } from './Activate';
 import { Connect, Run, Stats, useBroker } from './Broker';
 import { Icon } from './components/Icon';
+import { Ring, Sparkline } from './components/Charts';
+import { useTheme, type ThemePref } from './theme';
 import { cx, daysLeft, fmtDate, isYearly, shortTx, supportOf } from './util';
 import type { Config, Payment, Plan, Symbol, User } from './types';
 
@@ -66,20 +68,17 @@ function Subscription({ user, history }: { user: User; history: Payment[] }) {
   const left = daysLeft(user.subscriptionUntil);
   const lastPaid = history.find((p) => p.status === 'paid' && !p.gift) || history.find((p) => p.status === 'paid');
   const total = Math.max(lastPaid?.days || 0, left, 1);
-  const used = Math.max(0, Math.min(1, 1 - left / total));
   const yearly = isYearly(total);
   return (
     <section className="sum" aria-labelledby="sub-h">
       <div className="sum-top"><h3 id="sub-h">Subscription</h3><span className="state ok"><i className="dot" />Active</span></div>
-      <div className="sum-days"><b>{left}</b><span>{left === 1 ? 'day' : 'days'} left</span></div>
-      <div>
-        <div className="bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(used * 100)} aria-label={yearly ? 'How much of the year has passed' : 'How much of the period has passed'}><i style={{ transform: `scaleX(${Math.max(0.02, used)})` }} /></div>
-        <div className="bar-ends"><span>{lastPaid ? fmtDate(new Date(new Date(user.subscriptionUntil!).getTime() - total * 86400000).toISOString()) : ''}</span><span>{fmtDate(user.subscriptionUntil)}</span></div>
+      <div className="plan-card">
+        <Ring value={left / total} size={104} stroke={9} label={`${left} of ${total} days left`}><b>{left}</b><span>{left === 1 ? 'day left' : 'days left'}</span></Ring>
+        <div className="mini-tiles">
+          <div className="mini-tile"><span>Plan</span><b>{lastPaid?.planName || (yearly ? 'Annual' : 'Active plan')}</b></div>
+          <div className="mini-tile"><span>Active until</span><b>{fmtDate(user.subscriptionUntil)}</b></div>
+        </div>
       </div>
-      <dl className="dl-rows">
-        <div><dt>Plan</dt><dd>{lastPaid?.planName || (yearly ? 'Annual' : 'Active plan')}</dd></div>
-        <div><dt>Active until</dt><dd>{fmtDate(user.subscriptionUntil)}</dd></div>
-      </dl>
     </section>
   );
 }
@@ -129,9 +128,11 @@ const TABS: { key: Tab; label: string; icon: 'home' | 'gauge' | 'plug' | 'wallet
 const tabOf = (): Tab => { const m = location.hash.match(/^#\/(home|bot|mt5|plan|me)$/); return (m ? m[1] : 'home') as Tab; };
 
 function TabBar({ tab, go, flags }: { tab: Tab; go: (t: Tab) => void; flags: Partial<Record<Tab, 'on' | 'warn'>> }) {
+  const idx = Math.max(0, TABS.findIndex((t) => t.key === tab));
   return createPortal(
     <nav className="tabs" aria-label="Main">
-      <ul>
+      <ul style={{ ['--i' as string]: idx }}>
+        <li className="tabs-pill" aria-hidden="true" />
         {TABS.map((t) => (
           <li key={t.key}>
             <button type="button" className={cx('tab', tab === t.key && 'now')} aria-current={tab === t.key ? 'page' : undefined} onClick={() => go(t.key)}>
@@ -158,40 +159,70 @@ function Locked({ title, text, onGo }: { title: string; text: string; onGo: () =
   );
 }
 
-// Home once everything is set up: the one-glance picture. The bot's own controls live on the Bot tab.
+const num = (n: number | null | undefined, d = 2) => (n == null || !Number.isFinite(n) ? '—' : n.toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d }));
+
+// Home once everything is set up: the account at a glance. The bot's own controls live on the Bot tab.
 function Overview({ b, user, go }: { b: ReturnType<typeof useBroker>; user: User; go: (t: Tab) => void }) {
   const a = b.data?.account; if (!a) return null;
+  const x = a.account; const cur = x?.currency || '';
+  const floating = x && Number.isFinite(x.equity) && Number.isFinite(x.balance) ? x.equity - x.balance : null;
   const bad = a.status === 'error' || a.status === 'reconnecting';
+  const type = a.accountType === 'demo' ? 'Demo' : a.accountType === 'real' ? 'Real' : '';
   return (
-    <div className="panel overview">
-      <div className="panel-head"><h2 className="panel-h">Your bot</h2><span className={cx('state', a.botRunning ? 'ok' : 'idle')}><i className={cx('dot', a.botRunning && 'live')} aria-hidden="true" />{a.botRunning ? 'Running' : 'Stopped'}</span></div>
-      <Stats a={a} />
-      {bad && <div className="note warn" role="status"><Icon name="warn" size={16} />{a.status === 'reconnecting' ? 'The MT5 link dropped and is reconnecting by itself.' : 'Your MT5 link needs attention.'}</div>}
-      <dl className="dl-rows">
-        <div><dt>Plan</dt><dd>{daysLeft(user.subscriptionUntil)} days left</dd></div>
-        <div><dt>Active until</dt><dd>{fmtDate(user.subscriptionUntil)}</dd></div>
-      </dl>
-      <div className="row-actions"><button className="btn primary" onClick={() => go('bot')}>Open the bot<Icon name="arrow" size={16} /></button><button className="btn ghost" onClick={() => go('mt5')}>MT5 account</button></div>
-    </div>
+    <section className="hero-card" aria-label="Your account">
+      <div className="hc-top">
+        <span className="hc-acct"><i className={bad ? 'off' : ''} aria-hidden="true" />MT5{type ? ` · ${type}` : ''} <small>#{a.login}</small></span>
+        <span className={cx('hc-pill', a.botRunning && 'on')}>{a.botRunning ? 'Bot running' : 'Bot stopped'}</span>
+      </div>
+      <p className="hc-label">Equity</p>
+      <p className="hc-big"><b>{num(x?.equity)}</b><span>{cur}</span></p>
+      {floating != null && <span className={cx('hc-delta', floating >= 0 ? 'up' : 'down')}><Icon name="arrow" size={14} className={floating >= 0 ? 'rot-up' : 'rot-down'} />{floating >= 0 ? '+' : '−'}{num(Math.abs(floating))} {cur} floating</span>}
+      <div className="hc-spark"><Sparkline points={[]} /></div>
+      <div className="hc-tiles">
+        <div className="hc-tile"><span>Balance</span><b>{num(x?.balance)}</b></div>
+        <div className="hc-tile"><span>Free margin</span><b>{num(x?.freeMargin)}</b></div>
+        <div className="hc-tile"><span>Leverage</span><b>{x?.leverage ? `1:${x.leverage}` : '—'}</b></div>
+      </div>
+      {bad && <p className="hc-note"><Icon name="warn" size={16} />{a.status === 'reconnecting' ? 'The MT5 link dropped and is reconnecting by itself.' : 'Your MT5 link needs attention.'}</p>}
+      <div className="hc-actions"><button className="btn primary" onClick={() => go('bot')}>Open the bot<Icon name="arrow" size={16} /></button><button className="btn ghost" onClick={() => go('mt5')}>MT5 account</button></div>
+      <span className="sr-only">Plan: {daysLeft(user.subscriptionUntil)} days left.</span>
+    </section>
+  );
+}
+
+function Appearance() {
+  const th = useTheme();
+  const opts: { v: ThemePref; label: string; icon: 'sun' | 'moon' | 'monitor' }[] = [{ v: 'light', label: 'Light', icon: 'sun' }, { v: 'dark', label: 'Dark', icon: 'moon' }, { v: 'system', label: 'Auto', icon: 'monitor' }];
+  return (
+    <section className="sum" aria-labelledby="look-h">
+      <h3 id="look-h">Appearance</h3>
+      <div className="appearance" role="radiogroup" aria-labelledby="look-h">
+        {opts.map((o) => <button key={o.v} type="button" role="radio" aria-checked={th.pref === o.v} className={cx(th.pref === o.v && 'on')} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); th.set(o.v, { x: r.left + r.width / 2, y: r.top + r.height / 2 }); }}><Icon name={o.icon} size={20} />{o.label}</button>)}
+      </div>
+    </section>
   );
 }
 
 function Profile({ cfg, user, onLogout }: { cfg: Config; user: User; onLogout: () => void }) {
   const s = supportOf(cfg.support);
+  const initials = user.name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '?';
   return (
     <div className="dash-grid">
       <div className="dash-main">
         <section className="panel" aria-labelledby="me-h">
-          <div className="panel-head"><h2 className="panel-h" id="me-h">Your details</h2><span className={cx('state', user.subscribed ? 'ok' : 'idle')}><i className="dot" aria-hidden="true" />{user.subscribed ? 'Active' : 'Not active'}</span></div>
-          <dl className="dl-rows">
-            <div><dt>Name</dt><dd>{user.name}</dd></div>
-            {user.phone && <div><dt>Phone</dt><dd className="num">{user.phone}</dd></div>}
-            <div><dt>Plan</dt><dd>{user.subscribed ? `Active until ${fmtDate(user.subscriptionUntil)}` : 'Not active'}</dd></div>
-          </dl>
-          <div className="row-actions"><button className="btn" onClick={onLogout}><Icon name="logout" size={16} />Log out</button></div>
+          <div className="me-card">
+            <span className="avatar" aria-hidden="true">{initials}</span>
+            <div><h2 id="me-h">{user.name}</h2>{user.phone && <p>{user.phone}</p>}</div>
+            <span className={cx('state', user.subscribed ? 'ok' : 'idle')}><i className="dot" aria-hidden="true" />{user.subscribed ? 'Active' : 'Not active'}</span>
+          </div>
+          <div className="mini-tiles"><div className="mini-tile"><span>Plan</span><b>{user.subscribed ? `Active until ${fmtDate(user.subscriptionUntil)}` : 'Not active'}</b></div></div>
+          <div className="menu">
+            <button type="button" onClick={onLogout}><span className="mi red"><Icon name="logout" size={18} /></span><span>Log out</span><span className="go"><Icon name="arrow" size={16} /></span></button>
+          </div>
         </section>
       </div>
       <div className="dash-side">
+        <Appearance />
         {s.any && (
           <section className="sum" aria-labelledby="sup-h">
             <h3 id="sup-h">Support</h3>

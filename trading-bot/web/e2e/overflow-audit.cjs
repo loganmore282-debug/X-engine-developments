@@ -55,6 +55,7 @@ const textScale = (z) => { const sc = (css) => { const px = (t) => t.replace(/([
   const open = async (w, h, token) => {
     const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, isMobile: w < 800, hasTouch: w < 800 });
     if (token) await ctx.addInitScript((t) => { try { localStorage.setItem('tb_token', t); } catch (e) {} }, token);
+    if (process.env.THEME) await ctx.addInitScript((t) => { try { localStorage.setItem('tb_theme', t); } catch (e) {} }, process.env.THEME);
     if (TEXT !== 1) await ctx.addInitScript(textScale, TEXT);
     const page = await ctx.newPage(); page.on('pageerror', (e) => problems.push(`${w}: page error ${e.message}`));
     return { ctx, page };
