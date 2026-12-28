@@ -33,7 +33,7 @@ function fakeBroker() {
       if (b.lostAnswer) throw Object.assign(new Error('place order: request timed out'), { code: 'timeout' });
       return { orderId: p.id, positionId: p.id, code: 'TRADE_RETCODE_DONE' };
     },
-    async modifyPosition(id, pid, o) { rec('modify'); b.modified = { pid, ...o }; const p = b.positions.find((x) => x.id === pid); if (p) p.stopLoss = o.stopLoss; return {}; },
+    async modifyPosition(id, pid, o) { rec('modify'); b.modified = { pid, ...o }; const p = b.positions.find((x) => x.id === pid); if (p) { p.stopLoss = o.stopLoss; if (o.takeProfit) p.takeProfit = o.takeProfit; } return {}; },
     async closePosition(id, pid) { rec('close'); b.positions = b.positions.filter((x) => x.id !== pid); return {}; },
     async closePartial(id, pid, v) { rec('partial'); b.partial = { pid, v }; const p = b.positions.find((x) => x.id === pid); if (p) p.volume = Number((p.volume - v).toFixed(2)); return {}; },
   });
@@ -127,6 +127,12 @@ const forget = (w) => db.collection('botState').deleteMany({ userId: w.userId })
   h = await open1(E2([{ type: 'close', code: 'time_stop', reason: 'going nowhere' }])); await h.x.run(); ck(h.x.broker.positions.length === 0 && (await h.x.trades())[0].status === 'closed' && /going nowhere/.test((await h.x.trades())[0].closeNote), 'an engine exit closes the trade and says why');
   h = await open1(E2([{ type: 'partial', code: 'partial', fraction: 0.5, reason: '1.5 R reached' }])); const vol0 = h.p.volume; await h.x.run();
   ck(h.x.broker.partial && h.x.broker.partial.v > 0 && h.x.broker.partial.v < vol0 && (await h.x.trades())[0].partialDone === true, 'a partial close takes a rounded part and is done only once'); h.x.broker.partial = null; await h.x.run(); ck(!h.x.broker.partial, 'and is not repeated');
+  { h = await open1(E2([{ type: 'moveTarget', code: 'let_run', tp: 9, sl: 0.5, reason: 'x' }])); await h.x.run(); ck(!h.x.broker.calls.includes('modify'), 'a target never moves on without a stop that is in profit');
+    const e = h.p.openPrice; const up = h.p.side === 'buy' ? 1 : -1; const acts = [{ type: 'moveTarget', code: 'let_run', tp: h.p.takeProfit + up * 0.002, sl: e + up * 0.0004, reason: 'strong' }]; h = await open1(E2(acts)); await h.x.run(); const tr1 = (await h.x.trades())[0];
+    ck(h.p.takeProfit === acts[0].tp && h.p.stopLoss === acts[0].sl && tr1.extended === 1 && tr1.tp === acts[0].tp && tr1.sl === acts[0].sl && (await h.x.acts()).some((x) => x.code === 'target_moved'), 'a strong winner: target and stop move together, recorded and shown'); await h.x.run(); ck((await h.x.trades())[0].extended === 1, 'and the same step is not sent again');
+    h = await open1(E2([])); const was = h.p.stopLoss; h.p.stopLoss = undefined; await h.x.run(); ck(h.p.stopLoss === was && (await h.x.acts()).some((x) => x.code === 'stop_restored'), 'a stop that is missing at the broker is put back');
+    h = await open1(E2([{ type: 'partial', code: 'partial', fraction: 0.5, reason: '1 R' }])); const real = h.x.broker.closePartial; h.x.broker.closePartial = async (...z) => { await real.apply(h.x.broker, z); throw Object.assign(new Error('timed out'), { code: 'timeout' }); }; await h.x.run(); const left = h.p.volume; await h.x.run(); ck(h.p.volume === left && (await h.x.trades())[0].partialDone === true, 'a part is never closed twice when the answer gets lost');
+    let asked = null; h = await open1({ ...E, manageOpenTrade: (q) => { asked = q; return []; } }); await h.x.run(); ck(asked.smart === true && asked.position.tp === h.p.takeProfit && asked.position.extended === 0, 'the professional care is on by default'); }
   h = await open1(E2([{ type: 'alert', code: 'missing_stop', reason: 'no stop' }])); await h.x.run(); ck((await h.x.acts()).some((x) => x.code === 'alert_missing_stop'), 'an engine alert is shown to the user');
   h = await open1(E); h.x.broker.positions = []; await h.x.run(); ck((await h.x.trades())[0].status === 'closed', 'a trade that is no longer at the broker (stop-loss, take-profit or by hand) is marked closed');
   h = await open1(E); h.x.broker.positions.push({ id: 'MANUAL', symbol: 'EURUSD', side: 'sell', volume: 1, openPrice: 1.3, stopLoss: 1.31, takeProfit: 1.29, profit: 0 }); h.x.broker.calls.length = 0; await h.x.run();

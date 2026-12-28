@@ -26,9 +26,10 @@ const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
  *   fill), commissionPerLot (round turn, account currency) }.
  * market: { timeframe, candles: { SYMBOL: [...] } }, only needed when the crossMarket module is a filter.
  * describe({ decision, candles, now, spread }): called for every signal; what it returns stays with the trade as `facts` (see learning.js).
+ * smart: look after trades with the professional care of care.js. memo: a Map shared by two runs that differ only in that, so that signals are worked out once.
  * from/to: only OPEN trades in this time window; earlier candles serve as warm-up.
  */
-function runBacktest({ symbol, spec, data, config, mode, costs = {}, account = {}, risk = {}, newsEvents, market, describe, from = -Infinity, to = Infinity, historyBars }) {
+function runBacktest({ symbol, spec, data, config, mode, costs = {}, account = {}, risk = {}, newsEvents, market, describe, smart = false, memo, from = -Infinity, to = Infinity, historyBars }) {
   const rc = resolveConfig(config, symbol); if (!rc.ok) throw new Error('config: ' + rc.errors.join('; '));
   // The written report changes no decision, so it is switched off here; so are modules that could not block anything.
   const A = rc.config.analysis; const filtering = A.minScore > -100 || Object.values(A.modules).includes('filter');
@@ -51,7 +52,7 @@ function runBacktest({ symbol, spec, data, config, mode, costs = {}, account = {
     const s = pos.side === 'buy' ? 1 : -1; const net = money(s * (price - pos.entry), lots) - commission * lots;
     balance += net; realised += net; pos.net += net; pos.lots = Number((pos.lots - lots).toFixed(8));
     if (pos.lots > 1e-9) return;
-    trades.push({ symbol, side: pos.side, strategy: pos.strategy, regime: pos.regime, mode: pos.mode, pattern: pos.pattern, openedAt: pos.openedAt, closedAt: time, entry: pos.entry, exit: price, sl: pos.initialSl, tp: pos.tp, lots: pos.startLots, ...(pos.facts ? { facts: pos.facts } : {}), r: pos.net / pos.risk1R, net: pos.net, exitReason: why });
+    trades.push({ id: pos.id, symbol, side: pos.side, strategy: pos.strategy, regime: pos.regime, mode: pos.mode, pattern: pos.pattern, openedAt: pos.openedAt, closedAt: time, entry: pos.entry, exit: price, sl: pos.initialSl, tp: pos.tp, lots: pos.startLots, ...(pos.facts ? { facts: pos.facts } : {}), r: pos.net / pos.risk1R, net: pos.net, exitReason: why });
     pos = null; closedAt = time;
   };
 
@@ -82,9 +83,10 @@ function runBacktest({ symbol, spec, data, config, mode, costs = {}, account = {
     if (pos) { // candle i has closed: same management code as live
       const s = pos.side === 'buy' ? 1 : -1; const out = c.close + (s < 0 ? sp : 0) - s * slip;
       const win = bars.slice(Math.max(0, i + 1 - Math.max(60, Math.round((c.time - pos.openedAt) / ms) + 20)), i + 1);
-      for (const a of manageOpenTrade({ position: pos, candles: win, timeframe: tf, atr: atrs[i], config: cfg, now: closeAt, spread: sp, spec, newsEvents })) {
+      for (const a of manageOpenTrade({ position: pos, candles: win, timeframe: tf, atr: atrs[i], config: cfg, now: closeAt, spread: sp, spec, newsEvents, smart })) {
         if (a.type === 'close') { settle(out, pos.lots, closeAt, a.code); break; }
         if (a.type === 'moveStop') pos.sl = a.sl;
+        if (a.type === 'moveTarget') { pos.sl = a.sl; pos.tp = a.tp; pos.extended = (pos.extended || 0) + 1; }
         if (a.type === 'partial') { const lots = Math.floor(pos.lots * a.fraction / spec.lotStep + 1e-9) * spec.lotStep; pos.partialDone = true; if (lots >= spec.minLot && pos.lots - lots >= spec.minLot - 1e-9) settle(out, lots, closeAt, 'partial'); }
       }
     }
@@ -97,10 +99,12 @@ function runBacktest({ symbol, spec, data, config, mode, costs = {}, account = {
     // One trade at a time on one symbol, as riskGate's default demands. While a trade is open there is nothing to decide.
     if (pos || closeAt < from || closeAt >= to || i === bars.length - 1 || (fast && closeAt - closedAt < fast.cooldownMs)) continue;
     const slice = (a, end, k = keep) => a.slice(Math.max(0, end - k), end); analysed++;
+    const known = memo && memo.get(closeAt); if (known) { if (known.decision === 'enter') pending = known; else skip(known.blockedBy); continue; }
     const mk = others.length ? { timeframe: mTf, candles: Object.fromEntries(others.map((k) => [k, slice(market.candles[k], mPtr[k], 300)])) } : undefined;
     const candles = { [tf]: slice(bars, i + 1), ...Object.fromEntries(Object.keys(series).map((k) => [k, slice(series[k], ptr[k])])) };
     const d = analyzeSymbol({ symbol, spec, candles, now: closeAt, spread: sp, spreadHistory: spreads, config: cfg, mode, newsEvents, market: mk });
     if (d.decision === 'enter') { pending = d; if (describe) d.facts = describe({ decision: d, candles, now: closeAt, spread: sp }); } else skip(d.blockedBy);
+    if (memo) memo.set(closeAt, d.decision === 'enter' ? d : { decision: 'wait', blockedBy: d.blockedBy });
   }
   if (pos) { const c = bars[bars.length - 1]; const s = pos.side === 'buy' ? 1 : -1; settle(c.close + (s < 0 ? spreadOf(c) : 0) - s * slip, pos.lots, c.time + ms, 'end_of_data'); }
   return { symbol, mode: mode || cfg.strategyMode, analysed, report: report(trades), balance: { start, end: Number(balance.toFixed(2)), maxDrawdownPercent: Number(maxDd.toFixed(2)) }, skipped, warnings: overfittingWarnings(trades.length, cfg), trades };

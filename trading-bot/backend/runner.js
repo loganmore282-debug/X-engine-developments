@@ -89,7 +89,7 @@ function createRunner({ getDb, connector, engine, calendar, link, getSettings, p
     try { await col('botActivity').insertOne(doc); } catch (_) { /* the feed is a convenience: never let it stop trading */ }
     try { publish('user:' + uid, 'activity', { at: doc.at, level, code, symbol: doc.symbol, message }); } catch (_) { /* ignore */ }
   }
-  const publicTrade = (r) => ({ id: String(r._id || ''), symbol: r.symbol, side: r.side, lots: r.lots, entry: r.entry, sl: r.sl, tp: r.tp, status: r.status, openedAt: r.openedAt || null, closedAt: r.closedAt || null, closePrice: isNum(r.closePrice) ? r.closePrice : null, profit: isNum(r.profit) ? r.profit : null, closeReason: r.closeReason || null, closeNote: r.closeNote || '', grade: r.grade || null, reasons: r.reasons || [], strategy: r.strategy || '', confluence: r.confluence || '' });
+  const publicTrade = (r) => ({ id: String(r._id || ''), symbol: r.symbol, side: r.side, lots: r.lots, entry: r.entry, sl: r.sl, tp: r.tp, status: r.status, openedAt: r.openedAt || null, closedAt: r.closedAt || null, closePrice: isNum(r.closePrice) ? r.closePrice : null, profit: isNum(r.profit) ? r.profit : null, closeReason: r.closeReason || null, closeCode: r.closeCode || null, closeNote: r.closeNote || '', grade: r.grade || null, reasons: r.reasons || [], strategy: r.strategy || '', confluence: r.confluence || '' });
 
   // ── data from the broker ────────────────────────────────────────────────
   // Candles are cached until the next candle of that timeframe has closed, then fetched again (and retried briefly while the broker catches up).
@@ -190,9 +190,21 @@ function createRunner({ getDb, connector, engine, calendar, link, getSettings, p
   }
 
   // ── looking after the trades the bot opened ─────────────────────────────
-  async function manageTrades({ a, s, uid, trades, positions, info, st, t, symbolsByBroker }) {
+  async function closeTrade({ a, uid, tr, p, act, t, quiet }) {
+    await connector.closePosition(a.connectorAccountId, p.id);
+    await col('botTrades').updateOne({ _id: tr._id }, { $set: { status: 'closed', closedAt: t, closeNote: act.reason || act.code, closeCode: act.code || null, closeReason: 'engine', closePrice: null, profit: null } }); tr.status = 'closed';
+    if (!quiet) await activity(uid, 'trade', 'closed_by_bot', tr.symbol, `${tr.symbol}: trade closed (${act.reason || act.code}).`, { dedupeMs: 0 });
+    try { publish('user:' + uid, 'trade', publicTrade({ ...tr, status: 'closed', closedAt: t, closeCode: act.code, closeReason: 'engine' })); } catch (_) { /* ignore */ }
+  }
+  async function manageTrades({ a, s, uid, trades, positions, info, st, t, config }) {
     const byId = new Map(positions.map((p) => [String(p.id), p]));
-    const newsEvents = calendar.eventsForEngine(s.news);
+    const newsEvents = calendar.eventsForEngine(s.news); const smartIn = {};
+    const smartFor = async (mode) => { if (!(mode in smartIn)) smartIn[mode] = s.smartCare !== false && (!learner || !learner.care || await learner.care(mode, s)); return smartIn[mode]; };   // the nightly study may have found that it does worse in this mode
+    if (s.smartCare !== false && engine.manageTogether) {   // all trades together: well ahead as a group and much of it gone again
+      const group = trades.filter((x) => x.status === 'open' && !(engine.profileOf && (engine.profileOf(x.mode) || { over: { manage: {} } }).over.manage.maxSeconds) && byId.has(String(x.positionId)));
+      const g = engine.manageTogether({ trades: group.map((x) => { const p = byId.get(String(x.positionId)); return { id: String(p.id), lots: p.volume, profit: p.profit }; }), balance: info.balance, state: st.together }); st.together = g.state;
+      for (const tr of group) if (g.close.includes(String(tr.positionId))) { try { await closeTrade({ a, uid, tr, p: byId.get(String(tr.positionId)), t, act: { code: 'together', reason: 'open profit of all trades was falling back, this winner was taken' } }); } catch (e) { await tradeFailure(a, uid, e, tr.symbol, 'closing the trade'); } }
+    }
     for (const tr of trades) {
       if (tr.status !== 'open') continue;
       const p = byId.get(String(tr.positionId));
@@ -201,8 +213,13 @@ function createRunner({ getDb, connector, engine, calendar, link, getSettings, p
         const price = await connector.getPrice(a.connectorAccountId, tr.brokerSymbol);
         const sp = await specFor(a, info, tr.symbol, tr.brokerSymbol, price, t); if (sp.problem) continue;
         const prof = engine.profileOf ? engine.profileOf(tr.mode) : null; const tf = prof ? prof.frames[2] : 'M15'; const bars = await candles(a, tr.brokerSymbol, tf, t);   // a trade keeps the exits of the mode that opened it
-        const position = { id: String(p.id), symbol: tr.symbol, side: p.side, entry: p.openPrice, sl: p.stopLoss, initialSl: tr.initialSl, lots: p.volume, openedAt: tr.openedAt, partialDone: !!tr.partialDone, mode: tr.mode, commissionPrice: sp.spec.commissionPerLot ? sp.spec.commissionPerLot * sp.spec.tickSize / sp.spec.tickValue : undefined };
-        const actions = engine.manageOpenTrade({ position, candles: bars, timeframe: tf, config: s.engineConfig || undefined, now: t, spread: price.ask - price.bid, price: { bid: price.bid, ask: price.ask }, spec: sp.spec, newsEvents });
+        const smart = await smartFor(tr.mode); const buy = p.side === 'buy';
+        if (smart && !(p.stopLoss > 0) && tr.sl > 0 && (buy ? price.bid > tr.sl : price.ask < tr.sl)) {   // no trade of the bot stays without its stop
+          await connector.modifyPosition(a.connectorAccountId, p.id, { stopLoss: tr.sl, takeProfit: p.takeProfit || undefined }); p.stopLoss = tr.sl;
+          await activity(uid, 'warn', 'stop_restored', tr.symbol, `${tr.symbol}: the stop-loss was missing at your broker and has been put back at ${fmt(tr.sl, sp.spec.digits)}.`, { dedupeMs: 0 });
+        }
+        const position = { id: String(p.id), symbol: tr.symbol, side: p.side, entry: p.openPrice, sl: p.stopLoss, initialSl: tr.initialSl, lots: p.volume, openedAt: tr.openedAt, partialDone: !!tr.partialDone, mode: tr.mode, tp: p.takeProfit, extended: tr.extended || 0, commissionPrice: sp.spec.commissionPerLot ? sp.spec.commissionPerLot * sp.spec.tickSize / sp.spec.tickValue : undefined };
+        const actions = engine.manageOpenTrade({ position, candles: bars, timeframe: tf, config, smart, now: t, spread: price.ask - price.bid, price: { bid: price.bid, ask: price.ask }, spec: sp.spec, newsEvents });
         for (const act of actions) {
           if (act.type === 'moveStop') {
             const better = p.side === 'buy' ? act.sl > p.stopLoss : act.sl < p.stopLoss;
@@ -211,17 +228,21 @@ function createRunner({ getDb, connector, engine, calendar, link, getSettings, p
             await col('botTrades').updateOne({ _id: tr._id }, { $set: { sl: act.sl } }); tr.sl = act.sl; p.stopLoss = act.sl;
             await activity(uid, 'trade', 'stop_moved', tr.symbol, `${tr.symbol}: stop-loss moved to ${fmt(act.sl, sp.spec.digits)} (${act.reason || act.code}).`, prof ? { dedupeMs: 5 * MIN, once: true } : { dedupeMs: 0 });
           } else if (act.type === 'close') {
-            await connector.closePosition(a.connectorAccountId, p.id);
-            await col('botTrades').updateOne({ _id: tr._id }, { $set: { status: 'closed', closedAt: t, closeNote: act.reason || act.code, closeReason: 'engine', closePrice: null, profit: null } }); tr.status = 'closed';
-            if (!(prof && prof.over.manage.maxSeconds)) await activity(uid, 'trade', 'closed_by_bot', tr.symbol, `${tr.symbol}: trade closed (${act.reason || act.code}).`, { dedupeMs: 0 });
-            try { publish('user:' + uid, 'trade', publicTrade({ ...tr, status: 'closed', closedAt: t })); } catch (_) { /* ignore */ }
+            await closeTrade({ a, uid, tr, p, act, t, quiet: !!(prof && prof.over.manage.maxSeconds) });
             break;
+          } else if (act.type === 'moveTarget') {
+            const further = buy ? act.tp > p.takeProfit : act.tp < p.takeProfit; const safe = buy ? act.sl >= p.stopLoss && act.sl > p.openPrice : act.sl <= p.stopLoss && act.sl < p.openPrice;
+            if (!further || !safe || !isNum(act.tp) || !(act.tp > 0) || !(act.sl > 0)) continue;   // the target only moves on together with a stop that is in profit
+            await connector.modifyPosition(a.connectorAccountId, p.id, { stopLoss: act.sl, takeProfit: act.tp });
+            tr.sl = act.sl; tr.tp = act.tp; tr.extended = (tr.extended || 0) + 1; p.stopLoss = act.sl; p.takeProfit = act.tp; await col('botTrades').updateOne({ _id: tr._id }, { $set: { sl: tr.sl, tp: tr.tp, extended: tr.extended } });
+            await activity(uid, 'trade', 'target_moved', tr.symbol, `${tr.symbol}: strong move, target now ${fmt(act.tp, sp.spec.digits)} and stop-loss ${fmt(act.sl, sp.spec.digits)}, in profit.`, { dedupeMs: 0 });
           } else if (act.type === 'partial') {
             if (tr.partialDone) continue;   // once only, whatever the engine says
             const vol = Number(floorStep(p.volume * act.fraction, sp.spec.lotStep).toFixed(8));
             if (vol >= sp.spec.minLot && p.volume - vol >= sp.spec.minLot - 1e-9) {
-              await connector.closePartial(a.connectorAccountId, p.id, vol);
-              await col('botTrades').updateOne({ _id: tr._id }, { $set: { partialDone: true } }); tr.partialDone = true;
+              // Written down BEFORE it is sent: if the answer gets lost, it must not be done a second time.
+              tr.partialDone = true; await col('botTrades').updateOne({ _id: tr._id }, { $set: { partialDone: true } });
+              await connector.closePartial(a.connectorAccountId, p.id, vol); await col('botTrades').updateOne({ _id: tr._id }, { $set: { bankedLots: vol } });
               await activity(uid, 'trade', 'partial', tr.symbol, `${tr.symbol}: closed ${vol} lots to bank part of the profit (${act.reason || act.code}).`, { dedupeMs: 0 });
             } else { await col('botTrades').updateOne({ _id: tr._id }, { $set: { partialDone: true } }); tr.partialDone = true; }
           } else if (act.type === 'alert') {
@@ -279,7 +300,7 @@ function createRunner({ getDb, connector, engine, calendar, link, getSettings, p
       await learnCosts(a, t);
 
       // 2. look after them
-      await manageTrades({ a, s, uid, trades, positions, info, st, t, symbolsByBroker });
+      await manageTrades({ a, s, uid, trades, positions, info, st, t, config: base });
       try { await settleResults(a, uid, t); } catch (e) { try { log.warn('[runner] could not record closed-trade results: ' + (e && e.message)); } catch (_) { /* ignore */ } }
 
       // 3. new trades, as often as the mode looks

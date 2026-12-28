@@ -15,6 +15,8 @@ function createLearner({ getDb, getSettings, now = () => Date.now(), log = conso
     const none = { skip: false, grade: null, expected: null };
     try { if ((s || {}).learningEnabled === false) return none; const m = (await models())[mode]; return usable(m) ? L.judge(m, facts) : none; } catch (e) { try { log.warn('[learning] no opinion: ' + (e && e.message)); } catch (_) { /* ignore */ } return none; }
   }
+  // Look after open trades the professional way? Yes, unless the study found that it does clearly worse in this mode.
+  async function care(mode, s) { try { if ((s || {}).learningEnabled === false) return true; const m = (await models())[mode]; return !(usable(m) && m.care && m.care.use === 'simple'); } catch (_) { return true; } }
   async function summary(mode, s) {
     if ((s || {}).learningEnabled === false) return null; let m; try { m = (await models())[mode]; } catch (_) { return null; }
     if (!usable(m)) return { state: 'studying', mode };
@@ -35,6 +37,6 @@ function createLearner({ getDb, getSettings, now = () => Date.now(), log = conso
     busy = Promise.resolve(start(due)).catch(() => {}).then(() => { busy = null; cache.at = -Infinity; }); return due;
   }
   let timer = null; const begin = () => { if (!timer) { timer = setInterval(() => nightly().catch((e) => log.warn('[learning] ' + (e && e.message))), FRESH); if (timer.unref) timer.unref(); } }; const stop = () => { clearInterval(timer); timer = null; };
-  return { judge, summary, nightly, begin, stop, idle: () => busy || Promise.resolve() };
+  return { judge, care, summary, nightly, begin, stop, idle: () => busy || Promise.resolve() };
 }
 module.exports = { createLearner };

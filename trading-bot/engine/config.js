@@ -93,6 +93,7 @@ const NUMBERS = [
   ['news.minutesBefore', 30, 0, 720, 'Used when an event does not carry its own number.'],
   ['news.minutesAfter', 30, 0, 720, 'Used when an event does not carry its own number.'],
   ['news.tightenAtr', 1, 0.2, 5, 'If tightening is on: stop distance (ATR) from price during the news window.'],
+  ['news.tightenMinR', -5, -5, 5, 'Only trades with at least this profit (R) are pulled closer during the news window.'],
 
   ['risk.riskPercent', 1, 0.05, 2, 'Percent of the account risked per trade. 2 is a hard ceiling.'],
   ['risk.dailyLossPercent', 3, 0.5, 10, 'Loss of the day at which no new trades are opened until the next UTC day.'],
@@ -118,6 +119,15 @@ const NUMBERS = [
   ['manage.turnExitR', 0, 0, 5, 'A trade at or above this profit (R) is closed when a candle closes against it beyond the 9-candle average. 0 = off.'],
   ['manage.partialAtR', 1, 0.3, 10, 'Profit (R) at which a part is closed, if partial closing is on.'],
   ['manage.partialFraction', 0.5, 0.1, 0.9, 'Part of the position closed.'],
+  ['manage.trailTightenPerR', 0, 0, 3, 'For every R of profit beyond trailStartR the trailing distance shrinks by this many ATR. 0 = off.'],
+  ['manage.trailMinAtr', 1, 0.3, 10, 'The trailing distance never shrinks below this many ATR.'],
+  ['manage.cutLossR', 0, 0, 0.95, 'A trade losing at least this much (R) is closed early when structure and both averages have turned against it. 0 = off.'],
+  ['manage.extendMax', 0, 0, 5, 'How many times the target may move on while price runs strongly towards it. 0 = off.'],
+  ['manage.extendAtPart', 0.85, 0.5, 0.98, 'Part of the way to the target from which it may move on.'],
+  ['manage.extendByR', 1, 0.2, 5, 'How far (R) the target moves on.'],
+  ['manage.extendLock', 0.6, 0.2, 0.9, 'Part of the present profit the stop protects when the target moves on.'],
+  ['manage.weekendCloseMinutes', 0, 0, 600, 'Trades are closed this many minutes before Friday 21:00 UTC, except where trading goes on at weekends. 0 = off.'],
+  ['manage.maxSpreadR', 0, 0, 5, 'While the spread is wider than this (R) no stop is pulled closer and no trade is closed by judgement. 0 = off.'],
 
   ['auto.strongAdx', 30, 20, 60, 'Auto mode: a trend this strong is a clean condition.'],
   ['auto.quietAdx', 16, 5, 25, 'Auto mode: a range this quiet is a clean condition.'],
@@ -133,7 +143,7 @@ const NUMBERS = [
 
   ['manual.maxDriftR', 0.3, 0, 2, 'A market signal is refused once price has moved this far (R) from the entry the admin gave.'],
 ];
-const INTEGERS = new Set(NUMBERS.filter((n) => /(Candles|Period|Lookback|lookback|Touches|swing(Left|Right)|bosSwing|maxPer|ema(Fast|Slow|Long)|macd|HalfLife|Memory|minHistory|dayOpenUtcHour|maxOpenTrades|maxCorrelated|minutes)/.test(n[0].split('.')[1])).map((n) => n[0]));
+const INTEGERS = new Set(NUMBERS.filter((n) => /(extendMax|Candles|Period|Lookback|lookback|Touches|swing(Left|Right)|bosSwing|maxPer|ema(Fast|Slow|Long)|macd|HalfLife|Memory|minHistory|dayOpenUtcHour|maxOpenTrades|maxCorrelated|minutes)/.test(n[0].split('.')[1])).map((n) => n[0]));
 
 const MODULES = ['trendMap', 'levels', 'chartPatterns', 'candles', 'momentum', 'smartMoney', 'volatility', 'crossMarket'];
 const CHOICES = [

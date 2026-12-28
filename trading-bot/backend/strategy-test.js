@@ -3,7 +3,7 @@
 'use strict';
 const engine = require('../engine/strategyEngine'); const { runBacktest, stats } = require('../engine/backtest'); const { atr } = require('../engine/indicators');
 const { engineSpec } = require('./engine-spec'); const { engineConfigFor } = require('./instruments');
-const { MODES, modeOf } = require('./modes'); const { profileOf } = require('../engine/fast');
+const { MODES, modeOf } = require('./modes'); const { compareCare } = require('../engine/care'); const { profileOf } = require('../engine/fast');
 const FAST_DAYS = { M5: 60, M1: 13 };   // the quick modes read small candles, and MT5 keeps about 70 days (5 minutes) and 14 days (1 minute) of those here
 const PAGE = 1000; const ENOUGH = 30;
 const median = (a) => { const b = [...a].sort((x, y) => x - y); return b.length ? b[Math.floor(b.length / 2)] : 0; };
@@ -47,7 +47,7 @@ async function readPair({ connector, id, sym, broker, info, modes, days, now = D
 }
 
 async function strategyTest({ connector, account, settings, pairs, modes, days = 180, out = console.log, now = Date.now(), pauseMs }) {
-  const id = account.connectorAccountId; const info = await connector.getAccountInfo(id); const all = {}; let from = Infinity;
+  const id = account.connectorAccountId; const info = await connector.getAccountInfo(id); const all = {}; const care = {}; let from = Infinity;
   const own = modeOf(account.botSettings, settings); const list = modes || [own]; for (const m of list) all[m] = []; let k = 0; let read = 0; const since = {};
   for (const sym of pairs) {
     k += 1; const m = (account.mapping || {})[sym]; if (!m || m.status !== 'mapped') { out(`${sym}: your broker does not have it, skipped`); continue; }
@@ -57,7 +57,7 @@ async function strategyTest({ connector, account, settings, pairs, modes, days =
       for (const mode of list) {
         const tf = smallest(mode); const bars = tf ? small[tf] : m15; if (bars.length < 1000) { out(`${sym}: too few small candles, no ${MODE_NAMES[mode]}`); continue; }
         const first = tf ? bars[400].time : start; const quick = tf ? { ...data, M5: small.M5, [tf]: bars } : null; if (quick && !quick.M5) delete quick.M5; since[mode] = Math.min(since[mode] || Infinity, first);
-        all[mode].push(...runBacktest({ symbol: sym, spec, data: quick || data, config: engineConfigFor(settings.engineConfig, [sym]), mode, costs: { slippage }, account: { balance: 10000, leverage: info.leverage > 1 ? info.leverage : 100 }, risk: { riskPercent: 0.5 }, from: first }).trades);
+        const memo = new Map(); const go = (smart) => runBacktest({ smart, memo, symbol: sym, spec, data: quick || data, config: engineConfigFor(settings.engineConfig, [sym]), mode, costs: { slippage }, account: { balance: 10000, leverage: info.leverage > 1 ? info.leverage : 100 }, risk: { riskPercent: 0.5 }, from: first }).trades; const smart = go(true); const simple = go(false); (care[mode] = care[mode] || { smart: [], simple: [] }).smart.push(...smart); care[mode].simple.push(...simple); all[mode].push(...(settings.smartCare === false ? simple : smart));
       }
       read += 1; out(`${k} of ${pairs.length}  ${pad(sym, 8)} done, ${Math.round((now - start) / 86400000)} days`); await new Promise((x) => setImmediate(x));
     } catch (e) { out(`${sym}: skipped, ${String((e && e.message) || e).replace(/\d{6,}/g, '***').slice(0, 120)}`); }
@@ -69,6 +69,7 @@ async function strategyTest({ connector, account, settings, pairs, modes, days =
     const middle = mid(mode); out(''); out(head(MODE_NAMES[mode] + (mode === own ? ' (yours)' : '')));
     for (const x of engine.STRATEGIES) { const t = all[mode].filter((y) => y.strategy === x.id); out(line(x.name, t, middle)); if (mode === own && t.length && verdict(stats(t), ...half(t, middle)) === 'LOST') lost.push(x.name); }
     out(line('ALL TOGETHER', all[mode], middle)); out(`About ${perDay(mode).toFixed(1)} trades a day over ${Math.round((now - (since[mode] || from)) / 86400000)} days.`);
+    if (care[mode]) { const c = compareCare(care[mode].smart, care[mode].simple); if (c.trades > 1) out(`Trade care: ${c.difference >= 0 ? '+' : ''}${c.difference.toFixed(3)} a trade, give or take ${(2 * c.error).toFixed(3)}`); }
   }
   const shown = list.includes(own) ? own : list[0]; const mine = all[shown]; const middle = mid(shown); out(''); out(head('PAIRS')); for (const p of new Set(mine.map((t) => t.symbol))) out(line(p, mine.filter((t) => t.symbol === p), middle));
   out(''); out('+1.0 = won what one trade risks.'); out('older, newer = first and second half of the time.'); out('Live it looks more often, so it trades more.'); out('News pauses are not included.'); out('The past does not promise the future.');

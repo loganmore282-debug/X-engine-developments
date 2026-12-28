@@ -6,19 +6,22 @@
 const { resolveConfig } = require('./config');
 const { closedCandles } = require('./candles');
 const { fastConfig } = require('./fast');
+const { careConfig } = require('./care');
 const { atr: atrOf, ema } = require('./indicators');
 const { findSwings } = require('./levels');
 const { checkNews } = require('./sessions');
 const { roundPrice, isNum } = require('./stops');
 
 /**
- * position = { id, symbol, side, entry, sl, initialSl, lots, openedAt, partialDone?, commissionPrice?, mode? }
+ * smart: true adds the professional care of care.js to the exits of the mode.
+ * position = { id, symbol, side, entry, sl, tp?, initialSl, lots, openedAt, partialDone?, extended?, commissionPrice?, mode? }
+ *   extended: how often the target has already moved on.
  *   mode: the mode that opened it; the quick modes have their own exits (fast.js).
  *   initialSl: the stop at opening; 1R is measured from it, so it must be stored and never changed.
  *   commissionPrice: round-turn commission expressed as a price distance (optional).
  * candles = trigger-timeframe candles. timeframe defaults to M15. price = { bid, ask } live quote (optional).
  */
-function manageOpenTrade({ position, candles, timeframe = 'M15', atr, config, now, spread = 0, price, spec, newsEvents } = {}) {
+function manageOpenTrade({ position, candles, timeframe = 'M15', atr, config, now, spread = 0, price, spec, newsEvents, smart = false } = {}) {
   const alert = (code, reason) => [{ type: 'alert', code, reason }];
   const p = position;
   if (!p || !['buy', 'sell'].includes(p.side) || !isNum(p.entry) || !(p.entry > 0) || !isNum(p.openedAt)) return alert('bad_position', 'the position is not readable');
@@ -26,11 +29,15 @@ function manageOpenTrade({ position, candles, timeframe = 'M15', atr, config, no
   if (!isNum(p.sl) || !(p.sl > 0)) return alert('missing_stop', 'the position has no stop loss');
   if (!isNum(now) || now < 1e11) return alert('bad_time', 'the time is not known');
   const rc = resolveConfig(config, p.symbol); if (!rc.ok) return alert('bad_config', rc.errors[0]);
-  const cfg = fastConfig(rc.config, p.mode); const m = cfg.manage;
+  const own = fastConfig(rc.config, p.mode); const cfg = smart ? careConfig(own, p.mode) : own; const m = cfg.manage;
   const first = isNum(p.initialSl) ? p.initialSl : p.sl; const R = s * (p.entry - first);
   if (!(R > 0)) return alert('unknown_risk', 'the opening stop is not known, so profit cannot be measured in R');
   // Before anything that needs candles: a trade that is only meant to last seconds must not stay open because a candle is missing.
   if (m.maxSeconds > 0 && now - p.openedAt >= m.maxSeconds * 1000) return [{ type: 'close', code: 'max_time', reason: `closed after ${Math.round((now - p.openedAt) / 1000)} seconds` }];
+  if (m.weekendCloseMinutes > 0 && !cfg.sessions.always) { // the weekend gap can jump over a stop
+    const d = new Date(now); const left = 21 * 60 - (d.getUTCHours() * 60 + d.getUTCMinutes());
+    if (d.getUTCDay() === 5 && left <= m.weekendCloseMinutes) return [{ type: 'close', code: 'weekend', reason: 'closed before the weekend' }];
+  }
   if (!['M15', 'M5', 'M1'].includes(timeframe)) return alert('bad_timeframe', 'management works on M15, M5 or M1 candles');
   const got = closedCandles(candles, timeframe, now, cfg.data.maxCandles); if (!got.ok) return alert(got.code, got.detail);
   const all = got.candles; if (!all.length) return [];
@@ -49,6 +56,14 @@ function manageOpenTrade({ position, candles, timeframe = 'M15', atr, config, no
   if (m.timeStopCandles > 0 && since.length >= m.timeStopCandles && nowR < m.timeStopMinR) return [{ type: 'close', code: 'time_stop', reason: `${since.length} candles without reaching ${m.timeStopMinR} R` }];
 
   if (m.maxCandles > 0 && since.length >= m.maxCandles) return [{ type: 'close', code: 'max_time', reason: `open for ${since.length} candles, closed with what it has` }];
+  // At the daily changeover the spread can be many times its usual size: what price "says" then is not a reason to do anything.
+  if (m.maxSpreadR > 0 && sp > m.maxSpreadR * R) return [];
+  const n = all.length - 1; const averages = m.cutLossR > 0 || m.extendMax > 0 ? [ema(all.map((c) => c.close), 9), ema(all.map((c) => c.close), 21)] : null; const has = averages && averages[1][n] !== null && averages[0][n - 3] != null;
+  if (m.cutLossR > 0 && has && since.length >= 2 && nowR <= -m.cutLossR && s * (averages[0][n] - averages[1][n]) < 0 && s * (lastClose - averages[1][n]) < 0) {
+    // The last turning point between stop and entry held the trade up; a candle has closed beyond it.
+    const sw = findSwings(all, cfg.patterns.bosSwing, cfg.patterns.bosSwing); const l = (s > 0 ? sw.lows : sw.highs).filter((q) => s * (p.entry - q.price) > 0 && s * (q.price - p.sl) > 0); const q = l[l.length - 1];
+    if (q && s * (lastClose - q.price) < 0) return [{ type: 'close', code: 'cut_early', reason: 'the chart turned against it, closed before the full loss' }];
+  }
   // Price ran up and fell back between two checks: a stop at the locked level would now be refused, so what is left is taken.
   if (m.lockFraction > 0 && bestR >= m.lockFromR && nowR > 0 && nowR <= m.lockFraction * bestR && s * (p.sl - p.entry) < m.lockFraction * bestR * R) return [{ type: 'close', code: 'gave_back', reason: 'the move fell back, what is left of the profit taken' }];
   if (m.turnExitR > 0 && since.length && nowR >= m.turnExitR) {
@@ -66,19 +81,27 @@ function manageOpenTrade({ position, candles, timeframe = 'M15', atr, config, no
   }
   if (m.lockFraction > 0 && bestR >= m.lockFromR) want.push({ sl: p.entry + s * m.lockFraction * bestR * R, code: 'lock_profit', reason: 'part of the profit locked in' });
   if (A > 0 && m.trailMode !== 'off' && bestR >= Math.max(m.breakEvenR, m.trailStartR)) {
-    if (m.trailMode === 'atr') want.push({ sl: best - s * m.trailAtr * A, code: 'trail_atr', reason: `trailing ${m.trailAtr} ATR behind the best price` });
+    const trail = Math.max(Math.min(m.trailAtr, m.trailMinAtr), m.trailAtr - m.trailTightenPerR * Math.max(0, bestR - m.trailStartR));
+    if (m.trailMode === 'atr') want.push({ sl: best - s * trail * A, code: 'trail_atr', reason: `trailing ${Number(trail.toFixed(1))} ATR behind the best price` });
     else {
       const sw = findSwings(all, cfg.patterns.bosSwing, cfg.patterns.bosSwing); const l = (s > 0 ? sw.lows : sw.highs).filter((q) => all[q.index].time >= p.openedAt); const q = l[l.length - 1];
       if (q) want.push({ sl: q.price - s * m.trailStructureBufferAtr * A + cost, code: 'trail_structure', reason: 'trailing behind the last confirmed swing' });
     }
   }
-  if (A > 0 && cfg.news.tightenStops) { const n = checkNews(p.symbol, spec, newsEvents, now, cfg); if (n.active.length) want.push({ sl: nowPrice - s * cfg.news.tightenAtr * A, code: 'news_tighten', reason: n.detail }); }
+  if (A > 0 && cfg.news.tightenStops && nowR >= cfg.news.tightenMinR) { const w = checkNews(p.symbol, spec, newsEvents, now, cfg); if (w.active.length) want.push({ sl: nowPrice - s * cfg.news.tightenAtr * A, code: 'news_tighten', reason: w.detail }); }
 
   const round = (v) => (spec && isNum(spec.tickSize) && spec.tickSize > 0 && Number.isInteger(spec.digits) ? roundPrice(v, spec, -s) : v);
   const gap = Math.max(spec && isNum(spec.minStopDistance) ? spec.minStopDistance : 0, 0);
   // A stop at or past the present price would be refused by the broker, so that candidate waits for the next check.
   const ok = want.map((w) => ({ ...w, sl: round(w.sl) })).filter((w) => w.sl > 0 && s * (w.sl - p.sl) > 0 && s * (nowPrice - w.sl) > gap).sort((a, b) => s * (b.sl - a.sl));
   const top = ok[0];
+  // Close to the target and still running: the target moves on, but only together with a stop that already protects most of the profit.
+  if (m.extendMax > 0 && has && isNum(p.tp) && p.tp > 0 && (p.extended || 0) < m.extendMax) {
+    const goal = s * (p.tp - p.entry) / R; const c = all[n]; const e = averages;
+    const strong = s * (c.close - e[0][n]) > 0 && s * (e[0][n] - e[1][n]) > 0 && s * (e[0][n] - e[0][n - 3]) > 0.2 * A && s * (c.close - (c.high + c.low) / 2) > 0;
+    const sl = Math.max(s * round(p.entry + s * m.extendLock * nowR * R), s * p.sl, top ? s * top.sl : -Infinity) * s;
+    if (goal > 0 && strong && nowR >= m.extendAtPart * goal && nowR < goal && s * (nowPrice - sl) > gap) return [...actions, { type: 'moveTarget', code: 'let_run', tp: round(p.tp + s * m.extendByR * R), sl, reason: 'strong move, target further away and profit protected' }];
+  }
   // Break-even is never skipped as "too small a step": it is the move that takes the risk off.
   const crossesEntry = top && s * (p.sl - p.entry) < 0 && s * (top.sl - p.entry) >= 0;
   if (top && (crossesEntry || s * (top.sl - p.sl) >= m.minStepAtr * (A || 0))) actions.push({ type: 'moveStop', code: top.code, sl: top.sl, reason: top.reason });

@@ -26,7 +26,7 @@ function apiTrade(r, now = Date.now()) {
   const closedMs = stats.closedMs(r);
   return {
     id: String(r._id), symbol: r.symbol, brokerSymbol: r.brokerSymbol || null, side: r.side, lots: num(r.lots), entry: num(r.entry), sl: num(r.sl), tp: num(r.tp),
-    status: r.status, openedAt: iso(r.openedAt), closedAt: r.status === 'closed' ? iso(closedMs) : null, closePrice: num(r.closePrice), profit: num(r.profit), closeReason: r.status === 'closed' ? (r.closeReason || 'unknown') : null,
+    status: r.status, openedAt: iso(r.openedAt), closedAt: r.status === 'closed' ? iso(closedMs) : null, closePrice: num(r.closePrice), profit: num(r.profit), closeReason: r.status === 'closed' ? (r.closeReason || 'unknown') : null, closeCode: r.status === 'closed' ? r.closeCode || null : null,
     resultPending: r.status === 'closed' && num(r.profit) === null && !!r.positionId && closedMs != null && now - closedMs <= RETRY_WINDOW_MS,
     confluence: r.confluence || '', grade: r.grade || null, reasons: Array.isArray(r.reasons) ? r.reasons : [], strategy: r.strategy || '', mode: r.mode || '', riskAmount: num(r.riskAmount), riskPercent: num(r.riskPercent),
   };
@@ -130,8 +130,13 @@ exports.mount = function mount(ctx) {
     if (!data) return fail(res, a.status === 'connected' ? 502 : 409, a.status === 'connected' ? 'Could not read your open trades from the broker right now. Try again in a moment.' : 'Your MT5 account is not connected right now.');
     const mine = await col('botTrades').find({ userId: String(req.userId), status: { $in: ['open', 'pending'] } }).toArray();
     const ids = new Set(mine.map((x) => String(x.positionId || '')).filter(Boolean)); const clients = new Set(mine.map((x) => x.clientId).filter(Boolean));
+    // What has been done for a trade of the bot: is the risk off (stop at entry or better), was a part banked, did the target move on, and how far is it in R.
+    const careOf = (p) => {
+      const tr = mine.find((x) => (x.positionId && String(x.positionId) === String(p.id)) || (x.clientId && x.clientId === p.clientId)); if (!tr) return null; const s = p.side === 'buy' ? 1 : -1; const R = Math.abs(p.openPrice - tr.initialSl);
+      return { firstSl: num(tr.initialSl), r: R > 0 && num(p.currentPrice) !== null ? Math.round(100 * s * (p.currentPrice - p.openPrice) / R) / 100 : null, riskOff: p.stopLoss > 0 && s * (p.stopLoss - p.openPrice) >= 0, banked: num(tr.bankedLots), extended: tr.extended || 0 };
+    };
     const positions = data.positions.map((p) => ({
-      id: String(p.id), symbol: toOurSymbol(a, p.symbol), brokerSymbol: p.symbol, side: p.side, lots: num(p.volume), entry: num(p.openPrice), current: num(p.currentPrice), sl: num(p.stopLoss), tp: num(p.takeProfit),
+      care: careOf(p), id: String(p.id), symbol: toOurSymbol(a, p.symbol), brokerSymbol: p.symbol, side: p.side, lots: num(p.volume), entry: num(p.openPrice), current: num(p.currentPrice), sl: num(p.stopLoss), tp: num(p.takeProfit),
       profit: num(p.profit), swap: num(p.swap), openedAt: iso(p.time), source: ids.has(String(p.id)) || (p.clientId && clients.has(p.clientId)) ? 'bot' : 'other',
     }));
     res.json({ status: 'success', linked: true, positions, lastSyncAt: iso(data.at), stale: !!data.stale });

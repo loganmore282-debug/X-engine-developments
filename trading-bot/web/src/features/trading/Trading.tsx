@@ -13,6 +13,7 @@ import { Btn } from '../../components/Btn';
 import { Icon } from '../../components/Icon';
 import { AreaLine, DayBars, Ring } from '../../components/Charts';
 import { ago, dt, n2, pct, priceOf, reasonOf, signed, tone } from '../../core/fmt';
+import { useT } from '../../core/i18n';
 import { cx, daysLeft, fmtDate, isYearly, useLock } from '../../core/util';
 import type { ActivityItem, BrokerAccount, User } from '../../core/types';
 import type { useBroker } from '../broker/Broker';
@@ -25,8 +26,8 @@ export interface Overview {
   today: { closed: number; floating: number | null; total: number | null } | null; totals: Totals;
   bot: { running: boolean; since: string | null; runningSeconds: number | null; lastTrade: { symbol: string; side: string; profit: number | null; closedAt: string } | null; lastDecisionAt: string | null };
 }
-export interface Position { id: string; symbol: string; brokerSymbol: string; side: 'buy' | 'sell'; lots: number; entry: number; current: number | null; sl: number | null; tp: number | null; profit: number; swap: number; openedAt: string; source: 'bot' | 'other' }
-export interface TradeRow { id: string; symbol: string; strategy?: string; side: 'buy' | 'sell'; lots: number; entry: number | null; sl: number | null; tp: number | null; status: 'open' | 'pending' | 'closed'; openedAt: string | null; closedAt: string | null; closePrice: number | null; profit: number | null; closeReason: string | null; resultPending: boolean; confluence: string; grade?: 'strong' | 'fair' | null; reasons?: string[] }
+export interface Position { id: string; symbol: string; brokerSymbol: string; side: 'buy' | 'sell'; lots: number; entry: number; current: number | null; sl: number | null; tp: number | null; profit: number; swap: number; openedAt: string; source: 'bot' | 'other'; care?: { firstSl: number | null; r: number | null; riskOff: boolean; banked: number | null; extended: number } | null }
+export interface TradeRow { id: string; symbol: string; strategy?: string; side: 'buy' | 'sell'; lots: number; entry: number | null; sl: number | null; tp: number | null; status: 'open' | 'pending' | 'closed'; openedAt: string | null; closedAt: string | null; closePrice: number | null; profit: number | null; closeReason: string | null; closeCode?: string | null; resultPending: boolean; confluence: string; grade?: 'strong' | 'fair' | null; reasons?: string[] }
 interface Perf { range: string; daily: { date: string; profit: number; trades: number }[]; cumulative: { date: string; value: number }[]; equity: { t: string; equity: number }[]; byStrategy?: { strategy: string; trades: number; winRate: number | null; profit: number }[]; byPair: { symbol: string; trades: number; wins: number; profit: number; winRate: number | null }[]; monthly: { month: string; profit: number; trades: number }[]; summary: Totals }
 
 // One place that loads the account figures and open positions and keeps them current. Both come from the shared query cache:
@@ -170,9 +171,22 @@ export function EmergencyStop({ b, tr }: { b: ReturnType<typeof useBroker>; tr: 
 }
 
 // ---------- Open positions ----------
+// Where price stands between the stop and the target, and what the bot has already done for the trade.
+function TradeCare({ p }: { p: Position }) {
+  const t = useT(); const { sl, tp, current: c, care } = p; if (!sl || !tp || c == null || sl === tp) return null;
+  const at = (v: number) => Math.min(100, Math.max(0, 100 * (v - sl) / (tp - sl))); const now = at(c); const start = at(p.entry); const up = (c - p.entry) * (p.side === 'buy' ? 1 : -1) >= 0;
+  const done = care ? [care.riskOff && t('Risk off'), care.banked && t('{n} lots banked', { n: care.banked }), care.extended > 0 && t('Target moved on')].filter(Boolean) as string[] : [];
+  return (
+    <div className="tc">
+      <div className="tc-bar" role="img" aria-label={t('{n} percent of the way from the stop-loss to the target', { n: Math.round(now) })}><i className={up ? 'pos' : 'neg'} style={{ insetInlineStart: `${Math.min(now, start)}%`, width: `${Math.abs(now - start)}%` }} /><u style={{ insetInlineStart: `${start}%` }} /><b className={up ? 'pos' : 'neg'} style={{ insetInlineStart: `${now}%` }} /></div>
+      <div className="tc-x"><span>{t('Stop')}</span><span>{t('Target')}</span></div>
+      {done.length > 0 && <ul className="tc-done">{done.map((x) => <li key={x}><Icon name="check" size={14} />{x}</li>)}</ul>}
+    </div>
+  );
+}
 export function PositionList({ pos, compact }: { pos: Position[] | null; compact?: boolean }) {
   if (pos === null) return <span className="shimmer tall" />;
-  if (!pos.length) return <Empty icon="candles" title="No open trades" text="The bot looks at the market when each 15-minute candle closes. Open trades appear here with their live profit." />;
+  if (!pos.length) return <Empty icon="candles" title="No open trades" text="Open trades appear here with their live profit." />;
   return (
     <ul className="x-rows">
       {pos.map((p) => (
@@ -180,6 +194,7 @@ export function PositionList({ pos, compact }: { pos: Position[] | null; compact
           <div className="x-row-main"><b>{p.symbol}</b><span className={cx('x-side', p.side)}>{p.side === 'buy' ? 'Buy' : 'Sell'}</span><small>{p.lots} lots{p.source === 'other' ? ' · not opened by the bot' : ''}</small></div>
           <div className="x-row-meta"><span>{priceOf(p.symbol, p.entry)} → {priceOf(p.symbol, p.current)}</span>{!compact && <span>SL {priceOf(p.symbol, p.sl)} · TP {priceOf(p.symbol, p.tp)}</span>}{!compact && <span>Opened {dt(p.openedAt)}</span>}</div>
           <div className={cx('x-row-pl', tone(p.profit))}>{signed(p.profit)}</div>
+          {!compact && <TradeCare p={p} />}
         </li>
       ))}
     </ul>
@@ -205,7 +220,7 @@ export function TradeList({ limit = 20, compact, status = 'closed', filterBar }:
               <div className="x-row-meta">
                 <span>{priceOf(t.symbol, t.entry)}{t.status === 'closed' ? ` → ${priceOf(t.symbol, t.closePrice)}` : ''}</span>
                 {!compact && <span>{t.status === 'closed' ? `${dt(t.openedAt)} – ${dt(t.closedAt)}` : `Opened ${dt(t.openedAt)}`}</span>}
-                {t.status === 'closed' && reasonOf(t.closeReason) && <span>{reasonOf(t.closeReason, t.profit)}</span>}
+                {t.status === 'closed' && reasonOf(t.closeReason) && <span>{reasonOf(t.closeReason, t.profit, t.closeCode)}</span>}
               </div>
               <div className={cx('x-row-pl', tone(t.profit))}>{t.status !== 'closed' ? <span className="x-pill">{t.status === 'pending' ? 'Sending' : 'Open'}</span> : t.profit != null ? signed(t.profit) : <span className="x-pill" title="We are still reading the result from your broker">Pending</span>}</div>
             </li>

@@ -67,6 +67,7 @@ const DAY = 86400000;
   r = await call('GET', '/broker/positions', null, U.token); const ps = r.json.positions;
   const p777 = ps.find((p) => p.id === '777'); const p888 = ps.find((p) => p.id === '888');
   ck(ps.length === 2 && p777 && p777.symbol === 'XAUUSD' && p777.brokerSymbol === 'XAUUSDm' && p777.side === 'buy' && p777.lots === 0.01 && p777.entry === 2000 && p777.current === 2005 && p777.sl === 1990 && p777.tp === 2030 && p777.profit === 5 && p777.swap === 0 && p777.openedAt === '2026-04-01T09:00:00.000Z' && p777.source === 'bot', 'a bot position: our symbol, broker symbol, every field, source bot');
+  ck(p777.care && p777.care.riskOff === false && 'r' in p777.care && p777.care.extended === 0 && p888.care === null, 'what has been done for a trade of the bot is told, for others nothing');
   ck(p888 && p888.source === 'other' && p888.side === 'sell' && p888.swap === -0.5, 'a position the bot did not open is labelled other');
 
   console.log('— trades list —');

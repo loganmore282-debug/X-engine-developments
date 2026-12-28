@@ -125,7 +125,7 @@ export function TradeHistory({ symbols, currency }: { symbols: Symbol[]; currenc
                     <li key={r.id}>
                       <button type="button" className="h-row" onClick={() => setOpen(r)} aria-label={t('{pair} {side}, result {profit}. Open details', { pair: r.symbol, side: r.side === 'buy' ? t('Buy') : t('Sell'), profit: r.profit == null ? t('not known yet') : signed(r.profit) })}>
                         <span className="h-l"><span className="h-t"><b>{r.symbol}</b><em className={r.side}>{r.side === 'buy' ? t('Buy') : t('Sell')} {r.lots}</em></span><small>{priceOf(r.symbol, r.entry)} → {priceOf(r.symbol, r.closePrice)}</small></span>
-                        <span className="h-r"><b className={tone(r.profit)}>{r.profit != null ? signed(r.profit) : r.resultPending ? t('Checking') : t('Unknown')}</b><small>{r.closedAt ? new Date(r.closedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : ''}{reasonOf(r.closeReason) ? ` · ${t(reasonOf(r.closeReason, r.profit))}` : ''}</small></span>
+                        <span className="h-r"><b className={tone(r.profit)}>{r.profit != null ? signed(r.profit) : r.resultPending ? t('Checking') : t('Unknown')}</b><small>{r.closedAt ? new Date(r.closedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : ''}{reasonOf(r.closeReason) ? ` · ${t(reasonOf(r.closeReason, r.profit, r.closeCode))}` : ''}</small></span>
                       </button>
                     </li>
                   ))}

@@ -69,7 +69,7 @@ export function tradePdf(d: PdfInfo): Blob {
     if (head) { key = k; p.text(k, L + 8, y + 18, 9.5, { bold: true }); if (!d.cut || k !== lastDay) p.text(money(totals.get(k)), R - 8, y + 18, 9.5, { bold: true, color: toneOf(totals.get(k)), right: true }); y += 26; p.line(y); }
     const v = y + 14; const buy = r.side === 'buy';
     p.text(clock(r.closedAt), COLS[0].x, v, 9.5, { color: GREY }); p.text(r.symbol, COLS[1].x, v, 9.5, { bold: true, max: 62 }); p.text(buy ? 'Buy' : 'Sell', COLS[2].x, v, 9.5, { color: buy ? BLUE : RED }); p.text(String(r.lots), COLS[3].x, v, 9.5, { right: true });
-    p.text(priceOf(r.symbol, r.entry).replace('—', '-'), COLS[4].x, v, 9.5, { right: true }); p.text(priceOf(r.symbol, r.closePrice).replace('—', '-'), COLS[5].x, v, 9.5, { right: true }); p.text(reasonOf(r.closeReason, r.profit) || '-', COLS[6].x, v, 9, { color: GREY, max: 78 });
+    p.text(priceOf(r.symbol, r.entry).replace('—', '-'), COLS[4].x, v, 9.5, { right: true }); p.text(priceOf(r.symbol, r.closePrice).replace('—', '-'), COLS[5].x, v, 9.5, { right: true }); p.text(reasonOf(r.closeReason, r.profit, r.closeCode) || '-', COLS[6].x, v, 9, { color: GREY, max: 78 });
     p.text(r.profit == null ? 'Not known' : money(r.profit), COLS[7].x, v, 9.5, { bold: true, color: toneOf(r.profit), right: true }); y += 21; if (!last) p.line(y);
   });
   if (d.cut) p.text(`Only the newest ${d.rows.length.toLocaleString('en-US')} trades are listed. The totals above count all of them.`, L + 8, y + 18, 8.5, { color: GREY });
