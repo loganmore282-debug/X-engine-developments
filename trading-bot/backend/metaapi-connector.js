@@ -86,7 +86,17 @@ function createMetaApiConnector({
     }
   }
   const prov = (method, path, o) => http(method, H.provisioning, '/users/current/accounts' + path, o);
-  const client = (id, path, o) => http(method0(o), H.client, `/users/current/accounts/${encodeURIComponent(id)}${path}`, o);
+  // MetaApi answers for an account only at the region where that account was made, which can differ from the region saved in the settings now
+  // (that one is for NEW accounts). So the account's own region decides the address.
+  const regionOf = new Map(); const REGION = /^[a-z0-9-]{2,30}$/;
+  const remember = (a) => { const id = a && (a.id || a._id); if (id && REGION.test(String(a.region || ''))) regionOf.set(String(id), a.region); };
+  async function hostFor(kind, id) {
+    if (hosts[kind]) return hosts[kind];
+    if (!regionOf.has(String(id))) { try { await getAccount(id); } catch (_) { /* use the saved region */ } }
+    const r = regionOf.get(String(id)) || region;
+    return `https://${kind === 'client' ? 'mt-client-api-v1' : 'mt-market-data-client-api-v1'}.${r}.${domain}`;
+  }
+  const client = async (id, path, o) => http(method0(o), await hostFor('client', id), `/users/current/accounts/${encodeURIComponent(id)}${path}`, o);
   const method0 = (o) => (o && o.method) || 'GET';
 
   // ── accounts ────────────────────────────────────────────────────────────
@@ -100,12 +110,13 @@ function createMetaApiConnector({
     if (statusInflight) return statusInflight;
     statusInflight = (async () => {
       const list = await listAll(); const map = new Map();
+      list.forEach(remember);
       for (const a of list) map.set(String(accountId(a)), { state: a.state, connectionStatus: a.connectionStatus, login: String(a.login || ''), server: a.server, name: a.name });
       statusCache = { at: now(), map }; return map;
     })().finally(() => { statusInflight = null; });
     return statusInflight;
   }
-  const getAccount = (id) => prov('GET', '/' + encodeURIComponent(id), { where: 'read account' });
+  const getAccount = async (id) => { const a = await prov('GET', '/' + encodeURIComponent(id), { where: 'read account' }); remember(a); return a; };
 
   // Waits until the cloud terminal is started AND signed in at the broker. A first start is slow (MetaApi's own SDK allows 5 minutes for each half),
   // so one failed or refused status question in between is not the end. `onStage('starting' | 'signing_in')` tells the user where it is.
@@ -210,7 +221,12 @@ function createMetaApiConnector({
   async function disconnect(id) { await prov('POST', `/${encodeURIComponent(id)}/undeploy`, { where: 'stop account' }); statusCache.at = 0; }
 
   // For the admin "Test the connector" button: proves the token works without creating anything.
-  async function ping() { const list = await listAll(); return { ok: true, accounts: list.length, region }; }
+  // `regions`: where this MetaApi plan may run terminals (null when the service does not say).
+  async function ping() {
+    const list = await listAll(); let regions = null;
+    try { const r = await http('GET', H.provisioning, '/users/current/regions', { where: 'list regions' }); if (Array.isArray(r) && r.length) regions = r.map((x) => String((x && (x.id || x.name)) || x)).filter((x) => REGION.test(x)); } catch (_) { /* only a help */ }
+    return { ok: true, accounts: list.length, region, regions: regions && regions.length ? regions : null };
+  }
 
   // ── for the strategy runner (not wired yet) ─────────────────────────────
   const getPositions = async (id) => ((await client(id, '/positions', { where: 'read positions' })) || []).map((p) => ({ id: String(p.id), symbol: p.symbol, side: String(p.type).includes('SELL') ? 'sell' : 'buy', volume: p.volume, openPrice: p.openPrice, currentPrice: p.currentPrice, stopLoss: p.stopLoss || null, takeProfit: p.takeProfit || null, profit: p.profit, swap: p.swap, time: p.time ? Date.parse(p.time) : null, comment: p.comment || '', clientId: p.clientId || null, magic: p.magic }));
@@ -219,7 +235,7 @@ function createMetaApiConnector({
   // Candles oldest -> newest. The newest one is flagged `forming` while its period is still open (the engine ignores forming candles).
   async function getCandles(id, symbol, tf, { limit = 500, before } = {}) {
     const frame = TF[tf]; if (!frame) throw Object.assign(new Error('Unknown timeframe ' + tf), { code: 'unknown' });
-    const r = await http('GET', H.marketData, `/users/current/accounts/${encodeURIComponent(id)}/historical-market-data/symbols/${encodeURIComponent(symbol)}/timeframes/${frame}/candles`, { query: { startTime: before ? new Date(before).toISOString() : undefined, limit: Math.min(Math.max(1, limit), 1000) }, where: 'read candles' });
+    const r = await http('GET', await hostFor('marketData', id), `/users/current/accounts/${encodeURIComponent(id)}/historical-market-data/symbols/${encodeURIComponent(symbol)}/timeframes/${frame}/candles`, { query: { startTime: before ? new Date(before).toISOString() : undefined, limit: Math.min(Math.max(1, limit), 1000) }, where: 'read candles' });
     const list = (Array.isArray(r) ? r : []).map((c) => ({ time: Date.parse(c.time), open: c.open, high: c.high, low: c.low, close: c.close, volume: c.tickVolume != null ? c.tickVolume : c.volume || 0, spread: c.spread })).filter((c) => Number.isFinite(c.time)).sort((a, b) => a.time - b.time);
     if (list.length && list[list.length - 1].time + TF_MS[tf] > now()) list[list.length - 1].forming = true;
     return list;

@@ -2,6 +2,7 @@
 // Every message is PLAIN TEXT: it is drawn only as a React text child (never as HTML) and line breaks are kept with CSS.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ApiError } from '../core/api';
+import { Btn } from '../components/Btn';
 import { Icon } from '../components/Icon';
 import { useT } from '../core/i18n';
 import { loadHelp, markSupportRead, olderMessages, refreshSupport, sendMessage, supportUnread, tellTyping, useSupport, type Msg } from '../features/support/supportStore';
@@ -127,7 +128,7 @@ function Chat() {
         {st.status === 'error' && !msgs.length ? <ErrorBlock text={t('We could not load the conversation.')} onRetry={refreshSupport} />
           : st.status !== 'ready' && !msgs.length ? <Skeleton rows={3} />
             : <>
-              {st.hasMore && <div className="x-older"><button type="button" className="x-textbtn" onClick={older} disabled={st.older}>{st.older ? t('Loading') : t('Load older messages')}</button>{st.olderFailed && <small role="alert">{t('Could not load. Try again.')}</small>}</div>}
+              {st.hasMore && <div className="x-older"><Btn type="button" base="x-textbtn" onClick={older} busy={st.older}>{t('Load older messages')}</Btn>{st.olderFailed && <small role="alert">{t('Could not load. Try again.')}</small>}</div>}
               {!msgs.length && !pending.length && <EmptyBlock icon="chat" title={t('Say hello')} text={t('Ask a question and our team will answer here. Replies also show in your notifications.')} />}
               <ul className="x-msgs">
                 {rows}

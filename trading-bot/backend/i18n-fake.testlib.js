@@ -27,6 +27,11 @@ function startProviderFake(opts = {}) {
       const respond = () => {
         st.calls += 1;
         if (st.failNext.length) { const f = st.failNext.shift(); return json(res, f.status, f.body || { error: { message: 'boom' } }, f.headers || {}); }
+        if (url.pathname === '/get') {   // MyMemory: always HTTP 200, the real status is inside
+          if (st.memoryQuota) return json(res, 200, { responseData: { translatedText: 'MYMEMORY WARNING: YOU USED ALL AVAILABLE FREE TRANSLATIONS FOR TODAY.' }, quotaFinished: true, responseStatus: 429 });
+          const [from, to] = String(url.searchParams.get('langpair')).split('|'); if (from !== 'en') return json(res, 200, { responseStatus: '403' });
+          return json(res, 200, { responseData: { translatedText: xlate(url.searchParams.get('q'), to, false).replace(/'/g, '&#39;'), match: 0.85 }, quotaFinished: false, responseStatus: 200 });
+        }
         if (req.method !== 'POST') return json(res, 405, { error: { message: 'POST only' } });
         if (url.pathname === '/language/translate/v2') {
           if (url.searchParams.get('key') !== st.googleKey) return json(res, 400, { error: { code: 400, message: `API key not valid. Please pass a valid API key. (key=${url.searchParams.get('key')})`, status: 'INVALID_ARGUMENT' } });
@@ -51,7 +56,7 @@ function startProviderFake(opts = {}) {
   });
   return new Promise((resolve) => server.listen(0, '127.0.0.1', () => {
     const base = 'http://127.0.0.1:' + server.address().port;
-    resolve({ st, base, endpoints: { google: base + '/language/translate/v2', deeplFree: base, deeplPro: base }, close: () => new Promise((r) => { server.closeAllConnections && server.closeAllConnections(); server.close(r); }) });
+    resolve({ st, base, endpoints: { google: base + '/language/translate/v2', deeplFree: base, deeplPro: base, mymemory: base }, close: () => new Promise((r) => { server.closeAllConnections && server.closeAllConnections(); server.close(r); }) });
   }));
 }
 module.exports = { startProviderFake };

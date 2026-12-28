@@ -8,6 +8,7 @@ import { onLive } from '../../core/live';
 import { memorize, remember } from '../../core/store';
 import { showToast } from '../../core/toast';
 import { cx, fmtDate } from '../../core/util';
+import { Btn } from '../../components/Btn';
 import { Icon } from '../../components/Icon';
 import { Skeleton } from '../../components/Skeleton';
 import { EmptyBlock, ErrorBlock } from '../../components/ui';
@@ -125,8 +126,8 @@ export function TradeHistory({ symbols, currency }: { symbols: Symbol[]; currenc
               </section>
             ))}
             <div className="h-foot">
-              {h.next && <button type="button" className="btn wide" onClick={h.loadMore} disabled={h.more}>{h.more ? t('Loading') : t('Load more')}</button>}
-              <button type="button" className="x-textbtn" onClick={csv} disabled={saving}><Icon name="receipt" size={18} />{saving ? t('Preparing the file') : t('Download as a spreadsheet')}</button>
+              {h.next && <Btn type="button" className="wide" onClick={h.loadMore} busy={h.more}>{t('Load more')}</Btn>}
+              <Btn type="button" base="x-textbtn" onClick={csv} busy={saving}><Icon name="receipt" size={18} />{t('Download as a spreadsheet')}</Btn>
             </div>
           </>
         )}

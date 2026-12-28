@@ -1,6 +1,7 @@
 // The Notifications page: the list grouped by day, mark as read, load more, and the settings for which messages you get.
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../core/api';
+import { Btn } from '../components/Btn';
 import { Icon } from '../components/Icon';
 import { markAllRead, markRead, moreNotices, refreshNotices, useNotices, type Notice } from '../features/notifications/notify';
 import { metaOf, titleOf } from '../features/notifications/meta';
@@ -70,7 +71,7 @@ export function NotificationsPage() {
         : st.status !== 'ready' ? <section className="x-grp"><div className="x-grp-b"><Skeleton rows={4} /></div></section>
           : !list.length ? <section className="x-grp"><EmptyBlock icon="bell" title={only ? t('Nothing unread') : t('You are all caught up')} text={only ? t('Every notification has been read.') : t('Trade results, plan reminders and messages from support show up here.')} /></section>
             : groups.map((g) => <section key={g.label} className="x-grp" aria-label={g.label}><h2 className="x-grp-t">{g.label}</h2><ul className="x-grp-b x-nlist">{g.rows.map((n) => <Item key={n.id} n={n} />)}</ul></section>)}
-      {st.status === 'ready' && st.next && !only && <button type="button" className="btn wide" onClick={moreNotices} disabled={st.more}>{st.more ? t('Loading') : t('Load more')}</button>}
+      {st.status === 'ready' && st.next && !only && <Btn type="button" className="wide" onClick={moreNotices} busy={st.more}>{t('Load more')}</Btn>}
       {st.moreFailed && <p className="x-inline-err" role="alert"><Icon name="warn" size={16} />{t('Could not load more. Try again.')}</p>}
       </>}
     </div>

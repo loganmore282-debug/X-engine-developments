@@ -158,7 +158,7 @@ const code = async (fn) => { try { await fn(); return null; } catch (e) { return
   ck(!badpw.ok && /Invalid MT5 password/.test(badpw.message) && !badpw.message.includes('BADPW') && badpw.account.status === 'error', 'a wrong password through the whole chain shows "Invalid MT5 password" and the link waits for the user');
   // MetaApi pausing a login for an hour (HTTP 429 with its own wording) is NOT "broker busy": say what it is, and never retry (every try counts against the broker account).
   f.st.blockCreate = true; const postsBefore = f.st.requests.filter((x) => x.m === 'POST' && x.p === '/users/current/accounts').length;
-  const blocked = await link.connect('user-meta-blocked', { login: '223758143', password: 'Whatever#1', server: 'Exness-MT5Real30' });
+  const blocked = await link.connect('user-meta-blocked', { login: '200000143', password: 'Whatever#1', server: 'Exness-MT5Real30' });
   const postsAfter = f.st.requests.filter((x) => x.m === 'POST' && x.p === '/users/current/accounts').length;
   ck(!blocked.ok && /paused for about an hour/i.test(blocked.message) && blocked.account.status === 'error' && !/busy/i.test(blocked.message), 'a login MetaApi has paused for an hour says so plainly (not "broker is busy") and waits for the user');
   ck(postsAfter - postsBefore === 1, 'and it is asked ONCE, not retried inside the same request');
@@ -182,6 +182,17 @@ const code = async (fn) => { try { await fn(); return null; } catch (e) { return
   clock.t += 60000; await link.tick(); ck((await link.status(U)).status === 'connected', 'and brought back automatically');
   await link.disconnect(U); ck(f.st.accounts.size === 0, 'disconnecting a user removes their cloud account');
   await f.close();
+
+  console.log('— region —');
+  const asked = []; const ans = (b) => ({ status: 200, headers: new Map(), text: async () => JSON.stringify(b) });
+  const cr = createMetaApiConnector({ token: 't'.repeat(60), region: 'new-york', log: quiet, fetchImpl: async (u) => { const x = new URL(u); asked.push(x.host + x.pathname);
+    if (/regions$/.test(x.pathname)) return ans([{ id: 'london' }, 'singapore']);
+    if (/current-price$/.test(x.pathname)) return ans({ bid: 1, ask: 2 }); if (/candles$/.test(x.pathname)) return ans([]);
+    return ans(/accounts$/.test(x.pathname) ? [] : { _id: 'a1', region: 'london', state: 'DEPLOYED' }); } });
+  await cr.getPrice('a1', 'EURUSD'); await cr.getPrice('a1', 'EURUSD'); await cr.getCandles('a1', 'EURUSD', 'H1');
+  ck(asked.filter((x) => x.startsWith('mt-client-api-v1.london.')).length === 2 && asked.some((x) => x.startsWith('mt-market-data-client-api-v1.london.')) && !asked.some((x) => x.includes('new-york')), 'an account made in another region is asked at ITS region, not at the saved one');
+  ck(asked.filter((x) => x.startsWith('mt-provisioning')).length === 1, 'its region is looked up once');
+  const pg = await cr.ping(); ck(pg.regions.join() === 'london,singapore' && pg.region === 'new-york', 'the connector test knows which regions the plan has');
 
   console.log(bad ? `\n${bad} check(s) failed` : '\nall MetaApi connector checks pass'); process.exit(bad ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

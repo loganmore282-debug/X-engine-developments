@@ -19,7 +19,7 @@ const LANGUAGE_TABLE = [
 ].map(([code, name, native, rtl]) => ({ code, name, native, rtl }));
 const LANG_BY_CODE = new Map(LANGUAGE_TABLE.map((l) => [l.code, l]));
 const DEFAULT_LANGUAGES = ['en', 'sw', 'fr', 'ar', 'pt', 'es', 'hi', 'lg'];
-const PROVIDERS = ['google', 'deepl', 'libretranslate'];
+const PROVIDERS = ['mymemory', 'google', 'deepl', 'libretranslate'];
 
 // What the browser may see: the enabled languages only. `settings` is the settings document; secrets are never read here.
 function languageList(codes) { return (Array.isArray(codes) ? codes : DEFAULT_LANGUAGES).filter((c) => LANG_BY_CODE.has(c)).map((c) => ({ ...LANG_BY_CODE.get(c) })); }
@@ -113,7 +113,8 @@ class ProviderError extends Error {
   constructor(provider, code, message, status) { super(message); this.name = 'ProviderError'; this.provider = provider; this.code = code; this.status = status || 0; }
 }
 const BATCH = 50, TIMEOUT_MS = 10000;
-const DEFAULT_ENDPOINTS = { google: 'https://translation.googleapis.com/language/translate/v2', deeplFree: 'https://api-free.deepl.com', deeplPro: 'https://api.deepl.com' };
+const DEFAULT_ENDPOINTS = { google: 'https://translation.googleapis.com/language/translate/v2', deeplFree: 'https://api-free.deepl.com', deeplPro: 'https://api.deepl.com', mymemory: 'https://api.mymemory.translated.net' };
+const FREE_DAILY_CHARS = 4500;   // MyMemory without an account: about 5,000 characters a day for this server's address
 
 function redactor(secrets) {
   const list = secrets.filter((s) => s && String(s).length >= 4).map(String);
@@ -122,6 +123,25 @@ function redactor(secrets) {
     for (const s of list) t = t.split(s).join('***');
     return t.replace(/([?&]key=)[^&\s"']+/gi, '$1***').replace(/(DeepL-Auth-Key\s+)\S+/gi, '$1***').replace(/("?api_key"?\s*[:=]\s*"?)[^",\s}]+/gi, '$1***');
   };
+}
+
+// MyMemory: free, no key and no card. One text per request (at most 500 bytes), so a few run side by side. When the day's free amount is used up it
+// answers with a WARNING sentence in place of the translation: that must never reach the website.
+function myMemory({ base, fetchImpl, timeoutMs }) {
+  const name = 'mymemory';
+  const CODES = { zh: 'zh-CN' };
+  async function one(text, lang) {
+    if (Buffer.byteLength(text) > 500) return '';
+    let res; let j = null;
+    try { res = await fetchImpl(`${base}/get?q=${encodeURIComponent(text)}&langpair=${encodeURIComponent('en|' + (CODES[lang] || lang))}`, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(timeoutMs) }); j = await res.json().catch(() => null); }
+    catch (e) { const late = e && (e.name === 'TimeoutError' || e.name === 'AbortError'); throw new ProviderError(name, late ? 'timeout' : 'network', late ? 'MyMemory did not answer in time.' : 'Could not reach MyMemory.'); }
+    const status = Number(j && j.responseStatus) || res.status; const out = j && j.responseData && j.responseData.translatedText;
+    if (status === 429 || (j && j.quotaFinished === true) || /MYMEMORY WARNING/i.test(String(out || ''))) throw new ProviderError(name, 'quota', 'The free translations for today are used up. They continue tomorrow.', 429);
+    if (status !== 200) throw new ProviderError(name, status >= 500 ? 'server_error' : 'rejected', `MyMemory answered ${status}.`, status);
+    if (typeof out !== 'string') throw new ProviderError(name, 'bad_response', 'MyMemory sent an answer we could not read.');
+    return decodeHtml(out);
+  }
+  return { name, mode: 'token', batchSize: 5, stopOnError: true, translateBatch: (texts, lang) => Promise.all(texts.map((t) => one(t, lang.toLowerCase()))) };
 }
 
 // opts: provider, apiKey, apiUrl, fetchImpl (default global fetch), timeoutMs, sleep, endpoints (tests), allowHttp (tests/self-hosted)
@@ -135,6 +155,7 @@ function createProvider(opts) {
   const sleep = opts.sleep || ((ms) => new Promise((r) => setTimeout(r, ms)));
   const ep = { ...DEFAULT_ENDPOINTS, ...(opts.endpoints || {}) };
   const apiUrl = String(opts.apiUrl || '').trim().replace(/\/+$/, '');
+  if (name === 'mymemory') return myMemory({ base: ep.mymemory, fetchImpl, timeoutMs });
   let spec;
   if (name === 'google') {
     spec = {
@@ -214,6 +235,7 @@ async function translateMany(provider, sources, lang, terms) {
   for (let i = 0; i < prepared.length; i += provider.batchSize) {
     const chunk = prepared.slice(i, i + provider.batchSize);
     let out;
+    if (error && provider.stopOnError) { for (const c of chunk) failed.push(c.source); continue; }
     try { out = await provider.translateBatch(chunk.map((c) => c.text), lang); sent += chunk.reduce((a, c) => a + c.source.length, 0); }
     catch (e) { error = error || (e instanceof ProviderError ? e : new ProviderError(provider.name, 'error', 'Translation failed')); for (const c of chunk) failed.push(c.source); continue; }
     chunk.forEach((c, k) => {
@@ -229,5 +251,5 @@ module.exports = {
   LANGUAGE_TABLE, DEFAULT_LANGUAGES, PROVIDERS, GLOSSARY, BATCH, TIMEOUT_MS, ProviderError,
   languageList, publicI18n, isTranslatable, cleanLanguages,
   protect, restore, verify, looksPersonal, hasLetters, placeholdersIn, termRegex, decodeHtml, escHtml,
-  createProvider, translateMany,
+  createProvider, translateMany, FREE_DAILY_CHARS,
 };

@@ -1,6 +1,7 @@
 // Recent sign-ins and the device that is signed in now, plus "sign out of all devices".
 import { useState } from 'react';
 import { api } from '../../core/api';
+import { Btn } from '../../components/Btn';
 import { Icon } from '../../components/Icon';
 import { Group, LRow } from '../../components/ui';
 import { agoT } from '../../core/fmt';
@@ -35,7 +36,7 @@ export function SignOutAll({ onLogout }: { onLogout: () => void }) {
         <div className="x-confirm" role="alertdialog" aria-label={t('Sign out of all devices')}>
           <p><b>{t('Sign out everywhere?')}</b> {t('Every device, including this one, will need your password again.')}</p>
           {err && <div className="note bad" role="alert"><Icon name="warn" size={16} />{err}</div>}
-          <div className="x-btns"><button type="button" className="btn danger" onClick={go} disabled={busy}>{busy ? t('Please wait') : t('Sign out everywhere')}</button><button type="button" className="btn ghost" onClick={() => setAsk(false)} disabled={busy}>{t('Cancel')}</button></div>
+          <div className="x-btns"><Btn type="button" className="danger" onClick={go} busy={busy}>{t('Sign out everywhere')}</Btn><button type="button" className="btn ghost" onClick={() => setAsk(false)} disabled={busy}>{t('Cancel')}</button></div>
         </div>
       )}
     </Group>

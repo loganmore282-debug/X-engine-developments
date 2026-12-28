@@ -36,7 +36,7 @@ const DEFAULTS = {
   // Support chat help page (support.js has the defaults used while these are null) and the translation API (i18n.js).
   supportFaq: null, supportTroubleshooting: null, supportCanned: null,   // null = the built-in texts; [] = deliberately empty
   i18nEnabled: false,         // machine translation of the interface; off until the owner switches it on
-  i18nProvider: 'google',     // google | deepl | libretranslate
+  i18nProvider: 'mymemory',   // mymemory (free, no key) | google | deepl | libretranslate
   i18nApiKey: '',             // provider key (secret: never sent back)
   i18nApiUrl: '',             // LibreTranslate server address; for DeepL an optional override (https://api-free.deepl.com or https://api.deepl.com)
   i18nDefaultLang: 'en',      // the language the site opens in for a visitor who has not chosen one (the texts themselves are always English)
@@ -143,7 +143,7 @@ async function saveSettings(input) {
     next[key] = r.value;
   }
   if (input.i18nEnabled !== undefined) next.i18nEnabled = input.i18nEnabled === true || input.i18nEnabled === 'true';
-  if (input.i18nProvider !== undefined) { if (!require('./i18n').PROVIDERS.includes(input.i18nProvider)) return { ok: false, message: 'The translation provider must be google, deepl or libretranslate.' }; next.i18nProvider = input.i18nProvider; }
+  if (input.i18nProvider !== undefined) { if (!require('./i18n').PROVIDERS.includes(input.i18nProvider)) return { ok: false, message: 'The translation provider must be mymemory, google, deepl or libretranslate.' }; next.i18nProvider = input.i18nProvider; }
   if (typeof input.i18nApiKey === 'string' && input.i18nApiKey.trim()) {
     const k = input.i18nApiKey.trim();
     if (/\s/.test(k) || k.length < 8 || k.length > 400) return { ok: false, message: 'That does not look like an API key. Copy the whole key from the translation provider.' };

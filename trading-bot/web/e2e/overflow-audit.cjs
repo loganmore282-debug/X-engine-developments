@@ -93,7 +93,7 @@ const textScale = (z) => { const sc = (css) => { const px = (t) => t.replace(/([
     if (await page.locator('text=Continue to connect MT5').count()) { await check('confirmed'); await page.click('text=Continue to connect MT5'); }
     await page.waitForSelector('text=Connect your MT5 account'); await check('connect-form');
     await page.click('text=Connect account'); await page.waitForSelector('.field-err'); await check('connect-errors');
-    await page.fill('#mt-login', '223758143'); await page.fill('#mt-server', 'Exness-MT5Real30-Very-Long-Server-Name'); await page.fill('#mt-pw', 'SomePw#12345');
+    await page.fill('#mt-login', '200000143'); await page.fill('#mt-server', 'Exness-MT5Real30-Very-Long-Server-Name'); await page.fill('#mt-pw', 'SomePw#12345');
     await page.route('**/broker/connect', async (r) => { await new Promise((x) => setTimeout(x, 2500)); r.continue(); });
     await page.click('text=Connect account'); await page.waitForTimeout(500); await check('connecting');
     await page.waitForSelector('.bot-acct', { timeout: 15000 }).catch(() => problems.push(`${w}: the account card never showed after connecting`)); await page.unroute('**/broker/connect'); await check('run');

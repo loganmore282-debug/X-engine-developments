@@ -114,6 +114,14 @@ const noSleep = async () => {};
   fake.st.inventPlaceholder = false;
   ck(ri.done.size === 0 && /invented/.test(ri.discarded[0].reason), 'an invented placeholder is discarded too');
 
+  // the free service (MyMemory)
+  const mm = i18n.createProvider({ provider: 'mymemory', endpoints: fake.endpoints });
+  let free = await i18n.translateMany(mm, ["Don't stop {name}", 'Your MT5 account', 'Three', 'Four', 'Five', 'Six'], 'sw', terms);
+  ck(free.done.size === 6 && free.done.get("Don't stop {name}") === "[sw] DON'T STOP {name}" && free.done.get('Your MT5 account').includes('MT5'), 'MyMemory: works with no key, keeps placeholders and brand terms');
+  fake.st.memoryQuota = true; const before = fake.st.calls;
+  free = await i18n.translateMany(mm, Array.from({ length: 30 }, (_, i) => 'Text ' + i), 'sw', terms); fake.st.memoryQuota = false;
+  ck(free.done.size === 0 && free.error.code === 'quota' && free.failed.length === 30 && fake.st.calls - before <= 5, 'MyMemory: its "used up" warning is never taken for a translation, and we stop asking');
+
   await fake.close();
   console.log(bad ? `\n${bad} check(s) failed` : '\nall translation building-block checks pass'); process.exit(bad ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

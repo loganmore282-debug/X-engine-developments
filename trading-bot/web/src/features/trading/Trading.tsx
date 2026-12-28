@@ -8,6 +8,7 @@ import { onLive } from '../../core/live';
 import { useQuery } from '../../core/query';
 import { HomeSkeleton } from '../../components/Skeleton';
 import { ErrorBlock } from '../../components/ui';
+import { Btn } from '../../components/Btn';
 import { Icon } from '../../components/Icon';
 import { AreaLine, DayBars, Ring } from '../../components/Charts';
 import { ago, dt, n2, pct, priceOf, reasonOf, signed, tone } from '../../core/fmt';
@@ -133,8 +134,8 @@ export function BotCard({ b, tr }: { b: ReturnType<typeof useBroker>; tr: Tradin
       <p className="x-bot-line">{a.botRunning ? (since ? `Running since ${dt(since)}.` : 'Running.') : 'The bot is stopped and opening no new trades.'}{last ? ` Last look at the market ${ago(last)}.` : ''}</p>
       {err && <div className="note bad" role="alert"><Icon name="warn" size={16} />{err}</div>}
       {a.botRunning
-        ? <button className="btn wide" onClick={() => toggle(false)} disabled={busy}>{busy ? 'Please wait' : 'Stop the bot'}</button>
-        : <button className="btn primary wide" onClick={() => toggle(true)} disabled={busy || !sub || !live}>{busy ? 'Please wait' : 'Start the bot'}</button>}
+        ? <Btn className="wide" onClick={() => toggle(false)} busy={busy}>Stop the bot</Btn>
+        : <Btn className="primary wide" onClick={() => toggle(true)} busy={busy} disabled={!sub || !live}>Start the bot</Btn>}
       {!a.botRunning && !live && <p className="muted small">Waiting for the MT5 link to come back.</p>}
       <EmergencyStop b={b} tr={tr} />
     </Card>
@@ -160,7 +161,7 @@ export function EmergencyStop({ b, tr }: { b: ReturnType<typeof useBroker>; tr: 
           <p>It will not open anything new. By default, trades that are already open keep their stop-loss and take-profit.</p>
           <label className="x-check"><input type="checkbox" checked={closeAll} onChange={(e) => setCloseAll(e.target.checked)} /><span>Also close the trades this bot opened</span></label>
           {err && <div className="note bad" role="alert"><Icon name="warn" size={16} />{err}</div>}
-          <div className="x-estop-actions"><button className="btn danger" onClick={go} disabled={busy}>{busy ? 'Stopping' : closeAll ? 'Stop and close trades' : 'Stop the bot'}</button><button className="btn ghost" onClick={() => setOpen(false)} disabled={busy}>Cancel</button></div>
+          <div className="x-estop-actions"><Btn className="danger" onClick={go} busy={busy}>{closeAll ? 'Stop and close trades' : 'Stop the bot'}</Btn><button className="btn ghost" onClick={() => setOpen(false)} disabled={busy}>Cancel</button></div>
         </div>
       )}
     </div>
@@ -210,7 +211,7 @@ export function TradeList({ limit = 20, compact, status = 'closed', filterBar }:
           ))}
         </ul>
       )}
-      {next && <button className="btn wide" onClick={loadMore} disabled={more}>{more ? 'Loading' : 'Load more'}</button>}
+      {next && <Btn className="wide" onClick={loadMore} busy={more}>Load more</Btn>}
     </>
   );
 }

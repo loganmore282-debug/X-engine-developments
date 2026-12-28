@@ -47,7 +47,7 @@ function createI18nService(opts) {
     try { symbols = typeof symbolNames === 'function' ? await symbolNames(s) : []; } catch (_) { symbols = []; }
     return [...i18n.GLOSSARY, s.brandName, ...symbols];
   }
-  const budgetOf = (s) => { const n = Number(s.i18nDailyCharBudget); return Number.isFinite(n) && n >= 0 ? Math.floor(n) : 200000; };
+  const budgetOf = (s) => { const n = Number(s.i18nDailyCharBudget); const b = Number.isFinite(n) && n >= 0 ? Math.floor(n) : 200000; return s.i18nProvider === 'mymemory' ? Math.min(b, i18n.FREE_DAILY_CHARS) : b; };
 
   async function usedToday() { const d = await usageCol().findOne({ _id: today() }); return d ? d.chars || 0 : 0; }
   // Takes `n` characters of today's budget; false (and nothing taken) when that would pass the limit. The counter is increased first and
@@ -121,7 +121,7 @@ function createI18nService(opts) {
           const r = await i18n.translateMany(provider, take, lang, terms);
           const refundChars = r.failed.reduce((a, x) => a + x.length, 0); // a call that failed did not use the provider's quota
           if (refundChars) await refund(refundChars);
-          if (r.error) { pausedUntil = now() + 30000; log.warn(`[i18n] ${provider.name} failed for ${lang}: ${String(r.error.message).slice(0, 200)}`); }
+          if (r.error) { pausedUntil = now() + (r.error.code === 'quota' ? 3600000 : 30000); log.warn(`[i18n] ${provider.name} failed for ${lang}: ${String(r.error.message).slice(0, 200)}`); }
           for (const d of r.discarded) badUntil.set(lang + '|' + hashes.get(d.source), now() + 3600000);
           if (badUntil.size > 5000) badUntil.clear();
           for (const d of r.discarded) log.warn(`[i18n] translation to ${lang} discarded (${d.reason}) and English kept: "${d.source.slice(0, 60)}"`);

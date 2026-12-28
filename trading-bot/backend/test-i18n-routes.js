@@ -30,7 +30,7 @@ const quiet = { log() {}, info() {}, warn() {}, error() {} };
   r = await call('GET', '/config'); ck(r.json.config.i18n && r.json.config.i18n.enabled === false && r.json.config.i18n.languages.length === 0, '/config carries i18n (off)');
   ck((await tr('sw', ['Hello'])).status === 400, 'translating while it is off is refused');
   let st = await settings();
-  ck(st.i18nEnabled === false && st.i18nProvider === 'google' && st.i18nDefaultLang === 'en' && st.i18nDailyCharBudget === 200000 && st.i18nLanguages.join() === 'en,sw,fr,ar,pt,es,hi,lg' && st.i18nApiKeySet === false && !('i18nApiKey' in st), 'settings defaults: off, google, en, 200000 characters a day, the 8 languages, no key');
+  ck(st.i18nEnabled === false && st.i18nProvider === 'mymemory' && st.i18nDefaultLang === 'en' && st.i18nDailyCharBudget === 200000 && st.i18nLanguages.join() === 'en,sw,fr,ar,pt,es,hi,lg' && st.i18nApiKeySet === false && !('i18nApiKey' in st), 'settings defaults: off, the free service, en, 200000 characters a day, the 8 languages, no key');
 
   // ── settings validation and secrets ─────────────────────────────────────────
   ck((await save({ i18nProvider: 'bing' })).status === 400 && (await save({ i18nLanguages: ['sw', 'klingon'] })).status === 400 && (await save({ i18nApiUrl: 'ftp://x' })).status === 400 && (await save({ i18nApiUrl: 'http://169.254.169.254/' })).status === 400 && (await save({ i18nApiUrl: 'https://u:p@x.com' })).status === 400, 'bad provider, language, server address are refused');
@@ -175,7 +175,7 @@ const quiet = { log() {}, info() {}, warn() {}, error() {} };
   ck(r.json.deleted > 0 && (await adm('/admin/i18n/cache/stats')).json.byLang.fr === 0 && (await adm('/admin/i18n/cache/stats')).json.byLang.sw === swBefore, 'cache/clear {lang} clears one language only');
   r = await adm('/admin/i18n/cache/clear', {}); ck(r.json.deleted === swBefore && col('translations').length === 0 && col('translationOverrides').length > 0, 'cache/clear with no language clears all cached text, never the overrides');
   r = await adm('/admin/i18n/usage'); ck(r.json.usage.provider === 'libretranslate' && r.json.usage.configured === true && r.json.usage.overrides.sw === 2 && typeof r.json.usage.cached.sw === 'number' && r.json.usage.exhausted === false, 'usage: provider, configured, per-language cached/override counts');
-  r = await adm('/admin/i18n/catalog'); ck(r.json.languages.length >= 30 && r.json.enabledCodes.length === 8 && r.json.providers.join() === 'google,deepl,libretranslate', 'catalog: every language the admin may offer');
+  r = await adm('/admin/i18n/catalog'); ck(r.json.languages.length >= 30 && r.json.enabledCodes.length === 8 && r.json.providers.join() === 'mymemory,google,deepl,libretranslate', 'catalog: every language the admin may offer');
   const log = col('auditLog'); const logText = JSON.stringify(log);
   ck(log.some((e) => e.action === 'Saved a translation') && log.some((e) => e.action === 'Deleted a translation') && log.some((e) => e.action === 'Cleared the translation cache') && !logText.includes('imehakikiwa') && !logText.includes('Onyo la hatari') && !logText.includes(SECRET), 'admin changes are audit-logged, without the texts and without the key');
   for (const p of ['/admin/i18n/test', '/admin/i18n/overrides/list', '/admin/i18n/overrides/save', '/admin/i18n/overrides/delete', '/admin/i18n/cache/stats', '/admin/i18n/cache/clear', '/admin/i18n/usage', '/admin/i18n/catalog']) { if ((await call('POST', p, {})).status !== 401) { ck(false, p + ' needs the admin'); } }

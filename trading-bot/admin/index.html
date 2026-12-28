@@ -70,7 +70,7 @@ input:not([type=checkbox]), select, textarea { width:100%; min-height:36px; padd
 textarea { padding:10px 12px; min-height:128px; resize:vertical; line-height:1.5; }
 select { appearance:none; -webkit-appearance:none; padding-right:34px; background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238b929c' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E"); background-repeat:no-repeat; background-position:right 12px center; }
 input::placeholder, textarea::placeholder { color:var(--faint); }
-input:hover:not(:focus):not([type=checkbox]), select:hover:not(:focus), textarea:hover:not(:focus) { border-color:#3a434f; }
+input:hover:not(:focus):not([type=checkbox]), select:hover:not(:focus), textarea:hover:not(:focus) { border-color:#45484c; }
 input:not([type=checkbox]):focus, select:focus, textarea:focus { outline:0; border-color:var(--accent); box-shadow:0 0 0 3px var(--accent-soft); }
 input.mono, textarea.mono { font-size:13px; }
 input[type=number] { font-variant-numeric:tabular-nums; }
@@ -90,8 +90,8 @@ input[type=checkbox]:disabled { opacity:.5; cursor:default; }
 
 /* ── buttons ── */
 .btn { display:inline-flex; align-items:center; justify-content:center; gap:8px; height:36px; padding:0 14px; border-radius:var(--r); border:1px solid var(--line-2); background:var(--raised); color:var(--text); font-size:14px; font-weight:500; line-height:1; text-decoration:none; white-space:nowrap; transition:background .12s, border-color .12s, color .12s; }
-.btn:hover { background:#1d222a; border-color:#3a434f; }
-.btn:active { background:#14181d; }
+.btn:hover { background:#26272a; border-color:#45484c; }
+.btn:active { background:#17181a; }
 .btn:disabled { opacity:.45; cursor:default; pointer-events:none; }
 .btn.primary:disabled { opacity:1; background:var(--raised); border-color:var(--line-2); color:var(--faint); }
 .btn.primary { background:var(--accent); border-color:var(--accent); color:var(--accent-ink); font-weight:600; }
@@ -326,9 +326,9 @@ input[type=checkbox]:disabled { opacity:.5; cursor:default; }
 .edrow .switch { min-height:0; padding:0; justify-content:flex-start; }
 .edrow .switch .lbl { margin:0; }
 .edrow .lbl-btn { display:none; }
-.edrow .btn.icon { width:36px; height:36px; }
-.plan, .ed-head.plan { grid-template-columns:88px minmax(0,1fr) 72px 100px 128px 40px 36px; }
-.sym, .ed-head.sym { grid-template-columns:minmax(96px,140px) minmax(0,1fr) 120px 40px 36px; }
+
+.plan, .ed-head.plan { grid-template-columns:88px minmax(0,1fr) 72px 100px 128px 44px 44px; }
+.sym, .ed-head.sym { grid-template-columns:minmax(96px,140px) minmax(0,1fr) 120px 44px 44px; }
 .ed-list { display:grid; }
 .ed-list .edrow + .edrow { border-top:1px solid var(--line); }
 .ed-foot { padding-top:12px; display:flex; }
@@ -341,8 +341,6 @@ input[type=checkbox]:disabled { opacity:.5; cursor:default; }
   .edrow.sym > label:nth-child(2) { grid-column:1 / -1; order:1; } .edrow.sym > .switch { order:2; } .edrow.sym > .btn { order:3; }
   .edrow .switch { min-height:44px; }
   .edrow .switch .lbl { position:static; margin:0; }
-  .edrow .btn.icon { width:100%; height:44px; gap:8px; }
-  .edrow .lbl-btn { display:inline; }
   .fgrid.three { grid-template-columns:1fr; }
 }
 
@@ -427,7 +425,7 @@ input[type=checkbox]:disabled { opacity:.5; cursor:default; }
   .btn, .btn.sm { height:auto; min-height:44px; padding:10px 16px; font-size:14px; line-height:1.25; } .btn.icon, .btn.sm.icon { width:44px; height:44px; padding:0; }
   .tabs button, .jump button { height:44px; min-width:44px; }
   input:not([type=checkbox]), select { min-height:44px; font-size:16px; } textarea { font-size:16px; }
-  .edrow .btn.icon { width:44px; height:44px; } .edrow .switch { min-height:44px; }
+  .edrow .switch { min-height:44px; }
   .toolbar .sbox { max-width:none; }
   .inrow .btn.icon { width:44px; height:44px; }
 
@@ -529,8 +527,8 @@ input[type=checkbox]:disabled { opacity:.5; cursor:default; }
 html, body { font-size:15px; }
 h1, h2, h3, h4 { font-weight:500; }
 .btn { height:auto; min-height:44px; padding:8px 16px; max-width:100%; white-space:normal; line-height:1.15; text-align:center; border-radius:999px; border:0; background:var(--raised); color:var(--accent-text); text-transform:uppercase; letter-spacing:.02em; font-size:13px; font-weight:500; }
-.btn:hover { background:#1b2027; border-color:transparent; }
-.btn:active { background:#232a33; }
+.btn:hover { background:#26272a; border-color:transparent; }
+.btn:active { background:#2c2d30; }
 .btn.primary { background:var(--accent); border-color:transparent; color:#fff; font-weight:500; }
 .btn.primary:hover { background:var(--accent-hover); border-color:transparent; }
 .btn.primary:disabled { background:var(--raised); color:var(--faint); }
@@ -540,7 +538,7 @@ h1, h2, h3, h4 { font-weight:500; }
 .btn.sm { height:auto; min-height:36px; padding:6px 12px; font-size:12px; } .btn.icon { width:40px; min-height:40px; padding:0; } .btn.full { height:auto; min-height:48px; }
 input:not([type=checkbox]), select, textarea { min-height:48px; border:0; border-bottom:2px solid var(--line-2); border-radius:10px 10px 0 0; background:var(--sunken); }
 textarea { padding-top:12px; }
-input:hover:not(:focus):not([type=checkbox]), select:hover:not(:focus), textarea:hover:not(:focus) { border-color:#47505c; }
+input:hover:not(:focus):not([type=checkbox]), select:hover:not(:focus), textarea:hover:not(:focus) { border-color:#55585c; }
 input:not([type=checkbox]):focus, select:focus, textarea:focus { border-color:var(--accent-text); box-shadow:none; }
 .card { background:none; border:0; border-top:1px solid var(--line); border-radius:0; padding:16px 0; }
 .card b { font-family:var(--num); font-weight:700; font-size:36px; letter-spacing:0; }
@@ -614,7 +612,7 @@ input:not([type=checkbox]):focus, select:focus, textarea:focus { border-color:va
 .upick .sbox input { padding-left:36px; }
 .upl { display:grid; gap:4px; }
 .upi { display:flex; align-items:center; justify-content:space-between; gap:12px; width:100%; min-height:44px; padding:8px 14px; border:0; border-radius:12px; background:var(--raised); color:var(--text); text-align:left; }
-.upi:hover { background:#1b2027; }
+.upi:hover { background:#26272a; }
 .upi b { font-weight:500; overflow-wrap:anywhere; min-width:0; }
 .upi span { flex:none; font-size:13px; }
 .pickedchip { display:inline-flex; align-items:center; gap:8px; max-width:100%; padding:4px 4px 4px 14px; border-radius:999px; background:var(--accent-soft); color:var(--accent-text); font-size:14px; }
@@ -697,7 +695,7 @@ input:not([type=checkbox]):focus, select:focus, textarea:focus { border-color:va
 .cvskel .sk { height:38px; border-radius:18px; width:60%; } .cvskel .sk:nth-child(2n) { width:45%; justify-self:end; }
 .clist { display:grid; gap:8px; margin-top:12px; }
 .citem { display:grid; gap:2px; width:100%; min-height:56px; padding:12px 14px; border:0; border-radius:var(--r-lg); background:var(--raised); color:var(--text); text-align:left; }
-.citem:hover { background:#1b2027; }
+.citem:hover { background:#26272a; }
 .citem b { font-weight:500; overflow-wrap:anywhere; }
 .citem span { font-size:13px; color:var(--muted); display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; line-clamp:2; overflow:hidden; overflow-wrap:anywhere; white-space:pre-wrap; }
 .crow { display:grid; gap:4px 8px; grid-template-columns:minmax(0,1fr) auto auto; align-items:center; padding:12px 14px; border-radius:var(--r-lg); background:var(--raised); }
@@ -799,7 +797,7 @@ h1 { font-weight:700; letter-spacing:-.025em; } h2, h3, h4 { font-weight:600; le
 .boot { min-height:100dvh; display:grid; place-items:center; } .pg-load { min-height:min(64dvh,560px); display:grid; place-items:center; animation:pgin .3s .12s both; } @keyframes pgin { from { opacity:0; } }
 @media (prefers-reduced-motion:reduce) { .f-fly, .f-c, .pg-load { animation:none; } }
 .btn { min-height:44px; border-radius:12px; text-transform:none; letter-spacing:0; font-size:14px; font-weight:600; color:var(--text); }
-.btn:hover { background:#262e3a; } .btn.sm { font-size:13.5px; border-radius:10px; } .btn.primary { font-weight:600; } .btn.ghost { color:var(--accent-text); } .btn.danger { color:var(--bad-text); } .btn.full { min-height:52px; font-size:16px; border-radius:14px; }
+.btn:hover { background:#26272a; } .btn.sm { font-size:13.5px; border-radius:10px; } .btn.primary { font-weight:600; } .btn.ghost { color:var(--accent-text); } .btn.danger { color:var(--bad-text); } .btn.full { min-height:52px; font-size:16px; border-radius:14px; }
 input:not([type=checkbox]), select, textarea { min-height:48px; border:1px solid var(--line-2); border-radius:12px; background:var(--sunken); }
 input:not([type=checkbox]):focus, select:focus, textarea:focus { border-color:var(--accent-text); box-shadow:0 0 0 1px var(--accent-text); }
 label { font-weight:600; } .hint, label .hint { font-weight:400; }
@@ -815,17 +813,25 @@ label { font-weight:600; } .hint, label .hint { font-weight:400; }
 .tcard, .box, .panel, .tp, .cv, .sk-rows { border:0; box-shadow:var(--edge); border-radius:var(--r-lg); }
 .panel-t, .sec-t h2, .sect-h h3 { font-size:17px; font-weight:700; } .box { padding:8px 20px; }
 .t th { text-transform:none; letter-spacing:0; font-size:13px; font-weight:500; color:var(--muted); } .who b, .arow b, .citem b, .crow b, .upi b, .lrow b { font-weight:600; }
-.tabs { border:0; gap:4px; padding:4px; background:var(--raised); border-radius:14px; } .tabs button, .tabs button:first-child { height:auto; min-height:44px; padding:0 14px; border:0; border-radius:11px; text-transform:none; letter-spacing:0; font-size:14px; font-weight:600; color:var(--muted); } .tabs button.on { background:#2f3949; color:var(--text); border:0; }
+.tabs { border:0; gap:4px; padding:4px; background:var(--raised); border-radius:14px; } .tabs button, .tabs button:first-child { height:auto; min-height:44px; padding:0 14px; border:0; border-radius:11px; text-transform:none; letter-spacing:0; font-size:14px; font-weight:600; color:var(--muted); } .tabs button.on { background:#3a3c40; color:var(--text); border:0; }
 .tp .tabs { margin:12px 12px 0; padding:4px; } .tp .tabs button, .tp .tabs button:first-child { padding:0 12px; }
 .seg { border-radius:14px; padding:4px; } .seg button { border-radius:11px; text-transform:none; letter-spacing:0; font-size:14px; font-weight:600; }
 .chip, .sidechip, .st { letter-spacing:0; } .chip { border-radius:8px; } .sidechip { border-radius:7px; text-transform:none; font-size:13px; font-weight:600; }
-.blk { background:var(--raised); border-radius:18px; } .blk-t { font-size:15px !important; text-transform:none; letter-spacing:-.01em; color:var(--text) !important; } .blk .tile { background:#262e3a; }
+.blk { background:var(--raised); border-radius:18px; } .blk-t { font-size:15px !important; text-transform:none; letter-spacing:-.01em; color:var(--text) !important; } .blk .tile { background:#26272a; }
 .dlg { border:0; border-radius:24px; } .dlg h3 { font-size:21px; font-weight:700; letter-spacing:-.02em; }
 @media (max-width:767px) { .dlg { border-radius:26px 26px 0 0; } }
 .empty .eico { width:40px; height:40px; border:0; background:none; color:var(--muted); } .empty .eico .ic { width:28px; height:28px; } .empty b { font-size:17px; } .empty p { font-size:14px; }
 .note { border:0; border-radius:14px; } .toast { border-radius:16px; } .callout { border:0; } .danger-zone { border:0; background:var(--bad-soft); }
 .av { width:42px; height:42px; background:var(--accent); color:#fff; } .preview small { text-transform:none; letter-spacing:0; } .trow .bd { text-transform:none; letter-spacing:0; }
 .t.pay thead tr, .t thead th { background:none; } .t.pay .tx { border:0; }
+.edrow .switch { gap:12px; }
+/* Remove: a quiet bin in a wide row, a full button with its word on phones */
+.edrow .rm { width:44px; padding:0; background:none; color:var(--muted); } .edrow .rm:hover { background:var(--bad-soft); color:var(--bad-text); }
+@container (max-width:620px) { .edrow .rm { width:auto; padding:0 16px; justify-self:end; gap:8px; background:var(--bad-soft); color:var(--bad-text); } .edrow .rm .lbl-btn { display:inline; } }
+/* a working button: same size, spinner on top of the hidden label */
+.btn:not(.jumpnew) { position:relative; } .btn[aria-busy=true] { color:transparent !important; opacity:1 !important; pointer-events:none; } .btn[aria-busy=true] > * { visibility:hidden; }
+.btn[aria-busy=true]::after { content:''; position:absolute; top:50%; left:50%; width:18px; height:18px; margin:-9px 0 0 -9px; border-radius:50%; border:2.5px solid rgba(255,255,255,.28); border-top-color:#fff; animation:spin .8s linear infinite; }
+.btn.primary[aria-busy=true] { background:var(--accent) !important; }
 </style>
 </head>
 <body>
@@ -938,7 +944,15 @@ const toastErr = (e) => { if (e.message !== 'Signed out') toast(e.message, true)
 
 // Runs a job once at a time per key, so a second tap (or double-click) on the same button cannot send the same request twice.
 const busy = new Set();
-async function once(key, job) { if (busy.has(key)) return; busy.add(key); try { return await job(); } finally { busy.delete(key); } }
+// The button that started a job shows a small spinner in place of its text and keeps exactly its size. It pauses while a question is open.
+function spin(b, on) { if (!b) return; clearTimeout(b._sp); if (on) b._sp = setTimeout(() => b.setAttribute('aria-busy', 'true'), 120); else b.removeAttribute('aria-busy'); }
+let tapped = null, working = null;
+document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('.btn'); tapped = b ? { b, at: Date.now() } : null; }, true);
+async function once(key, job) {
+  if (busy.has(key)) return; busy.add(key);
+  const b = tapped && Date.now() - tapped.at < 300 ? tapped.b : null; tapped = null; if (b) { working = b; spin(b, true); }
+  try { return await job(); } finally { busy.delete(key); spin(b, false); if (working === b) working = null; }
+}
 
 let modalSeq = 0;
 function syncLayer() {
@@ -969,9 +983,10 @@ document.addEventListener('keydown', (e) => {
   }
 });
 function confirmBox(title, text, yes, danger) {
+  const from = working; spin(from, false);
   return new Promise((resolve) => {
     const v = modal('<h3>' + esc(title) + '</h3><p>' + esc(text) + '</p><div class="dlg-acts"><button class="btn" data-n>Cancel</button><button class="btn ' + (danger ? 'danger-solid' : 'primary') + '" data-y>' + esc(yes) + '</button></div>', null, () => resolve(false));
-    $('[data-y]', v).onclick = () => { v.remove(); resolve(true); }; $('[data-n]', v).onclick = () => { v.remove(); resolve(false); };
+    $('[data-y]', v).onclick = () => { v.remove(); if (from && from.isConnected && working === from) spin(from, true); resolve(true); }; $('[data-n]', v).onclick = () => { v.remove(); resolve(false); };
     $(danger ? '[data-n]' : '[data-y]', v).focus();
   });
 }
@@ -1005,12 +1020,12 @@ function signedOut(msg) {
   showLogin(msg);
 }
 $('#loginForm').addEventListener('submit', async (e) => {
-  e.preventDefault(); $('#loginErr').textContent = ''; $('#loginBtn').disabled = true;
+  e.preventDefault(); $('#loginErr').textContent = ''; $('#loginBtn').disabled = true; spin($('#loginBtn'), true);
   try {
     const r = await call('/admin/login', { key: $('#key').value, code: $('#code').value });
     token = r.token; try { sessionStorage.setItem('tb_admin', token); } catch (e2) { /* */ }
     $('#key').value = ''; $('#code').value = ''; start();
-  } catch (err) { if (err.data && err.data.needCode) { $('#codeRow').classList.remove('hide'); $('#code').focus(); } $('#loginErr').textContent = err.message; } finally { $('#loginBtn').disabled = false; }
+  } catch (err) { if (err.data && err.data.needCode) { $('#codeRow').classList.remove('hide'); $('#code').focus(); } $('#loginErr').textContent = err.message; } finally { $('#loginBtn').disabled = false; spin($('#loginBtn'), false); }
 });
 $('#logout').onclick = async () => {
   if (dirty && formTab() && !(await confirmBox('Sign out without saving?', 'You have unsaved changes in Settings. They will be lost.', 'Sign out', true))) return;
@@ -1400,7 +1415,7 @@ async function settings(v) {
         '<div class="note warn">No real-market results exist yet. The numbers in the engine are conventional starting values, not proven ones. No profit is promised to anyone.</div>') +
       sect('MT5 link (MetaApi)', 'The cloud service that logs into each user\'s MT5 account for the bot. It is saved on the server and never shown again. Each linked user is one cloud account on your MetaApi plan, billed by MetaApi.',
         '<div class="fgrid">' + fld('MetaApi API token' + keyState(s.metaApiTokenSet), '<input id="metaApiToken" type="password" autocomplete="off" placeholder="' + (s.metaApiTokenSet ? 'Type a new token to replace it' : 'paste token') + '">', s.metaApiTokenSet ? 'A token is saved. It is never shown again.' : '') +
-        fld('Charts price source (MT5 login)', '<input id="chartsFeedLogin" inputmode="numeric" value="' + esc(s.chartsFeedLogin || '') + '" placeholder="Optional">', 'A linked demo account of yours. People who have not linked MT5 yet then see its live prices. Only prices are shown, never the account.') + fld('Region', '<input id="metaApiRegion" value="' + esc(s.metaApiRegion || 'new-york') + '" placeholder="new-york">') + fld('Reliability', '<select id="metaApiReliability"><option value="regular" ' + (s.metaApiReliability !== 'high' ? 'selected' : '') + '>Regular</option><option value="high" ' + (s.metaApiReliability === 'high' ? 'selected' : '') + '>High (about double the cost)</option></select>') + '</div>' +
+        fld('Charts price source (MT5 login)', '<input id="chartsFeedLogin" inputmode="numeric" value="' + esc(s.chartsFeedLogin || '') + '" placeholder="Optional">', 'A linked demo account of yours. People who have not linked MT5 yet then see its live prices. Only prices are shown, never the account.') + fld('Region', '<select id="metaApiRegion">' + [...new Set(['new-york', 'london', 'singapore', s.metaApiRegion || 'new-york'])].map((x) => '<option value="' + esc(x) + '"' + (x === (s.metaApiRegion || 'new-york') ? ' selected' : '') + '>' + esc(({ 'new-york': 'New York', london: 'London', singapore: 'Singapore' })[x] || x) + '</option>').join('') + '</select>', 'Where new cloud terminals run. Test the connector tells you if your plan has it.') + fld('Reliability', '<select id="metaApiReliability"><option value="regular" ' + (s.metaApiReliability !== 'high' ? 'selected' : '') + '>Regular</option><option value="high" ' + (s.metaApiReliability === 'high' ? 'selected' : '') + '>High (about double the cost)</option></select>') + '</div>' +
         '<div class="inline"><button class="btn" type="button" id="connTest">Test the connector</button><span id="connOut" class="test-out" role="status"></span></div>' +
         '<div class="note">After saving a token, press Test. Then link ONE demo account yourself before opening linking to users.</div>') +
       sect('Pairs the bot may trade', 'Symbols users can choose from. Names must match what the broker calls them (the mapper handles suffixes such as m or pro).',
@@ -1447,7 +1462,7 @@ async function settings(v) {
     finally { btn.disabled = false; }
   });
   const plansBox = $('#plans', v), symsBox = $('#syms', v);
-  const rm = '<button class="btn danger icon" type="button" aria-label="Remove" title="Remove">' + ic('trash') + '<span class="lbl-btn">Remove</span></button>';
+  const rm = '<button class="btn rm" type="button" aria-label="Remove" title="Remove">' + ic('trash') + '<span class="lbl-btn">Remove</span></button>';
   const planRow = (p) => { const d = document.createElement('div'); d.className = 'edrow plan'; d.innerHTML = '<label><span class="lbl">Code</span><input data-k="id" value="' + esc(p.id) + '"></label><label><span class="lbl">Name</span><input data-k="name" value="' + esc(p.name) + '"></label><label><span class="lbl">Days</span><input data-k="days" type="number" value="' + esc(p.days) + '"></label><label><span class="lbl">Dollars</span><input data-k="usd" type="number" step="0.01" value="' + esc(p.usd || 0) + '"></label><label><span class="lbl">Shillings</span><input data-k="price" type="number" value="' + esc(p.price || 0) + '"></label><label class="switch"><span class="lbl">On</span><input data-k="active" type="checkbox" aria-label="On" ' + (p.active !== false ? 'checked' : '') + '></label>' + rm; $('button', d).onclick = () => { d.remove(); setDirty(true); }; return d; };
   const symRow = (x) => { const d = document.createElement('div'); d.className = 'edrow sym'; d.innerHTML = '<label><span class="lbl">Symbol</span><input data-k="name" value="' + esc(x.name) + '"></label><label><span class="lbl">Label</span><input data-k="label" value="' + esc(x.label || '') + '"></label><label><span class="lbl">Type</span><select data-k="kind">' + kinds.map((k) => '<option ' + (x.kind === k ? 'selected' : '') + '>' + k + '</option>').join('') + '</select></label><label class="switch"><span class="lbl">On</span><input data-k="enabled" type="checkbox" aria-label="On" ' + (x.enabled !== false ? 'checked' : '') + '></label>' + rm; $('button', d).onclick = () => { d.remove(); setDirty(true); }; return d; };
   s.plans.forEach((p) => plansBox.appendChild(planRow(p))); s.symbols.forEach((x) => symsBox.appendChild(symRow(x)));
@@ -1467,9 +1482,9 @@ async function settings(v) {
     };
     for (const k of ['tronApiKey', 'bscRpcUrl', 'marzpayKey', 'metaApiToken']) if ($('#' + k).value.trim()) body[k] = $('#' + k).value.trim();
     await once('save', async () => {
-      const btn = $('#save'); btn.disabled = true; btn.textContent = 'Saving…';
+      const btn = $('#save'); btn.disabled = true;
       try { await call('/admin/settings/save', body); setDirty(false); toast('Saved'); render(); }
-      catch (e) { btn.disabled = !dirty; btn.textContent = 'Save changes'; toastErr(e); }
+      catch (e) { btn.disabled = !dirty; toastErr(e); }
     });
   };
 }
@@ -1595,7 +1610,7 @@ function paintList() {
     host.innerHTML = empty(i, t, d);
   } else {
     const ul = el('ul', 'tl'); for (const t of sup.threads) { const li = el('li'); li.append(threadRow(t)); ul.append(li); } host.append(ul);
-    if (sup.cursor) { const m = el('div', 'tmore'); m.append(elBtn('sm', sup.loadingMore ? 'Loading\u2026' : 'Load more', { id: 'tlMore' })); host.append(m); }
+    if (sup.cursor) { const m = el('div', 'tmore'); m.append(elBtn('sm', 'Load more', { id: 'tlMore', ...(sup.loadingMore ? { 'aria-busy': 'true' } : {}) })); host.append(m); }
   }
   const r = $('#tlRetry', host); if (r) r.onclick = () => supRefreshList(true);
   const mb = $('#tlMore', host); if (mb) mb.onclick = () => once('supmore', async () => { sup.loadingMore = true; paintList(); try { await supLoad(true); } catch (e) { toastErr(e); } sup.loadingMore = false; paintList(); });
@@ -2085,9 +2100,9 @@ async function userDetail(id) {
 }
 
 /* ── languages: machine translation settings, test, usage, own wording ── */
-const I18N_PROV = { google: 'Google Cloud Translation', deepl: 'DeepL', libretranslate: 'LibreTranslate' };
-const I18N_URL_HINT = { google: 'Google does not use an address. Leave this empty.', deepl: 'Optional. Leave empty and it is chosen from your key (a key that ends in :fx is a free plan). Or use https://api-free.deepl.com or https://api.deepl.com.', libretranslate: 'Required. The address of your LibreTranslate server, for example https://translate.example.com.' };
-const I18N_CODE = { auth: 'The provider refused the key.', rate_limited: 'The provider says there were too many requests. Wait a moment.', server_error: 'The provider had a problem on its side.', timeout: 'The provider did not answer in time.', network: 'We could not reach the provider.', rejected: 'The provider rejected the request.', bad_response: 'The provider answered in a way we do not understand.', not_configured: 'No key or server address is saved yet.', discarded: 'The provider answered, but a protected word or placeholder was lost, so the website would show English for this text.' };
+const I18N_PROV = { mymemory: 'MyMemory (free, no key, no card)', google: 'Google Cloud Translation', deepl: 'DeepL', libretranslate: 'LibreTranslate' };
+const I18N_URL_HINT = { mymemory: 'Nothing to fill in. It is free for about 4,500 characters a day, so a new language fills up over a few days. English is shown until then.', google: 'Google does not use an address. Leave this empty.', deepl: 'Optional. Leave empty and it is chosen from your key (a key that ends in :fx is a free plan). Or use https://api-free.deepl.com or https://api.deepl.com.', libretranslate: 'Required. The address of your LibreTranslate server, for example https://translate.example.com.' };
+const I18N_CODE = { quota: 'It works, but the free amount for today is used up.', auth: 'The provider refused the key.', rate_limited: 'The provider says there were too many requests. Wait a moment.', server_error: 'The provider had a problem on its side.', timeout: 'The provider did not answer in time.', network: 'We could not reach the provider.', rejected: 'The provider rejected the request.', bad_response: 'The provider answered in a way we do not understand.', not_configured: 'No key or server address is saved yet.', discarded: 'The provider answered, but a protected word or placeholder was lost, so the website would show English for this text.' };
 const lng = { ovLang: '', ovQ: '', ovRows: [], ovCursor: null, ovTotal: 0, ovEdit: null, ovErr: null, seq: 0, langs: [], enabled: [] };
 async function lang(v) {
   const ok = fresh();
@@ -2102,7 +2117,7 @@ async function lang(v) {
     '<div id="langform"><section class="panel" aria-labelledby="iT1"><div class="panel-h"><div><h2 class="panel-t" id="iT1">Translation service</h2><p class="panel-d">The key is saved on the server and is never shown again.</p></div></div>' +
     sw('i_on', 'Offer other languages on the website', 'Off = the website stays in English and nobody can choose a language.', s.i18nEnabled) +
     '<div class="fgrid">' + fld('Provider', '<select id="i_prov">' + prov.map((p) => '<option value="' + esc(p) + '"' + (p === provNow ? ' selected' : '') + '>' + esc(I18N_PROV[p] || p) + '</option>').join('') + '</select>') +
-    fld('API key <span class="kstate st ' + (keySet ? 'ok' : '') + '"><i></i>' + (keySet ? 'Saved' : 'Not set') + '</span>', '<input id="i_key" type="password" autocomplete="new-password" spellcheck="false" placeholder="' + (keySet ? 'Type a new key to replace it' : 'paste key') + '">', keySet ? 'A key is saved. It is never shown again.' : 'Google and DeepL need a key. LibreTranslate may not.') +
+    fld('API key <span class="kstate st ' + (keySet ? 'ok' : '') + '"><i></i>' + (keySet ? 'Saved' : 'Not set') + '</span>', '<input id="i_key" type="password" autocomplete="new-password" spellcheck="false" placeholder="' + (keySet ? 'Type a new key to replace it' : 'paste key') + '">', keySet ? 'A key is saved. It is never shown again.' : 'MyMemory needs no key. Google and DeepL do.') +
     fld('API address', '<input id="i_url" inputmode="url" autocomplete="off" spellcheck="false" value="' + esc(s.i18nApiUrl || '') + '" placeholder="https://\u2026">', '<span id="i_urlHint"></span>') +
     fld('Daily budget (characters)', '<input id="i_budget" type="number" min="0" max="50000000" step="1000" value="' + esc(s.i18nDailyCharBudget == null ? 200000 : s.i18nDailyCharBudget) + '">', 'Counted per day (UTC), for all visitors together. 0 = never ask the provider. Saved translations and your own wording are always served.') + '</div>' +
     (keySet ? '<div><button class="btn danger sm" type="button" id="i_keyclear">Remove the saved key</button></div>' : '') + '</section>' +
@@ -2128,16 +2143,16 @@ async function lang(v) {
   };
   fillLangSelects(); $('#i_def', v).value = enabled.has(s.i18nDefaultLang) ? s.i18nDefaultLang : 'en';
   v.querySelectorAll('[data-lang]').forEach((c) => c.addEventListener('change', fillLangSelects));
-  const urlHint = () => { const p = $('#i_prov', v).value; $('#i_urlHint', v).textContent = I18N_URL_HINT[p] || ''; $('#i_url', v).disabled = p === 'google'; };
+  const urlHint = () => { const p = $('#i_prov', v).value; $('#i_urlHint', v).textContent = I18N_URL_HINT[p] || ''; $('#i_url', v).disabled = p === 'google' || p === 'mymemory'; $('#i_key', v).disabled = p === 'mymemory'; };
   $('#i_prov', v).addEventListener('change', urlHint); urlHint();
   $('#i_rec', v).onclick = () => { const rec = new Set((cat.defaults && cat.defaults.languages) || ['en']); v.querySelectorAll('[data-lang]').forEach((c) => { c.checked = c.dataset.lang === 'en' || rec.has(c.dataset.lang); }); fillLangSelects(); setDirty(true); };
   const kc = $('#i_keyclear', v); if (kc) kc.onclick = () => once('i18nkeyclear', async () => { if (!(await confirmBox('Remove the saved key?', 'Translations stop being fetched until you save a new key. Already saved translations and your own wording keep working.', 'Remove key', true))) return; try { await call('/admin/settings/save', { clear: ['i18nApiKey'] }); toast('Key removed'); render(); } catch (e) { toastErr(e); } });
   $('#save', v).onclick = () => once('save', async () => {
     const body = { i18nEnabled: $('#i_on').checked, i18nProvider: $('#i_prov').value, i18nApiUrl: $('#i_url').disabled ? '' : $('#i_url').value.trim(), i18nDefaultLang: $('#i_def').value, i18nLanguages: checked(), i18nDailyCharBudget: Number($('#i_budget').value) };
     const key = $('#i_key').value.trim(); if (key) body.i18nApiKey = key;
-    const btn = $('#save'); btn.disabled = true; btn.textContent = 'Saving\u2026';
+    const btn = $('#save'); btn.disabled = true;
     try { await call('/admin/settings/save', body); $('#i_key').value = ''; setDirty(false); toast('Saved'); render(); }
-    catch (e) { btn.disabled = !dirty; btn.textContent = 'Save changes'; toastErr(e); }
+    catch (e) { btn.disabled = !dirty; toastErr(e); }
   });
   // test
   $('#i_test', v).onclick = () => once('i18ntest', async () => {

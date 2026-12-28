@@ -23,6 +23,15 @@ const post = async (path, body, token) => { const r = await fetch(API + path, { 
   if (await page.locator('text=Continue to connect MT5').count()) await page.click('text=Continue to connect MT5');
   else if (await page.locator('.stepper').count()) { /* already on step 4 */ }
   await page.waitForSelector('text=Connect your MT5 account'); await shot('10-connect-form');
+  // Chrome offers to save (and fills in) every real password box: this one is another company's password, so it is a hidden text box
+  const pwKind = () => page.locator('#mt-pw').evaluate((e) => [e.type, getComputedStyle(e).webkitTextSecurity].join());
+  if ((await pwKind()) !== 'text,disc') problems.push('the MT5 password box should be a text box drawn as dots, got ' + await pwKind());
+  await page.click('button[aria-label="Show password"]'); if ((await pwKind()) !== 'text,none') problems.push('the eye should show the password'); await page.click('button[aria-label="Hide password"]');
+  // presses a button whose request is slow and checks that it does not change size while it works
+  const sameSize = async (name, path) => {
+    await page.route('**' + path, async (r) => { await new Promise((x) => setTimeout(x, 700)); r.continue(); }); const b = page.locator(`button.btn:has-text("${name}")`).first(); await b.scrollIntoViewIfNeeded(); const h = await b.elementHandle(); const a = await h.boundingBox();
+    await h.click(); await page.waitForSelector('button.is-busy .spin'); const z = await h.boundingBox(); if (!z || Math.abs(a.width - z.width) > 0.5 || Math.abs(a.height - z.height) > 0.5) problems.push(`"${name}" changed size while working: ${JSON.stringify([a, z])}`); await page.unroute('**' + path);
+  };
   if (await page.locator('text=Opens after demo testing').count()) problems.push('linking should be open when a token is saved');
   await page.click('text=Connect account'); await page.waitForSelector('.field-err');
   if ((await page.locator('.field-err').count()) < 3) problems.push('an empty connect form should show three inline errors'); await shot('11-connect-errors');
@@ -55,7 +64,7 @@ const post = async (path, body, token) => { const r = await fetch(API + path, { 
   await view('Control'); await page.waitForSelector('#bs-risk'); await page.fill('#bs-risk', '5');
   await page.waitForSelector('text=Enter a number from 0.1 to'); await shot('13b-risk-too-high');
   if (!(await page.locator('button:has-text("Save settings")').isDisabled())) problems.push('Save should be disabled while the risk is out of range');
-  await page.fill('#bs-risk', '0.3'); await page.click('label.mode:has-text("Careful")'); await page.click('text=Save settings');
+  await page.fill('#bs-risk', '0.3'); await page.click('label.mode:has-text("Careful")'); await sameSize('Save settings', '/broker/bot/settings');
   await page.waitForSelector('text=Saved. The bot uses this'); await shot('13c-settings-saved');
   await page.reload(); await page.waitForSelector('#bs-risk'); if ((await page.inputValue('#bs-risk')) !== '0.3') problems.push('the saved risk should still be 0.3 after a reload');
   if (!(await page.locator('label.mode.on:has-text("Careful")').count())) problems.push('the saved mode (Careful) should still be selected after a reload');
@@ -66,7 +75,7 @@ const post = async (path, body, token) => { const r = await fetch(API + path, { 
   if (!(await page.locator('button:has-text("Emergency stop")').count())) problems.push('the emergency stop belongs on the Bot tab');
   if (!(await page.locator('text=trading engine is not switched on yet').count())) problems.push('users should be told when the engine is not switched on');
   if (!(await page.locator('.feed').count())) problems.push('the activity feed should show');
-  await page.waitForSelector('text=Start the bot'); await page.click('text=Start the bot');
+  await page.waitForSelector('text=Start the bot'); await sameSize('Start the bot', '/broker/bot/start');
   await page.waitForSelector('text=Stop the bot').catch(() => problems.push('the bot should start')); await page.waitForSelector('.state.ok >> text=Running').catch(() => problems.push('the pill should say Running')); await shot('14-bot-running');
   // LIVE: an admin removes the plan; the open page moves to "Activate" by itself and the server has stopped the bot (not closed anything)
   await post('/admin/users/remove-sub', { id: uid }, A);

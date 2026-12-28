@@ -150,3 +150,11 @@ Full contract for the web and admin UIs: `backend/API-TRADING.md` (every route, 
 - **Busy buttons**: always use `components/Btn.tsx` (`busy`): the label keeps its place, so the button never changes size.
 - **Sign-up is two steps** (name + email, then phone + password + the consent tick). Labels sit inside the boxes (`form.fl`).
 - NOT TESTED: a real MetaApi connection and real candles, a real phone, Safari.
+
+## UPDATE (latest): busy buttons everywhere, MT5 password box, regions, free translation, server checks (2026-12-28, owner request)
+- **Busy buttons**: website = `components/Btn.tsx` for EVERY button that starts a request (`base="x-textbtn"` for text buttons); admin = nothing to do, `once()` puts the spinner on the tapped button (`aria-busy`), never change a button's text while it works. Tests measure the size.
+- **Admin Remove** (plans, symbols) = `.rm`: a bin of 44 px in wide rows, a full button with its word on phones.
+- **MT5 password box is a TEXT box drawn as dots** (`.masked`), because Chrome offers to save every real password box. Do not turn it back into `type=password`.
+- **MetaApi region**: the saved region is for NEW terminals. An account is always asked at the region it was made in (`hostFor` in metaapi-connector.js). "Test the connector" says if the plan has the saved region.
+- **Translation**: the default provider is `mymemory` (free, no key, no card; about 4,500 characters a day, capped in i18n-service). The owner has no card, so do not suggest Google, DeepL or anything that needs one. Never tested against the real service.
+- **Server checks** (root, print no secrets), from `/var/lib/tradingbot-deploy/repo/trading-bot/backend/`: `doctor.sh` = version, MT5 accounts, MetaApi token, region and what to do; `copy-keys.sh` = copies the TronGrid key and BNB node from Smart AI (`/srv/smartai-secrets/secrets.local.js`, same VPS) after trying them.

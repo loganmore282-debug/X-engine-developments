@@ -4,7 +4,8 @@
 
 /* A busy button never changes size: the label keeps its place, the spinner lies on top. */
 .btn { position: relative; } .btn-l { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; } .btn-w { position: absolute; inset: 0; display: grid; place-items: center; }
-.btn.is-busy .btn-l { visibility: hidden; } .btn.is-busy:disabled { opacity: 1; } .btn .spin { width: 20px; height: 20px; }
+.x-textbtn { position: relative; } .is-busy .btn-l { visibility: hidden; } .is-busy:disabled { opacity: 1 !important; } .btn-w .spin { width: 20px; height: 20px; } .btn:not(.primary) .btn-w .spin, .x-textbtn .spin { border-color: var(--line-2); border-top-color: currentColor; }
+input.masked { -webkit-text-security: disc; }
 
 /* Top bar: the name is always there. */
 .top .logo b { font-size: 18px; font-weight: 700; letter-spacing: -0.02em; white-space: nowrap; } .app.has-tabs .top .logo b { display: inline; }

@@ -83,10 +83,13 @@ function Connecting({ a, onCancel, busy }: { a: BrokerAccount; onCancel: () => v
       <p className="muted">{a.server} · {a.login}</p>
       <ol>{STAGES.map((x, i) => <li key={x.k} className={i < at ? 'done' : i === at ? 'now' : ''}><span aria-hidden="true">{i < at ? <Icon name="check" size={16} /> : i === at ? <span className="spin" /> : null}</span>{x.l}</li>)}</ol>
       <p className="muted small">{a.error && a.nextRetryAt ? `${a.error.message} Next try ${when(a.nextRetryAt)}.` : 'The first time usually takes 2 to 10 minutes. You can leave this page. We will tell you when it is ready.'}</p>
-      <button type="button" className="btn wide" onClick={onCancel} disabled={busy}>Cancel</button>
+      <Btn type="button" className="wide" onClick={onCancel} busy={busy}>Cancel</Btn>
     </div>
   );
 }
+
+// Browsers that can draw dots over a normal text box (all current phones).
+const CAN_MASK = typeof CSS !== 'undefined' && !!CSS.supports && CSS.supports('-webkit-text-security', 'disc');
 
 export function Connect({ cfg, b, onConnected }: { cfg: Config; b: ReturnType<typeof useBroker>; onConnected: () => void }) {
   const a = b.data?.account; const support = supportOf(cfg.support);
@@ -133,7 +136,7 @@ export function Connect({ cfg, b, onConnected }: { cfg: Config; b: ReturnType<ty
           {err && <div className="note bad" role="alert"><Icon name="warn" size={16} />{err}</div>}
           {sure ? (
             <div className="note warn" role="alert"><Icon name="warn" size={16} /><div><b>Disconnect this account?</b><div>The bot stops opening new trades. Trades you already have keep their stop-loss and take-profit at your broker.</div>
-              <div className="row-actions inline"><button className="btn" onClick={disconnect} disabled={busy}>{busy ? 'Disconnecting' : 'Yes, disconnect'}</button><button className="btn ghost" onClick={() => setSure(false)} disabled={busy}>Keep it connected</button></div></div></div>
+              <div className="row-actions inline"><Btn onClick={disconnect} busy={busy}>Yes, disconnect</Btn><button className="btn ghost" onClick={() => setSure(false)} disabled={busy}>Keep it connected</button></div></div></div>
           ) : (
             <div className="row-actions"><button className="btn primary" onClick={onConnected}>Back to the bot<Icon name="arrow" size={16} /></button><button className="btn" onClick={() => setSure(true)} disabled={busy}>Disconnect this account</button></div>
           )}
@@ -159,7 +162,8 @@ export function Connect({ cfg, b, onConnected }: { cfg: Config; b: ReturnType<ty
           <div className={cx('field', tried && !pw && 'has-err')}>
             <label htmlFor="mt-pw">MT5 trading password</label>
             <span className="pw">
-              <input id="mt-pw" type={show ? 'text' : 'password'} autoComplete="off" value={pw} onChange={(e) => setPw(e.target.value)} aria-invalid={tried && !pw} />
+              {/* not a password of this site: a hidden text box, so the phone does not offer to save or fill it */}
+              <input id="mt-pw" type={show || CAN_MASK ? 'text' : 'password'} className={cx(!show && CAN_MASK && 'masked')} autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false} data-lpignore="true" data-1p-ignore="" value={pw} onChange={(e) => setPw(e.target.value)} aria-invalid={tried && !pw} />
               <button type="button" onClick={() => setShow(!show)} aria-pressed={show} aria-label={show ? 'Hide password' : 'Show password'}><Icon name={show ? 'eyeOff' : 'eye'} size={20} /></button>
             </span>
             <p className="hint"><Icon name="lock" size={15} />Your main trading password, not the investor one. It is stored encrypted.</p>
@@ -225,7 +229,7 @@ function Settings({ a, b }: { a: BrokerAccount; b: ReturnType<typeof useBroker> 
       </fieldset>
       {err && <div className="note bad" role="alert"><Icon name="warn" size={16} />{err}</div>}
       {msg && <div className="note info" role="status"><Icon name="check" size={16} />{msg}</div>}
-      <button className="btn" disabled={busy || riskBad}>{busy ? 'Saving' : 'Save settings'}</button>
+      <Btn busy={busy} disabled={riskBad}>Save settings</Btn>
     </form>
   );
 }
@@ -288,8 +292,8 @@ export function Run({ b, subscribed, onManage, onPairs, stop }: { b: ReturnType<
           <p className="muted small">{a.botRunning ? 'Stopping only stops NEW trades. Trades you already have keep their stop-loss and take-profit.' : why || 'Check your settings below, then start. It looks at the market when each 15-minute candle closes.'}</p>
         </div>
         {a.botRunning
-          ? <button className="btn lg" onClick={() => toggle(false)} disabled={busy}>{busy ? 'Please wait' : 'Stop the bot'}</button>
-          : <button className="btn primary lg" onClick={() => toggle(true)} disabled={startOff}>{busy ? 'Please wait' : 'Start the bot'}</button>}
+          ? <Btn className="lg" onClick={() => toggle(false)} busy={busy}>Stop the bot</Btn>
+          : <Btn className="primary lg" onClick={() => toggle(true)} busy={busy} disabled={startOff}>Start the bot</Btn>}
       </div>
       {err && <div className="note bad" role="alert"><Icon name="warn" size={16} />{err}</div>}
       {toChoose > 0 && onPairs && <div className="note warn" role="status"><Icon name="info" size={16} /><div>{toChoose === 1 ? 'One pair needs' : `${toChoose} pairs need`} your choice. <button type="button" className="link" onClick={onPairs}>Open Pairs</button></div></div>}
