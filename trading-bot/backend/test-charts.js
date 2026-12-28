@@ -45,6 +45,14 @@ const quiet = { info() {}, warn() {}, error() {} };
   ck((await err(() => ch.candles('own', { symbol: 'XAUUSD', tf: 'M7' }))).http === 400 && (await err(() => ch.candles('own', { symbol: '../x', tf: 'H1' }))).http === 400 && (await err(() => ch.candles('own', { symbol: 'US30', tf: 'H1' }))).http === 404, 'unknown frames and pairs are refused');
   const p = await ch.price('own', 'EURUSD'); ck(p.ask > p.bid && p.bid > 0, 'the live bid and ask are read');
   f.st.failNext = { status: 503 }; clock += 25000; const st = await ch.list('own'); ck(st.items[0].price !== null && st.items[1].price !== null, 'a short broker problem keeps the last prices on screen');
+  {   // our own MT5 server has no request limits: fresher prices, still shared by every open page
+    let n = 0; let t1 = Date.now(); const con = { getPrice: async () => { n += 1; return { bid: n, ask: n + 1, time: t1 }; }, getSymbolSpec: async () => ({ digits: 2 }) };
+    await db.collection('brokerAccounts').insertOne({ userId: 'mine', status: 'connected', connectorAccountId: 'own-0123456789abcdef', mapping: { XAUUSD: { status: 'mapped', broker: 'XAUUSDm' } } });
+    await db.collection('brokerAccounts').insertOne({ userId: 'cloud', status: 'connected', connectorAccountId: 'meta-1', mapping: { XAUUSD: { status: 'mapped', broker: 'XAUUSDm' } } });
+    const c1 = createCharts({ getDb: () => db, connector: con, getSettings: async () => ({}), symbols: async () => symbols, now: () => t1 }); const many = (u) => Promise.all(Array.from({ length: 20 }, () => c1.price(u, 'XAUUSD')));
+    for (let i = 0; i < 5; i += 1) { await many('mine'); t1 += 1000; } ck(n === 5, 'on our own server the price is new every second, with one request for all open pages');
+    n = 0; for (let i = 0; i < 6; i += 1) { await many('cloud'); t1 += 1000; } ck(n === 3, 'a paid service is still asked at most every two seconds');
+  }
   await f.close();
   console.log(bad ? bad + ' check(s) failed' : 'all chart checks pass'); process.exit(bad ? 1 : 0);
 })();

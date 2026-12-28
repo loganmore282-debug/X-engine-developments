@@ -40,7 +40,10 @@ app.use(compression({ threshold: 1024, filter: (req, res) => !/\/live$/.test(req
 app.use(cors({ origin: (process.env.ALLOWED_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean) }));
 app.use(express.json({ limit: '128kb' }));
 app.use(mongoSanitize());
-app.use(rateLimit({ windowMs: 60 * 1000, max: 300, standardHeaders: true, legacyHeaders: false }));
+// An open chart asks for a price every second, and phones on one mobile network share an address: charts have their own, roomier limit (plus one per user in charts.js).
+const isChart = (req) => req.path.startsWith('/charts/');
+app.use(rateLimit({ windowMs: 60 * 1000, max: 300, standardHeaders: true, legacyHeaders: false, skip: isChart }));
+app.use('/charts', rateLimit({ windowMs: 60 * 1000, max: 1500, standardHeaders: true, legacyHeaders: false }));
 
 const ah = (fn) => (req, res) => Promise.resolve(fn(req, res)).catch((e) => {
   console.error(req.method, req.path, 'failed:', e.message);

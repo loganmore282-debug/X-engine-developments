@@ -45,16 +45,18 @@ export function Candles({ symbol, frame, digits, positions, onQuote }: { symbol:
     const merge = (fresh: Bar[]) => { if (!fresh.length) return; bars.current = [...bars.current.filter((b) => b[0] < fresh[0][0]), ...fresh]; };
     get().then((r) => { if (off) return; if (!r.candles.length) throw new Error(t('Your broker sent no candles for this pair yet. Try again in a minute.')); bars.current = r.candles; draw(); ch.timeScale().applyOptions({ barSpacing: 8 }); ch.timeScale().scrollToRealTime(); setState('ready'); })
       .catch((e) => { if (!off) { setMsg((e as Error).message); setState('failed'); } });
-    const tick = async () => {
-      if (off || document.hidden || !bars.current.length) return;
+    let asking = false;
+    const tick = async () => {      // once a second; on a slow line the next question waits for the answer to the last one
+      if (asking || off || document.hidden || !bars.current.length) return;
+      asking = true;
       try {
         const p = await api<Quote>(`/charts/price?symbol=${symbol}`, undefined, true, false, { quiet: true, retries: 0 }); if (off) return;
         quote.current(p); const last = bars.current[bars.current.length - 1];
         if (Date.now() >= last[0] + ms) { const r = await get(); if (off) return; const n = bars.current.length; merge(r.candles); if (bars.current.length !== n || r.candles.length) draw(); return; }   // a new candle began: read it from the broker
         const b: Bar = [last[0], last[1], Math.max(last[2], p.bid), Math.min(last[3], p.bid), p.bid]; bars.current[bars.current.length - 1] = b; s.update(point(b));
-      } catch { /* the next tick tries again; the last candles stay */ }
+      } catch { /* the next tick tries again; the last candles stay */ } finally { asking = false; }
     };
-    const id = window.setInterval(tick, 3000); const first = window.setTimeout(tick, 500);
+    const id = window.setInterval(tick, 1000); const first = window.setTimeout(tick, 500);
     const back = (r: { from: number } | null) => {
       if (!r || r.from > 15 || older || end || off || !bars.current.length) return; older = true;
       get(bars.current[0][0]).then((x) => { if (off) return; if (x.candles.length < 2) end = true; else { bars.current = [...x.candles.filter((b) => b[0] < bars.current[0][0]), ...bars.current]; draw(); } }).catch(() => {}).finally(() => { window.setTimeout(() => { older = false; }, 600); });

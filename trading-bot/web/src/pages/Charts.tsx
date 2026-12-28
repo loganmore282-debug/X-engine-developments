@@ -39,7 +39,7 @@ function Mini({ x }: { x: Item }) {
 
 export default function Charts() {
   const t = useT(); const { symbols, tr, user } = useDash();
-  const q = useQuery<List>('charts:list', () => api('/charts/list'), { staleMs: 15000, pollMs: 20000, live: ['broker'] });
+  const q = useQuery<List>('charts:list', () => api('/charts/list'), { staleMs: 7000, pollMs: 10000, live: ['broker'] });
   const [sym, setSym] = useState(() => remember<string>('charts.symbol', '')); const [frame, setFrame] = useState<Frame>(() => remember<Frame>('charts.frame', 'H1'));
   const [quote, setQuote] = useState<(Quote & { symbol: string }) | null>(null);
   const items: Item[] = q.data ? q.data.items : symbols.map((s) => ({ symbol: s.name, label: s.label, digits: null, price: null, base: null, change: null, points: [] }));

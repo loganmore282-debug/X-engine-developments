@@ -20,7 +20,9 @@ function dayLine(candles) {
   return { price: last.close, base, change: base ? Math.round((last.close / base - 1) * 10000) / 100 : null, points: today.map((x) => [Math.round((x.time - start) / 900e3), x.close]), at: new Date(last.time).toISOString() };
 }
 
-function createCharts({ getDb, connector, getSettings, symbols, now = () => Date.now(), listTtlMs = 20000, candleTtlMs = 5000, priceTtlMs = 2000 }) {
+function createCharts({ getDb, connector, getSettings, symbols, now = () => Date.now(), listTtlMs = 20000, candleTtlMs = 5000, priceTtlMs = 2000, ownListTtlMs = 8000, ownPriceTtlMs = 800 }) {
+  // Our own MT5 server answers in milliseconds and costs nothing per request, so its prices may be fresher than those of a paid service with request limits.
+  const isOwn = (id) => /^own-/.test(String(id));
   const cache = new Map();   // key -> { at, data, promise }
   // Fresh enough: the saved answer. Otherwise ask once (callers share it); if that fails, an older answer (up to 5 minutes) is better than an error.
   async function cached(key, ttl, load) {
@@ -52,7 +54,7 @@ function createCharts({ getDb, connector, getSettings, symbols, now = () => Date
       const bs = a ? brokerName(a, s.name) : null;
       if (!bs) { items[i] = { ...base, missing: !!a }; return; }
       try {
-        const [line, digits] = await Promise.all([cached(`l:${a.connectorAccountId}:${bs}`, listTtlMs, async () => dayLine(await connector.getCandles(a.connectorAccountId, bs, 'M15', { limit: 110 })) || {}), digitsOf(a.connectorAccountId, bs)]);
+        const [line, digits] = await Promise.all([cached(`l:${a.connectorAccountId}:${bs}`, isOwn(a.connectorAccountId) ? ownListTtlMs : listTtlMs, async () => dayLine(await connector.getCandles(a.connectorAccountId, bs, 'M15', { limit: 110 })) || {}), digitsOf(a.connectorAccountId, bs)]);
         items[i] = { ...base, ...line, digits };
       } catch (_) { items[i] = { ...base, failed: true }; }
     };
@@ -77,14 +79,14 @@ function createCharts({ getDb, connector, getSettings, symbols, now = () => Date
   }
   async function price(userId, symbol) {
     const { id, bs } = await resolve(userId, symbol);
-    const p = await cached(`p:${id}:${bs}`, priceTtlMs, async () => { const x = await connector.getPrice(id, bs); return { bid: num(x.bid), ask: num(x.ask), time: x.time }; });
+    const p = await cached(`p:${id}:${bs}`, isOwn(id) ? ownPriceTtlMs : priceTtlMs, async () => { const x = await connector.getPrice(id, bs); return { bid: num(x.bid), ask: num(x.ask), time: x.time }; });
     return { symbol, ...p };
   }
   return { list, candles, price, source };
 }
 
 function mount({ app, ah, fail, requireAuth, rateLimit, charts }) {
-  const lim = rateLimit({ windowMs: 60 * 1000, max: 150, standardHeaders: true, legacyHeaders: false, keyGenerator: (req) => 'ch:' + (req.userId || req.ip) });
+  const lim = rateLimit({ windowMs: 60 * 1000, max: 240, standardHeaders: true, legacyHeaders: false, keyGenerator: (req) => 'ch:' + (req.userId || req.ip) });
   const run = (f) => ah(async (req, res) => {
     try { res.json({ status: 'success', ...(await f(req)) }); }
     catch (e) { if (e.http) return fail(res, e.http, e.message); return fail(res, 502, 'Could not read prices from the broker right now. Try again in a moment.'); }
