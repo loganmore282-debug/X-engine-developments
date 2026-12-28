@@ -37,7 +37,7 @@ const mask = (t) => t.replace(/\d{5,}/g, (x) => '***' + x.slice(-3)).replace(/\s
 // After a failed start: the last lines of MetaTrader's own log and the titles of its windows, for doctor.sh. Long numbers are shortened.
 function explain(a) {
   try {
-    const d = path.join(dirOf(a.id), 'logs'); const f = fs.readdirSync(d).filter((x) => /\.log$/i.test(x)).sort().pop();
+    const d = path.join(dirOf(a.id), 'logs'); const f = fs.readdirSync(d).filter((x) => /^\d{8}\.log$/i.test(x)).sort().pop(); if (!f) throw new Error('none');
     for (const l of fs.readFileSync(path.join(d, f)).toString('utf16le').split(/\r?\n/).filter((x) => x.trim()).slice(-7)) log(tail(a.login), 'MT5 log:', mask(l));
   } catch (_) { log(tail(a.login), 'MT5 wrote no log'); }
   return new Promise((r) => execFile('xwininfo', ['-root', '-tree'], { timeout: 4000 }, (_, out) => { const t = [...new Set(String(out || '').match(/"[^"]+"/g) || [])].filter((x) => !/IME|explorer/.test(x)).slice(0, 8); log(tail(a.login), 'windows:', mask(t.join(' ')) || 'none'); r(); }));
@@ -124,7 +124,7 @@ function open({ id, login, password, server }) {
       if (r.terminal && (!r.terminal.algo || r.terminal.apiOff)) log(tail(login), 'NOTE: algo trading is switched off in this terminal, so orders will be refused');
     } catch (e) {
       password = null; if (!current()) return;
-      Object.assign(mine, { state: 'failed', error: { code: e.code || null, message: String(e.message).slice(0, 300) } }); log(tail(login), 'did not connect:', e.code || '-', '|', e.message); if (!['invalid_credentials', 'investor_password', 'broker_refused'].includes(e.code)) await explain(mine);
+      Object.assign(mine, { state: 'failed', error: { code: e.code || null, message: String(e.message).slice(0, 300) } }); log(tail(login), 'did not connect:', e.code || '-', '|', e.message); if (!DEFINITE.has(e.code)) await explain(mine);      // for the definite ones the worker has already told what it saw
       await stop(mine); if (DEFINITE.has(e.code)) await fs.promises.rm(dirOf(id), { recursive: true, force: true });
     }
   });

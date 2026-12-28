@@ -57,14 +57,14 @@ def journal(since, everything=False):
     out = []
     try:
         d = os.path.join(BASE, 'logs')
-        for f in sorted(os.listdir(d))[-2:]:
+        for f in sorted(x for x in os.listdir(d) if re.match(r'\d{8}\.log$', x, re.I))[-2:]:      # 20261228.log is the terminal's own; metaeditor.log only lists compiled files
             p = os.path.join(d, f)
-            if not f.lower().endswith('.log') or os.path.getmtime(p) < since - 5: continue
-            raw = open(p, 'rb').read()[-60000:]
+            if os.path.getmtime(p) < since - 5: continue
+            raw = open(p, 'rb').read()[-200000:]
             if len(raw) % 2: raw = raw[1:]
             out += raw.decode('utf-16-le', 'ignore').splitlines()
     except OSError: pass
-    return [l for l in out if l.strip()][-40:] if everything else [l for l in out if str(me.get('login')) in l][-12:]
+    return [l for l in out if l.strip()][-400:] if everything else [l for l in out if str(me.get('login')) in l][-12:]
 
 def reason(since):
     lines = journal(since); text = '\n'.join(lines).lower()
@@ -117,7 +117,7 @@ def stop_terminal():
             if os.name == 'nt':
                 import ctypes
                 for h, _, _ in windows(): ctypes.windll.user32.PostMessageW(h, 0x0010, 0, 0)       # WM_CLOSE
-                try: term.wait(12)
+                try: term.wait(40)
                 except subprocess.TimeoutExpired: pass
             if term.poll() is None: term.terminate(); term.wait(10)
         except Exception: pass
@@ -129,9 +129,9 @@ def close_and_explain(began, pw):
     try:
         for _, title, inside in windows(): say({'note': clean('window: %s | %s' % (title, ' / '.join(inside)))})
     except Exception as e: say({'note': 'windows could not be read: %s' % e})
-    stop_terminal()
-    rows = journal(began, True)
-    for l in rows[-14:]: say({'note': clean('MT5 log: ' + ' '.join(l.split()))})
+    t = time.time(); stop_terminal(); say({'note': 'closing took %d s' % (time.time() - t)})
+    rows = [l for l in journal(began, True) if not re.search(r'\tCompil', l)]
+    for l in rows[-22:]: say({'note': clean('MT5 log: ' + ' '.join(l.split()).replace(BASE, '.'))})
     if not rows: say({'note': 'MT5 log: empty'})
     try: say({'note': 'config: ' + ', '.join('%s %d' % (f, os.path.getsize(os.path.join(BASE, 'config', f))) for f in sorted(os.listdir(os.path.join(BASE, 'config'))))})
     except OSError: say({'note': 'config: no folder'})
