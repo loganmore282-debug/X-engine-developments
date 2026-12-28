@@ -2,7 +2,7 @@
 'use strict';
 /** All eight strategies, each alone and all together, on synthetic markets. Checks behaviour, not profit. */
 const E = require('./strategyEngine'); const { EXAMPLE_SPECS: S } = require('./symbolSpecs'); const sim = require('./sim.testlib'); const { aggregate } = require('./candles'); const { freshBreak } = require('./strategies/breakouts');
-const { ck, end } = sim.checker(); const sp = 0.00005; const json = JSON.stringify; const IDS = E.STRATEGIES.map((x) => x.id);
+const { ck, end } = sim.checker(); const sp = 0.00005; const json = JSON.stringify; const IDS = E.STRATEGIES.map((x) => x.id).filter((x) => x !== 'quick');   // quick moves: test-turbo.js
 const ask = (c, i, o = {}) => E.analyzeSymbol({ symbol: 'EURUSD', spec: S.EURUSD, ...sim.snapshot(c, i), spread: sp, spreadHistory: Array(20).fill(sp), mode: 'aggressive', ...o });
 const only = (...ids) => ({ strategies: Object.fromEntries(IDS.map((id) => [id, ids.includes(id)])) }); const s = (d) => (d.side === 'buy' ? 1 : -1);
 const up = (seed) => sim.trending({ seed, period: 120 + seed * 20 }); const down = sim.trending({ seed: 1, period: 140, dir: -1, base: 2 });

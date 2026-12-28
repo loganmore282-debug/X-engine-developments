@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # "Do the strategies earn or lose?" Run as root on the server:  bash /var/lib/tradingbot-deploy/repo/trading-bot/backend/strategy-test.sh [new] [days]
-# Plays the last 180 days of the broker's real prices through the engine, in all three modes. Opens no trade. Runs in the background at low priority,
+# Plays the last 180 days of the broker's real prices through the engine, in all four modes (Aggressive: the last 60). Opens no trade. Runs in the background at low priority,
 # so a lost phone connection does not stop it: the same command shows how far it is, and later the result. "new" starts again.
 main() {
   local here log=/var/log/pip-strategy-test.log lock=/run/pip-strategy-test.lock days=180 a new=

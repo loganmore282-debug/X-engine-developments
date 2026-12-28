@@ -9,12 +9,13 @@ const MANDATORY = ['setup', 'price_action'];
 const FOLLOW = new Set(['trend', 'breakout', 'session', 'pattern', 'zone']);
 
 /**
- * conservative: always 4. aggressive: always 3.
+ * conservative: always 4. aggressive: always 3. turbo: 2, the two mandatory ones.
  * auto: 3 while conditions are clean (clear regime, normal volatility, cheap spread), otherwise 4.
  */
 function requiredSignals({ mode, regime, atrFraction, cfg }) {
   if (mode === 'conservative') return { required: 4, why: 'conservative mode' };
   if (mode === 'aggressive') return { required: 3, why: 'aggressive mode' };
+  if (mode === 'turbo') return { required: 2, why: 'fast mode' };
   const a = cfg.auto; const doubts = [];
   if (regime.state === 'trending' && regime.adx < a.strongAdx) doubts.push('trend not strong');
   if (regime.state === 'ranging' && regime.adx > a.quietAdx) doubts.push('range not quiet');
@@ -50,7 +51,7 @@ function buildConfluence({ idea, bias, zones, patterns, regime, mode, atrFractio
     { name: 'higher_timeframe', ...higherTimeframeSignal({ idea, bias, zones, regime, cfg }) },
     { name: 'setup', ...idea.setup },
     { name: 'momentum', ...idea.momentum },
-    { name: 'price_action', ...priceActionSignal(idea.side, patterns) },
+    { name: 'price_action', ...(idea.candle && idea.candle.ok ? idea.candle : priceActionSignal(idea.side, patterns)) },
   ];
   const need = requiredSignals({ mode, regime, atrFraction, cfg });
   const passed = signals.filter((s) => s.ok).length; const missing = signals.filter((s) => !s.ok && MANDATORY.includes(s.name)).map((s) => s.name);

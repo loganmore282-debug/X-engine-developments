@@ -101,9 +101,11 @@ async function goTab(pg, t) { const b = pg.locator(`.side .tab[data-tab=${t}]`);
   if (await dp.isChecked('#runnerAllowReal')) problems.push('real accounts must be NOT allowed by default');
   await dp.waitForFunction(() => /Engine is OFF/.test(document.querySelector('#runnerStatus').textContent), null, { timeout: 5000 }).catch(() => problems.push('the engine status line should load ("Engine is OFF ...")'));
   await dp.locator('#runnerEnabled').scrollIntoViewIfNeeded(); await dp.screenshot({ path: 'shots/13-engine-panel.png' });
+  if (!(await dp.isChecked('#turboEnabled'))) problems.push('the Aggressive mode should be on at first'); await dp.uncheck('#turboEnabled');
   await dp.check('#runnerEnabled'); await dp.fill('#riskMaxPercent', '0.8'); await dp.click('#save'); await dp.waitForTimeout(700);
   await dp.reload(); await dp.waitForSelector('.cards'); await goTab(dp, 'settings'); await dp.waitForSelector('#runnerEnabled');
   if (!(await dp.isChecked('#runnerEnabled')) || (await dp.inputValue('#riskMaxPercent')) !== '0.8') problems.push('the engine switch and the risk cap should be saved');
+  if (await dp.isChecked('#turboEnabled')) problems.push('switching Aggressive off should be saved');
   await dp.waitForFunction(() => /Engine is ON/.test(document.querySelector('#runnerStatus').textContent), null, { timeout: 5000 }).catch(() => problems.push('the status line should say the engine is ON after saving'));
   await browser.close(); api.close(); web.close();
   if (problems.length) { console.error('PROBLEMS:\n' + problems.join('\n')); process.exit(1); }

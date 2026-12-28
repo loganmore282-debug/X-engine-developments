@@ -102,9 +102,9 @@ function openRisk(p, specs) {
  * the fixed groups of the config. bypass = { correlation: true } is used only for admin signals that ask for it.
  */
 function riskGate({ account, dayStart, lockState, openPositions, candidate, specs, correlations, config, now, bypass = {} } = {}) {
-  const reasons = []; const blockedBy = []; let lock = { locked: false, lossPercent: null, lockState: lockState || null };
+  const reasons = []; const blockedBy = []; let lock = { locked: false, lossPercent: null, lockState: lockState || null }; let roomPercent = null;
   const block = (code, why) => { blockedBy.push(code); reasons.push(why); };
-  const done = () => ({ allowed: !blockedBy.length, locked: lock.locked, lossPercent: lock.lossPercent, lockState: lock.lockState, blockedBy, reasons });
+  const done = () => ({ allowed: !blockedBy.length, locked: lock.locked, lossPercent: lock.lossPercent, lockState: lock.lockState, roomPercent, blockedBy, reasons });
   if (!isNum(now) || now < 1e11) { block('bad_time', 'the time is not known'); return done(); }
   const rc = resolveConfig(config); if (!rc.ok) { block('bad_config', rc.errors[0]); return done(); }
   const cfg = rc.config; const day = utcDay(now);
@@ -128,6 +128,7 @@ function riskGate({ account, dayStart, lockState, openPositions, candidate, spec
     // Has a stop but the spec is missing: count it as the largest risk the engine would ever have allowed.
     total += r === null ? 0.02 * money : r;
   }
+  roomPercent = Math.max(0, cfg.risk.maxOpenRiskPercent - 100 * total / money);   // how much one more trade could still risk
   if (candidate) {
     const own = isNum(candidate.riskAmount) ? candidate.riskAmount : money * (isNum(candidate.riskPercent) ? candidate.riskPercent : cfg.risk.riskPercent) / 100;
     if (100 * (total + own) / money > cfg.risk.maxOpenRiskPercent + 1e-6) block('max_open_risk', `open risk would be ${(100 * (total + own) / money).toFixed(2)} percent, limit ${cfg.risk.maxOpenRiskPercent}`);

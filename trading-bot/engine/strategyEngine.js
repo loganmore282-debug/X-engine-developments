@@ -21,6 +21,8 @@ const { analyzeContext, contextBlocks } = require('./analysis/context');
 const { resample } = require('./analysis/timeframes');
 const { correlationMatrix } = require('./analysis/crossMarket');
 
+const { turboConfig, FRAMES, MAX_RISK, COOLDOWN_MS, MAX_PER_DAY } = require('./turbo');
+
 const SIGNALS = ['higher_timeframe', 'setup', 'momentum', 'price_action'];
 const empty = (symbol, mode) => ({
   decision: 'wait', source: 'engine', symbol: symbol === undefined ? null : symbol, signalId: null, mode, strategy: null, strategies: [], agree: [], side: null, entry: null, sl: null, tp: null, rr: null, reasons: [], blockedBy: [],
@@ -30,7 +32,9 @@ const empty = (symbol, mode) => ({
 });
 
 /** Pick H4/H1/M15, with the fallbacks H1 for direction and M5 for the trigger. */
-function loadFrames(candles, now, cfg) {
+function loadFrames(candles, now, cfg, fast) {
+  // The fast mode reads everything one step quicker; without 5-minute candles it works on the usual ones.
+  const [T1, T2, T3, T3b] = fast && candles && Array.isArray(candles.M5) && candles.M5.length ? [FRAMES.H4, FRAMES.H1, FRAMES.M15, FRAMES.M15] : ['H4', 'H1', 'M15', 'M5'];
   const d = cfg.data; const src = candles && typeof candles === 'object' ? candles : {}; const notes = [];
   const load = (tf, min) => {
     if (src[tf] === undefined || src[tf] === null || (Array.isArray(src[tf]) && !src[tf].length)) return { missing: true, code: 'missing_timeframe', detail: `${tf} candles are missing` };
@@ -43,15 +47,15 @@ function loadFrames(candles, now, cfg) {
   // Never fewer than the longest indicator needs, even if somebody configures a small minimum with a long average.
   const m = cfg.momentum; const macdNeed = m.macdSlow + m.macdSignal; const p = Math.max(2 * cfg.regime.adxPeriod, cfg.regime.bbPeriod + 1, cfg.stops.atrPeriod, macdNeed);
   const needHtf = Math.max(d.minHtfCandles, cfg.htf.emaPeriod + cfg.htf.slopeLookback, cfg.stops.atrPeriod); const needSetup = Math.max(d.minSetupCandles, cfg.trend.emaLong, p); const needTrig = Math.max(d.minTriggerCandles, macdNeed + 1, cfg.range.rsiPeriod + cfg.range.edgeCandles + 1, cfg.stops.atrPeriod + cfg.regime.spikeCandleMemory);
-  const h1 = load('H1', needSetup); if (!h1.ok && !h1.missing) return h1;
-  const h4 = load('H4', needHtf); if (!h4.ok && !h4.missing) return h4;
-  const trigger = pick('M15', 'M5', needTrig); if (!trigger.ok) return trigger;
+  const h1 = load(T2, needSetup); if (!h1.ok && !h1.missing) return h1;
+  const h4 = load(T1, needHtf); if (!h4.ok && !h4.missing) return h4;
+  const trigger = pick(T3, T3b, needTrig); if (!trigger.ok) return trigger;
   if (!h4.ok && !h1.ok) return { code: h4.code, detail: `${h4.detail}; ${h1.detail}` };
   const h1Direction = h1.ok && h1.frame.last + 1 >= needHtf;
-  if (!h4.ok && !h1Direction) return { code: h4.code, detail: `${h4.detail}; H1 is too short to replace it` };
+  if (!h4.ok && !h1Direction) return { code: h4.code, detail: `${h4.detail}; ${T2} is too short to replace it` };
   let setup = h1;
   if (!h1.ok) { if (trigger.frame.last + 1 < needSetup) return h1; setup = trigger; notes.push(`${h1.detail}; ${trigger.frame.tf} used for the setup`); }
-  if (!h4.ok) notes.push(`${h4.detail}; H1 used for the direction`);
+  if (!h4.ok) notes.push(`${h4.detail}; ${T2} used for the direction`);
   return { ok: true, higher: h4.ok ? h4.frame : h1.frame, setup: setup.frame, trigger: trigger.frame, notes };
 }
 
@@ -69,13 +73,13 @@ function staleProblem({ higher, setup, trigger }, now, cfg) {
 }
 
 function analyse({ symbol, spec, candles, now, spread, spreadHistory, config, mode, newsEvents, market }) {
-  const rc = configLib.resolveConfig(config, symbol); const cfg = rc.config; const usedMode = configLib.resolveMode(mode, cfg);
+  const rc = configLib.resolveConfig(config, symbol); const usedMode = configLib.resolveMode(mode, rc.config); const turbo = usedMode === 'turbo'; const cfg = turbo && rc.ok ? turboConfig(rc.config) : rc.config;
   const out = empty(symbol, usedMode); const block = (code, why) => { out.blockedBy.push(code); out.reasons.push(why); return out; };
   if (!rc.ok) return block('bad_config', rc.errors[0]);
   if (typeof symbol !== 'string' || !symbol) return block('bad_symbol', 'no symbol given');
   if (typeof now !== 'number' || !Number.isFinite(now) || now < 1e11 || now > 8e15) return block('bad_time', 'now must be UTC milliseconds');
   const sp = specProblem(spec); if (sp) return block('bad_spec', sp);
-  const frames = loadFrames(candles, now, cfg); if (!frames.ok) return block(frames.code, frames.detail);
+  const frames = loadFrames(candles, now, cfg, turbo); if (!frames.ok) return block(frames.code, frames.detail);
   const stale = staleProblem(frames, now, cfg); if (stale) return block('stale_data', stale);
   const { higher, setup, trigger } = frames; out.reasons.push(...frames.notes);
   if (mode !== undefined && mode !== null && mode !== usedMode) out.reasons.push(`mode "${mode}" is not known, ${usedMode} used`);
@@ -95,14 +99,14 @@ function analyse({ symbol, spec, candles, now, spread, spreadHistory, config, mo
   const regime = classifyRegime(setup, trigger, cfg); out.regime = regime;
   const range = detectRange(setup, ss, cfg); out.regime.range = range;
   const ps = findSwings(trigger.candles, cfg.patterns.bosSwing, cfg.patterns.bosSwing); const patterns = detectPatterns(trigger.candles, j, atr, ps, cfg.patterns);
-  const sprd = checkSpread(spread, spreadHistory, atr, cfg); const ctx = { higher, setup, trigger, regime, range, bias, zones: major, patterns, now, cfg };
+  const sprd = checkSpread(spread, spreadHistory, atr, cfg); const ctx = { higher, setup, trigger, regime, range, bias, zones: major, patterns, now, cfg, turbo };
   /** One idea against all the rules. Nothing here depends on which strategy had the idea. */
   const judge = (idea) => {
     const r = { idea, codes: [], why: [], stops: null }; const no = (code, detail) => { r.codes.push(code); r.why.push(detail); };
     r.conf = buildConfluence({ idea, bias, zones: major, patterns, regime, mode: usedMode, atrFraction: sprd.atrFraction, cfg });
     if (idea.side) {
-      // Hard rule in every mode: never trade against the direction of the higher timeframe.
-      if (bias.bias === (idea.side === 'buy' ? 'down' : 'up')) no('against_higher_timeframe', `higher timeframe points ${bias.bias}`);
+      // Hard rule in every mode but the fast one: never trade against the direction of the higher timeframe.
+      if (!turbo && bias.bias === (idea.side === 'buy' ? 'down' : 'up')) no('against_higher_timeframe', `higher timeframe points ${bias.bias}`);
       if (idea.extreme !== null) {
         r.stops = buildStops({ side: idea.side, close, spread: sprd.atrFraction === null ? 0 : spread, atr, extreme: idea.extreme, zones: [...major, ...local, ...(idea.target ? [idea.target] : [])], cfg, spec });
         r.why.push(...r.stops.notes); if (!r.stops.ok) no(r.stops.code, r.stops.detail);
@@ -123,7 +127,7 @@ function analyse({ symbol, spec, candles, now, spread, spreadHistory, config, mo
   out.trigger = { timeframe: trigger.tf, time: trigger.candles[j].time, pattern: mine.length ? mine[0].name : null, patterns };
 
   if (regime.state === 'spike') block('volatility_spike', regime.why); else if (regime.state === 'unclear' && pick === main) block('regime_unclear', regime.why); else out.reasons.push(regime.why);
-  if (ready.some((r) => r.idea.side !== idea.side)) block('strategies_disagree', 'two strategies point in opposite directions');
+  if (!turbo && ready.some((r) => r.idea.side !== idea.side)) block('strategies_disagree', 'two strategies point in opposite directions');
   if (out.agree.length) out.reasons.push(`also seen by: ${out.agree.join(', ')}`);
   if (pick.stops) Object.assign(out, { entry: pick.stops.entry, sl: pick.stops.sl, tp: pick.stops.tp, rr: pick.stops.rr });
   out.blockedBy.push(...pick.codes); out.reasons.push(...pick.why);
@@ -167,6 +171,7 @@ function describeMarket(input) {
 
 module.exports = {
   describeMarket, resample, correlationMatrix, MODULES: configLib.MODULES, STRATEGIES: STRATEGIES.map(({ id, name }) => ({ id, name })),
+  turbo: { maxRisk: MAX_RISK, cooldownMs: COOLDOWN_MS, maxPerDay: MAX_PER_DAY }, modeConfig: (config, mode) => { const r = configLib.resolveConfig(config); return r.ok && configLib.resolveMode(mode, r.config) === 'turbo' ? turboConfig(r.config) : config; },
   analyzeSymbol, sizeOrder, manageOpenTrade, riskGate, dailyLock,
   evaluateManualSignal: (input) => require('./manualSignals').evaluateManualSignal(input, analyzeSymbol),
   defaultConfig: configLib.defaultConfig, validateConfig: configLib.validateConfig, configSchema: configLib.configSchema, resolveMode: configLib.resolveMode, MODES: configLib.MODES,

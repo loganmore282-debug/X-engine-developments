@@ -5,13 +5,15 @@
  */
 const { resolveConfig } = require('./config');
 const { closedCandles } = require('./candles');
-const { atr: atrOf } = require('./indicators');
+const { turboConfig } = require('./turbo');
+const { atr: atrOf, ema } = require('./indicators');
 const { findSwings } = require('./levels');
 const { checkNews } = require('./sessions');
 const { roundPrice, isNum } = require('./stops');
 
 /**
- * position = { id, symbol, side, entry, sl, initialSl, lots, openedAt, partialDone?, commissionPrice? }
+ * position = { id, symbol, side, entry, sl, initialSl, lots, openedAt, partialDone?, commissionPrice?, mode? }
+ *   mode: 'turbo' = opened by the fast mode, so its quick exits apply.
  *   initialSl: the stop at opening; 1R is measured from it, so it must be stored and never changed.
  *   commissionPrice: round-turn commission expressed as a price distance (optional).
  * candles = trigger-timeframe candles. timeframe defaults to M15. price = { bid, ask } live quote (optional).
@@ -24,7 +26,7 @@ function manageOpenTrade({ position, candles, timeframe = 'M15', atr, config, no
   if (!isNum(p.sl) || !(p.sl > 0)) return alert('missing_stop', 'the position has no stop loss');
   if (!isNum(now) || now < 1e11) return alert('bad_time', 'the time is not known');
   const rc = resolveConfig(config, p.symbol); if (!rc.ok) return alert('bad_config', rc.errors[0]);
-  const cfg = rc.config; const m = cfg.manage;
+  const cfg = p.mode === 'turbo' ? turboConfig(rc.config) : rc.config; const m = cfg.manage;
   const first = isNum(p.initialSl) ? p.initialSl : p.sl; const R = s * (p.entry - first);
   if (!(R > 0)) return alert('unknown_risk', 'the opening stop is not known, so profit cannot be measured in R');
   if (timeframe !== 'M15' && timeframe !== 'M5') return alert('bad_timeframe', 'management works on M15 or M5 candles');
@@ -44,6 +46,14 @@ function manageOpenTrade({ position, candles, timeframe = 'M15', atr, config, no
   // Going nowhere: the reason for the trade is gone, and the risk and margin are still in use.
   if (m.timeStopCandles > 0 && since.length >= m.timeStopCandles && nowR < m.timeStopMinR) return [{ type: 'close', code: 'time_stop', reason: `${since.length} candles without reaching ${m.timeStopMinR} R` }];
 
+  if (m.maxCandles > 0 && since.length >= m.maxCandles) return [{ type: 'close', code: 'max_time', reason: `open for ${since.length} candles, closed with what it has` }];
+  // Price ran up and fell back between two checks: a stop at the locked level would now be refused, so what is left is taken.
+  if (m.lockFraction > 0 && bestR >= m.lockFromR && nowR > 0 && nowR <= m.lockFraction * bestR && s * (p.sl - p.entry) < m.lockFraction * bestR * R) return [{ type: 'close', code: 'gave_back', reason: 'the move fell back, what is left of the profit taken' }];
+  if (m.turnExitR > 0 && since.length && nowR >= m.turnExitR) {
+    const e = ema(all.map((c) => c.close), 9)[all.length - 1]; const c = all[all.length - 1];
+    if (e !== null && s * (c.close - e) < 0 && s * (c.close - c.open) < 0) return [{ type: 'close', code: 'turned', reason: 'the move turned, profit taken' }];
+  }
+
   if (m.partialEnabled && !p.partialDone && bestR >= m.partialAtR && nowR > 0) actions.push({ type: 'partial', code: 'partial', fraction: m.partialFraction, reason: `${m.partialAtR} R reached` });
 
   const want = [];
@@ -52,6 +62,7 @@ function manageOpenTrade({ position, candles, timeframe = 'M15', atr, config, no
     // A buffer so that "break-even" pays its own costs; capped, or a wide spread would put the stop in front of price.
     want.push({ sl: p.entry + s * Math.min(0.5 * R, Math.max(sp + commission, m.breakEvenBufferR * R)), code: 'break_even', reason: `${m.breakEvenR} R reached, stop to entry plus costs` });
   }
+  if (m.lockFraction > 0 && bestR >= m.lockFromR) want.push({ sl: p.entry + s * m.lockFraction * bestR * R, code: 'lock_profit', reason: 'part of the profit locked in' });
   if (A > 0 && m.trailMode !== 'off' && bestR >= Math.max(m.breakEvenR, m.trailStartR)) {
     if (m.trailMode === 'atr') want.push({ sl: best - s * m.trailAtr * A, code: 'trail_atr', reason: `trailing ${m.trailAtr} ATR behind the best price` });
     else {

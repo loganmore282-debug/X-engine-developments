@@ -109,6 +109,10 @@ const NUMBERS = [
   ['manage.minStepAtr', 0.1, 0, 2, 'Ignore stop improvements smaller than this, to avoid flooding the broker.'],
   ['manage.timeStopCandles', 48, 0, 5000, 'Trigger candles after which a trade going nowhere is closed. 0 = off.'],
   ['manage.timeStopMinR', 0.5, -1, 5, 'Trades at or above this profit (R) are left alone by the time stop.'],
+  ['manage.maxCandles', 0, 0, 5000, 'Trigger candles after which a trade is closed whatever it has earned. 0 = off.'],
+  ['manage.lockFromR', 0.6, 0.2, 10, 'Best profit (R) from which a part of it is locked in with the stop, if lockFraction is above 0.'],
+  ['manage.lockFraction', 0, 0, 0.9, 'Part of the best profit the stop protects. 0 = off.'],
+  ['manage.turnExitR', 0, 0, 5, 'A trade at or above this profit (R) is closed when a candle closes against it beyond the 9-candle average. 0 = off.'],
   ['manage.partialAtR', 1, 0.3, 10, 'Profit (R) at which a part is closed, if partial closing is on.'],
   ['manage.partialFraction', 0.5, 0.1, 0.9, 'Part of the position closed.'],
 
@@ -130,13 +134,13 @@ const INTEGERS = new Set(NUMBERS.filter((n) => /(Candles|Period|Lookback|lookbac
 
 const MODULES = ['trendMap', 'levels', 'chartPatterns', 'candles', 'momentum', 'smartMoney', 'volatility', 'crossMarket'];
 const CHOICES = [
-  ['strategyMode', 'auto', ['auto', 'conservative', 'aggressive'], 'Admin default; each user may choose another.'],
+  ['strategyMode', 'auto', ['auto', 'conservative', 'aggressive', 'turbo'], 'Admin default; each user may choose another.'],
   // off = not computed; report = shown and part of the context score; filter = may also BLOCK entries.
   // Default is report for all: no module has shown on real data that it improves results, so none may touch a trade.
   ...MODULES.map((m) => [`analysis.modules.${m}`, 'report', ['off', 'report', 'filter'], `Context module ${m}.`]),
   ['manage.trailMode', 'atr', ['atr', 'structure', 'off'], 'Chandelier (ATR) or behind the last confirmed swing.'],
 ];
-const STRATEGY_IDS = ['trend', 'range', 'breakout', 'session', 'pattern', 'sweep', 'zone', 'divergence'];
+const STRATEGY_IDS = ['trend', 'range', 'breakout', 'session', 'pattern', 'sweep', 'zone', 'divergence', 'quick'];
 const BOOLEANS = [
   // All on: the owner wants every strategy to work. None has proven itself on real prices yet; results are kept per strategy so that a losing one can be switched off.
   ...STRATEGY_IDS.map((id) => [`strategies.${id}`, true, `Let the ${id} strategy open trades.`]),

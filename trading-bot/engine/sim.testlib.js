@@ -37,6 +37,17 @@ function withSpike(candles, at, units, unit = 0.0008) { return candles.map((c, i
 /** Random walk without any pattern. */
 function randomWalk({ n = DEFAULT_N, seed = 7, step = 0.8, ...o } = {}) { const r = rng(seed); const p = [0]; for (let i = 1; i < n; i++) p.push(p[i - 1] + (r() - 0.5) * 2 * step); return fromPath(n, (i) => p[i], { seed: seed + 1, noise: 0.2, ...o }); }
 
+/** 5-minute candles of a random walk with twelve steps inside each candle, for the fast mode. */
+function walk5({ n = 4000, seed = 1, step = 0.00018, start = MONDAY } = {}) {
+  const r = rng(seed); let p = 1.1; const f = (v) => Number(v.toFixed(5));
+  return times(n, start, 300000).map((time) => { const open = p; let high = p; let low = p; for (let k = 0; k < 12; k++) { p += (r() + r() + r() - 1.5) * step; high = Math.max(high, p); low = Math.min(low, p); } return { time, open: f(open), high: f(high), low: f(low), close: f(p), volume: 100 }; });
+}
+/** What a live runner holds in the fast mode after 5-minute candle i. */
+function snapshot5(m5, i, keep = 400) {
+  const upTo = m5.slice(Math.max(0, i + 1 - 12 * (keep + 1)), i + 1); const now = m5[i].time + 300000; const done = (tf, ms) => aggregate(upTo, tf).filter((c, k) => k > 0 && c.time + ms <= now).slice(-keep);
+  return { now, candles: { H1: done('H1', 3600000), M15: done('M15', M15), M5: upTo.slice(-keep) } };
+}
+
 /** What a live runner would hold after M15 candle i has closed: all timeframes, only closed candles. */
 function snapshot(m15, i, keep = 1000) {
   const upTo = m15.slice(0, i + 1); const now = m15[i].time + M15;
@@ -47,4 +58,4 @@ function snapshot(m15, i, keep = 1000) {
 /** Test helpers in the style of the other test files of this repo. */
 function checker() { let bad = 0; let n = 0; return { ck: (ok, label) => { n++; if (!ok) bad++; console.log((ok ? 'PASS  ' : 'FAIL  ') + label); }, near: (a, b, tol) => typeof a === 'number' && Math.abs(a - b) <= tol, end: (name) => { console.log(`\n${name}: ${n - bad} of ${n} passed`); process.exit(bad ? 1 : 0); } }; }
 
-module.exports = { rng, times, fromPath, trending, ranging, breakout, withSpike, randomWalk, snapshot, checker, M15, MONDAY, DEFAULT_N };
+module.exports = { rng, times, fromPath, trending, ranging, breakout, withSpike, randomWalk, walk5, snapshot5, snapshot, checker, M15, MONDAY, DEFAULT_N };

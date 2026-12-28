@@ -64,6 +64,9 @@ const post = async (path, body, token) => { const r = await fetch(API + path, { 
   await view('Control'); await page.waitForSelector('#bs-risk'); await page.fill('#bs-risk', '5');
   await page.waitForSelector('text=Enter a number from 0.1 to'); await shot('13b-risk-too-high');
   if (!(await page.locator('button:has-text("Save settings")').isDisabled())) problems.push('Save should be disabled while the risk is out of range');
+  await page.fill('#bs-risk', '1'); if ((await page.locator('label.mode').count()) !== 4) problems.push('there should be four modes, Aggressive included');
+  await page.click('label.mode:has-text("Aggressive")'); if (!(await page.locator('text=it uses 0.5 percent at most').count())) problems.push('Aggressive should say that it risks 0.5 percent at most'); await sameSize('Save settings', '/broker/bot/settings');
+  await page.waitForSelector('.pl-g li:has-text("Quick moves")', { timeout: 4000 }).catch(() => problems.push('Aggressive should list its own strategy')); await page.locator('.modes').scrollIntoViewIfNeeded(); await shot('13b2-aggressive');
   await page.fill('#bs-risk', '0.3'); await page.click('label.mode:has-text("Careful")'); await sameSize('Save settings', '/broker/bot/settings');
   await page.waitForSelector('text=Saved. The bot uses this'); await shot('13c-settings-saved');
   await page.reload(); await page.waitForSelector('#bs-risk'); if ((await page.inputValue('#bs-risk')) !== '0.3') problems.push('the saved risk should still be 0.3 after a reload');

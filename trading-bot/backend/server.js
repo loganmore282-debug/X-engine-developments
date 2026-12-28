@@ -23,7 +23,7 @@ const newsCalendar = require('./news-calendar');
 const { createVault } = require('./vault');
 const { createLink } = require('./broker-link');
 const { createMetaApiConnector } = require('./metaapi-connector');
-const { createRunner } = require('./runner');
+const { modeOf, createRunner } = require('./runner');
 const engineLib = require('../engine/strategyEngine');
 const subSweep = require('./subscription-sweep');
 const settingsLib = require('./settings');
@@ -247,7 +247,7 @@ const runner = createRunner({ getDb, connector: connectorProxy, engine: engineLi
 // Wrong logins can lock a broker account, so connecting is slow on purpose: 6 attempts per 10 minutes per user.
 const brokerLimiter = [rateLimit({ windowMs: 10 * 60 * 1000, max: Number(process.env.BROKER_RATE_MAX) || 6, standardHeaders: true, legacyHeaders: false, keyGenerator: (req) => 'b:' + (req.userId || req.ip) })];
 const subscribed = async (userId) => billing.hasSubscription(await getDb().collection('users').findOne({ _id: toId(userId) }));
-const botLimits = async () => { const st = await settingsLib.getSettings(); return { riskMax: st.riskMaxPercent == null ? 2 : st.riskMaxPercent, riskDefault: (st.riskDefaults || {}).riskPercent || 0.5, mode: st.engineMode || 'auto', engineOn: !!st.runnerEnabled, realAllowed: !!st.runnerAllowReal, strategies: settingsLib.strategyList(st).filter((x) => x.on).map((x) => x.id) }; };
+const botLimits = async () => { const st = await settingsLib.getSettings(); return { riskMax: st.riskMaxPercent == null ? 2 : st.riskMaxPercent, riskDefault: (st.riskDefaults || {}).riskPercent || 0.5, mode: modeOf(null, st), turbo: st.turboEnabled !== false, engineOn: !!st.runnerEnabled, realAllowed: !!st.runnerAllowReal, strategies: settingsLib.strategyList(st).filter((x) => x.on).map((x) => x.id) }; };
 app.get('/broker/status', requireAuth, ah(async (req, res) => res.json({ status: 'success', account: await link.status(req.userId), linkAvailable: !!(await currentConnector()), subscribed: await subscribed(req.userId), limits: await botLimits() })));
 app.post('/broker/connect', requireAuth, brokerLimiter, ah(async (req, res) => {
   if (!(await currentConnector())) return fail(res, 503, 'Linking your MT5 account opens after our demo testing.');
@@ -261,7 +261,7 @@ app.post('/broker/bot/stop', requireAuth, ah(async (req, res) => { const r = awa
 // What the user chose for their bot: risk per trade, strategy mode and which pairs.
 app.post('/broker/bot/settings', requireAuth, ah(async (req, res) => {
   const st = await settingsLib.getSettings();
-  const r = await link.setBotSettings(req.userId, req.body || {}, { maxRisk: st.riskMaxPercent == null ? 2 : st.riskMaxPercent, defaultRisk: (st.riskDefaults || {}).riskPercent || 0.5, defaultMode: st.engineMode || 'auto', enabled: enabledSymbols(st).map((x) => x.name) });
+  const r = await link.setBotSettings(req.userId, req.body || {}, { maxRisk: st.riskMaxPercent == null ? 2 : st.riskMaxPercent, defaultRisk: (st.riskDefaults || {}).riskPercent || 0.5, defaultMode: modeOf(null, st), turbo: st.turboEnabled !== false, enabled: enabledSymbols(st).map((x) => x.name) });
   r.ok ? res.json({ status: 'success', account: r.account }) : fail(res, r.status, r.message);
 }));
 // What the bot did and why (plain words), its trades, and its last decision per pair. Read-only.

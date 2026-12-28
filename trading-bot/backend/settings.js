@@ -26,7 +26,8 @@ const DEFAULTS = {
   // The strategy runner. It is OFF until the owner switches it on, and it trades DEMO accounts only until the owner also allows real ones.
   runnerEnabled: false,
   runnerAllowReal: false,
-  engineMode: 'auto',         // auto | conservative | aggressive: the default for users who did not pick one
+  turboEnabled: true,         // may people choose the fast mode ("Aggressive" on the screens)? Off = those who chose it trade as Active
+  engineMode: 'auto',         // auto | conservative | aggressive | turbo (shown as Auto, Careful, Active, Aggressive): the default for users who did not pick one
   engineConfig: null,         // overrides for the strategy engine (validated by the engine itself); null = the engine's own defaults
   riskMaxPercent: 2,          // the most a user may risk per trade (the engine itself never allows more than 2)
   metaApiToken: '',           // MetaApi API token (secret: never sent back); the cloud MT5 bridge
@@ -134,7 +135,8 @@ async function saveSettings(input) {
   if (input.metaApiReliability !== undefined) next.metaApiReliability = input.metaApiReliability === 'high' ? 'high' : 'regular';
   if (input.runnerEnabled !== undefined) next.runnerEnabled = !!input.runnerEnabled;
   if (input.runnerAllowReal !== undefined) next.runnerAllowReal = !!input.runnerAllowReal;
-  if (input.engineMode !== undefined) { if (!['auto', 'conservative', 'aggressive'].includes(input.engineMode)) return { ok: false, message: 'Strategy mode must be auto, conservative or aggressive.' }; next.engineMode = input.engineMode; }
+  if (input.turboEnabled !== undefined) next.turboEnabled = !!input.turboEnabled;
+  if (input.engineMode !== undefined) { if (!['auto', 'conservative', 'aggressive', 'turbo'].includes(input.engineMode)) return { ok: false, message: 'Choose Auto, Careful, Active or Aggressive.' }; next.engineMode = input.engineMode; }
   if (input.riskMaxPercent !== undefined) next.riskMaxSet = true;
   if (input.riskMaxPercent !== undefined) next.riskMaxPercent = num(input.riskMaxPercent, 0.1, 2, cur.riskMaxPercent == null ? DEFAULTS.riskMaxPercent : cur.riskMaxPercent);
   if (input.engineConfig !== undefined) {

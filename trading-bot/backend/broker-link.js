@@ -300,7 +300,7 @@ function createLink({ getDb, connector, vault, getSettings, symbolNames, now = (
     return save(uid, { botNote: note || '' });
   }
   // What the user chose for their bot: risk per trade, strategy mode, which pairs. Limits come from the admin; the engine caps risk at 2 percent anyway.
-  async function setBotSettings(userId, input, { maxRisk = 1, defaultRisk = 0.5, defaultMode = 'auto', enabled = [] } = {}) {
+  async function setBotSettings(userId, input, { maxRisk = 1, defaultRisk = 0.5, defaultMode = 'auto', enabled = [], turbo = true } = {}) {
     const uid = String(userId); const a = await col().findOne({ userId: uid });
     if (!a) return { ok: false, status: 409, message: 'Connect your MT5 account first.' };
     const cur = a.botSettings || {}; const next = { riskPercent: cur.riskPercent == null ? defaultRisk : cur.riskPercent, mode: cur.mode || defaultMode, symbols: cur.symbols || null };
@@ -310,7 +310,7 @@ function createLink({ getDb, connector, vault, getSettings, symbolNames, now = (
       if (r > maxRisk + 1e-9) return { ok: false, status: 400, message: `The most you can risk per trade is ${maxRisk} percent.` };
       next.riskPercent = Math.round(r * 100) / 100;
     }
-    if (input.mode !== undefined) { if (!['auto', 'conservative', 'aggressive'].includes(input.mode)) return { ok: false, status: 400, message: 'Choose auto, conservative or aggressive.' }; next.mode = input.mode; }
+    if (input.mode !== undefined) { if (!['auto', 'conservative', 'aggressive', 'turbo'].includes(input.mode)) return { ok: false, status: 400, message: 'Choose Auto, Careful, Active or Aggressive.' }; if (input.mode === 'turbo' && !turbo) return { ok: false, status: 400, message: 'Aggressive is switched off at the moment. Choose another one.' }; next.mode = input.mode; }
     if (input.symbols !== undefined) {
       if (!Array.isArray(input.symbols)) return { ok: false, status: 400, message: 'Choose which pairs to trade.' };
       const want = [...new Set(input.symbols.map((x) => String(x).toUpperCase()))]; const ok = new Set([...enabled.map((x) => String(x).toUpperCase()), ...Object.keys(a.mapping || {})]);
