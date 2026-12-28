@@ -132,7 +132,7 @@ function createLink({ getDb, connector, vault, getSettings, symbolNames, now = (
   // First connection (or a new password): the user gave login, password and the broker server.
   async function connect(userId, input) {
     const uid = String(userId);
-    const login = clean(input.login, 20); const server = clean(input.server, 80); const password = String(input.password || ''); const platform = input.platform === 'mt4' ? 'mt4' : 'mt5';
+    const login = clean(input.login, 20); const server = clean(input.server, 80); const password = String(input.password || '').trim();   /* phone keyboards like to add a space */ const platform = input.platform === 'mt4' ? 'mt4' : 'mt5';
     if (!/^\d{4,12}$/.test(login)) return { ok: false, status: 400, message: 'Enter your MT5 login number (digits only).' };
     if (!server) return { ok: false, status: 400, message: 'Enter your broker server name, exactly as shown in MT5.' };
     if (!password || password.length > 100) return { ok: false, status: 400, message: 'Enter your MT5 trading password.' };

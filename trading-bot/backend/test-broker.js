@@ -75,7 +75,7 @@ const quiet = { info() {}, warn() {}, error() {} };
   const link = createLink({ getDb: () => db, connector, vault, getSettings: async () => settings, symbolNames: async () => ['XAUUSD', 'EURUSD', 'US30', 'BTCUSD'], now: () => clock, publish: (ch, ev, p) => events.push([ch, ev, p]), log: quiet });
   const U = '507f1f77bcf86cd799439011';
   ck((await link.connect(U, { login: 'abc', password: 'x', server: 's' })).status === 400 && (await link.connect(U, { login: '12345678', password: '', server: 's' })).status === 400, 'bad input is refused before the broker is contacted');
-  const c1 = await link.connect(U, { login: '12345678', password: 'SecretPw#1', server: 'Exness-MT5Real8' });
+  const c1 = await link.connect(U, { login: '12345678', password: ' SecretPw#1 ', server: 'Exness-MT5Real8' });
   ck(c1.ok && c1.account.status === 'connected' && c1.account.account.balance === 1000 && c1.account.accountType === 'demo', 'connecting shows the real balance, equity and Demo/Real type');
   const row = await db.collection('brokerAccounts').findOne({ userId: U });
   ck(row.passwordEnc && !JSON.stringify(row).includes('SecretPw#1') && vault.decrypt(row.passwordEnc, 'broker:' + U) === 'SecretPw#1', 'the password is stored ENCRYPTED, never in plain text');

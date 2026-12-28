@@ -22,6 +22,7 @@ def initialize(path=None, portable=False, timeout=60000, login=None, password=No
     if server and 'NoFile' in server and 'Password=' in ini: time.sleep(999)
     if st['tries'] < 2 and login: return bool(fail(-10005, 'IPC timeout'))
     if login is None: st['login'] = None; return bool(fail(-6, 'Terminal: Authorization failed'))
+    if server.startswith('Odd') and password != 'P\u00e4\u00a3\u201c1\U0001f600': write_log('authorization on %s failed (Invalid account)' % server); return bool(fail(-6, 'Terminal: Authorization failed'))
     if server.startswith('Slow') and st['tries'] < 7: return bool(fail(-6, 'Terminal: Authorization failed'))
     if server.startswith('LogOnClose'): open(os.path.join(st['base'], 'pending'), 'wb').write(("XX\t0\t10:00:00.000\tNetwork\t'%s': authorization on X failed (Invalid account)\r\n" % login).encode('utf-16-le')); return bool(fail(-6, 'Terminal: Authorization failed'))
     if server.startswith('Nowhere'): return bool(fail(-6, 'Terminal: Authorization failed'))

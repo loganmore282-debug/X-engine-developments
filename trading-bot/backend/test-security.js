@@ -83,6 +83,8 @@ const UA_PC = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHT
   r = await call('POST', '/me/2fa/setup', {}, T);
   const secret = r.json.secret; const key = totp.base32Decode(secret);
   ck(r.status === 200 && /^[A-Z2-7]{32}$/.test(secret) && r.json.otpauthUrl.startsWith('otpauth://totp/') && r.json.otpauthUrl.includes('secret=' + secret) && r.json.otpauthUrl.includes('Pip%20Pilot'), 'setup returns the base32 secret and an otpauth:// URL with the brand name');
+  // The codes change every 30 seconds. From here the clock starts at the beginning of such a period and runs 100 times slower, so none can change halfway (slow server).
+  const realNow = Date.now.bind(Date); const from = realNow(); const base = Math.ceil(from / 30000) * 30000 + 1000; Date.now = () => Math.floor(base + (realNow() - from) / 100);
   const stepNow = () => Math.floor(Date.now() / 30000); const code = (d) => totp.hotp(key, stepNow() + d);
   const urow = async () => db.collection('users').findOne({ _id: new ObjectId(U1) });
   ck(!JSON.stringify(await urow()).includes(secret) && (await urow()).twoFactorPending.secretEnc.startsWith('v1.'), 'the pending secret is stored ENCRYPTED, never in plain text');

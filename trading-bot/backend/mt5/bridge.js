@@ -57,11 +57,13 @@ async function prepare(id, server) {
   fs.writeFileSync(path.join(to, 'ready'), '');
 }
 
+// Python on Windows reads its input as cp1252, which scrambles a password with £ or é in it: plain ASCII with \u codes arrives the same everywhere.
+const ascii = (o) => JSON.stringify(o).replace(/[^\x20-\x7e]/g, (c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
 function send(a, cmd, args, ms) {
   return new Promise((ok, no) => {
     if (!a.child) return no(err('connection_lost', 'the terminal is not running'));
     const i = ++a.seq; const t = setTimeout(() => { a.pending.delete(i); no(err('timeout', `${cmd}: no answer from the terminal`)); }, ms);
-    a.pending.set(i, { ok, no, t }); a.child.stdin.write(JSON.stringify({ i, cmd, a: args }) + '\n');
+    a.pending.set(i, { ok, no, t }); a.child.stdin.write(ascii({ i, cmd, a: args }) + '\n');
   });
 }
 function startWorker(a) {
