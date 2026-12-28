@@ -52,9 +52,9 @@ let py = null; try { execFileSync('python3', ['--version']); py = 'python3'; } c
     // Limits, wrong details
     const [wp, inv] = await Promise.all([go({ login: '12345001', password: 'wrong', transactionId: 'tx2' }).catch((e) => e), wait(1500).then(() => go({ login: '12345002', password: 'view', transactionId: 'tx3' }).catch((e) => e))]);
     ck(classify(wp).code === 'invalid_credentials' && !/12345001/.test(wp.message), 'wrong password: said so, without the account number'); ck(classify(inv).code === 'investor_password' || classify(inv).code === 'connector_capacity', 'view-only password: ' + classify(inv).code);
-    const [ns, nf] = [await go({ server: 'Nowhere-Real', transactionId: 'tx4' }).catch((e) => e), await go({ login: '12345009', server: 'NeedsFile-Demo', transactionId: 'tx5' }).catch((e) => e)];
-    ck(classify(ns).code === 'invalid_server', 'unknown broker server'); ck(nf.accountId && nf.info && !fs.existsSync(path.join(root, 'a', nf.accountId, 'start.ini')), 'a terminal that only answers with a start file still connects, and that file is deleted');
-    ck(fs.existsSync(path.join(root, 'file-first')), 'the way that worked is remembered');
+    const [ns, nf] = [await go({ server: 'Nowhere-Real', transactionId: 'tx4' }).catch((e) => e), await go({ login: '12345009', server: 'NoFile-Demo', transactionId: 'tx5' }).catch((e) => e)];
+    ck(classify(ns).code === 'invalid_server', 'unknown broker server'); ck(nf.accountId && nf.info && !fs.existsSync(path.join(root, 'a', nf.accountId, 'start.ini')), 'a terminal that stays silent is started the other way, and the start file is gone');
+    ck(fs.existsSync(path.join(root, 'file-last')), 'the way that worked is remembered');
     const full = await go({ login: '12345010', transactionId: 'tx6' }).catch((e) => e); ck(classify(full).code === 'connector_capacity', 'the server never takes more accounts than it may');
     await K.remove(nf.accountId); ck(!fs.existsSync(path.join(root, 'a', nf.accountId)) && !(nf.accountId in await raw('list')), 'removing an account deletes its terminal');
     const inj = await go({ server: 'Exness\nPassword=x', transactionId: 'tx7' }).catch((e) => e); ck(classify(inj).code === 'invalid_server', 'a server name cannot smuggle in other settings');
@@ -73,7 +73,7 @@ let py = null; try { execFileSync('python3', ['--version']); py = 'python3'; } c
     const h = await K.ping(); ck(h.own && h.accounts === 2 && h.max === 2, 'the admin test sees how full it is');
     const files = execFileSync('grep', ['-rl', 'S3cret', root], { encoding: 'utf8' }).toString; ck(false, 'password found on disk ' + files);
   } catch (e) { if (e && e.status === 1 && String(e.spawnargs || e.path || 'grep').includes('grep')) ck(true, 'the password is nowhere on disk'); else { ck(false, 'unexpected: ' + (e && e.stack)); } }
-  ck(!/S3cret|12345848/.test(out), 'the log has no password and no full account number');
+  ck(/MT5 wrote no log|MT5 log:/.test(out), 'after a silent start the log has MetaTrader\'s own words'); ck(!/S3cret|12345848/.test(out), 'the log has no password and no full account number');
   for (const c of kids) if (c.exitCode === null) await end(c); fs.rmSync(root, { recursive: true, force: true });
   if (bad) console.log(out.slice(-3000)); console.log(bad ? `${bad} failed` : 'all passed'); process.exit(bad ? 1 : 0);
 })();

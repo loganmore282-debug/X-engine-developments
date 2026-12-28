@@ -6,7 +6,7 @@
 // opens every account again (broker-link.js does that by itself). Uses nothing but Node.
 'use strict';
 const http = require('http'); const fs = require('fs'); const path = require('path'); const os = require('os');
-const { spawn } = require('child_process'); const readline = require('readline');
+const { spawn, execFile } = require('child_process'); const readline = require('readline');
 
 const env = process.env;
 const ROOT = env.MT5_ROOT;                                             // .../drive_c/mt5 : brokers/<name>/ = clean terminals, a/<id>/ = one copy per account
@@ -31,7 +31,17 @@ function pidsOf(id) {
   for (const p of fs.readdirSync('/proc')) if (/^\d+$/.test(p) && Number(p) !== process.pid) { try { if (fs.readFileSync(`/proc/${p}/cmdline`, 'latin1').includes(id)) out.push(Number(p)); } catch (_) { /* gone, or not ours */ } }
   return out;
 }
-const memoryMb = (id) => Math.round(pidsOf(id).reduce((n, p) => { try { return n + Number(fs.readFileSync(`/proc/${p}/statm`, 'utf8').split(' ')[1]) * 4096; } catch (_) { return n; } }, 0) / 1048576);
+// Real share of the memory (Pss: what several programs use together is counted once).
+const memoryMb = (id) => Math.round(pidsOf(id).reduce((n, p) => { try { return n + Number(/^Pss:\s+(\d+)/m.exec(fs.readFileSync(`/proc/${p}/smaps_rollup`, 'utf8'))[1]); } catch (_) { return n; } }, 0) / 1024);
+// After a failed start: the last lines of MetaTrader's own log and the titles of its windows, for doctor.sh. Long numbers are shortened.
+function explain(a) {
+  const mask = (t) => t.replace(/\d{5,}/g, (x) => '***' + x.slice(-3)).replace(/\s+/g, ' ').trim().slice(0, 220);
+  try {
+    const d = path.join(dirOf(a.id), 'logs'); const f = fs.readdirSync(d).filter((x) => /\.log$/i.test(x)).sort().pop();
+    for (const l of fs.readFileSync(path.join(d, f)).toString('utf16le').split(/\r?\n/).filter((x) => x.trim()).slice(-7)) log(tail(a.login), 'MT5 log:', mask(l));
+  } catch (_) { log(tail(a.login), 'MT5 wrote no log'); }
+  return new Promise((r) => execFile('xwininfo', ['-root', '-tree'], { timeout: 4000 }, (_, out) => { const t = [...new Set(String(out || '').match(/"[^"]+"/g) || [])].filter((x) => !/IME|explorer/.test(x)).slice(0, 8); log(tail(a.login), 'windows:', mask(t.join(' ')) || 'none'); r(); }));
+}
 
 // Which clean terminal knows this broker's servers? brokers.json: [{ "prefix": "Exness-", "dir": "exness" }]; anything else gets "default".
 function baseFor(server) {
@@ -56,7 +66,7 @@ function send(a, cmd, args, ms) {
 }
 function startWorker(a) {
   const child = spawn(WORKER[0], [...WORKER.slice(1), env.MT5_WINROOT === '' ? dirOf(a.id) : `${WIN}\\a\\${a.id}`], { stdio: ['pipe', 'pipe', 'pipe'], cwd: dirOf(a.id) }); let last = '';
-  child.stderr.on('data', (d) => { last = (last + d).slice(-300); });
+  child.stderr.on('data', (d) => { last = (last + d).slice(-400); });
   a.child = child; a.pending = new Map(); a.seq = 0; child.stdin.on('error', () => {});
   readline.createInterface({ input: child.stdout }).on('line', (l) => {
     let m; try { m = JSON.parse(l); } catch (_) { return; }
@@ -95,14 +105,15 @@ function open({ id, login, password, server }) {
     try {
       await stop(mine); await prepare(id, server); if (!current()) return;
       mine.stage = 'starting'; startWorker(mine);
-      // Two ways to start: sign in through the running terminal, or (when it stays silent) start it with a file that holds the login. The one that worked last goes first.
-      const ways = password ? (fs.existsSync(path.join(ROOT, 'file-first')) ? [true, false] : [false, true]) : [false]; let r;
+      // Two ways to start: with a file that holds the login (a terminal without an account does not answer Python at all), or signing in through the running terminal.
+      // The one that worked last goes first.
+      const ways = password ? (fs.existsSync(path.join(ROOT, 'file-last')) ? [false, true] : [true, false]) : [false]; let r;
       for (const withFile of ways) {
         const lastWay = withFile === ways[ways.length - 1]; const ms = lastWay ? START_MS : FIRST_MS;
         try {
           r = await send(mine, 'start', { login: String(login), password: password || null, server: String(server), withFile, timeoutMs: Math.round(ms * 0.95) }, ms);
-          if (withFile) fs.writeFileSync(path.join(ROOT, 'file-first'), ''); else fs.rmSync(path.join(ROOT, 'file-first'), { force: true }); break;
-        } catch (e) { if (lastWay || e.code !== 'timeout' || !current()) throw e; log(tail(login), 'the terminal stays silent: starting it the other way'); await stop(mine); if (!current()) return; startWorker(mine); }
+          if (password) { if (withFile) fs.rmSync(path.join(ROOT, 'file-last'), { force: true }); else fs.writeFileSync(path.join(ROOT, 'file-last'), ''); } break;
+        } catch (e) { if (lastWay || e.code !== 'timeout' || !current()) throw e; log(tail(login), 'the terminal stays silent: starting it the other way'); await explain(mine); await stop(mine); if (!current()) return; startWorker(mine); }
       }
       password = null; if (!current()) return;
       Object.assign(mine, { state: 'connected', stage: null, ready: r, bad: 0 });
@@ -110,7 +121,7 @@ function open({ id, login, password, server }) {
       if (r.terminal && (!r.terminal.algo || r.terminal.apiOff)) log(tail(login), 'NOTE: algo trading is switched off in this terminal, so orders will be refused');
     } catch (e) {
       password = null; if (!current()) return;
-      Object.assign(mine, { state: 'failed', error: { code: e.code || null, message: String(e.message).slice(0, 300) } }); log(tail(login), 'did not connect:', e.code || '-', '|', e.message);
+      Object.assign(mine, { state: 'failed', error: { code: e.code || null, message: String(e.message).slice(0, 300) } }); log(tail(login), 'did not connect:', e.code || '-', '|', e.message); if (!['invalid_credentials', 'investor_password'].includes(e.code)) await explain(mine);
       await stop(mine); if (DEFINITE.has(e.code)) await fs.promises.rm(dirOf(id), { recursive: true, force: true });
     }
   });

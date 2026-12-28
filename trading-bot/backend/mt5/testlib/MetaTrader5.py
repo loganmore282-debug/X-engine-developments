@@ -19,6 +19,7 @@ def initialize(path=None, portable=False, timeout=60000, login=None, password=No
     if not os.path.exists(path): return bool(fail(-10003, 'IPC initialize failed'))
     ini = open(os.path.join(st['base'], 'start.ini'), encoding='utf-16').read() if os.path.exists(os.path.join(st['base'], 'start.ini')) else ''
     if server and 'NeedsFile' in server and 'Password=' not in ini: time.sleep(999)      # the real one hangs too, whatever `timeout` says
+    if server and 'NoFile' in server and 'Password=' in ini: time.sleep(999)
     if st['tries'] < 2 and login: return bool(fail(-10005, 'IPC timeout'))
     if login is None: st['login'] = None; return bool(fail(-6, 'Terminal: Authorization failed'))
     if server.startswith('Nowhere'): return bool(fail(-6, 'Terminal: Authorization failed'))

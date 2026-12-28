@@ -132,5 +132,5 @@ ANS=$(curl -sS --max-time 10 --unix-socket /run/pip-mt5/bridge.sock -d '{"m":"he
 echo "$ANS" | grep -q '"ok":true' || { journalctl -u pip-mt5 -n 8 --no-pager -o cat; stop "The MT5 service did not start."; }
 usermod -aG pipmt5 tradingbot; grep -q '^MT5_SOCKET=' /etc/trading-bot/.env || echo 'MT5_SOCKET=/run/pip-mt5/bridge.sock' >> /etc/trading-bot/.env
 systemctl restart trading-bot; sleep 3; echo "    Pip Pilot: $(systemctl is-active trading-bot)"
-echo; [ $OKP -eq 1 ] || echo "NOTE: MetaTrader is installed, but it did not answer without an account. Send a screenshot of step 6."
+echo; [ $OKP -eq 1 ] || echo "NOTE: MetaTrader is installed, and does not answer before it has an account. That is normal: connect the demo account to see it work."
 echo "DONE. MT5 now runs on this server, with room for $MAX account(s). Connect the demo account in the app."
