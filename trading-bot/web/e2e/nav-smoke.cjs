@@ -23,7 +23,7 @@ const post = async (path, body, token) => { const r = await fetch(API + path, { 
     page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) problems.push('console error: ' + m.text()); });
     return { ctx, page };
   };
-  const tabNames = ['Home', 'Bot', 'MT5', 'Plan', 'Profile'];
+  const tabNames = ['Home', 'Bot', 'MT5', 'History', 'Account'];
   const noSideways = async (page, label) => { const w = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]); if (w[0] > w[1]) problems.push(`${label}: page scrolls sideways (${w[0]} > ${w[1]})`); };
   const tapTab = async (page, name) => { await page.click(`.tabs .tab:has-text("${name}")`); await page.waitForTimeout(350); };
 
@@ -44,8 +44,14 @@ const post = async (path, body, token) => { const r = await fetch(API + path, { 
   await page.reload(); await page.waitForSelector('.tabs'); if ((await page.locator('.tabs .tab.now .tab-l').innerText()).trim() !== 'Bot') problems.push('a reload should keep the Bot tab');
   await page.goBack(); await page.waitForTimeout(400); if ((await page.locator('.tabs .tab.now .tab-l').innerText()).trim() !== 'Home') problems.push('the phone Back button should go back to Home, it is on ' + (await page.locator('.tabs .tab.now .tab-l').innerText()));
   await tapTab(page, 'MT5'); await page.waitForSelector('text=Connect your MT5 account'); await page.waitForTimeout(900); await page.screenshot({ path: 'e2e-shots/nav/390-mt5.png' });
-  await tapTab(page, 'Plan'); await page.waitForSelector('text=Subscription'); await page.waitForTimeout(900); await page.screenshot({ path: 'e2e-shots/nav/390-plan.png' });
-  await tapTab(page, 'Profile'); await page.waitForSelector('.me-card'); await page.waitForTimeout(900); await page.screenshot({ path: 'e2e-shots/nav/390-profile.png' });
+  if (await page.locator('header.top').isVisible()) problems.push('the top bar belongs to Home only, it shows on MT5');
+  await tapTab(page, 'History'); await page.waitForSelector('text=No trades yet'); if (await page.locator('.h-filters').count()) problems.push('a brand new account should not see the history filters');
+  if (await page.locator('header.top').isVisible()) problems.push('the top bar must not show on History');
+  await tapTab(page, 'Home'); if (!(await page.locator('header.top').isVisible())) problems.push('Home must show the top bar');
+  await page.evaluate(() => { location.hash = '#/plan'; }); await page.waitForSelector('.me-card'); if ((await page.locator('.tabs .tab.now .tab-l').innerText()).trim() !== 'Account') problems.push('the old #/plan address should open the account');
+  await tapTab(page, 'Account'); await page.waitForSelector('text=Subscription'); for (const x of ['Pairs the bot may trade', 'Payment history', 'Preferences', 'Security and help']) if (!(await page.locator(`h2:text-is("${x}")`).count())) problems.push('the account page misses: ' + x);
+  if (await page.locator('footer, #me-risk-t, .x-risk').count()) problems.push('the risk card and the footer line must be gone from the signed-in screens');
+  await page.waitForSelector('.me-card'); await page.waitForTimeout(900); await page.screenshot({ path: 'e2e-shots/nav/390-profile.png' });
   for (const n of tabNames) { await tapTab(page, n); await noSideways(page, '390 ' + n); }
   // link an account through the API, then the Home page becomes the overview
   const linked = await post('/broker/connect', { login: '12345678', server: 'Exness-MT5Real8', password: 'RealPw#77', platform: 'mt5' }, u1.token);
@@ -54,16 +60,27 @@ const post = async (path, body, token) => { const r = await fetch(API + path, { 
   await page.waitForTimeout(900); await page.screenshot({ path: 'e2e-shots/nav/390-home-overview.png' });
   await page.click('.hero-card >> text=Open the bot'); await page.waitForSelector('text=Start the bot'); if ((await page.locator('.tabs .tab.now .tab-l').innerText()).trim() !== 'Bot') problems.push('Open the bot should select the Bot tab');
   await page.waitForTimeout(900); await page.screenshot({ path: 'e2e-shots/nav/390-bot.png' });
-  await tapTab(page, 'Profile'); await page.click('button:has-text("Log out")'); await page.waitForSelector('.hero'); if (await page.locator('.tabs').count()) problems.push('the bar must disappear after logging out');
+  // the trade history: day groups, totals, filters, a trade's details, paging, the spreadsheet, the results
+  await fetch('http://localhost:4012', { method: 'POST', body: JSON.stringify({ seedTrades: 45 }) });
+  await tapTab(page, 'History'); await page.waitForSelector('.h-row'); await page.waitForTimeout(500); await page.screenshot({ path: 'e2e-shots/nav/390-history.png' });
+  const tot = async () => (await page.locator('.h-sum dd').first().innerText()).trim();
+  if ((await tot()) !== '45' || (await page.locator('.h-row').count()) !== 30) problems.push('30 days: 45 trades in the totals, 30 rows on the first page');
+  await page.click('button:has-text("Load more")'); await page.waitForFunction(() => document.querySelectorAll('.h-row').length === 45, null, { timeout: 5000 }).catch(() => problems.push('Load more should bring the rest'));
+  await page.click('.h-row >> nth=0'); await page.waitForSelector('.h-sheet[open]'); if (!/Stop-loss/.test(await page.locator('.h-sheet').innerText())) problems.push('the trade sheet should show the stop-loss'); await page.keyboard.press('Escape'); await page.waitForSelector('.h-sheet', { state: 'detached' });
+  await page.click('.h-chip:text-is("XAUUSD")'); await page.waitForFunction(() => document.querySelector('.h-sum dd')?.textContent === '12' && [...document.querySelectorAll('.h-t b')].every((e) => e.textContent === 'XAUUSD'), null, { timeout: 5000 }).catch(() => problems.push('the pair filter should show only the 12 gold trades'));
+  await page.click('.h-chip:text-is("BTCUSD")'); await page.waitForSelector('text=No trades match'); await page.click('text=Show all trades'); await page.waitForSelector('.h-row');
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('text=Download as a spreadsheet')]); const csv = fs.readFileSync(await dl.path(), 'utf8'); if (csv.split('\r\n').length !== 46) problems.push('the spreadsheet should have a heading and 45 trades');
+  await noSideways(page, '390 history'); await page.click('.h-tabs button:has-text("Results")'); await page.waitForSelector('text=Profit over time'); await noSideways(page, '390 results');
+  await tapTab(page, 'Account'); await page.click('button:has-text("Log out")'); await page.waitForSelector('.auth'); if (await page.locator('.tabs').count()) problems.push('the bar must disappear after logging out');
   await ctx.close();
 
-  // ---------- a user who has not paid: Bot and MT5 are locked, Plan has the payment screen and a warning dot
+  // ---------- a user who has not paid: Bot and MT5 are locked, the account has the payment screen and a warning dot
   const u2 = await mk('Free Tester', false);
   ({ ctx, page } = await open(u2.token, { width: 390, height: 844 }));
   await page.goto(BASE + '/'); await page.waitForSelector('.tabs');
-  if (!(await page.locator('.tabs .tab:has-text("Plan") .tab-flag.warn').count())) problems.push('Plan should carry a warning dot while the account is not active');
+  if (!(await page.locator('.tabs .tab:has-text("Account") .tab-flag.warn').count())) problems.push('Account should carry a warning dot while the account is not active');
   await tapTab(page, 'Bot'); await page.waitForSelector('text=Locked'); await page.waitForTimeout(900); await page.screenshot({ path: 'e2e-shots/nav/390-locked.png' });
-  await page.click('button:has-text("Activate your account")'); await page.waitForSelector('text=Pay with'); if ((await page.locator('.tabs .tab.now .tab-l').innerText()).trim() !== 'Plan') problems.push('the Activate button should open the Plan tab');
+  await page.click('button:has-text("Activate your account")'); await page.waitForSelector('text=Pay with'); if ((await page.locator('.tabs .tab.now .tab-l').innerText()).trim() !== 'Account') problems.push('the Activate button should open the account');
   await ctx.close();
 
   // ---------- narrow phone, big text, and a computer
@@ -78,8 +95,8 @@ const post = async (path, body, token) => { const r = await fetch(API + path, { 
   const db = await page.locator('.tabs').boundingBox(); if (db.x !== 0 || db.y !== 0 || db.width < 200 || db.width > 300 || db.height < 700) problems.push('on a computer the menu should be a full-height sidebar on the left, it is ' + JSON.stringify(db));
   if (!(await page.locator('.tabs .tab:has-text("Home")').isVisible()) || !(await page.locator('.tabs-brand').isVisible()) || !(await page.locator('.tabs-foot').isVisible())) problems.push('the sidebar should show the menu, the brand and the account');
   await page.waitForTimeout(900); await page.screenshot({ path: 'e2e-shots/nav/1366-home.png' });
-  await tapTab(page, 'Plan'); await page.waitForTimeout(900); await page.screenshot({ path: 'e2e-shots/nav/1366-plan.png' });
-  await tapTab(page, 'Profile'); await page.waitForTimeout(900); await page.screenshot({ path: 'e2e-shots/nav/1366-profile.png' });
+  await tapTab(page, 'History'); await page.waitForTimeout(900); await page.screenshot({ path: 'e2e-shots/nav/1366-history.png' });
+  await tapTab(page, 'Account'); await page.waitForTimeout(900); await page.screenshot({ path: 'e2e-shots/nav/1366-profile.png' });
   await ctx.close();
   await browser.close();
   if (problems.length) { console.error('PROBLEMS:\n- ' + problems.join('\n- ')); process.exit(1); }

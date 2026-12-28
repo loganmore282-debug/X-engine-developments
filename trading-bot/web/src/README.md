@@ -15,7 +15,7 @@ src/
     security.ts       anti-copy deterrents                           idle.ts: 60 minute idle sign-out
     pwa.ts            service worker registration + update toast     toast.ts, testHooks.ts, theme.ts, i18n.ts, fmt.ts, util.tsx, types.ts
   pages/              one file per screen; each is a lazy chunk listed in pages/registry.ts
-    Landing Auth Home Bot Mt5 Plan Profile Notifications Support Security
+    Auth Home Bot Mt5 History Profile (= Account: plan, pairs, payments, preferences) Notifications Support Security
   features/           code that belongs to one area of the product (components, hooks, stores)
     dashboard/        tab shell, tab bar, shared context, page transitions   trading/  broker/  activate/ (payments)
     notifications/    support/    security/

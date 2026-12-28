@@ -7,8 +7,8 @@ import type { Notice } from './notify';
 type TFn = typeof tr;
 export const META: Record<string, { icon: IconName; tone: Tone; to?: string }> = {
   trade: { icon: 'trade', tone: 'accent', to: '#/bot' }, bot: { icon: 'power', tone: 'ok', to: '#/bot' }, link: { icon: 'plug', tone: 'warn', to: '#/mt5' },
-  marketing: { icon: 'tag', tone: 'muted' }, security: { icon: 'shieldCheck', tone: 'bad', to: '#/me/security' }, payment: { icon: 'wallet', tone: 'ok', to: '#/plan' },
-  subscription: { icon: 'calendar', tone: 'warn', to: '#/plan' }, announcement: { icon: 'megaphone', tone: 'accent' }, maintenance: { icon: 'wrench', tone: 'warn' }, support: { icon: 'chat', tone: 'accent', to: '#/me/support' },
+  marketing: { icon: 'tag', tone: 'muted' }, security: { icon: 'shieldCheck', tone: 'bad', to: '#/me/security' }, payment: { icon: 'wallet', tone: 'ok', to: '#/me' },
+  subscription: { icon: 'calendar', tone: 'warn', to: '#/me' }, announcement: { icon: 'megaphone', tone: 'accent' }, maintenance: { icon: 'wrench', tone: 'warn' }, support: { icon: 'chat', tone: 'accent', to: '#/me/support' },
 };
 export const metaOf = (type: string) => META[type] || { icon: 'bell' as IconName, tone: 'muted' as Tone };
 // Titles the server writes itself (fixed wording) are translated; anything with names or amounts in it is shown as it came.

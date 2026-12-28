@@ -62,7 +62,6 @@ input:not([type='checkbox']):not([type='radio']):focus { outline: 0; border-bott
 .plan, .opt, .net-btn, .mode { background: var(--sunk); border-color: transparent; border-radius: var(--r); }
 .plan.on, .opt.on, .net-btn.on, .mode.on { background: var(--accent-tint); }
 .appearance button { background: var(--sunk); border-color: transparent; }
-.foot-mini { border-top: 1px solid var(--line); padding: 4px 0 8px; } .foot-mini small { display: block; color: var(--muted); font-size: 12px; padding: 4px 0 8px; }
 .risk-mini summary { display: flex; align-items: center; gap: 8px; min-height: 48px; cursor: pointer; list-style: none; font-weight: 500; color: var(--ink-2); } .risk-mini summary::-webkit-details-marker { display: none; } .risk-mini summary svg { color: var(--warn-dot); flex: none; }
 .risk-mini p { color: var(--muted); font-size: 13px; line-height: 1.55; padding: 0 0 12px; max-width: 70ch; }
 .hello { padding: 18px 0 8px; } .hello h1 { font-size: 26px; font-weight: 500; }

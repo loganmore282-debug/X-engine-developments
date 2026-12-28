@@ -35,6 +35,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const tab = async (page, name) => { await page.click(`.tabs .tab:has-text("${name}")`); await page.waitForTimeout(250); };
   const noSideways = async (page, label) => { const w = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]); ok(w[0] <= w[1], `${label}: page scrolls sideways (${w[0]} > ${w[1]})`); };
 
+  // PART=1 runs the behaviour checks (1-5), PART=2 the picture tour (6), so the two can run side by side on servers of their own. Without PART: everything.
+  const PART = process.env.PART || '';
+  if (PART !== '2') {
   // ================= 1. The bell and the notifications page =================
   const u = await mk('Bell Tester');
   let { ctx, page } = await open(u.token, { width: 390, height: 844 });
@@ -91,8 +94,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await page.waitForTimeout(300); await page.screenshot({ path: 'e2e-shots/features/390-support.png' });
   // unread dot while on another page
   await tab(page, 'Home'); await post('/admin/support/reply', { id: tid, text: 'Another answer for you.' }, A);
-  await page.waitForSelector('.tabs .tab:has-text("Profile") .tab-flag.alert', { timeout: 8000 }).catch(() => problems.push('Profile tab should get an unread dot when support writes'));
-  await tab(page, 'Profile'); ok((await page.locator('.x-lr:has-text("Help and support") .x-ic-dot').count()) === 1, 'the Help row should carry the unread dot');
+  await page.waitForSelector('.tabs .tab:has-text("Account") .tab-flag.alert', { timeout: 8000 }).catch(() => problems.push('Profile tab should get an unread dot when support writes'));
+  await tab(page, 'Account'); ok((await page.locator('.x-lr:has-text("Help and support") .x-ic-dot').count()) === 1, 'the Help row should carry the unread dot');
   await page.click('.x-lr:has-text("Help and support")'); await page.waitForSelector('.x-bub-row.theirs:has-text("Another answer")');
   await page.waitForFunction(() => !document.querySelector('.tab-flag.alert'), null, { timeout: 6000 }).catch(() => problems.push('opening the chat should clear the unread dot'));
   await noSideways(page, '390 support');
@@ -140,7 +143,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await page.fill('input[autocomplete="one-time-code"]', totp(secret)); await page.click('.x-setup button.primary'); await page.waitForSelector('.x-twof-top .state.ok');
   ok(/On/.test(await page.locator('.x-twof-top .state').innerText()), 'two-factor should show On');
   await page.reload(); await page.waitForSelector('.x-twof-top .state.ok');
-  await tab(page, 'Profile'); await page.click('button:has-text("Log out")'); await page.waitForSelector('.hero');
+  await tab(page, 'Account'); await page.click('button:has-text("Log out")'); await page.waitForSelector('.auth');
   await page.goto(BASE + '/#/signin'); await page.waitForSelector('.auth');
   await page.fill('input[inputmode=tel]', p.phone); await page.fill('input[autocomplete=current-password]', 'newpass2027!'); await page.click('form button.primary');
   await page.waitForSelector('input[autocomplete="one-time-code"]', { timeout: 8000 }).catch(() => problems.push('a two-factor account should be asked for a code after the password'));
@@ -155,7 +158,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const l = await mk('Lang Tester');
   ({ ctx, page } = await open(l.token, { width: 390, height: 844 }));
   await page.route('**/config', cfgWith({ enabled: false, defaultLang: 'en', languages: [] }));
-  await page.goto(BASE + '/'); await page.waitForSelector('.tabs'); await tab(page, 'Profile'); await page.waitForSelector('.me-card');
+  await page.goto(BASE + '/'); await page.waitForSelector('.tabs'); await tab(page, 'Account'); await page.waitForSelector('.me-card');
   ok((await page.locator('.x-pop-wrap').count()) === 0, 'the header language picker must be hidden when translation is off');
   ok((await page.locator('.x-lr:has-text("Language")').count()) === 0 && (await page.locator('.x-langrow').count()) === 0, 'the Profile language row must be hidden when translation is off');
   await ctx.close();
@@ -171,7 +174,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const translations = {}; for (const str of b.strings) if (!/\{/.test(str) || true) translations[str] = `[${b.lang}] ${str}`; await route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify({ status: 'success', lang: b.lang, translations }) });
   });
   await page.goto(BASE + '/'); await page.waitForSelector('.tabs'); await page.waitForSelector('.x-pop-wrap');
-  ok((await page.locator('.tabs .tab-l').allInnerTexts()).join(',') === 'Home,Bot,MT5,Plan,Profile', 'English is shown first');
+  ok((await page.locator('.tabs .tab-l').allInnerTexts()).join(',') === 'Home,Bot,MT5,History,Account', 'English is shown first');
   await page.click('.x-pop-wrap .x-hbtn'); await page.click('[role="menuitemradio"]:has-text("Kiswahili")'); await page.waitForTimeout(1200);
   ok((await page.locator('.tabs .tab-l').first().innerText()).includes('[sw] Home'), 'after choosing Swahili the nav shows the translated word, got ' + (await page.locator('.tabs .tab-l').first().innerText()));
   ok(asked.length >= 1 && asked.every((b) => b.lang === 'sw' && b.strings.length <= 80), 'strings are asked in batches of at most 80');
@@ -183,15 +186,17 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   ok((await page.evaluate(() => document.documentElement.dir)) === 'ltr', 'Swahili is left to right');
   await page.click('.x-pop-wrap .x-hbtn'); await page.click('[role="menuitemradio"]:has-text("العربية")'); await page.waitForTimeout(1000);
   ok((await page.evaluate(() => document.documentElement.dir)) === 'rtl', 'Arabic switches the page to right to left');
-  await noSideways(page, '390 arabic home'); await tab(page, 'Profile'); await page.waitForTimeout(900); await noSideways(page, '390 arabic profile'); await page.screenshot({ path: 'e2e-shots/features/390-arabic-profile.png' });
-  await page.click('.x-pop-wrap .x-hbtn'); await page.click('[role="menuitemradio"]:has-text("English")'); await page.waitForTimeout(300);
+  await noSideways(page, '390 arabic home'); await tab(page, 'Account'); await page.waitForTimeout(900); await noSideways(page, '390 arabic profile'); await page.screenshot({ path: 'e2e-shots/features/390-arabic-profile.png' });
+  await page.click('.x-langlist.inline button:has-text("English")'); await page.waitForTimeout(300);   // away from Home the picker is the list on the account page
   ok((await page.evaluate(() => document.documentElement.dir)) === 'ltr' && (await page.locator('.tabs .tab-l').first().innerText()) === 'Home', 'English comes back at once');
   // translation down: English stays, nothing breaks
-  failTranslate = true; await page.click('.x-pop-wrap .x-hbtn'); await page.click('[role="menuitemradio"]:has-text("Kiswahili")'); await page.evaluate(() => localStorage.removeItem('tb_i18n:sw'));
+  failTranslate = true; await tab(page, 'Home'); await page.click('.x-pop-wrap .x-hbtn'); await page.click('[role="menuitemradio"]:has-text("Kiswahili")'); await page.evaluate(() => localStorage.removeItem('tb_i18n:sw'));
   await page.waitForTimeout(600); ok(!!(await page.locator('.tabs').count()), 'the app keeps working when the translation service fails'); await ctx.close();
 
+  }
+  if (PART !== '1') {
   // ================= 6. Pictures for a look, and no sideways scrolling anywhere =================
-  await sleep(62000);   // the server allows 300 requests a minute per address: let the minute run out before the long picture tour
+  if (!PART) await sleep(62000);   // the server allows 300 requests a minute per address: let the minute run out before the long picture tour
   const v = await mk('Shot Tester'); await post('/broker/connect', { login: '12345678', server: 'Exness-MT5Real8', password: 'RealPw#77', platform: 'mt5' }, v.token);
   await announce(v.uid, 'Scheduled maintenance', 'The platform will be briefly unavailable on Sunday.', 'maintenance'); await post('/support/message', { text: 'Hello, my MT5 will not connect.' }, v.token);
   const th2 = await post('/admin/support/threads', {}, A); await post('/admin/support/reply', { id: th2.json.threads.find((t) => t.name === 'Shot Tester').id, text: 'Hi, please send the exact server name from your MT5.' }, A);
@@ -212,6 +217,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await c.page.goto(BASE + '/'); await c.page.waitForSelector('.tabs');
     for (const hash of ['#/me', '#/notifications', '#/me/support', '#/me/security']) { await c.page.evaluate((h) => { location.hash = h; }, hash); await c.page.waitForTimeout(900); await noSideways(c.page, '320 at 160% text ' + hash); }
     await c.ctx.close(); }
+  }
   await browser.close();
   if (problems.length) { console.error('PROBLEMS:\n- ' + problems.join('\n- ')); process.exit(1); }
   console.log('the new features work end to end');

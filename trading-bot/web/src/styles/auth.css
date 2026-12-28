@@ -52,3 +52,5 @@ input[type='checkbox'], input[type='radio'] { width: 18px; height: 18px; margin:
   .auth { margin: 0; }
 }
 
+
+.kicker { display: block; font: 500 12px var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }

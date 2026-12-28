@@ -46,7 +46,7 @@ const post = async (path, body, token) => { const r = await fetch(API + path, { 
   const dt = Date.now() - t0; if (dt > 2500) fail('instant paint took ' + dt + ' ms'); console.log('   hero visible after', dt, 'ms with every API call delayed by 4000 ms');
   await shot(page, 'instant-paint'); await page.unroute((u) => true).catch(() => {}); await page.waitForTimeout(4500);
   if (!(await page.locator('.x-hero').count())) fail('the hero should still be there after the network answered');
-  await page.click('.tabs .tab:has-text("Profile")'); await page.waitForSelector('.me-card'); await page.click('button:has-text("Log out")'); await page.waitForSelector('.hero');
+  await page.click('.tabs .tab:has-text("Account")'); await page.waitForSelector('.me-card'); await page.click('button:has-text("Log out")'); await page.waitForSelector('.auth');
   const left = await page.evaluate(() => ({ q: Object.keys(localStorage).filter((k) => k.startsWith('tb_q:u')), uid: localStorage.getItem('tb_uid'), tok: localStorage.getItem('tb_token') }));
   if (left.q.length || left.uid || left.tok) fail('sign-out must wipe the per-user cache, the user id and the token: ' + JSON.stringify({ q: left.q.length, uid: !!left.uid, tok: !!left.tok }));
   await ctx.close();
@@ -58,7 +58,7 @@ const post = async (path, body, token) => { const r = await fetch(API + path, { 
   await page.goto(BASE + '/#/home'); await page.waitForSelector('.tabs');
   await page.click('.tabs .tab:has-text("Bot")'); await page.waitForSelector('.eb button:has-text("Try again")', { timeout: 6000 }).catch(() => fail('a page that throws should show a Try again card'));
   await shot(page, 'error-card');
-  if (!(await page.locator('.tabs').isVisible()) || !(await page.locator('header.top').isVisible())) fail('the header and the tab bar must survive a page crash');
+  if (!(await page.locator('.tabs').isVisible()) || await page.locator('header.top').isVisible()) fail('the tab bar must survive a page crash');
   await page.evaluate(() => { window.__TB_TEST.crash = null; }); await page.click('.eb button:has-text("Try again")');
   await page.waitForSelector('text=Locked', { timeout: 6000 }).catch(() => fail('Try again should draw the page again'));
   await page.click('.tabs .tab:has-text("Home")'); await page.waitForSelector('.stepper');
@@ -80,19 +80,19 @@ const post = async (path, body, token) => { const r = await fetch(API + path, { 
   await page.waitForTimeout(1500); if (overviewCalls <= before) fail('cached queries must refresh when the connection or the live line comes back');
   await ctx.close();
 
-  // ---------- 4. 429 on /config and on /me must not show the landing page to a signed-in user
+  // ---------- 4. 429 on /config and on /me must not show the sign-in page to a signed-in user
   console.log('4. 429 handling');
   const u4 = await mk('Busy Tester');
   ({ ctx, page } = await open(u4.token, { tolerate: ['429'] }));
   await page.route(API + '/config', (r) => r.fulfill({ status: 429, contentType: 'application/json', headers: { 'Retry-After': '1' }, body: JSON.stringify({ status: 'error', message: 'Too many tries' }) }));
   await page.goto(BASE + '/#/home');
   await page.waitForSelector('.tabs', { timeout: 20000 }).catch(() => fail('a 429 on /config must still show the dashboard to a signed-in user'));
-  if (await page.locator('.hero .hero-cta, .price-fig').count()) fail('the landing page must not show for a signed-in user');
+  if (await page.locator('.auth').count()) fail('the sign-in page must not show for a signed-in user');
   await shot(page, 'config-429'); await ctx.close();
   ({ ctx, page } = await open(u4.token, { tolerate: ['429'] }));
   let meBlocked = true; await page.route(API + '/me', (r) => (meBlocked ? r.fulfill({ status: 429, contentType: 'application/json', body: JSON.stringify({ status: 'error', message: 'Too many tries' }) }) : r.continue()));
-  await page.goto(BASE + '/#/home'); await page.waitForSelector('.splash button:has-text("Try again")', { timeout: 20000 }).catch(() => fail('a 429 on /me should show a retry screen, not the landing page'));
-  if (await page.locator('.price-fig, .hero-cta').count()) fail('the landing page must not show when /me answers 429');
+  await page.goto(BASE + '/#/home'); await page.waitForSelector('.splash button:has-text("Try again")', { timeout: 20000 }).catch(() => fail('a 429 on /me should show a retry screen, not the sign-in page'));
+  if (await page.locator('.auth').count()) fail('the sign-in page must not show when /me answers 429');
   if (!(await page.evaluate(() => !!localStorage.getItem('tb_token')))) fail('a 429 must not sign the user out');
   await shot(page, 'me-429'); meBlocked = false; await page.click('.splash button:has-text("Try again")'); await page.waitForSelector('.tabs', { timeout: 10000 }).catch(() => fail('Try again should open the dashboard once the server answers'));
   await ctx.close();
@@ -117,7 +117,7 @@ const post = async (path, body, token) => { const r = await fetch(API + path, { 
   const tall = await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
   if (tall < 300) fail('Home should be tall enough to scroll in this test (' + tall + ')');
   await page.evaluate(() => window.scrollTo({ top: 420, behavior: 'instant' })); await page.waitForTimeout(300);
-  await page.click('.tabs .tab:has-text("Plan")'); await page.waitForTimeout(500);
+  await page.click('.tabs .tab:has-text("History")'); await page.waitForTimeout(500);
   if ((await page.evaluate(() => window.scrollY)) > 5) fail('going forward to another tab should start at the top');
   await page.goBack(); await page.waitForSelector('.x-hero'); await page.waitForTimeout(800);
   const back = await page.evaluate(() => window.scrollY); if (Math.abs(back - 420) > 12) fail('Back should return to the scroll position of Home (420), got ' + back);
@@ -126,9 +126,9 @@ const post = async (path, body, token) => { const r = await fetch(API + path, { 
   await page.click('.tabs .tab:has-text("Home")'); await page.click('.tabs .tab:has-text("Home")'); await page.waitForTimeout(900);
   if ((await page.evaluate(() => window.scrollY)) > 5) fail('tapping the active tab should scroll to the top');
   // keeps the Bot sub-tab while visiting other tabs
-  await page.click('.tabs .tab:has-text("Bot")'); await page.waitForSelector('.x-seg-top'); await page.click('.x-seg-top button:has-text("History")');
-  await page.click('.tabs .tab:has-text("Plan")'); await page.waitForTimeout(300); await page.click('.tabs .tab:has-text("Bot")'); await page.waitForSelector('.x-seg-top');
-  if ((await page.locator('.x-seg-top button.on').innerText()).trim().replace(/\d+$/, '') !== 'History') fail('the Bot page should keep its inner tab (History) when you come back');
+  await page.click('.tabs .tab:has-text("Bot")'); await page.waitForSelector('.x-seg-top'); await page.click('.x-seg-top button:has-text("Open trades")');
+  await page.click('.tabs .tab:has-text("History")'); await page.waitForTimeout(300); await page.click('.tabs .tab:has-text("Bot")'); await page.waitForSelector('.x-seg-top');
+  if ((await page.locator('.x-seg-top button.on').innerText()).trim().replace(/\s*\d+$/, '') !== 'Open trades') fail('the Bot page should keep its inner tab (Open trades) when you come back');
   // no swipe from inside an input: the MT5 tab of a user without a link has inputs
   await ctx.close();
   const u5b = await mk('Input Tester');
@@ -189,15 +189,15 @@ const post = async (path, body, token) => { const r = await fetch(API + path, { 
   // ---------- 10. the service worker (needs navigator.webdriver hidden, otherwise the app never registers it)
   console.log('10. service worker');
   ({ ctx, page } = await open(null, { webdriver: false, mobile: false, vp: { width: 1280, height: 800 } }));
-  await page.goto(BASE + '/'); await page.waitForSelector('.hero');
+  await page.goto(BASE + '/'); await page.waitForSelector('.auth');
   const ready = await page.evaluate(async () => { const r = await navigator.serviceWorker.ready; return !!r.active; }).catch(() => false);
   if (!ready) fail('the service worker should register in a production build on localhost'); else {
-    await page.reload(); await page.waitForSelector('.hero'); await page.waitForTimeout(800);
+    await page.reload(); await page.waitForSelector('.auth'); await page.waitForTimeout(800);
     const info = await page.evaluate(async () => { const names = await caches.keys(); const urls = []; for (const n of names) { const c = await caches.open(n); for (const r of await c.keys()) urls.push(new URL(r.url).pathname + ' ' + new URL(r.url).origin); } return { names, urls, controlled: !!navigator.serviceWorker.controller }; });
     if (!info.controlled) fail('after a reload the page should be controlled by the service worker');
     if (info.urls.some((u) => u.includes(':4011'))) fail('the service worker must never cache the API: ' + info.urls.filter((u) => u.includes(':4011')).join(','));
     if (!info.urls.some((u) => u.startsWith('/assets/'))) fail('hashed assets should be cached');
-    await ctx.setOffline(true); await page.reload(); await page.waitForSelector('.hero', { timeout: 10000 }).catch(() => fail('offline, the cached shell should still open the landing page')); await ctx.setOffline(false);
+    await ctx.setOffline(true); await page.reload(); await page.waitForSelector('.auth', { timeout: 10000 }).catch(() => fail('offline, the cached shell should still open the sign-in page')); await ctx.setOffline(false);
   }
   await ctx.close();
 

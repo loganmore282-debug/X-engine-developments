@@ -1,0 +1,60 @@
+/* History tab (trades and results), the trade sheet, and the rule for the top bar: it belongs to Home only. */
+.app.has-tabs[data-home='0'] > .top { display: none; }
+.app.has-tabs[data-home='0'] main.wrap { padding-top: env(safe-area-inset-top); }
+@media (max-width: 1023px) { .app.has-tabs[data-home='0'] .dash { padding-top: 6px; } .app.has-tabs[data-home='0'] .hello { padding-top: 10px; } }
+/* two equal buttons under the account figures, and a little more air in the account card */
+.x-hero .hc-actions { display: grid; grid-template-columns: 1fr 1fr; } .x-hero .hc-actions .btn { padding: 0 10px; white-space: nowrap; } @media (max-width: 359px) { .x-hero .hc-actions { grid-template-columns: 1fr; } } @media (min-width: 1024px) { .x-hero .hc-actions { max-width: 420px; } }
+.x-account .me-card { padding: 12px 0; } .auth .sub:empty { display: none; } .auth-title { margin-bottom: 16px; } .auth .sub { margin-top: -10px; }
+
+.h-tabs { display: flex; gap: 26px; border-bottom: 1px solid var(--line); }
+.h-tabs button { position: relative; min-height: 46px; padding: 0 2px; border: 0; background: none; color: var(--muted); font-weight: 600; font-size: 16px; }
+.h-tabs button.on { color: var(--ink); } .h-tabs button.on::after { content: ''; position: absolute; inset: auto 0 -1px; height: 3px; border-radius: 3px 3px 0 0; background: var(--accent); }
+.h-page, .h-filters { display: grid; gap: 14px; min-width: 0; } .h-filters { gap: 10px; }
+.h-chips { display: flex; align-items: center; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 0 16px; scroll-padding: 16px; }
+.h-chips::-webkit-scrollbar { display: none; }
+.h-chip { flex: none; min-height: 44px; padding: 0 16px; border: 0; border-radius: 22px; background: var(--card); color: var(--ink-2); font-weight: 500; font-size: 14px; }
+.h-chip.on { background: var(--accent-tint); color: var(--accent); font-weight: 700; }
+.h-chip-sep { flex: none; width: 1px; height: 22px; background: var(--line-2); }
+
+.h-sum { display: grid; gap: 14px; }
+.h-net { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; } .h-net span { color: var(--muted); font-size: 15px; }
+.h-net b { font: 700 30px/1.1 var(--num); } .h-net small { font: 500 14px var(--sans); color: var(--muted); margin-inline-start: 6px; }
+.h-sum dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 14px; border-top: 1px solid var(--line); padding-top: 14px; }
+.h-sum dt { color: var(--muted); font-size: 13px; } .h-sum dd { font: 700 18px var(--num); overflow-wrap: anywhere; }
+
+.x-card.h-day { padding: 0 16px; display: block; }
+.h-day header { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 46px; border-bottom: 1px solid var(--line); }
+.h-day h2 { font-size: 14px; font-weight: 600; color: var(--muted); } .h-day header b { font: 700 16px var(--num); }
+.h-day li + li { border-top: 1px solid var(--line); }
+.h-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; width: calc(100% + 32px); margin: 0 -16px; padding: 12px 16px; min-height: 66px; border: 0; background: none; color: var(--ink); text-align: start; font: inherit; }
+.h-day li:last-child .h-row { border-radius: 0 0 20px 20px; } .h-row:active { background: var(--hover); } @media (hover: hover) { .h-row:hover { background: var(--hover); } }
+.h-l, .h-r { display: grid; gap: 3px; min-width: 0; } .h-r { justify-items: end; }
+.h-t { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 9px; } .h-t b { font: 700 17px var(--num); }
+.h-row small { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; } .h-r b { font: 700 19px var(--num); }
+.h-row em, .h-sheet em { font-style: normal; font-weight: 600; font-size: 14px; } :is(.h-row, .h-sheet) em.buy { color: var(--accent); } :is(.h-row, .h-sheet) em.sell { color: var(--bad); }
+.h-foot { display: grid; gap: 6px; justify-items: center; padding-bottom: 6px; } .h-foot .btn { width: 100%; }
+
+.h-sheet { width: 100%; max-width: 520px; max-height: min(86dvh, 760px); margin: auto auto 0; padding: 0; border: 0; border-radius: 24px 24px 0 0; background: var(--surface); color: var(--ink); overflow-y: auto; overscroll-behavior: contain; }
+.h-sheet[open] { animation: h-up 0.26s var(--ease) both; } .h-sheet::backdrop { background: rgba(0, 0, 0, 0.55); animation: h-fade 0.2s both; }
+:root[data-theme='dark'] .h-sheet { background: var(--card); }
+.h-sheet-in { padding: 14px 20px calc(20px + env(safe-area-inset-bottom)); }
+.h-sheet header, .h-sheet header > div { display: flex; align-items: center; gap: 10px; } .h-sheet header { justify-content: space-between; } .h-sheet h2 { font: 700 22px var(--num); }
+.h-sheet-pl { font: 700 38px/1.1 var(--num); padding: 6px 0 14px; } .h-sheet-pl small { font: 500 16px var(--sans); color: var(--muted); }
+.h-sheet dl > div { display: flex; justify-content: space-between; gap: 16px; padding: 11px 0; border-top: 1px solid var(--line); } .h-sheet dt { color: var(--muted); } .h-sheet dd { font-weight: 600; text-align: end; font-variant-numeric: tabular-nums; }
+.h-why { border-top: 1px solid var(--line); padding-top: 12px; } .h-why h3 { font-size: 14px; font-weight: 600; color: var(--muted); } .h-why ul { display: grid; gap: 6px; padding-top: 6px; } .h-why li { font-size: 14.5px; }
+@keyframes h-up { from { transform: translateY(40px); opacity: 0; } } @keyframes h-fade { from { opacity: 0; } }
+@media (min-width: 720px) { .h-sheet { margin: auto; border-radius: 24px; } .h-chips { flex-wrap: wrap; margin: 0; padding: 0; } .h-sum dl { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+@media (min-width: 1024px) { .app.has-tabs[data-home='0'] main.wrap { padding-top: 18px; } .app.has-tabs[data-home='0'] .dash-side { top: 24px; } }
+@media (prefers-reduced-motion: reduce) { .h-sheet[open], .h-sheet::backdrop { animation: none; } }
+
+/* Sign-in is the first screen now: no bar, just the theme button in the corner and the brand above the form. */
+.app:not(.has-tabs) > .top { position: static; background: none; border-bottom: 0; } .app:not(.has-tabs) > .top .brand-btn { display: none; } .app:not(.has-tabs) > .top .top-actions { margin-inline-start: auto; }
+.auth-wrap { padding-top: 4px; }
+.auth-brand { display: grid; justify-items: center; gap: 10px; padding: 0 0 22px; } .auth-brand b { font-size: 24px; font-weight: 700; letter-spacing: -0.02em; }
+.auth-help { text-align: center; color: var(--muted); font-size: 14px; margin-top: 4px; } .auth-help a { display: inline-flex; align-items: center; min-height: 44px; }
+@media (max-width: 899px) { .auth-title { text-align: center; } .auth .sub { text-align: center; } }
+
+/* the unread badge needs a deeper red under white digits in the dark theme; the offline message must cover what is behind it; the second button must be visible on its card */
+:root[data-theme='dark'] .x-badge { background: #c9303b; }
+.conn.conn-offline { background: linear-gradient(var(--bad-tint), var(--bad-tint)), var(--bg); }
+.x-hero .hc-actions .btn.ghost, .x-hero .hc-actions .btn.ghost:hover { background: var(--card-in); }

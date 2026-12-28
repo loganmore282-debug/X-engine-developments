@@ -32,6 +32,8 @@ function apiTrade(r, now = Date.now()) {
   };
 }
 
+const money2 = (list) => Math.round(list.reduce((n, v) => n + v, 0) * 100) / 100;
+
 exports.mount = function mount(ctx) {
   const { app, ah, fail, requireAuth, getDb, live, audit, settingsLib, link, runner, authLib, rateLimit, notifier, security, connectorProxy, currentConnector, publicUser } = ctx;
   deps = ctx;
@@ -143,11 +145,30 @@ exports.mount = function mount(ctx) {
     if (!['open', 'closed', 'all'].includes(state)) return fail(res, 400, 'status must be open, closed or all');
     const filter = { userId: String(req.userId), status: state === 'open' ? { $in: ['open', 'pending'] } : state === 'closed' ? 'closed' : { $in: FINAL_STATES } };
     if (q.symbol !== undefined && q.symbol !== '') { const sym = String(q.symbol).toUpperCase(); if (!/^[A-Z0-9._#+-]{1,20}$/.test(sym)) return fail(res, 400, 'That symbol is not valid'); filter.symbol = sym; }
-    if (q.cursor) { const c = paging.decodeCursor(q.cursor); if (!c) return fail(res, 400, 'That page marker is not valid'); Object.assign(filter, paging.afterCursor(c)); }
+    if (q.side !== undefined && q.side !== '') { if (!['buy', 'sell'].includes(String(q.side))) return fail(res, 400, 'side must be buy or sell'); filter.side = String(q.side); }
+    // Closed trades are ordered (and filtered with from/to) by the time they CLOSED, like the History tab of MT5; the other lists by creation time.
+    const byClose = state === 'closed'; const range = {};
+    for (const [k, op] of [['from', '$gte'], ['to', '$lt']]) {
+      if (q[k] === undefined || q[k] === '') continue;
+      const ms = Number(q[k]); if (!byClose || !Number.isFinite(ms) || ms < 0) return fail(res, 400, 'from and to are times in milliseconds, for closed trades only');
+      range[op] = ms;
+    }
+    if (Object.keys(range).length) filter.closedAt = range;
+    const field = byClose ? 'closedAt' : 'createdAt';
+    let where = filter;
+    if (q.cursor) { const c = paging.decodeCursor(q.cursor); if (!c) return fail(res, 400, 'That page marker is not valid'); where = { ...filter, ...paging.afterCursor(c, field, byClose) }; }
     const n = paging.clampLimit(q.limit, 30, 100);
-    const rows = await col('botTrades').find(filter).sort({ createdAt: -1, _id: -1 }).limit(n + 1).toArray();
+    const rows = await col('botTrades').find(where).sort({ [field]: -1, _id: -1 }).limit(n + 1).toArray();
     const page = rows.slice(0, n);
-    res.json({ status: 'success', trades: page.map((r) => apiTrade(r)), nextCursor: rows.length > n ? paging.encodeCursor(page[page.length - 1]) : null });
+    const out = { status: 'success', trades: page.map((r) => apiTrade(r)), nextCursor: rows.length > n ? paging.encodeCursor(page[page.length - 1], field) : null };
+    // The totals of everything the filter matches (not only this page), asked for with the first page.
+    if (byClose && String(q.summary) === '1' && !q.cursor) {
+      const all = await col('botTrades').find(filter, { projection: { symbol: 1, status: 1, profit: 1, closedAt: 1 } }).toArray();
+      const x = stats.totals(all); const known = all.filter((r) => num(r.profit) !== null).map((r) => r.profit);
+      out.summary = { trades: x.closed, wins: x.wins, losses: x.losses, winRate: x.winRate, net: x.closedProfit, grossProfit: money2(known.filter((v) => v > 0)), grossLoss: money2(known.filter((v) => v < 0)), best: known.length ? Math.max(...known) : null, worst: known.length ? Math.min(...known) : null,
+        ever: await col('botTrades').countDocuments({ userId: filter.userId, status: 'closed' }) };   // all closed trades of this account, whatever the filter: 0 = a brand new account
+    }
+    res.json(out);
   }));
 
   app.get('/broker/performance', requireAuth, ah(async (req, res) => {

@@ -75,7 +75,7 @@ const textScale = (z) => { const sc = (css) => { const px = (t) => t.replace(/([
     if (!reg.json || !reg.json.token) { problems.push(`${w}: could not register (${reg.status}). Restart the mock server: sign-ups are rate limited.`); continue; }
     const { ctx, page } = await open(w, w >= 1000 ? 900 : 800);
     const check = checker(page, w);
-    await page.goto(BASE + '/'); await page.waitForSelector('.hero, h1'); await scrollThrough(page); await check('landing');
+    await page.goto(BASE + '/'); await page.waitForSelector('.auth'); await check('first-screen');
     await page.goto(BASE + '/#/signup'); await page.waitForSelector('.auth'); await page.click('form button.primary'); await page.waitForSelector('.field-err'); await page.click('.risk-accept summary'); await check('signup-errors');
     await page.click('.seg button:has-text("Sign in")'); await check('signin');
     // signed in, no plan yet: choose, then the pay screen with a very long transaction ID typed and a long server note
@@ -97,6 +97,13 @@ const textScale = (z) => { const sc = (css) => { const px = (t) => t.replace(/([
     await page.route('**/broker/connect', async (r) => { await new Promise((x) => setTimeout(x, 2500)); r.continue(); });
     await page.click('text=Connect account'); await page.waitForTimeout(500); await check('connecting');
     await page.waitForSelector('.acct', { timeout: 15000 }).catch(() => problems.push(`${w}: the account card never showed after connecting`)); await page.unroute('**/broker/connect'); await check('run');
+    // the trade history (with trades, filtered to nothing, a trade's sheet, the results) and the account page
+    await fetch('http://localhost:4012', { method: 'POST', body: JSON.stringify({ seedTrades: 45 }) });
+    await page.click('.tabs .tab:has-text("History")'); await page.waitForSelector('.h-row'); await check('history');
+    await page.click('.h-row >> nth=1'); await page.waitForSelector('.h-sheet[open]'); await page.waitForTimeout(350); await check('trade-sheet'); await page.keyboard.press('Escape'); await page.waitForSelector('.h-sheet', { state: 'detached' });
+    await page.click('.h-chip:text-is("BTCUSD")'); await page.waitForSelector('text=No trades match'); await check('history-empty');
+    await page.click('.h-tabs button:has-text("Results")'); await page.waitForSelector('text=Profit over time'); await check('results');
+    await page.click('.tabs .tab:has-text("Account")'); await page.waitForSelector('.me-card'); await check('account'); await page.click('.tabs .tab:has-text("Bot")');
     // states the real server only produces rarely, shown by editing the answers
     const state = async (name, fnStatus, fnFeed) => {
       await page.unroute('**/broker/status').catch(() => {}); await page.unroute('**/broker/activity').catch(() => {});
@@ -129,7 +136,7 @@ const textScale = (z) => { const sc = (css) => { const px = (t) => t.replace(/([
       await page.click('.choose button.primary'); await page.waitForSelector('.addr'); await check('pay');
       await ctx.close();
       const v = await open(844, 390); const checkV = checker(v.page, 844, 'landscape-');
-      await v.page.goto(BASE + '/'); await v.page.waitForSelector('.hero'); await checkV('landing');
+      await v.page.goto(BASE + '/'); await v.page.waitForSelector('.auth'); await checkV('first-screen');
       await v.page.goto(BASE + '/#/signup'); await v.page.waitForSelector('.auth'); await checkV('signup');
       await v.ctx.close();
     } else problems.push('landscape: could not register'); }
@@ -139,9 +146,9 @@ const textScale = (z) => { const sc = (css) => { const px = (t) => t.replace(/([
     page.on('request', (r) => { if (r.method() === 'POST') { const k = new URL(r.url()).pathname.replace(/[0-9a-f]{12,}/g, ':id'); counts[k] = (counts[k] || 0) + 1; } });
     const slow = () => page.route(/localhost:4011\/(auth|crypto|broker\/(connect|bot|disconnect))/, async (r) => { await new Promise((x) => setTimeout(x, 900)); r.continue(); });
     const triple = async (sel) => { const h = await page.locator(sel).first().elementHandle(); await page.evaluate((b) => { b.click(); b.click(); b.click(); }, h); await page.waitForTimeout(300); };
-    // support details are not configured in the mock: the footer must not show a Support block or a placeholder
-    await page.goto(BASE + '/'); await page.waitForSelector('.hero');
-    if (/Support|example\.com|WhatsApp/.test(await page.locator('footer').innerText())) problems.push('the footer shows a Support block although no support details are set');
+    // support details are not configured in the mock: the sign-in screen must not offer help that does not exist
+    await page.goto(BASE + '/'); await page.waitForSelector('.auth');
+    if (await page.locator('.auth-help').count()) problems.push('the sign-in screen offers help although no support details are set');
     await slow();
     await page.goto(BASE + '/#/signup'); await page.waitForSelector('.auth');
     await page.fill('input[autocomplete=name]', 'Dbl Tester'); await page.fill('input[inputmode=tel]', rnd()); await page.fill('input[autocomplete=new-password]', 'study2026!'); await page.check('.risk-accept input');

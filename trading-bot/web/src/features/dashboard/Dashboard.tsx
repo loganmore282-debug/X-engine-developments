@@ -24,7 +24,7 @@ function screenOf(loc: ReturnType<typeof parseHash>): { Page: (typeof Pages)[key
   if (loc.page === 'notifications') return { Page: Pages.notifications, skeleton: 'list' };
   if (loc.tab === 'me' && loc.sub === 'security') return { Page: Pages.security, skeleton: 'list' };
   if (loc.tab === 'me' && loc.sub === 'support') return { Page: Pages.support, skeleton: 'chat' };
-  const k = (loc.tab || 'home') as Tab; return { Page: Pages[k], skeleton: k };
+  const k = (loc.tab || 'home') as Tab; return { Page: Pages[k], skeleton: k === 'history' ? 'list' : k === 'me' ? 'me' : k };
 }
 
 export function Dashboard({ cfg, user, setUser, plans, symbols, onLogout }: { cfg: Config; user: User; setUser: (u: User) => void; plans: Plan[]; symbols: Symbol[]; onLogout: () => void }) {
@@ -33,7 +33,7 @@ export function Dashboard({ cfg, user, setUser, plans, symbols, onLogout }: { cf
   const hash = useHash(); const loc = parseHash(hash); const tab: Tab | null = loc.tab; const support = useSupport();
   const goTab = useCallback((x: Tab) => { navigate(`#/${x}`); }, []);
 
-  // Payments: shared by Home, Plan and the idle guard. Refreshed by the live `payment` and `subscription` events.
+  // Payments: shared by Home, the account and the idle guard. Refreshed by the live `payment` and `subscription` events.
   const pq = useQuery<{ payments: Payment[] }>('payments:mine', () => api('/payments/mine'), { staleMs: 30000, live: ['payment', 'subscription'] });
   const history: Payment[] | null = pq.data ? pq.data.payments : pq.error ? [] : null;
   const reloadHistory = useCallback(() => { pq.refetch(); }, [pq.refetch]);   // eslint-disable-line react-hooks/exhaustive-deps
@@ -54,7 +54,7 @@ export function Dashboard({ cfg, user, setUser, plans, symbols, onLogout }: { cf
   const flags: Partial<Record<Tab, Flag>> = {
     ...(acct?.botRunning ? { bot: 'on' as const } : {}),
     ...(user.subscribed && acct && acct.hasAccount && (acct.status === 'error' || acct.status === 'reconnecting') ? { mt5: 'warn' as const } : {}),
-    ...(!user.subscribed ? { plan: 'warn' as const } : {}),
+    ...(!user.subscribed ? { me: 'warn' as const } : {}),
     ...(supportUnread(support) > 0 ? { me: 'alert' as const } : {}),
   };
 

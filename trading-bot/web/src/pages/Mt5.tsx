@@ -11,7 +11,7 @@ export default function Mt5() {
     <>
       <CrashProbe name="mt5" />
       <PageHead title={t('MT5 account')} />
-      {user.subscribed ? <Connect cfg={cfg} b={broker} onConnected={() => goTab('bot')} /> : <Locked title={t('Connect MT5')} text={t('Activate your account to unlock this.')} onGo={() => goTab('plan')} />}
+      {user.subscribed ? <Connect cfg={cfg} b={broker} onConnected={() => goTab('bot')} /> : <Locked title={t('Connect MT5')} text={t('Activate your account to unlock this.')} onGo={() => goTab('me')} />}
     </>
   );
 }

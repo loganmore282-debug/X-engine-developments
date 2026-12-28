@@ -118,7 +118,6 @@ nav.tabs .tabs-brand, nav.tabs .tabs-foot { display: none; }
   .app.has-tabs .top .brand-btn { display: none; }
   .app.has-tabs .top-in { max-width: 1180px; justify-content: flex-end; padding-left: 40px; padding-right: 40px; }
   .app.has-tabs main.wrap { max-width: 1260px; margin-left: 248px; width: calc(100% - 248px); padding: 8px 40px 40px; }
-  .app.has-tabs footer.foot { margin-left: 248px; }
   .app.has-tabs .dash { padding-top: 14px; gap: 18px; }
   .app.has-tabs .dash-grid { grid-template-columns: minmax(0, 1fr) 360px; gap: 22px; }
   .app.has-tabs .dash-side { position: sticky; top: 76px; }

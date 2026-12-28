@@ -19,9 +19,9 @@ const post = async (path, body, token) => { const r = await fetch(API + path, { 
   // 1. a first visit follows the phone's own setting
   let ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: 'dark', isMobile: true, hasTouch: true });
   let page = await ctx.newPage(); page.on('pageerror', (e) => problems.push('page error: ' + e.message));
-  await page.goto(BASE + '/'); await page.waitForSelector('.hero');
+  await page.goto(BASE + '/'); await page.waitForSelector('.auth');
   if ((await theme(page)) !== 'dark') problems.push('with a dark phone and no saved choice the site should start dark, it is ' + (await theme(page)));
-  await page.waitForTimeout(700); await page.screenshot({ path: 'e2e-shots/theme/landing-dark.png' });
+  await page.waitForTimeout(700); await page.screenshot({ path: 'e2e-shots/theme/signin-dark.png' });
   // 2. the header button flips it, as a circle that grows from the button
   await page.click('.theme-btn'); await page.waitForTimeout(260);
   const mid = await page.evaluate(() => { const a = document.getAnimations({ subtree: true }).find((x) => x.effect && x.effect.pseudoElement === '::view-transition-new(root)'); return a ? String(a.effect.getKeyframes()[0].clipPath) : 'none'; });
@@ -30,20 +30,20 @@ const post = async (path, body, token) => { const r = await fetch(API + path, { 
   await page.waitForTimeout(900);
   if ((await theme(page)) !== 'light') problems.push('tapping the button on a dark page should give light');
   if ((await page.evaluate(() => localStorage.getItem('tb_theme'))) !== 'light') problems.push('the choice should be saved');
-  await page.reload(); await page.waitForSelector('.hero'); if ((await theme(page)) !== 'light') problems.push('a saved light choice should win over the phone setting after a reload');
+  await page.reload(); await page.waitForSelector('.auth'); if ((await theme(page)) !== 'light') problems.push('a saved light choice should win over the phone setting after a reload');
   const lightBg = await bg(page); await page.click('.theme-btn'); await page.waitForTimeout(1000); const darkBg = await bg(page); if (lightBg === darkBg) problems.push('the background should change with the theme');
   await ctx.close();
 
   // 2b. reduced motion: instant switch, no animation errors
   ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' }); page = await ctx.newPage();
-  await page.goto(BASE + '/'); await page.waitForSelector('.hero'); const t0 = await theme(page); await page.click('.theme-btn'); await page.waitForTimeout(120); if ((await theme(page)) === t0) problems.push('reduced motion: the theme should still change'); await ctx.close();
+  await page.goto(BASE + '/'); await page.waitForSelector('.auth'); const t0 = await theme(page); await page.click('.theme-btn'); await page.waitForTimeout(120); if ((await theme(page)) === t0) problems.push('reduced motion: the theme should still change'); await ctx.close();
 
   // 3. signed in, dark: every tab is readable
   ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
   await ctx.addInitScript((a) => { try { localStorage.setItem('tb_token', a[0]); localStorage.setItem('tb_theme', 'dark'); } catch (e) {} }, [reg.json.token]);
   page = await ctx.newPage(); page.on('pageerror', (e) => problems.push('page error: ' + e.message));
   await page.goto(BASE + '/'); await page.waitForSelector('.hero-card', { timeout: 15000 });
-  for (const [name, tab] of [['home', 'Home'], ['bot', 'Bot'], ['mt5', 'MT5'], ['plan', 'Plan'], ['profile', 'Profile']]) { await page.click(`.tabs .tab:has-text("${tab}")`); await page.waitForTimeout(900); await page.screenshot({ path: `e2e-shots/theme/${name}-dark.png` }); }
+  for (const [name, tab] of [['home', 'Home'], ['bot', 'Bot'], ['mt5', 'MT5'], ['history', 'History'], ['account', 'Account']]) { await page.click(`.tabs .tab:has-text("${tab}")`); await page.waitForTimeout(900); await page.screenshot({ path: `e2e-shots/theme/${name}-dark.png` }); }
   await page.click('.appearance button:has-text("Light")'); await page.waitForTimeout(1000); if ((await theme(page)) !== 'light') problems.push('the Appearance buttons should switch to light');
   await page.click('.appearance button:has-text("Auto")'); await page.waitForTimeout(900); if ((await page.evaluate(() => localStorage.getItem('tb_theme'))) !== null) problems.push('Auto should forget the saved choice');
   await ctx.close(); await browser.close();

@@ -37,7 +37,6 @@
 .hist b { font-size: 14px; font-weight: 500; } .hist small { color: var(--muted); font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; }
 .hist .h-end { text-align: right; display: grid; gap: 2px; justify-items: end; }
 .hist .tx { font: 12px var(--mono); }
-@media (min-width: 768px) and (max-width: 1023px) { .hist li { grid-template-columns: 120px minmax(0, 1.2fr) minmax(0, 1.4fr) 140px 110px; gap: 16px; } .hist .h-end { display: contents; } .hist .h-end > * { text-align: left; justify-self: start; } .hist .h-amt { justify-self: end; text-align: right; } }
 .shimmer { display: block; height: 20px; border-radius: var(--r-sm); background: var(--line); animation: pulse 1.4s ease-in-out infinite; } .shimmer.tall { height: 220px; } .shimmer.sq { width: 176px; height: 176px; }
 
 /* confirmed */
@@ -120,16 +119,6 @@
 .more summary svg { color: var(--muted); transition: transform 0.2s var(--ease); } .more[open] summary svg { transform: rotate(180deg); }
 .more dl { padding: 0 12px 12px; display: grid; gap: 12px; } .more dt { color: var(--muted); font-size: 12px; } .more dd { font-size: 14px; }
 
-/* ── footer ── */
-.foot { border-top: 1px solid var(--line); background: var(--surface); padding: 40px 0 28px; margin-top: 24px; }
-.foot-grid { display: grid; gap: 28px; grid-template-columns: repeat(2, 1fr); } .foot-brand { grid-column: 1 / -1; display: grid; gap: 12px; max-width: 380px; } .foot-brand p { color: var(--muted); font-size: 13px; line-height: 1.55; }
-.foot h2 { font: 500 12px var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
-.foot ul { display: grid; } .foot li { font-size: 14px; } .foot li a, .foot li .link { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; color: var(--ink-2); text-decoration: none; padding: 0; font-weight: 400; } .foot li a:hover, .foot li .link:hover { color: var(--accent); } .foot li.muted { padding: 8px 0; color: var(--muted); font-size: 13px; }
-.foot li .link { text-decoration: none; }
-@media (max-width: 767px), (pointer: coarse) { .foot li a, .foot li .link { min-height: 44px; } }
-.foot-risk { margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--line); display: grid; gap: 10px; } .foot-risk p { display: flex; gap: 10px; color: var(--muted); font-size: 13px; line-height: 1.6; max-width: 110ch; } .foot-risk svg { color: var(--warn); margin-top: 3px; } .foot-risk small { color: var(--muted); font-size: 12px; }
-.foot-risk p strong { color: var(--ink); }
-@media (min-width: 860px) { .foot-grid { grid-template-columns: minmax(0, 1.6fr) repeat(3, minmax(0, 1fr)); } .foot-grid.compact { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); } .foot-brand { grid-column: auto; } }
 
 /* ── MT5 link and bot panel ── */
 .acct { display: grid; gap: 12px; }

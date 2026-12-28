@@ -5,6 +5,12 @@ export const signed = (n: number | null | undefined, d = 2) => (n == null || !Nu
 export const pct = (v: number | null | undefined, d = 0) => (v == null || !Number.isFinite(v) ? '—' : `${(v * 100).toFixed(d)}%`);
 export const tone = (n: number | null | undefined) => (n == null || !Number.isFinite(n) || n === 0 ? '' : n > 0 ? 'pos' : 'neg');
 export const price = (n: number | null | undefined) => (n == null || !Number.isFinite(n) ? '—' : String(Number(n.toFixed(5))));
+// A price with the digits a broker shows: 3 for yen pairs, 2 for gold, indices and bitcoin, 5 for the other currency pairs.
+export const priceOf = (symbol: string, n: number | null | undefined) => {
+  if (n == null || !Number.isFinite(n)) return '—';
+  const s = symbol.toUpperCase(); const d = /^[A-Z]{3}JPY/.test(s) ? 3 : /^(XAU|XAG|BTC|ETH|US|NAS|DE|UK|JP|GER|SPX)/.test(s) && !/^USD/.test(s) ? 2 : n >= 200 ? 2 : 5;
+  return n.toFixed(d);
+};
 export const dt = (iso: string | number | null | undefined) => (iso == null ? '' : new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }));
 export const ago = (iso: string | number | null | undefined) => {
   if (iso == null) return ''; const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);

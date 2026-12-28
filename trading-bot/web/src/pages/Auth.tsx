@@ -2,7 +2,8 @@ import { useId, useState, type FormEvent, type ReactNode } from 'react';
 import { api, ApiError, setToken } from '../core/api';
 import { useT } from '../core/i18n';
 import { Icon } from '../components/Icon';
-import { cx, periodWords, useLock, usd as money } from '../core/util';
+import { Logo } from '../components/Logo';
+import { cx, periodWords, supportOf, useLock, usd as money } from '../core/util';
 import type { AuthMode, Config, Plan, User } from '../core/types';
 
 const phoneOk = (v: string) => { const d = v.replace(/[^\d]/g, ''); return d.length >= 9 && d.length <= 15 && /^[+\d\s()-]+$/.test(v.trim()); };
@@ -87,6 +88,7 @@ export function AuthCard({ mode, setMode, cfg, plans = [], flash, onDone }: { mo
       } catch (e2) { setErr((e2 as Error).message); } finally { setBusy(false); }
     });
   }
+  const t = useT(); const help = supportOf(cfg.support);
   const closed = up && !cfg.signupsOpen;
   const plan = plans.find((p) => p.usd > 0); const coins = Array.from(new Set(cfg.cryptoAssets.map((a) => a.coin)));
   const NOTES = ['Your name, phone number and a password', 'Pay the activation fee in crypto', 'We confirm it on the blockchain', 'Link your MT5 account', 'Set your risk and start'];
@@ -105,6 +107,7 @@ export function AuthCard({ mode, setMode, cfg, plans = [], flash, onDone }: { mo
         <p className="muted small">Trading carries a high risk of loss and no profit is promised.</p>
       </aside>
       <div className="auth rise" style={{ animationDelay: '60ms' }}>
+        <div className="auth-brand"><Logo name="" size={60} /><b>{cfg.brandName}</b></div>
         {challenge ? <TwoStep challenge={challenge} onBack={() => { setChallenge(null); setPassword(''); setErr(''); }} onDone={onDone} onExpired={(m) => { setChallenge(null); setPassword(''); setErr(m); }} /> : <>
         <div className="seg" role="group" aria-label="Create account or sign in">
           <button type="button" aria-pressed={up} className={up ? 'on' : ''} onClick={() => switchMode('up')}>Create account</button>
@@ -112,7 +115,7 @@ export function AuthCard({ mode, setMode, cfg, plans = [], flash, onDone }: { mo
         </div>
         <div key={mode} className="auth-body fade-swap">
           <h1 className="auth-title">{up ? `Welcome to ${cfg.brandName}` : 'Sign in to your account'}</h1>
-          <p className="sub">{up ? 'Takes about a minute. Next you activate your account.' : 'Use the phone number and password you signed up with.'}</p>
+          <p className="sub">{up ? `Takes about a minute.${plan ? ` Activation is ${money(plan.usd)} ${periodWords(plan.days)}.` : ''}` : ''}</p>
           {flash && !err && <div className="note warn" role="status"><Icon name="info" size={18} />{flash}</div>}
           {closed ? <div className="note bad" role="alert"><Icon name="warn" size={18} />New sign-ups are closed for now. Please try again later.</div> : (
             <form onSubmit={submit} noValidate>
@@ -156,6 +159,7 @@ export function AuthCard({ mode, setMode, cfg, plans = [], flash, onDone }: { mo
           <p className="switch-line">{up ? 'Already have an account?' : 'New here?'} <button type="button" className="link" onClick={() => switchMode(up ? 'in' : 'up')}>{up ? 'Sign in' : 'Create an account'}</button></p>
         </div>
         </>}
+        {help.first && <p className="auth-help">{t('Need help?')} <a href={help.first.href} target="_blank" rel="noreferrer">{help.first.label}</a></p>}
       </div>
     </div>
   );

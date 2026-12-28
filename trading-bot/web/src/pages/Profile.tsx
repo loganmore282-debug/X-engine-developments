@@ -1,4 +1,5 @@
-// Profile: grouped cards with icon rows. Account, Appearance and Language, Security / Help / Notifications, the risk warning and Log out.
+// Account: everything about you in one place. Your details, your plan (or the payment flow when not active), the pairs the bot may trade, the payment history,
+// appearance and language, notifications, security and help, and Log out.
 import { Icon } from '../components/Icon';
 import { useLang, useT } from '../core/i18n';
 import { LanguageList } from '../components/LanguagePicker';
@@ -6,11 +7,14 @@ import { useNotices } from '../features/notifications/notify';
 import { supportUnread, useSupport } from '../features/support/supportStore';
 import { useTheme, type ThemePref } from '../core/theme';
 import { Group, LRow } from '../components/ui';
-import { cx, fmtDate } from '../core/util';
+import { CardSkeleton } from '../components/Skeleton';
+import { cx } from '../core/util';
 import { navigate } from '../core/route';
-import type { Config, User } from '../core/types';
+import type { User } from '../core/types';
 import { useDash } from '../features/dashboard/context';
+import { ActivatePanel } from '../features/dashboard/ActivatePanel';
 import { PageHead } from '../features/dashboard/parts';
+import { Pairs, PaymentHistory, Subscription } from '../features/account/PlanSections';
 import { CrashProbe } from '../core/testHooks';
 
 function Appearance() {
@@ -37,41 +41,44 @@ function LanguageBlock() {
   );
 }
 
-export function Profile({ cfg, user, onLogout }: { cfg: Config; user: User; onLogout: () => void }) {
-  const t = useT(); const { unread } = useNotices(); const sup = supportUnread(useSupport());
+function Me({ user }: { user: User }) {
+  const t = useT();
   const initials = user.name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '?';
-  const riskText = cfg.riskWarning?.text || 'Trading carries a high risk of loss and you can lose some or all of your money. This is not financial advice or a promise of profit.';
   return (
-    <div className="x-page x-profile">
-      <Group id="me-acct">
-        <div className="me-card">
-          <span className="avatar" aria-hidden="true">{initials}</span>
-          <div><h2 id="me-h">{user.name}</h2></div>
-          <span className={cx('state', user.subscribed ? 'ok' : 'idle')}><i className="dot" aria-hidden="true" />{user.subscribed ? t('Active') : t('Not active')}</span>
-        </div>
-        {user.phone && <LRow icon="call" tone="muted" title={t('Phone')} sub={<span dir="ltr" className="x-ltr">{user.phone}</span>} />}
-        <LRow icon="calendar" tone={user.subscribed ? 'ok' : 'muted'} title={t('Plan')} sub={user.subscribed ? t('Active until {date}', { date: fmtDate(user.subscriptionUntil) }) : t('Not active')} href="#/plan" />
-      </Group>
-      <Group title={t('Preferences')} id="me-pref">
-        <Appearance />
-        <LanguageBlock />
-      </Group>
-      <Group title={t('Security and help')} id="me-help">
-        <LRow icon="bell" tone="accent" title={t('Notifications')} sub={unread ? t('{n} unread', { n: unread }) : t('All caught up')} dot={unread > 0} onClick={() => navigate('#/notifications')} />
-        <LRow icon="shieldCheck" tone="ok" title={t('Security')} sub={t('Password, two-factor, devices')} onClick={() => navigate('#/me/security')} />
-        <LRow icon="headset" tone="accent" title={t('Help and support')} sub={sup ? t('{n} new from support', { n: sup }) : t('Chat, questions and fixes')} dot={sup > 0} onClick={() => navigate('#/me/support')} />
-      </Group>
-      <Group title={t('Trading risk')} id="me-risk">
-        <div className="x-risk"><span className="x-ic warn" aria-hidden="true"><Icon name="warn" size={20} /></span><p>{t(riskText)}</p></div>
-      </Group>
-      <Group id="me-end">
-        <LRow icon="logout" tone="bad" title={t('Log out')} onClick={onLogout} />
-      </Group>
-    </div>
+    <Group id="me-acct">
+      <div className="me-card">
+        <span className="avatar" aria-hidden="true">{initials}</span>
+        <div><h2 id="me-h">{user.name}</h2></div>
+        <span className={cx('state', user.subscribed ? 'ok' : 'idle')}><i className="dot" aria-hidden="true" />{user.subscribed ? t('Active') : t('Not active')}</span>
+      </div>
+      {user.phone && <LRow icon="call" tone="muted" title={t('Phone')} sub={<span dir="ltr" className="x-ltr">{user.phone}</span>} />}
+    </Group>
   );
 }
 
-export default function ProfilePage() {
-  const t = useT(); const { cfg, user, onLogout } = useDash();
-  return <><CrashProbe name="me" /><PageHead title={t('Profile')} /><Profile cfg={cfg} user={user} onLogout={onLogout} /></>;
+export default function Account() {
+  const t = useT(); const { user, history, symbols, onLogout } = useDash(); const { unread } = useNotices(); const sup = supportUnread(useSupport());
+  return (
+    <>
+      <CrashProbe name="me" />
+      <PageHead title={t('Account')} />
+      <div className="dash-grid x-account">
+        <div className="dash-main">
+          <Me user={user} />
+          {history === null ? <CardSkeleton /> : user.subscribed ? <Subscription user={user} history={history} /> : <ActivatePanel />}
+          {history && history.length > 0 && <PaymentHistory history={history} />}
+        </div>
+        <div className="dash-side">
+          {symbols.length > 0 && <Pairs symbols={symbols} />}
+          <Group title={t('Preferences')} id="me-pref"><Appearance /><LanguageBlock /></Group>
+          <Group title={t('Security and help')} id="me-help">
+            <LRow icon="bell" tone="accent" title={t('Notifications')} sub={unread ? t('{n} unread', { n: unread }) : t('All caught up')} dot={unread > 0} onClick={() => navigate('#/notifications')} />
+            <LRow icon="shieldCheck" tone="ok" title={t('Security')} sub={t('Password, two-factor, devices')} onClick={() => navigate('#/me/security')} />
+            <LRow icon="headset" tone="accent" title={t('Help and support')} sub={sup ? t('{n} new from support', { n: sup }) : t('Chat, questions and fixes')} dot={sup > 0} onClick={() => navigate('#/me/support')} />
+          </Group>
+          <Group id="me-end"><LRow icon="logout" tone="bad" title={t('Log out')} onClick={onLogout} /></Group>
+        </div>
+      </div>
+    </>
+  );
 }

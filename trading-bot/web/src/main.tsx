@@ -19,7 +19,7 @@ installGuard();
 // Start downloading the screen we are about to need while React and the first server answers are still on their way.
 const here = parseHash();
 if (hasToken()) { prefetch('dashboard'); prefetch((here.page === 'notifications' ? 'notifications' : here.sub === 'security' ? 'security' : here.sub === 'support' ? 'support' : here.tab || 'home') as PageKey); }
-else prefetch(location.hash === '#/signin' || location.hash === '#/signup' ? 'auth' : 'landing');
+else prefetch('auth');
 
 createRoot(document.getElementById('root')!).render(<React.StrictMode><ErrorBoundary level="app"><App /></ErrorBoundary></React.StrictMode>);
 registerServiceWorker({ update: 'Update available.', reload: 'Reload' });

@@ -77,7 +77,9 @@ Live open positions from the connector (all positions on the account, ours and o
 - No MT5 account: `{status:"success", linked:false, positions:[], lastSyncAt:null, stale:false}`.
 - Account not connected: 409 error. Broker unreadable while connected: 502 error.
 
-### GET /broker/trades?status=open|closed|all&symbol=EURUSD&limit=30&cursor=...
+### GET /broker/trades?status=open|closed|all&symbol=EURUSD&side=buy|sell&from=ms&to=ms&summary=1&limit=30&cursor=...
+
+`status=closed` is ordered by CLOSE time (newest first) and accepts `from` / `to` (epoch milliseconds on the close time; 400 with any other status). `summary=1` on the first page of closed trades adds `summary` `{ trades, wins, losses, winRate, net, grossProfit, grossLoss, best, worst, ever }` (`ever` = all closed trades of the account, whatever the filter) for EVERYTHING the filter matches, not only the page (`best`/`worst`/`winRate` are null when no result is known). `open` and `all` stay ordered by creation time.
 
 Bot trades (collection `botTrades`) newest first (by creation time). Default `status=all`. `open` includes trades still `pending` (order sent, answer not yet confirmed). Refused orders (`failed`) are never listed. `symbol` is our symbol (upper-cased). Errors: 400 for a bad `status`, `symbol` or `cursor`.
 

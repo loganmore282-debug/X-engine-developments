@@ -6,7 +6,6 @@ import { startIdle } from './core/idle';
 import { onLive, startLive, stopLive, useLive } from './core/live';
 import { clearUserCache, setCachedUser, setQueryData, useQuery } from './core/query';
 import { Logo } from './components/Logo';
-import { Footer } from './components/Footer';
 import { Icon } from './components/Icon';
 import { LanguagePicker } from './components/LanguagePicker';
 import { OfflineBanner } from './components/OfflineBanner';
@@ -14,13 +13,13 @@ import { PageSkeleton } from './components/Skeleton';
 import { ToastHost } from './components/Toast';
 import { TopProgress } from './components/TopProgress';
 import { useMedia } from './components/ui';
-import { reducedMotion } from './core/util';
+import { parseHash, useHash } from './core/route';
 import { useTheme } from './core/theme';
 import { initI18n, useT } from './core/i18n';
 import { Bell } from './features/notifications/Bell';
 import { startNotices } from './features/notifications/notify';
 import { startSupport } from './features/support/supportStore';
-import { AuthCard, Dashboard, Landing } from './pages/registry';
+import { AuthCard, Dashboard } from './pages/registry';
 import type { AuthMode, Config, Plan, Symbol, User } from './core/types';
 
 const routeOf = (): AuthMode | null => (location.hash === '#/signup' ? 'up' : location.hash === '#/signin' ? 'in' : null);
@@ -88,11 +87,8 @@ export default function App() {
   }, [userId, endSession]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   const live = useLive();
+  const hash = useHash(); const loc = parseHash(hash);
   const th = useTheme(); const desktop = useMedia('(min-width: 1024px)');
-  const go = useCallback((id: string) => {
-    const scroll = () => document.getElementById(id)?.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' });
-    if (routeOf()) { toRoute(null); window.setTimeout(scroll, 60); } else scroll();
-  }, [toRoute]);
   function logout() { stopLive(); api('/auth/logout', {}).catch(() => {}); setToken(null); clearUserCache(); setFlash(''); toRoute(null); }
   function signedIn(u: User) { setCachedUser(u.id); setQueryData<{ user: User }>(ME, { user: u }); setFlash(''); history.replaceState(null, '', location.pathname + location.search); setRoute(null); window.scrollTo({ top: 0 }); }
 
@@ -112,37 +108,27 @@ export default function App() {
       </>
     );
   }
-  const visitor = !user; const onLanding = visitor && !route;
+  // The top bar belongs to Home (and to the sign-in screen). Every other screen of a phone starts with its own title; a computer keeps the bar for the bell and theme.
+  const onHome = !user || (loc.page === 'tab' && loc.tab === 'home');
+  const mode: AuthMode = route || 'in';
   return (
-    <div className={`app${user ? ' has-tabs' : ''}`}>
+    <div className={`app${user ? ' has-tabs' : ''}`} data-home={onHome ? '1' : '0'}>
       {helpers}
       <a className="skip" href="#main" onClick={(e) => { e.preventDefault(); document.getElementById('main')?.focus(); }}>Skip to content</a>
       <header className="top">
         <div className="wrap top-in">
           <button className="brand-btn" onClick={() => toRoute(null)} aria-label={`${cfg.brandName}, home`}><Logo name={cfg.brandName} /></button>
-          {onLanding && (
-            <nav className="top-links" aria-label="Sections">
-              <a href="#how" onClick={(e) => { e.preventDefault(); go('how'); }}>How it works</a>
-              <a href="#safety" onClick={(e) => { e.preventDefault(); go('safety'); }}>Safety</a>
-              <a href="#pricing" onClick={(e) => { e.preventDefault(); go('pricing'); }}>Price</a>
-              <a href="#faq" onClick={(e) => { e.preventDefault(); go('faq'); }}>Questions</a>
-            </nav>
-          )}
           <div className="top-actions">
             <button type="button" className="theme-btn" aria-label={th.theme === 'dark' ? 'Switch to the light theme' : 'Switch to the dark theme'} title={th.theme === 'dark' ? 'Light theme' : 'Dark theme'} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); th.set(th.theme === 'dark' ? 'light' : 'dark', { x: r.left + r.width / 2, y: r.top + r.height / 2 }); }}><Icon name={th.theme === 'dark' ? 'sun' : 'moon'} size={20} /></button>
             {user ? <><LanguagePicker /><Bell /><span className={`live-dot ${live ? 'on' : 'off'}`} role="status" aria-label={live ? 'Live updates: connected' : 'Live updates: reconnecting'} title={live ? 'Live updates: connected' : 'Reconnecting…'}><i aria-hidden="true" /><em aria-hidden="true">{live ? 'Live' : 'Offline'}</em></span><span className="who">{user.name.split(' ')[0]}</span>{desktop && <button className="btn ghost sm" onClick={logout}>{t('Log out')}</button>}</>
-              : <><button className="btn ghost sm" onClick={() => toRoute('in')}>Sign in</button><button className="btn primary sm" onClick={() => toRoute('up')}><span className="long">Create account</span><span className="short">Sign up</span></button></>}
+              : null}
           </div>
         </div>
       </header>
       <main id="main" tabIndex={-1} className="wrap">
         {user ? <Suspense fallback={<PageSkeleton kind="home" />}><Dashboard cfg={cfg} user={user} setUser={setUser} plans={plans} symbols={symbols} onLogout={logout} /></Suspense>
-          : <Suspense fallback={<PageSkeleton kind="landing" />}>
-            {route ? <AuthCard mode={route} setMode={(m) => toRoute(m)} cfg={cfg} plans={plans} flash={flash} onDone={signedIn} />
-              : <Landing cfg={cfg} plans={plans} symbols={symbols} onStart={(m) => toRoute(m)} />}
-          </Suspense>}
+          : <Suspense fallback={<PageSkeleton kind="auth" />}><AuthCard mode={mode} setMode={(m) => toRoute(m)} cfg={cfg} plans={plans} flash={flash} onDone={signedIn} /></Suspense>}
       </main>
-      <Footer cfg={cfg} visitor={visitor} go={go} onAuth={(m) => toRoute(m)} />
     </div>
   );
 }

@@ -32,6 +32,7 @@ async function ensureIndexes() {
   await db.collection('botTrades').createIndex({ userId: 1, signalId: 1 }, { unique: true });
   await db.collection('botTrades').createIndex({ userId: 1, status: 1 });
   await db.collection('botTrades').createIndex({ userId: 1, createdAt: -1 });
+  await db.collection('botTrades').createIndex({ userId: 1, status: 1, closedAt: -1 });
   await db.collection('botState').createIndex({ userId: 1 }, { unique: true });
   await db.collection('botActivity').createIndex({ userId: 1, at: -1 });
   await db.collection('botActivity').createIndex({ at: 1 }, { expireAfterSeconds: 14 * 24 * 3600 });

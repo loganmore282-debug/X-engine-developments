@@ -81,6 +81,16 @@ const DAY = 86400000;
   ck(pend && pend.resultPending === true && pend.closeReason === 'unknown', 'a close whose result is still being looked up says so (profit null, resultPending)');
   ck((await call('GET', '/broker/trades?status=bogus', null, U.token)).status === 400 && (await call('GET', '/broker/trades?cursor=zzz', null, U.token)).status === 400 && (await call('GET', '/broker/trades?symbol=%24ne', null, U.token)).status === 400, 'bad status, cursor or symbol is refused');
   ck((await call('GET', '/broker/trades', null, V.token)).json.trades.length === 1, 'another user sees only their own');
+  r = await call('GET', '/broker/trades?status=closed&summary=1&limit=2', null, U.token);
+  const times = r.json.trades.map((t) => Date.parse(t.closedAt)); ck(times[0] > times[1] && r.json.trades[0].symbol === 'GBPJPY', 'closed trades come newest CLOSE first');
+  const su = r.json.summary; ck(su && su.trades === 6 && su.wins === 3 && su.losses === 2 && su.net === 50 && su.grossProfit === 65 && su.grossLoss === -15 && su.best === 30 && su.worst === -10, 'summary counts everything the filter matches, not just the page');
+  ck((await call('GET', '/broker/trades?status=closed&summary=1&limit=2&cursor=' + encodeURIComponent(r.json.nextCursor), null, U.token)).json.summary === undefined, 'the summary comes with the first page only');
+  r = await call('GET', `/broker/trades?status=closed&summary=1&from=${now - 7 * DAY}`, null, U.token); ck(r.json.trades.length === 4 && r.json.summary.ever === 6 && r.json.summary.net === 40, 'from: only trades closed in the last 7 days (net 30 - 10 + 20)');
+  r = await call('GET', `/broker/trades?status=closed&from=${now - 7 * DAY}&to=${now - DAY}&limit=1`, null, U.token); ck(r.json.trades.length === 1 && r.json.trades[0].profit === 20 && r.json.nextCursor === null, 'from and to together');
+  const s7 = []; let c7 = ''; for (let i = 0; i < 9; i += 1) { const p = (await call('GET', `/broker/trades?status=closed&from=${now - 7 * DAY}&limit=1${c7 ? '&cursor=' + encodeURIComponent(c7) : ''}`, null, U.token)).json; s7.push(...p.trades.map((t) => t.id)); c7 = p.nextCursor; if (!c7) break; }
+  ck(s7.length === 4 && new Set(s7).size === 4, 'paging keeps the period filter');
+  ck((await call('GET', '/broker/trades?status=closed&side=sell', null, U.token)).json.trades.length === 0 && (await call('GET', '/broker/trades?status=closed&side=buy', null, U.token)).json.trades.length === 6, 'side filter');
+  ck((await call('GET', '/broker/trades?status=closed&from=abc', null, U.token)).status === 400 && (await call('GET', '/broker/trades?status=open&from=1', null, U.token)).status === 400 && (await call('GET', '/broker/trades?side=up', null, U.token)).status === 400, 'bad from, from on open trades, or a bad side is refused');
 
   console.log('— performance —');
   r = await call('GET', '/broker/performance?range=7d', null, U.token); const p7 = r.json;

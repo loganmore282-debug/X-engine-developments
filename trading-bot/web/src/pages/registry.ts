@@ -3,13 +3,12 @@
 import { lazy } from 'react';
 
 export const loaders = {
-  landing: () => import('./Landing'),
   auth: () => import('./Auth'),
   dashboard: () => import('../features/dashboard/Dashboard'),
   home: () => import('./Home'),
   bot: () => import('./Bot'),
   mt5: () => import('./Mt5'),
-  plan: () => import('./Plan'),
+  history: () => import('./History'),
   me: () => import('./Profile'),
   notifications: () => import('./Notifications'),
   security: () => import('./Security'),
@@ -24,15 +23,14 @@ export function prefetch(k: PageKey) {
 }
 // After the first paint, fetch the other tabs while the browser is idle, so the first tap on them is instant.
 export function prefetchTabsWhenIdle() {
-  const run = () => (['home', 'bot', 'mt5', 'plan', 'me'] as const).forEach((k, i) => window.setTimeout(() => prefetch(k), i * 250));
+  const run = () => (['home', 'bot', 'mt5', 'history', 'me'] as const).forEach((k, i) => window.setTimeout(() => prefetch(k), i * 250));
   const ric = (window as unknown as { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => void }).requestIdleCallback;
   ric ? ric(run, { timeout: 4000 }) : window.setTimeout(run, 2000);
 }
 
-export const Landing = lazy(() => loaders.landing().then((m) => ({ default: m.Landing })));
 export const AuthCard = lazy(() => loaders.auth().then((m) => ({ default: m.AuthCard })));
 export const Dashboard = lazy(() => loaders.dashboard().then((m) => ({ default: m.Dashboard })));
 export const Pages = {
-  home: lazy(loaders.home), bot: lazy(loaders.bot), mt5: lazy(loaders.mt5), plan: lazy(loaders.plan), me: lazy(loaders.me),
+  home: lazy(loaders.home), bot: lazy(loaders.bot), mt5: lazy(loaders.mt5), history: lazy(loaders.history), me: lazy(loaders.me),
   notifications: lazy(loaders.notifications), security: lazy(loaders.security), support: lazy(loaders.support),
 };

@@ -1,4 +1,4 @@
-// Drives the built website like a new user: landing, create account (with inline errors), pick a coin, pay (pretend chain), see the confirmation.
+// Drives the built website like a new user: sign-in, create account (with inline errors), pick a coin, pay (pretend chain), see the confirmation.
 const { chromium } = require('playwright');
 const fs = require('fs');
 const BASE = process.env.WEB_URL || 'http://localhost:4174';
@@ -13,18 +13,13 @@ const PHONE = '07' + String(Math.floor(10000000 + Math.random() * 89999999));
   page.on('console', (m) => { if (m.type() === 'error') problems.push('console error: ' + m.text()); });
   const shot = async (n) => { await page.waitForTimeout(700); await page.screenshot({ path: `e2e-shots/${n}.png` }); };
   await page.goto(BASE + '/');
-  await page.waitForSelector('.hero'); await shot('01-landing');
-  if ((await page.locator('.sym').count()) < 8) problems.push('the landing page should list the eight symbols');
-  // scroll the page so the reveal animations run, then take the full-page picture
-  await page.evaluate(async () => { for (let y = 0; y < document.body.scrollHeight; y += 500) { window.scrollTo({ top: y, behavior: 'instant' }); await new Promise((r) => setTimeout(r, 120)); } window.scrollTo({ top: 0, behavior: 'instant' }); });
-  await page.waitForTimeout(800);
-  await page.screenshot({ path: 'e2e-shots/01b-landing-full.png', fullPage: true });
-  const price = await page.locator('.price-fig').first().innerText();
-  if (!/\$120\s+per year/.test(price.replace(/\n/g, ' '))) problems.push('the price card should read $120 per year from the data, got: ' + price);
-  if (await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)) problems.push('horizontal scroll on the landing page at 390px');
-  // FAQ accordion
-  await page.click('#faq-b1'); if ((await page.getAttribute('#faq-b1', 'aria-expanded')) !== 'true') problems.push('the FAQ should open when clicked');
-  await page.click('.hero-cta .btn.primary'); await page.waitForSelector('.auth');
+  // there is no landing page: a visitor starts at the sign-in form, and creates an account from there
+  await page.waitForSelector('.auth'); await shot('01-signin');
+  if (!/Sign in to your account/.test(await page.locator('.auth-title').innerText())) problems.push('a visitor should start on the sign-in form');
+  if (await page.locator('.hero, .price-fig, footer').count()) problems.push('the landing page and its footer must be gone');
+  if (await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)) problems.push('horizontal scroll on the sign-in page at 390px');
+  await page.click('.switch-line button'); await page.waitForSelector('input[autocomplete=name]');
+  if (!/\$120 per year/.test(await page.locator('.auth .sub').innerText())) problems.push('the sign-up form should say what activation costs, from the data');
   await page.click('form button.primary'); await page.waitForSelector('.field-err'); await shot('02-auth-error');
   if ((await page.locator('.field-err').count()) < 4) problems.push('empty sign-up should show four inline errors (name, phone, password and the risk warning)');
   await page.fill('input[autocomplete=name]', 'Amina Nakato'); await page.fill('input[inputmode=tel]', PHONE); await page.fill('input[autocomplete=new-password]', 'study2026!');
@@ -33,8 +28,8 @@ const PHONE = '07' + String(Math.floor(10000000 + Math.random() * 89999999));
   await page.click('form button.primary'); await page.waitForSelector('[id$="-risk-err"]');
   if ((await page.locator('.stepper').count()) !== 0) problems.push('sign-up must not go ahead without accepting the risk warning');
   await page.click('.risk-accept summary'); await shot('02b-auth-filled'); await page.check('.risk-accept input');
-  await page.click('form button.primary'); await page.waitForSelector('.stepper'); if (await page.locator('.foot-risk').count()) problems.push('the big risk warning block must not show in the signed-in footer');
-  await page.click('.tabs .tab:has-text("Profile")'); await page.waitForSelector('.me-card'); if (!/trading risk/i.test(await page.locator("#me-risk-t").innerText()) || (await page.locator('.x-risk p').innerText()).length < 40) problems.push('the risk warning must be an always-visible card in Profile');
+  await page.click('form button.primary'); await page.waitForSelector('.stepper');
+  await page.click('.tabs .tab:has-text("Account")'); await page.waitForSelector('.me-card'); if (await page.locator('footer, .x-risk').count()) problems.push('the risk card and the footer line must be gone from the signed-in screens');
   await page.click('.tabs .tab:has-text("Home")'); await page.waitForSelector('.stepper'); await shot('03-activate');
   await page.click('.coin-btn:has-text("USDC")'); await shot('04-usdc-networks');
   await page.click('.coin-btn:has-text("USDT")');
@@ -88,12 +83,12 @@ const PHONE = '07' + String(Math.floor(10000000 + Math.random() * 89999999));
   await ctx2.close();
   // desktop
   const d = await browser.newContext({ viewport: { width: 1280, height: 800 } });
-  const dp = await d.newPage(); await dp.goto(BASE + '/'); await dp.waitForSelector('.hero'); await dp.waitForTimeout(1500); await dp.screenshot({ path: 'e2e-shots/10-desktop.png' });
+  const dp = await d.newPage(); await dp.goto(BASE + '/'); await dp.waitForSelector('.auth'); await dp.waitForTimeout(1500); await dp.screenshot({ path: 'e2e-shots/10-desktop.png' });
   await dp.evaluate(async () => { for (let y = 0; y < document.body.scrollHeight; y += 500) { window.scrollTo({ top: y, behavior: 'instant' }); await new Promise((r) => setTimeout(r, 120)); } window.scrollTo({ top: 0, behavior: 'instant' }); });
   await dp.waitForTimeout(600); await dp.screenshot({ path: 'e2e-shots/10b-desktop-full.png', fullPage: true });
   // small phone, reduced motion
   const s = await browser.newContext({ viewport: { width: 320, height: 640 }, reducedMotion: 'reduce' });
-  const sp = await s.newPage(); await sp.goto(BASE + '/'); await sp.waitForSelector('.hero'); await sp.waitForTimeout(400);
+  const sp = await s.newPage(); await sp.goto(BASE + '/'); await sp.waitForSelector('.auth'); await sp.waitForTimeout(400);
   if (await sp.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)) problems.push('horizontal scroll at 320px');
   await sp.screenshot({ path: 'e2e-shots/11-320-reduced.png', fullPage: true });
   await browser.close();

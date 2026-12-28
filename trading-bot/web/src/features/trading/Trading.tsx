@@ -9,7 +9,7 @@ import { HomeSkeleton } from '../../components/Skeleton';
 import { ErrorBlock } from '../../components/ui';
 import { Icon } from '../../components/Icon';
 import { AreaLine, DayBars, Ring } from '../../components/Charts';
-import { ago, dt, n2, pct, price, reasonOf, signed, tone } from '../../core/fmt';
+import { ago, dt, n2, pct, priceOf, reasonOf, signed, tone } from '../../core/fmt';
 import { cx, daysLeft, fmtDate, isYearly, useLock } from '../../core/util';
 import type { ActivityItem, BrokerAccount, User } from '../../core/types';
 import type { useBroker } from '../broker/Broker';
@@ -23,7 +23,7 @@ export interface Overview {
   bot: { running: boolean; since: string | null; runningSeconds: number | null; lastTrade: { symbol: string; side: string; profit: number | null; closedAt: string } | null; lastDecisionAt: string | null };
 }
 export interface Position { id: string; symbol: string; brokerSymbol: string; side: 'buy' | 'sell'; lots: number; entry: number; current: number | null; sl: number | null; tp: number | null; profit: number; swap: number; openedAt: string; source: 'bot' | 'other' }
-export interface TradeRow { id: string; symbol: string; side: 'buy' | 'sell'; lots: number; entry: number | null; sl: number | null; tp: number | null; status: 'open' | 'pending' | 'closed'; openedAt: string | null; closedAt: string | null; closePrice: number | null; profit: number | null; closeReason: string | null; resultPending: boolean; confluence: string }
+export interface TradeRow { id: string; symbol: string; side: 'buy' | 'sell'; lots: number; entry: number | null; sl: number | null; tp: number | null; status: 'open' | 'pending' | 'closed'; openedAt: string | null; closedAt: string | null; closePrice: number | null; profit: number | null; closeReason: string | null; resultPending: boolean; confluence: string; reasons?: string[] }
 interface Perf { range: string; daily: { date: string; profit: number; trades: number }[]; cumulative: { date: string; value: number }[]; equity: { t: string; equity: number }[]; byPair: { symbol: string; trades: number; wins: number; profit: number; winRate: number | null }[]; monthly: { month: string; profit: number; trades: number }[]; summary: Totals }
 
 // One place that loads the account figures and open positions and keeps them current. Both come from the shared query cache:
@@ -47,7 +47,7 @@ function Card({ title, aside, children, className }: { title?: string; aside?: R
 // ---------- Home: the account at a glance ----------
 function Spark({ values }: { values: number[] }) { return values.length < 2 ? null : <div className="x-hero-spark"><AreaLine values={values} height={72} label="Equity over the last 7 days" /></div>; }
 
-export function HomeDash({ b, tr, user, go }: { b: ReturnType<typeof useBroker>; tr: Trading; user: User; go: (t: 'bot' | 'mt5' | 'plan') => void }) {
+export function HomeDash({ b, tr, user, go }: { b: ReturnType<typeof useBroker>; tr: Trading; user: User; go: (t: 'bot' | 'mt5' | 'history' | 'me') => void }) {
   const a = b.data?.account; const ov = tr.ov;
   const perf = useQuery<Perf>('broker:perf:7d', () => api('/broker/performance?range=7d'), { staleMs: 60000, live: ['trade'] });
   const spark = perf.data ? perf.data.equity.map((e) => e.equity) : [];
@@ -89,13 +89,13 @@ export function HomeDash({ b, tr, user, go }: { b: ReturnType<typeof useBroker>;
       </div>
 
       <Card title="Open trades" aside={<span className="x-count">{tr.pos?.length ?? 0}</span>}><PositionList pos={tr.pos} compact /></Card>
-      <Card title="Recent trades" aside={<button className="x-link" onClick={() => go('bot')}>See all</button>}><TradeList limit={5} compact /></Card>
+      <Card title="Recent trades" aside={<button className="x-link" onClick={() => go('history')}>See all</button>}><TradeList limit={5} compact /></Card>
     </div>
   );
 }
 
 // The right-hand column of Home: the bot, the plan, what it just did.
-export function HomeSide({ b, tr, user, go, planDays }: { b: ReturnType<typeof useBroker>; tr: Trading; user: User; go: (t: 'bot' | 'mt5' | 'plan') => void; planDays: number }) {
+export function HomeSide({ b, tr, user, go, planDays }: { b: ReturnType<typeof useBroker>; tr: Trading; user: User; go: (t: 'bot' | 'mt5' | 'history' | 'me') => void; planDays: number }) {
   const [feed, setFeed] = useState<ActivityItem[]>([]);
   useEffect(() => {
     let off = () => {}; api<{ activity: ActivityItem[] }>('/broker/activity').then((r) => setFeed(r.activity.slice(0, 6))).catch(() => {});
@@ -108,7 +108,7 @@ export function HomeSide({ b, tr, user, go, planDays }: { b: ReturnType<typeof u
       <Card title="Your plan">
         <div className="x-plan">
           <Ring value={left / total} size={84} stroke={8} label={`${left} of ${total} days left`}><b>{left}</b><span>{left === 1 ? 'day' : 'days'}</span></Ring>
-          <div><b>{isYearly(total) ? 'Annual' : 'Active plan'}</b><p>Active until {fmtDate(user.subscriptionUntil)}</p><button className="x-link" onClick={() => go('plan')}>View plan</button></div>
+          <div><b>{isYearly(total) ? 'Annual' : 'Active plan'}</b><p>Active until {fmtDate(user.subscriptionUntil)}</p><button className="x-link" onClick={() => go('me')}>View plan</button></div>
         </div>
       </Card>
       <Card title="Latest activity" aside={<button className="x-link" onClick={() => go('bot')}>Open</button>}>
@@ -175,7 +175,7 @@ export function PositionList({ pos, compact }: { pos: Position[] | null; compact
       {pos.map((p) => (
         <li key={p.id} className="x-row">
           <div className="x-row-main"><b>{p.symbol}</b><span className={cx('x-side', p.side)}>{p.side === 'buy' ? 'Buy' : 'Sell'}</span><small>{p.lots} lots{p.source === 'other' ? ' · not opened by the bot' : ''}</small></div>
-          <div className="x-row-meta"><span>{price(p.entry)} → {price(p.current)}</span>{!compact && <span>SL {price(p.sl)} · TP {price(p.tp)}</span>}{!compact && <span>Opened {dt(p.openedAt)}</span>}</div>
+          <div className="x-row-meta"><span>{priceOf(p.symbol, p.entry)} → {priceOf(p.symbol, p.current)}</span>{!compact && <span>SL {priceOf(p.symbol, p.sl)} · TP {priceOf(p.symbol, p.tp)}</span>}{!compact && <span>Opened {dt(p.openedAt)}</span>}</div>
           <div className={cx('x-row-pl', tone(p.profit))}>{signed(p.profit)}</div>
         </li>
       ))}
@@ -200,7 +200,7 @@ export function TradeList({ limit = 20, compact, status = 'closed', filterBar }:
             <li key={t.id} className="x-row">
               <div className="x-row-main"><b>{t.symbol}</b><span className={cx('x-side', t.side)}>{t.side === 'buy' ? 'Buy' : 'Sell'}</span><small>{t.lots} lots{t.confluence ? ` · ${t.confluence} signals` : ''}</small></div>
               <div className="x-row-meta">
-                <span>{price(t.entry)}{t.status === 'closed' ? ` → ${price(t.closePrice)}` : ''}</span>
+                <span>{priceOf(t.symbol, t.entry)}{t.status === 'closed' ? ` → ${priceOf(t.symbol, t.closePrice)}` : ''}</span>
                 {!compact && <span>{t.status === 'closed' ? `${dt(t.openedAt)} – ${dt(t.closedAt)}` : `Opened ${dt(t.openedAt)}`}</span>}
                 {t.status === 'closed' && reasonOf(t.closeReason) && <span>{reasonOf(t.closeReason)}</span>}
               </div>
