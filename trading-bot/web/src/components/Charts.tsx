@@ -29,3 +29,32 @@ export function Ring({ value, size = 96, stroke = 9, label, children }: { value:
     </div>
   );
 }
+
+// A filled line for a running total. Plain SVG; the numbers around it carry the meaning, so it is hidden from screen readers unless a label is given.
+export function AreaLine({ values, height = 120, label }: { values: number[]; height?: number; label?: string }) {
+  const v = values.filter((n) => Number.isFinite(n));
+  if (v.length < 2) return <div className="x-chart-empty" style={{ height }}>Not enough data yet</div>;
+  const w = 600, pad = 8; const lo = Math.min(...v, 0), hi = Math.max(...v, 0), span = hi - lo || 1;
+  const x = (i: number) => (i / (v.length - 1)) * w; const y = (n: number) => height - pad - ((n - lo) / span) * (height - pad * 2);
+  const line = v.map((n, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(n).toFixed(1)}`).join(' ');
+  const up = v[v.length - 1] >= v[0];
+  return (
+    <svg className={`x-area ${up ? 'up' : 'down'}`} viewBox={`0 0 ${w} ${height}`} preserveAspectRatio="none" role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true} focusable="false" style={{ height }}>
+      <line className="zero" x1="0" x2={w} y1={y(0)} y2={y(0)} />
+      <path className="fill" d={`${line} L${w} ${height} L0 ${height} Z`} />
+      <path className="stroke" d={line} vectorEffect="non-scaling-stroke" />
+    </svg>
+  );
+}
+
+// One bar per day: teal above the line for a profit, red below it for a loss.
+export function DayBars({ days, height = 110, label }: { days: { date: string; profit: number }[]; height?: number; label?: string }) {
+  if (!days.length) return <div className="x-chart-empty" style={{ height }}>No closed trades in this period</div>;
+  const w = 600; const max = Math.max(...days.map((d) => Math.abs(d.profit)), 0.01); const mid = height / 2; const bw = Math.min(26, (w / days.length) * 0.62);
+  return (
+    <svg className="x-bars" viewBox={`0 0 ${w} ${height}`} preserveAspectRatio="none" role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true} focusable="false" style={{ height }}>
+      <line className="zero" x1="0" x2={w} y1={mid} y2={mid} />
+      {days.map((d, i) => { const h = Math.max(2, (Math.abs(d.profit) / max) * (mid - 6)); const cx = ((i + 0.5) / days.length) * w; return <rect key={d.date} className={d.profit >= 0 ? 'p' : 'l'} x={cx - bw / 2} width={bw} y={d.profit >= 0 ? mid - h : mid} height={h} rx="2" />; })}
+    </svg>
+  );
+}

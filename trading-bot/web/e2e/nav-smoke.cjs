@@ -75,7 +75,8 @@ const post = async (path, body, token) => { const r = await fetch(API + path, { 
   await ctx.close();
   ({ ctx, page } = await open(u3.token, { width: 1366, height: 800 }, false));
   await page.goto(BASE + '/'); await page.waitForSelector('.tabs');
-  const db = await page.locator('.tabs').boundingBox(); if (db.y < 50 || db.y > 64) problems.push('on a computer the bar should sit under the header, it starts at ' + db.y);
+  const db = await page.locator('.tabs').boundingBox(); if (db.x !== 0 || db.y !== 0 || db.width < 200 || db.width > 300 || db.height < 700) problems.push('on a computer the menu should be a full-height sidebar on the left, it is ' + JSON.stringify(db));
+  if (!(await page.locator('.tabs .tab:has-text("Home")').isVisible()) || !(await page.locator('.tabs-brand').isVisible()) || !(await page.locator('.tabs-foot').isVisible())) problems.push('the sidebar should show the menu, the brand and the account');
   await page.waitForTimeout(900); await page.screenshot({ path: 'e2e-shots/nav/1366-home.png' });
   await tapTab(page, 'Plan'); await page.waitForTimeout(900); await page.screenshot({ path: 'e2e-shots/nav/1366-plan.png' });
   await tapTab(page, 'Profile'); await page.waitForTimeout(900); await page.screenshot({ path: 'e2e-shots/nav/1366-profile.png' });

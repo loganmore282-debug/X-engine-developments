@@ -108,8 +108,8 @@ const textScale = (z) => { const sc = (css) => { const px = (t) => t.replace(/([
     await state('run-reconnecting', (j) => { j.account.status = 'reconnecting'; j.account.botRunning = true; j.account.error = { code: 'conn', title: 'Connection to your broker was lost', message: LONG }; j.account.nextRetryAt = new Date(Date.now() + 60000).toISOString(); });
     if (w === WIDTHS[0] || w === 390) {
       // the bar on every screen: Home stays on step 5, and MT5 carries a warning dot while the link is down
-      await page.click('.tabs .tab:has-text("Home")'); await page.waitForSelector('.stepper li[aria-current=step]');
-      if (!/Run the bot/.test(await page.locator('.stepper li[aria-current=step]').innerText())) problems.push(`${w}: while the MT5 link is reconnecting the dashboard must stay on step 5 (Run the bot)`);
+      await page.click('.tabs .tab:has-text("Home")'); await page.waitForSelector('.hero-card');
+      if (await page.locator('.stepper').count()) problems.push(`${w}: while the MT5 link is reconnecting the home page must keep showing the account, not the setup steps`);
       if (!(await page.locator('.tabs .tab:has-text("MT5") .tab-flag.warn').count())) problems.push(`${w}: the MT5 tab should show a warning dot while the link is reconnecting`);
       await check('home-reconnecting');
       await page.click('.tabs .tab:has-text("Bot")'); await page.waitForSelector('button:has-text("Stop the bot")');

@@ -6,7 +6,7 @@ import { api } from './api';
 import { onLive } from './live';
 import { Icon } from './components/Icon';
 import { cx, supportOf, useLock } from './util';
-import type { ActivityItem, BotFeed, BotSettings, BotTrade, BrokerAccount, BrokerStatus, Config, Symbol as Sym } from './types';
+import type { ActivityItem, BotFeed, BotSettings, BrokerAccount, BrokerStatus, Config, Symbol as Sym } from './types';
 
 export function useBroker(enabled: boolean) {
   const [data, setData] = useState<BrokerStatus | null>(null); const [failed, setFailed] = useState(false);
@@ -213,30 +213,6 @@ function Settings({ a, b, symbols }: { a: BrokerAccount; b: ReturnType<typeof us
 
 const ago = (iso: string) => { const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000); return s < 60 ? 'just now' : s < 3600 ? `${Math.floor(s / 60)} min ago` : s < 86400 ? `${Math.floor(s / 3600)} h ago` : new Date(iso).toLocaleDateString(); };
 
-function Trades({ list }: { list: BotTrade[] }) {
-  if (!list.length) return null;
-  return (
-    <div className="tlist">
-      <h3 className="sec-h">Trades the bot opened</h3>
-      <div className="tbl-wrap"><table className="tbl">
-        <thead><tr><th scope="col">Trade</th><th scope="col" className="r">Lots</th><th scope="col">Stop-loss / take-profit</th><th scope="col">Status</th></tr></thead>
-        <tbody>
-          {list.map((t) => (
-            <tr key={t.id} className={cx('trade', t.status)}>
-              <td><span className="sym-code">{t.symbol}</span> <span className={t.side === 'buy' ? 'side-buy' : 'side-sell'}>{t.side === 'buy' ? 'Buy' : 'Sell'}</span>
-                {t.confluence ? <small>{t.confluence} signals agreed</small> : null}
-                {t.status === 'closed' && t.closeNote ? <small>{t.closeNote}</small> : null}</td>
-              <td className="r mono">{t.lots}</td>
-              <td className="sl">SL {t.sl}<br />TP {t.tp}</td>
-              <td><span className={cx('state', t.status === 'open' ? 'ok' : 'idle')}>{t.status === 'open' ? 'Open' : t.status === 'closed' ? 'Closed' : 'Sending'}</span></td>
-            </tr>
-          ))}
-        </tbody>
-      </table></div>
-    </div>
-  );
-}
-
 function Feed({ items }: { items: ActivityItem[] }) {
   return (
     <div className="feed">
@@ -275,7 +251,7 @@ export function Run({ b, subscribed, support, symbols, onManage }: { b: ReturnTy
   const busyNow = !!feed && (a.botRunning || feed.trades.length > 0 || feed.activity.length > 0);
   const startOff = busy || !subscribed || mapped === 0 || !live;
   const why = !subscribed ? 'Renew your plan to start the bot.' : !live ? 'Waiting for the MT5 link to come back.' : mapped === 0 ? 'None of the pairs match your broker yet.' : '';
-  const results = feed ? <>{<Trades list={feed.trades} />}<Feed items={feed.activity} /></> : null;
+  const results = feed ? <Feed items={feed.activity} /> : null;
   return (
     <div className="panel">
       <div className="panel-head"><h2 className="panel-h">Run the bot</h2><span className={cx('state', a.botRunning ? 'ok' : 'idle')}><i className={cx('dot', a.botRunning && 'live')} aria-hidden="true" />{a.botRunning ? 'Running' : 'Stopped'}</span></div>

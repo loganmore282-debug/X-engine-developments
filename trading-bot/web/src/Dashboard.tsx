@@ -4,7 +4,9 @@ import { api } from './api';
 import { onLive } from './live';
 import { Activate } from './Activate';
 import { Connect, Run, Stats, useBroker } from './Broker';
+import { BotCard, HomeDash, HomeSide, Performance, PositionList, TradeList, useTrading } from './Trading';
 import { Icon } from './components/Icon';
+import { Logo } from './components/Logo';
 import { Ring, Sparkline } from './components/Charts';
 import { useTheme, type ThemePref } from './theme';
 import { cx, daysLeft, fmtDate, isYearly, shortTx, supportOf } from './util';
@@ -127,10 +129,11 @@ const TABS: { key: Tab; label: string; icon: 'candles' | 'trade' | 'quotes' | 'h
 ];
 const tabOf = (): Tab => { const m = location.hash.match(/^#\/(home|bot|mt5|plan|me)$/); return (m ? m[1] : 'home') as Tab; };
 
-function TabBar({ tab, go, flags }: { tab: Tab; go: (t: Tab) => void; flags: Partial<Record<Tab, 'on' | 'warn'>> }) {
+function TabBar({ tab, go, flags, brand, user }: { tab: Tab; go: (t: Tab) => void; flags: Partial<Record<Tab, 'on' | 'warn'>>; brand: string; user: User }) {
   const idx = Math.max(0, TABS.findIndex((t) => t.key === tab));
   return createPortal(
     <nav className="tabs" aria-label="Main">
+      <div className="tabs-brand" aria-hidden="true"><Logo name={brand} /></div>
       <ul style={{ ['--i' as string]: idx }}>
         <li className="tabs-pill" aria-hidden="true" />
         {TABS.map((t) => (
@@ -144,6 +147,7 @@ function TabBar({ tab, go, flags }: { tab: Tab; go: (t: Tab) => void; flags: Par
           </li>
         ))}
       </ul>
+      <div className="tabs-foot" aria-hidden="true"><span className="avatar sm">{user.name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '?'}</span><span><b>{user.name}</b><small>{user.subscribed ? `Active until ${fmtDate(user.subscriptionUntil)}` : 'Not active'}</small></span></div>
     </nav>, document.body);
 }
 
@@ -245,6 +249,25 @@ function Profile({ cfg, user, onLogout }: { cfg: Config; user: User; onLogout: (
   );
 }
 
+type BotView = 'control' | 'open' | 'history' | 'results';
+const BOT_VIEWS: { k: BotView; l: string }[] = [{ k: 'control', l: 'Control' }, { k: 'open', l: 'Open' }, { k: 'history', l: 'History' }, { k: 'results', l: 'Results' }];
+function BotPage({ b, tr, support, symbols, subscribed, go }: { b: ReturnType<typeof useBroker>; tr: ReturnType<typeof useTrading>; support: Config['support']; symbols: Symbol[]; subscribed: boolean; go: (t: Tab) => void }) {
+  const [v, setV] = useState<BotView>('control');
+  const linked = !!b.data?.account.hasAccount && (b.data.account.status === 'connected' || b.data.account.status === 'reconnecting');
+  if (!linked) return <Run b={b} subscribed={subscribed} support={support} symbols={symbols} onManage={() => go('mt5')} />;
+  return (
+    <div className="x-botpage">
+      <div className="x-seg x-seg-top" role="tablist" aria-label="Bot sections">
+        {BOT_VIEWS.map((o) => <button key={o.k} role="tab" aria-selected={v === o.k} className={cx(v === o.k && 'on')} onClick={() => setV(o.k)}>{o.l}{o.k === 'open' && tr.pos && tr.pos.length > 0 ? <em>{tr.pos.length}</em> : null}</button>)}
+      </div>
+      {v === 'control' && <Run b={b} subscribed={subscribed} support={support} symbols={symbols} onManage={() => go('mt5')} />}
+      {v === 'open' && <section className="x-card"><header className="x-card-h"><h2>Open trades</h2></header><PositionList pos={tr.pos} /></section>}
+      {v === 'history' && <section className="x-card"><header className="x-card-h"><h2>Trade history</h2></header><TradeList limit={20} filterBar /></section>}
+      {v === 'results' && <Performance currency={tr.ov?.account?.currency || ''} />}
+    </div>
+  );
+}
+
 export function Dashboard({ cfg, user, setUser, plans, symbols, onLogout }: { cfg: Config; user: User; setUser: (u: User) => void; plans: Plan[]; symbols: Symbol[]; onLogout: () => void }) {
   const [history, setHistory] = useState<Payment[] | null>(null);
   const [view, setView] = useState<StepKey | null>(null);
@@ -267,6 +290,7 @@ export function Dashboard({ cfg, user, setUser, plans, symbols, onLogout }: { cf
   const broker = useBroker(user.subscribed);
   // A link that is reconnecting still counts as linked: the user is on step 5 and must be able to reach Stop.
   const linkedOk = !!broker.data && broker.data.account.hasAccount && (broker.data.account.status === 'connected' || broker.data.account.status === 'reconnecting');
+  const tr = useTrading(user.subscribed && linkedOk);
   const stepIndex = user.subscribed ? (linkedOk ? 4 : 3) : 1;
   const shown: StepKey = view || STEPS[stepIndex].key;
   const lastPaid = history?.find((p) => p.status === 'paid') || null;
@@ -285,10 +309,11 @@ export function Dashboard({ cfg, user, setUser, plans, symbols, onLogout }: { cf
 
   let body: ReactNode;
   if (tab === 'home') {
+    const dashboard = shown === 'run' && linkedOk;
     body = (
       <>
         <div className="hello rise"><h1>Hi, {firstName}</h1></div>
-        <Stepper current={shown === 'confirmed' ? 2 : stepIndex} />
+        {!dashboard && <Stepper current={shown === 'confirmed' ? 2 : stepIndex} />}
         <div className="dash-grid">
           <div className="dash-main">
             {history === null ? <div className="panel" aria-busy="true"><span className="shimmer tall" /></div> : (
@@ -296,20 +321,20 @@ export function Dashboard({ cfg, user, setUser, plans, symbols, onLogout }: { cf
                 {shown === 'activate' && !user.subscribed && activate}
                 {shown === 'confirmed' && <Confirmed user={user} last={lastPaid} onNext={() => setView('connect')} />}
                 {shown === 'connect' && <Connect cfg={cfg} b={broker} onConnected={() => { setView(null); goTab('bot'); }} />}
-                {shown === 'run' && <Overview b={broker} user={user} go={goTab} />}
+                {shown === 'run' && <HomeDash b={broker} tr={tr} user={user} go={goTab} />}
               </>
             )}
           </div>
-          <div className="dash-side"><SideNext at={shown} /></div>
+          <div className="dash-side">{dashboard ? <HomeSide b={broker} tr={tr} user={user} go={goTab} planDays={Math.max(lastPaid?.days || 0, 1)} /> : <SideNext at={shown} />}</div>
         </div>
       </>
     );
   } else if (tab === 'bot') {
     body = (
       <>
-        <PageHead title="Bot" sub="Start, stop and watch what the bot is doing." />
+        <PageHead title="Bot" />
         {user.subscribed
-          ? <Run b={broker} subscribed={user.subscribed} support={cfg.support} symbols={symbols} onManage={() => goTab('mt5')} />
+          ? <BotPage b={broker} tr={tr} support={cfg.support} symbols={symbols} subscribed={user.subscribed} go={goTab} />
           : <Locked title="Run the bot" text={lockedText} onGo={() => goTab('plan')} />}
       </>
     );
@@ -349,7 +374,7 @@ export function Dashboard({ cfg, user, setUser, plans, symbols, onLogout }: { cf
   return (
     <div className="dash">
       {body}
-      <TabBar tab={tab} go={goTab} flags={flags} />
+      <TabBar tab={tab} go={goTab} flags={flags} brand={cfg.brandName} user={user} />
     </div>
   );
 }
