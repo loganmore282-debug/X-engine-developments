@@ -15,6 +15,7 @@ const { roundPrice, isNum } = require('./stops');
 /**
  * smart: true adds the professional care of care.js to the exits of the mode.
  * position = { id, symbol, side, entry, sl, tp?, initialSl, lots, openedAt, partialDone?, extended?, commissionPrice?, mode? }
+ *   ride: a strong setup that may run (evidence.js): it gets more room.
  *   extended: how often the target has already moved on.
  *   mode: the mode that opened it; the quick modes have their own exits (fast.js).
  *   initialSl: the stop at opening; 1R is measured from it, so it must be stored and never changed.
@@ -29,7 +30,7 @@ function manageOpenTrade({ position, candles, timeframe = 'M15', atr, config, no
   if (!isNum(p.sl) || !(p.sl > 0)) return alert('missing_stop', 'the position has no stop loss');
   if (!isNum(now) || now < 1e11) return alert('bad_time', 'the time is not known');
   const rc = resolveConfig(config, p.symbol); if (!rc.ok) return alert('bad_config', rc.errors[0]);
-  const own = fastConfig(rc.config, p.mode); const cfg = smart ? careConfig(own, p.mode) : own; const m = cfg.manage;
+  const own = fastConfig(rc.config, p.mode); const cfg = smart ? careConfig(own, p.mode, !!p.ride) : own; const m = cfg.manage;
   const first = isNum(p.initialSl) ? p.initialSl : p.sl; const R = s * (p.entry - first);
   if (!(R > 0)) return alert('unknown_risk', 'the opening stop is not known, so profit cannot be measured in R');
   // Before anything that needs candles: a trade that is only meant to last seconds must not stay open because a candle is missing.

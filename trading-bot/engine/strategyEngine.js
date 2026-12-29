@@ -16,7 +16,7 @@ const { buildConfluence } = require('./confluence');
 const { buildStops, specProblem } = require('./stops');
 const { checkSession, checkNews } = require('./sessions');
 const { checkSpread, sizeOrder, riskGate, dailyLock } = require('./risk');
-const { manageOpenTrade } = require('./tradeManagement'); const { manageTogether } = require('./care');
+const { manageOpenTrade } = require('./tradeManagement'); const { manageTogether } = require('./care'); const { weigh, applyEvidence, farTarget, RIDE } = require('./evidence');
 const { analyzeContext, contextBlocks } = require('./analysis/context');
 const { resample } = require('./analysis/timeframes');
 const { correlationMatrix } = require('./analysis/crossMarket');
@@ -151,6 +151,9 @@ function analyse({ symbol, spec, candles, now, spread, spreadHistory, config, mo
     out.decision = 'enter';
     // Same candle, same id: the runner uses it to send each signal only once.
     out.signalId = `${symbol}:${out.side}:${out.trigger.time}`;
+    // The second look only reports here; whoever trades decides whether it counts (applyEvidence).
+    out.evidence = weigh({ idea, side: idea.side, bias, setup, trigger, mode: usedMode, same: out.agree.length > 0, opposite: ready.some((r) => r.idea.side !== idea.side) });
+    if (out.evidence.ride) out.tpFar = farTarget(out, buildStops({ side: idea.side, close, spread: sprd.atrFraction === null ? 0 : spread, atr, extreme: idea.extreme, zones: [...walls, ...local, ...(idea.target ? [idea.target] : [])], spec, cfg: { ...cfg, stops: { ...cfg.stops, rewardRisk: Math.max(cfg.stops.rewardRisk, RIDE[usedMode]), minCostMultiple: cfg.stops.minCostMultiple * Math.max(1, RIDE[usedMode] / cfg.stops.rewardRisk) } } }));
   }
   return out;
 }
@@ -174,7 +177,7 @@ function describeMarket(input) {
 module.exports = {
   describeMarket, resample, correlationMatrix, MODULES: configLib.MODULES, STRATEGIES: STRATEGIES.map(({ id, name }) => ({ id, name })),
   PROFILES, profileOf, modeConfig: (config, mode) => { const r = configLib.resolveConfig(config); return r.ok && profileOf(mode) ? fastConfig(r.config, mode) : config; },
-  analyzeSymbol, sizeOrder, manageOpenTrade, manageTogether, riskGate, dailyLock,
+  analyzeSymbol, sizeOrder, manageOpenTrade, manageTogether, applyEvidence, riskGate, dailyLock,
   evaluateManualSignal: (input) => require('./manualSignals').evaluateManualSignal(input, analyzeSymbol),
   defaultConfig: configLib.defaultConfig, validateConfig: configLib.validateConfig, configSchema: configLib.configSchema, resolveMode: configLib.resolveMode, MODES: configLib.MODES,
 };

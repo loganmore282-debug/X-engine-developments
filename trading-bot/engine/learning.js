@@ -10,7 +10,7 @@
  *   - it can only leave trades out. It never causes one, never makes one larger, never touches a stop.
  */
 const { symbolCurrencies } = require('./sessions');
-const VERSION = 1;   // raise it when the facts change: older models are then ignored
+const VERSION = 2;   // raise it when the facts change: older models are then ignored
 const MODULES = ['trendMap', 'levels', 'chartPatterns', 'candles', 'momentum', 'smartMoney', 'volatility', 'crossMarket'];
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 const clamp = (v, a = -1, b = 1) => Math.max(a, Math.min(b, v)); const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0);
@@ -25,6 +25,7 @@ function featuresOf({ symbol, decision: d, context, now, spread, spec }) {
   f.signals = ((d.confluence && d.confluence.passed) || 0) / 2 - 1; f.agree = d.agree && d.agree.length ? 1 : 0;
   const risk = Math.abs(d.entry - d.sl); const fee = spec && isNum(spec.commissionPerLot) ? spec.commissionPerLot * spec.tickSize / spec.tickValue : 0;
   if (risk > 0 && isNum(spread)) f.cost = clamp(((spread + fee) / risk - 0.1) * 5);
+  for (const c of (d.evidence && d.evidence.checks) || []) if (c.name !== 'big' && c.name !== 'others') f[`e:${c.name}`] = c.v;   // those two are `with` and `agree` already
   if (context && context.ok) {
     for (const m of MODULES) { const x = context.modules[m]; if (x && isNum(x.vote) && x.vote) f[`m:${m}`] = clamp(s * x.vote); }
     const v = context.modules.volatility; if (v && isNum(v.atrPercentile)) f.busy = v.atrPercentile / 50 - 1;
@@ -34,7 +35,7 @@ function featuresOf({ symbol, decision: d, context, now, spread, spec }) {
 }
 
 // How far an effect may reasonably be from zero, in R. The narrower a fact, the less it is believed.
-const PRIOR = { s: 0.1, p: 0.08, x: 0.06, t: 0.06, g: 0.06, c: 0.05, m: 0.08 };
+const PRIOR = { s: 0.1, p: 0.08, x: 0.06, t: 0.06, g: 0.06, c: 0.05, m: 0.08, e: 0.08 };
 const priorOf = (k) => PRIOR[k.split(':')[0]] || 0.08;
 const yOf = (t) => clamp(t.r, -1.5, 3);   // one lucky or terrible trade must not decide everything
 

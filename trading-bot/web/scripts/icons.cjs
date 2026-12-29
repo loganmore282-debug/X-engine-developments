@@ -9,5 +9,7 @@ const page1 = (inner, box) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="
   await shot('icon-192.png', 192, art, '0 0 64 64'); await shot('icon-512.png', 512, art, '0 0 64 64');
   // Android may cut a maskable icon to a circle: the drawing stays inside the middle 80 percent
   await shot('icon-maskable-192.png', 192, square, '-9 -9 82 82', tile); await shot('icon-maskable-512.png', 512, square, '-9 -9 82 82', tile);
+  // Android draws the small sign of a push notification in one colour from the shape alone: the white plane and its line, nothing else
+  await shot('badge-96.png', 96, art.replace(/<rect[^>]*\/>/, '').replace(/stroke="#A9CCFF"/, 'stroke="#fff"').replace(/ stroke="#1F62E0" stroke-width="4" stroke-linejoin="round" paint-order="stroke"/, ''), '0 0 64 64');
   await shot('apple-touch-icon.png', 180, square, '-2 -2 68 68', tile); await b.close();
 })();

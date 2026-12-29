@@ -5,7 +5,9 @@ import { CandlestickSeries, createChart, CrosshairMode, LineStyle, type IChartAp
 import { api } from '../../core/api';
 import { useT } from '../../core/i18n';
 import { cx } from '../../core/util';
-import type { Position } from '../trading/Trading';
+import { signed } from '../../core/fmt';
+import type { Position, TradeRow } from '../trading/Trading';
+import { TradeLayer } from './tradeLayer';
 
 export const FRAMES = { M1: 60e3, M5: 300e3, M15: 900e3, M30: 1800e3, H1: 3600e3, H4: 14400e3, D1: 86400e3, W1: 604800e3 } as const;
 export type Frame = keyof typeof FRAMES;
@@ -18,20 +20,20 @@ const colours = () => ({ up: css('--up'), down: css('--down'), ink: css('--muted
 // The time axis shows the phone's own clock; day and week candles keep their date.
 const toAxis = (ms: number, f: Frame) => ((f === 'D1' || f === 'W1' ? ms : ms - new Date(ms).getTimezoneOffset() * 60000) / 1000) as UTCTimestamp;
 
-export function Candles({ symbol, frame, digits, positions, onQuote }: { symbol: string; frame: Frame; digits: number; positions: Position[]; onQuote: (q: Quote) => void }) {
+export function Candles({ symbol, frame, digits, positions, past, onQuote }: { symbol: string; frame: Frame; digits: number; positions: Position[]; past: TradeRow[]; onQuote: (q: Quote) => void }) {
   const t = useT(); const box = useRef<HTMLDivElement>(null); const chart = useRef<IChartApi | null>(null); const series = useRef<ISeriesApi<'Candlestick'> | null>(null);
-  const bars = useRef<Bar[]>([]); const lines = useRef<IPriceLine[]>([]); const quote = useRef(onQuote); quote.current = onQuote;
-  const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading'); const [msg, setMsg] = useState(''); const [again, setAgain] = useState(0); const [read, setRead] = useState<Bar | null>(null);
+  const bars = useRef<Bar[]>([]); const lines = useRef<IPriceLine[]>([]); const layer = useRef<TradeLayer | null>(null); const quote = useRef(onQuote); quote.current = onQuote;
+  const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading'); const [msg, setMsg] = useState(''); const [again, setAgain] = useState(0); const [read, setRead] = useState<Bar | null>(null); const [themed, setThemed] = useState(0);
 
   useEffect(() => {   // the drawing itself: made once, repainted when the theme changes
     const el = box.current!; const c = colours();
     const ch = createChart(el, { autoSize: true, layout: { background: { color: 'transparent' }, textColor: c.ink, fontFamily: css('--num'), fontSize: 12 }, grid: { vertLines: { color: c.grid, style: LineStyle.Dotted }, horzLines: { color: c.grid, style: LineStyle.Dotted } },
       rightPriceScale: { borderVisible: false, entireTextOnly: true, scaleMargins: { top: 0.12, bottom: 0.08 } }, timeScale: { borderVisible: false, timeVisible: true, secondsVisible: false, rightOffset: 4, barSpacing: 8, minBarSpacing: 2 }, crosshair: { mode: CrosshairMode.Normal }, handleScroll: { vertTouchDrag: false } });
-    const s = ch.addSeries(CandlestickSeries, { borderVisible: false }); chart.current = ch; series.current = s;
+    const s = ch.addSeries(CandlestickSeries, { borderVisible: false }); chart.current = ch; series.current = s; layer.current = new TradeLayer(bars); s.attachPrimitive(layer.current);
     const paint = () => { const k = colours(); ch.applyOptions({ layout: { textColor: k.ink }, grid: { vertLines: { color: k.grid }, horzLines: { color: k.grid } }, crosshair: { vertLine: { color: k.line, labelBackgroundColor: k.accent }, horzLine: { color: k.line, labelBackgroundColor: k.accent } } }); s.applyOptions({ upColor: k.up, downColor: k.down, wickUpColor: k.up, wickDownColor: k.down, priceLineColor: k.accent }); };
-    paint(); window.addEventListener('tb:theme', paint);
+    paint(); const themed = () => { paint(); setThemed((n) => n + 1); }; window.addEventListener('tb:theme', themed);
     ch.subscribeCrosshairMove((p) => { const d = p.seriesData.get(s) as { open: number; high: number; low: number; close: number } | undefined; setRead(d ? [0, d.open, d.high, d.low, d.close] : null); });
-    return () => { window.removeEventListener('tb:theme', paint); ch.remove(); chart.current = null; series.current = null; lines.current = []; };
+    return () => { window.removeEventListener('tb:theme', themed); ch.remove(); chart.current = null; series.current = null; lines.current = []; };
   }, []);
 
   useEffect(() => { series.current?.applyOptions({ priceFormat: { type: 'price', precision: digits, minMove: 1 / 10 ** digits } }); }, [digits]);
@@ -65,11 +67,15 @@ export function Candles({ symbol, frame, digits, positions, onQuote }: { symbol:
     return () => { off = true; window.clearInterval(id); window.clearTimeout(first); chart.current?.timeScale().unsubscribeVisibleLogicalRangeChange(back); };
   }, [symbol, frame, again]);   // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => {   // the open trades of this pair: entry, stop-loss and take-profit
-    const s = series.current; if (!s) return; lines.current.forEach((l) => s.removePriceLine(l)); lines.current = []; const c = colours();
-    const add = (price: number | null, color: string, title: string) => { if (price) lines.current.push(s.createPriceLine({ price, color, title, lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: true })); };
-    positions.forEach((p) => { add(p.entry, c.accent, `${p.side === 'buy' ? t('Buy') : t('Sell')} ${p.lots}`); add(p.sl, c.down, 'SL'); add(p.tp, c.up, 'TP'); });
-  }, [positions, symbol, frame, state]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {   // the trades of this pair (tradeLayer.ts), and their prices on the scale at the side
+    const s = series.current; if (!s) return; lines.current.forEach((l) => s.removePriceLine(l)); lines.current = []; const c = colours(); const ink = css('--ink');
+    const add = (price: number | null, color: string, text?: string) => { if (price) lines.current.push(s.createPriceLine({ price, color, title: '', lineVisible: false, axisLabelVisible: true, axisLabelColor: color, axisLabelTextColor: text })); };
+    positions.forEach((p) => { add(p.entry, ink, c.bg); add(p.sl, c.down); add(p.tp, c.up); });
+    chart.current?.priceScale('right').applyOptions({ scaleMargins: positions.length ? { top: 0.16, bottom: 0.14 } : { top: 0.12, bottom: 0.08 } });
+    layer.current?.set({ words: { tp: t('Take-profit'), sl: t('Stop-loss') }, colours: { up: c.up, down: c.down, ink, bg: c.bg, font: css('--num') },
+      open: positions.map((p) => ({ id: p.id, side: p.side, entry: p.entry, sl: p.sl, tp: p.tp, at: Date.parse(p.openedAt) || 0, label: `${p.side === 'buy' ? t('Buy') : t('Sell')} ${p.lots}`, result: signed(p.profit), win: p.profit >= 0 })),
+      past: past.flatMap((r) => (r.openedAt && r.closedAt && r.entry && r.closePrice ? [{ id: r.id, side: r.side, from: Date.parse(r.openedAt), entry: r.entry, to: Date.parse(r.closedAt), exit: r.closePrice, win: (r.profit ?? 0) >= 0 }] : [])) });
+  }, [positions, past, symbol, frame, state, themed]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   const o = read || (state === 'ready' ? bars.current[bars.current.length - 1] : null); const f = (n: number) => n.toFixed(digits);
   return (

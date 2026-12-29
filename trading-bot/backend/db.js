@@ -58,6 +58,8 @@ async function ensureIndexes() {
   await db.collection('notifications').createIndex({ userId: 1, createdAt: -1 });
   await db.collection('notifications').createIndex({ userId: 1, dedupeKey: 1 }, { unique: true, partialFilterExpression: { dedupeKey: { $type: 'string' } } });
   await db.collection('notifications').createIndex({ createdAt: 1 }, { expireAfterSeconds: 90 * 24 * 3600 });
+  await db.collection('pushSubs').createIndex({ endpoint: 1 }, { unique: true });
+  await db.collection('pushSubs').createIndex({ userId: 1, seenAt: -1 });
   await db.collection('notificationPrefs').createIndex({ userId: 1 }, { unique: true });
   await db.collection('loginEvents').createIndex({ userId: 1, at: -1 });
   await db.collection('loginEvents').createIndex({ at: 1 }, { expireAfterSeconds: 180 * 24 * 3600 });

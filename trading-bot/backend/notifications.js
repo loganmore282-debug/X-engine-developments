@@ -19,7 +19,7 @@ const cleanText = (v, max) => String(v == null ? '' : v).replace(/[\u0000-\u001f
 const cleanData = (d) => { if (d == null || typeof d !== 'object') return null; try { const s = JSON.stringify(d); return s.length > 2000 ? null : JSON.parse(s); } catch (_) { return null; } };
 const { encodeCursor, decodeCursor, afterCursor } = require('./paging');
 
-function create({ getDb, live, now = () => Date.now(), log = console }) {
+function create({ getDb, live, phone = null, now = () => Date.now(), log = console }) {
   const col = () => getDb().collection('notifications');
   const prefs = () => getDb().collection('notificationPrefs');
   const inflight = new Set();
@@ -27,7 +27,7 @@ function create({ getDb, live, now = () => Date.now(), log = console }) {
   async function mutedOf(uid) { const p = await prefs().findOne({ userId: String(uid) }); return Array.isArray(p && p.muted) ? p.muted : []; }
   const build = (uid, { type, title, body, data, dedupeKey }) => ({ userId: String(uid), type, title: cleanText(title, 120), body: cleanText(body, 500), data: cleanData(data), createdAt: new Date(now()), readAt: null, ...(dedupeKey ? { dedupeKey: String(dedupeKey).slice(0, 160) } : {}) });
   const valid = (p) => p && TYPES.includes(p.type) && cleanText(p.title, 120);
-  const push = (uid, doc) => { try { if (live && live.publish) live.publish('user:' + uid, 'notification', publicNote(doc)); } catch (_) { /* live is best effort */ } };
+  const push = (uid, doc) => { try { if (live && live.publish) live.publish('user:' + uid, 'notification', publicNote(doc)); } catch (_) { /* live is best effort */ } try { if (phone) phone.push(uid, publicNote(doc)); } catch (_) { /* so is the phone (push.js) */ } };
 
   // One notification for one user. Returns the public row, or null (muted, duplicate, invalid, or failed).
   async function notify(userId, payload) {

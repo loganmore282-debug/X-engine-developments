@@ -28,7 +28,7 @@ function apiTrade(r, now = Date.now()) {
     id: String(r._id), symbol: r.symbol, brokerSymbol: r.brokerSymbol || null, side: r.side, lots: num(r.lots), entry: num(r.entry), sl: num(r.sl), tp: num(r.tp),
     status: r.status, openedAt: iso(r.openedAt), closedAt: r.status === 'closed' ? iso(closedMs) : null, closePrice: num(r.closePrice), profit: num(r.profit), closeReason: r.status === 'closed' ? (r.closeReason || 'unknown') : null, closeCode: r.status === 'closed' ? r.closeCode || null : null,
     resultPending: r.status === 'closed' && num(r.profit) === null && !!r.positionId && closedMs != null && now - closedMs <= RETRY_WINDOW_MS,
-    confluence: r.confluence || '', grade: r.grade || null, reasons: Array.isArray(r.reasons) ? r.reasons : [], strategy: r.strategy || '', mode: r.mode || '', riskAmount: num(r.riskAmount), riskPercent: num(r.riskPercent),
+    confluence: r.confluence || '', grade: r.grade || null, checks: r.checks || null, reasons: Array.isArray(r.reasons) ? r.reasons : [], strategy: r.strategy || '', mode: r.mode || '', riskAmount: num(r.riskAmount), riskPercent: num(r.riskPercent),
   };
 }
 

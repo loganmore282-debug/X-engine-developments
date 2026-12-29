@@ -29,6 +29,7 @@ const DEFAULTS = {
   runnerAllowReal: false,
   turboEnabled: true,         // may people choose the fast mode ("Aggressive" on the screens)? Off = those who chose it trade as Active
   rapidEnabled: true,         // the same for "Turbo" (looks every 15 seconds); off = its users trade as Aggressive
+  secondLook: true,           // every signal gets the second look of engine/evidence.js; strong ones may run further
   smartCare: true,            // open trades get the professional care of engine/care.js on top of the mode's own exits
   learningEnabled: true,      // the bot leaves out kinds of trade that clearly did worse before (learner.js); off = every signal is taken
   scalperEnabled: true,       // the same for "Scalper" (looks every 5 seconds); off = its users trade as Turbo
@@ -140,7 +141,7 @@ async function saveSettings(input) {
   if (input.metaApiReliability !== undefined) next.metaApiReliability = input.metaApiReliability === 'high' ? 'high' : 'regular';
   if (input.runnerEnabled !== undefined) next.runnerEnabled = !!input.runnerEnabled;
   if (input.runnerAllowReal !== undefined) next.runnerAllowReal = !!input.runnerAllowReal;
-  for (const k of ['turboEnabled', 'rapidEnabled', 'scalperEnabled', 'learningEnabled', 'smartCare']) if (input[k] !== undefined) next[k] = !!input[k];
+  for (const k of ['turboEnabled', 'rapidEnabled', 'scalperEnabled', 'learningEnabled', 'smartCare', 'secondLook']) if (input[k] !== undefined) next[k] = !!input[k];
   if (input.engineMode !== undefined) { if (!MODES.some((m) => m.id === input.engineMode)) return { ok: false, message: NAMES }; next.engineMode = input.engineMode; }
   if (input.riskMaxPercent !== undefined) next.riskMaxSet = true;
   if (input.riskMaxPercent !== undefined) next.riskMaxPercent = num(input.riskMaxPercent, 0.1, 2, cur.riskMaxPercent == null ? DEFAULTS.riskMaxPercent : cur.riskMaxPercent);

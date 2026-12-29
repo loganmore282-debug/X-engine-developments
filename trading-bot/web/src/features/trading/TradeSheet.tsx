@@ -12,6 +12,12 @@ function lasted(a: string | null, b: string | null): string {
   return d ? `${d} d ${h} h` : h ? `${h} h ${m % 60} min` : `${m} min`;
 }
 
+// The bot's second look before it traded (engine/evidence.js): what spoke for the trade and what against it.
+const LOOK: [string, string][] = [['big', 'Bigger trend'], ['flow', 'Direction now'], ['path', 'Clean move'], ['room', 'Room left today'], ['candle', 'Last candle'], ['volume', 'Activity'], ['others', 'Other strategies']];
+function SecondLook({ checks }: { checks: Record<string, number> }) {
+  const t = useT(); const rows = LOOK.filter(([k]) => typeof checks[k] === 'number');
+  return <div className="h-why"><h3>{t('Second look')}</h3><ul className="sl">{rows.map(([k, name]) => { const v = checks[k]; return <li key={k} className={v > 0 ? 'ok' : v < 0 ? 'no' : ''}><Icon name={v > 0 ? 'check' : v < 0 ? 'cross' : 'minus'} size={16} /><span>{t(name)}</span><em>{t(v > 0 ? 'For' : v < 0 ? 'Against' : 'Neutral')}</em></li>; })}</ul></div>;
+}
 export function TradeSheet({ trade: r, currency, onClose }: { trade: TradeRow; currency: string; onClose: () => void }) {
   const t = useT(); const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => { const d = ref.current; if (d && !d.open) d.showModal(); const o = document.documentElement.style.overflow; document.documentElement.style.overflow = 'hidden'; return () => { document.documentElement.style.overflow = o; }; }, []);
@@ -33,6 +39,7 @@ export function TradeSheet({ trade: r, currency, onClose }: { trade: TradeRow; c
         </header>
         <p className={`h-sheet-pl ${tone(r.profit)}`}>{r.profit != null ? <>{signed(r.profit)} <small>{currency}</small></> : r.resultPending ? t('Checking the result') : t('Result not known')}</p>
         <dl>{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+        {r.checks && <SecondLook checks={r.checks} />}
         {r.reasons && r.reasons.length > 0 && <div className="h-why"><h3>{t('Why the bot took it')}</h3><ul>{r.reasons.map((x, i) => <li key={i}>{x}</li>)}</ul></div>}
       </div>
     </dialog>

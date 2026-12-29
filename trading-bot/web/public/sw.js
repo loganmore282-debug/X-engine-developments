@@ -6,7 +6,7 @@
 const VERSION = '__SW_VERSION__';
 const SHELL = 'tb-shell-' + VERSION;
 const ASSETS = 'tb-assets';
-const STATIC = ['/favicon.svg', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png', '/theme-init.js'];
+const STATIC = ['/badge-96.png', '/favicon.svg', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png', '/theme-init.js'];
 const MAX_ASSETS = 150;
 
 self.addEventListener('install', (e) => { self.skipWaiting(); e.waitUntil(caches.open(SHELL).then((c) => c.addAll(['/']).catch(() => {}))); });
@@ -45,4 +45,18 @@ self.addEventListener('fetch', (e) => {
   if (url.pathname.startsWith('/assets/')) { e.respondWith(assetFirst(req)); return; }
   if (req.mode === 'navigate') { e.respondWith(networkFirst(req, '/')); return; }
   if (STATIC.includes(url.pathname)) { e.respondWith(networkFirst(req, url.pathname)); }
+});
+
+/* Push notifications (backend/push.js): shown by the phone itself, also when the website is closed. A tap opens the right page in the tab that is already there. */
+self.addEventListener('push', (e) => {
+  let d = {}; try { d = e.data ? e.data.json() : {}; } catch (_) { /* unreadable: the plain message below */ }
+  e.waitUntil(self.registration.showNotification(String(d.title || 'Pip Pilot'), { body: String(d.body || ''), icon: '/icon-192.png', badge: '/badge-96.png', tag: d.id ? 'n-' + d.id : undefined, data: { url: String(d.url || '/') } }));
+});
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close(); const url = new URL((e.notification.data && e.notification.data.url) || '/', self.location.origin); if (url.origin !== self.location.origin) return;
+  e.waitUntil((async () => {
+    const tab = (await self.clients.matchAll({ type: 'window', includeUncontrolled: true }))[0];
+    if (tab) { tab.postMessage({ go: url.hash || '#/home' }); return tab.focus(); }
+    return self.clients.openWindow(url.href);
+  })());
 });

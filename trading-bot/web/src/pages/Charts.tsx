@@ -4,7 +4,7 @@ import { api } from '../core/api';
 import { useT } from '../core/i18n';
 import { priceOf } from '../core/fmt';
 import { useQuery } from '../core/query';
-import { navigate } from '../core/route';
+import { navigate, takePair, useHash } from '../core/route';
 import { memorize, remember } from '../core/store';
 import { cx } from '../core/util';
 import { Icon } from '../components/Icon';
@@ -12,6 +12,7 @@ import { PairIcon, pairName } from '../components/PairIcon';
 import { EmptyBlock, ErrorBlock } from '../components/ui';
 import { useDash } from '../features/dashboard/context';
 import { PageHead } from '../features/dashboard/parts';
+import { PositionList, type TradeRow } from '../features/trading/Trading';
 import { CrashProbe } from '../core/testHooks';
 import type { Frame, Quote } from '../features/charts/Candles';
 
@@ -42,12 +43,15 @@ export default function Charts() {
   const q = useQuery<List>('charts:list', () => api('/charts/list'), { staleMs: 7000, pollMs: 10000, live: ['bot'] });
   const watched = symbols.map((x) => x.name).join(); const seen = useRef(watched); useEffect(() => { if (seen.current !== watched) { seen.current = watched; q.refetch(); } }, [watched]);   // eslint-disable-line react-hooks/exhaustive-deps
   const [sym, setSym] = useState(() => remember<string>('charts.symbol', '')); const [frame, setFrame] = useState<Frame>(() => remember<Frame>('charts.frame', 'H1'));
+  const hash = useHash(); useEffect(() => { const p = takePair(); if (p) { setSym(p); memorize('charts.symbol', p); } }, [hash]);   // from a push notification
   const [quote, setQuote] = useState<(Quote & { symbol: string }) | null>(null);
   const items: Item[] = q.data ? q.data.items : symbols.map((s) => ({ symbol: s.name, label: s.label, digits: null, price: null, base: null, change: null, points: [] }));
-  const cur = items.find((x) => x.symbol === sym && !x.missing) || items.find((x) => !x.missing) || items[0];
+  const openOf = (s: string) => (tr.pos || []).find((p) => p.symbol === s); const sorted = [...items].sort((a, b) => Number(!!openOf(b.symbol)) - Number(!!openOf(a.symbol)));   // pairs with an open trade come first
+  const cur = items.find((x) => x.symbol === sym && !x.missing) || (!sym && sorted.find((x) => !x.missing)) || items.find((x) => !x.missing) || items[0];
   const name = cur?.symbol || ''; const source = q.data?.source;
   const onQuote = useCallback((p: Quote) => setQuote({ ...p, symbol: name }), [name]);
   const mine = useMemo(() => (tr.pos || []).filter((p) => p.symbol === name), [tr.pos, name]);
+  const pastQ = useQuery<{ trades: TradeRow[] }>(name && linkedOk ? `charts:past:${name}` : null, () => api(`/broker/trades?status=closed&symbol=${encodeURIComponent(name)}&limit=12`), { staleMs: 30000, live: ['trade'] }); const past = useMemo(() => pastQ.data?.trades || [], [pastQ.data]);
   const pick = (s: string) => { setSym(s); memorize('charts.symbol', s); if (window.innerWidth < 1024) window.scrollTo({ top: 0, behavior: 'smooth' }); };
   const now = quote && quote.symbol === name ? quote : null; const bid = now ? now.bid : cur?.price ?? null; const digits = cur?.digits ?? (bid !== null ? (priceOf(name, bid).split('.')[1] || '').length : 5);
   const change = cur && bid !== null && cur.base ? (bid / cur.base - 1) * 100 : cur?.change ?? null;
@@ -69,23 +73,24 @@ export default function Charts() {
             : (
               <>
                 <div className="ck-tf" role="group" aria-label={t('Timeframe')} data-noswipe>{FRAME_KEYS.map((f) => <button key={f} type="button" aria-pressed={frame === f} className={cx(frame === f && 'on')} onClick={() => { setFrame(f); memorize('charts.frame', f); }}>{f}</button>)}</div>
-                <Suspense fallback={<div className="ck-plot" />}>{source && name ? <Candles symbol={name} frame={frame} digits={digits} positions={mine} onQuote={onQuote} /> : <div className="ck-plot" />}</Suspense>
+                <Suspense fallback={<div className="ck-plot" />}>{source && name ? <Candles symbol={name} frame={frame} digits={digits} positions={mine} past={past} onQuote={onQuote} /> : <div className="ck-plot" />}</Suspense>
                 <dl className="ck-q"><div><dt>{t('Sell at')}</dt><dd>{now ? now.bid.toFixed(digits) : '—'}</dd></div><div><dt>{t('Buy at')}</dt><dd>{now ? now.ask.toFixed(digits) : '—'}</dd></div><div><dt>{t('Spread')}</dt><dd>{now ? (now.ask - now.bid).toFixed(digits) : '—'}</dd></div></dl>
+                {mine.length > 0 && <div className="ck-open"><h3>{mine.length > 1 ? t('Open trades') : t('Open trade')}</h3><PositionList pos={mine} /></div>}
               </>
             )}
         </section>
         <section className="ck-all" aria-labelledby="ck-all-h">
           <header className="ck-all-t"><h2 id="ck-all-h">{t('Your pairs')}</h2>{linkedOk && <button type="button" className="btn sm" onClick={() => { memorize('bot.view', 'pairs'); goTab('bot'); }}><Icon name="plus" size={16} />{t('Add pairs')}</button>}</header>
           <ul>
-            {items.map((x) => (
+            {sorted.map((x) => { const o = openOf(x.symbol); return (
               <li key={x.symbol}>
                 <button type="button" className={cx('ck-t', x.symbol === name && 'on')} aria-pressed={x.symbol === name} disabled={x.missing} onClick={() => pick(x.symbol)}>
-                  <span className="ck-t-h"><PairIcon symbol={x.symbol} size={28} /><b>{pairName(x.symbol)}</b></span>
+                  <span className="ck-t-h"><PairIcon symbol={x.symbol} size={28} /><b>{pairName(x.symbol)}</b>{o && <Icon name={o.side === 'buy' ? 'arrowUp' : 'arrowDown'} size={16} className={cx('ck-t-o', o.side)} />}{o && <span className="sr-only">{o.side === 'buy' ? t('Open buy trade') : t('Open sell trade')}</span>}</span>
                   <Mini x={x} />
                   <span className="ck-t-f"><b>{x.missing ? t('Not at your broker') : show(x, x.price)}</b><Change v={x.change} /></span>
                 </button>
               </li>
-            ))}
+            ); })}
           </ul>
         </section>
       </div>

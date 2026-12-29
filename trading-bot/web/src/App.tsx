@@ -17,6 +17,7 @@ import { parseHash, useHash } from './core/route';
 import { useTheme } from './core/theme';
 import { initI18n, useT } from './core/i18n';
 import { Bell } from './features/notifications/Bell';
+import { leavePush, syncPush } from './core/push';
 import { startNotices } from './features/notifications/notify';
 import { startSupport } from './features/support/supportStore';
 import { AuthCard, Dashboard, AboutPage, LegalPage } from './pages/registry';
@@ -73,7 +74,7 @@ export default function App() {
   // The live line: open while signed in, closed on sign-out. The server tells us at once about plan changes and sign-outs.
   useEffect(() => {
     if (!userId) { stopLive(); return; }
-    startLive(getToken);
+    startLive(getToken); syncPush();
     const offs = [startNotices(), startSupport(),
       onLive('subscription', (d) => setQueryData<{ user: User }>(ME, (m) => (m ? { user: { ...m.user, subscribed: d && d.removed ? false : d && typeof d.subscribed === 'boolean' ? d.subscribed : m.user.subscribed, subscriptionUntil: d && d.removed ? null : d && d.until ? d.until : m.user.subscriptionUntil } } : (m as unknown as { user: User })))),
       onLive('signed_out', (d) => endSession((d && d.message) || 'You were signed out. Please sign in again.')),
@@ -89,7 +90,7 @@ export default function App() {
   const live = useLive();
   const hash = useHash(); const loc = parseHash(hash);
   const th = useTheme(); const desktop = useMedia('(min-width: 1024px)');
-  function logout() { stopLive(); api('/auth/logout', {}).catch(() => {}); setToken(null); clearUserCache(); setFlash(''); toRoute(null); }
+  async function logout() { stopLive(); await Promise.race([leavePush(), new Promise((r) => window.setTimeout(r, 1500))]); api('/auth/logout', {}).catch(() => {}); setToken(null); clearUserCache(); setFlash(''); toRoute(null); }
   function signedIn(u: User) { setCachedUser(u.id); setQueryData<{ user: User }>(ME, { user: u }); setFlash(''); history.replaceState(null, '', location.pathname + location.search); setRoute(null); window.scrollTo({ top: 0 }); }
 
   const helpers = <><TopProgress /><div className="sys-stack"><OfflineBanner signedIn={!!user} /><ToastHost /></div></>;

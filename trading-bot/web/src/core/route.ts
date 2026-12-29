@@ -9,7 +9,8 @@ export const TAB_ORDER: Tab[] = ['home', 'charts', 'bot', 'history', 'me'];
 export interface Loc { tab: Tab | null; sub: string; page: 'tab' | 'notifications' }
 const TAB_RE = /^#\/(home|charts|bot|history|me)(?:\/([a-z]+))?$/;
 
-export function parseHash(h: string = location.hash): Loc {
+export function parseHash(full: string = location.hash): Loc {
+  const h = full.split('?')[0];   // #/charts?pair=EURUSD
   if (h === '#/plan') return { tab: 'me', sub: 'plan', page: 'tab' };   // the old Plan address
   if (h === '#/mt5') return { tab: 'me', sub: 'mt5', page: 'tab' };   // the MT5 link: reached from Home, Bot and Account
   if (h === '#/notifications') return { tab: null, sub: '', page: 'notifications' };
@@ -21,6 +22,9 @@ export function parseHash(h: string = location.hash): Loc {
 export const viewKey = (l: Loc) => (l.page === 'notifications' ? 'notifications' : l.sub ? `${l.tab}/${l.sub}` : (l.tab as string));
 // Left-to-right position of a screen: tabs 0-4, a page inside a tab sits just after its tab, notifications after everything.
 export const viewRank = (l: Loc) => (l.page === 'notifications' ? 9 : TAB_ORDER.indexOf(l.tab as Tab) + (l.sub ? 0.5 : 0));
+
+/** The pair a link asks the chart to show, once: the address goes back to normal. */
+export function takePair(): string | null { const m = location.hash.match(/^#\/charts\?pair=([^&]{1,30})$/); if (!m) return null; history.replaceState(history.state, '', '#/charts'); return decodeURIComponent(m[1]); }
 
 export type NavKind = 'init' | 'push' | 'pop';
 let kind: NavKind = 'init';

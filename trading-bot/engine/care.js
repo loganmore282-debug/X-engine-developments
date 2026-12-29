@@ -17,10 +17,13 @@ const USUAL = {
 const QUICK = { ...USUAL, manage: { ...USUAL.manage, trailTightenPerR: 0.4, trailMinAtr: 1 } };
 const CARE = { turbo: QUICK, rapid: QUICK, scalper: { manage: { weekendCloseMinutes: 30 } } };   // a scalp ends after seconds: there is nothing to look after
 const memo = new WeakMap();
-function careConfig(cfg, mode) {
-  if (!memo.has(cfg)) memo.set(cfg, {}); const of = memo.get(cfg); const key = Object.hasOwn(CARE, mode) ? mode : 'usual'; if (of[key]) return of[key];
+// A strong setup with the move behind it: an ordinary pause is no reason to leave. The quick modes otherwise take profit at the first turn.
+const PATIENT = { lockFromR: 1, lockFraction: 0.4, turnExitR: 1, partialAtR: 1.2 };
+function careConfig(cfg, mode, ride = false) {
+  if (!memo.has(cfg)) memo.set(cfg, {}); const of = memo.get(cfg); const key = Object.hasOwn(CARE, mode) ? mode : 'usual'; const at = ride && key !== 'scalper' ? key + ':ride' : key; if (of[at]) return of[at];
   const c = JSON.parse(JSON.stringify(cfg)); for (const [k, v] of Object.entries(CARE[key] || USUAL)) c[k] = { ...c[k], ...v };
-  return (of[key] = validateConfig(c).config);
+  if (at !== key) for (const [k, v] of Object.entries(PATIENT)) if (c.manage[k] > 0) c.manage[k] = v;
+  return (of[at] = validateConfig(c).config);
 }
 
 /**

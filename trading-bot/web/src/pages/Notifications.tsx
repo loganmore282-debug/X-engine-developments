@@ -11,6 +11,7 @@ import { agoT } from '../core/fmt';
 import { EmptyBlock, ErrorBlock, Group, PageTitle, Switch } from '../components/ui';
 import { Skeleton } from '../components/Skeleton';
 import { cx, fmtDate } from '../core/util';
+import { disablePush, enablePush, usePush } from '../core/push';
 
 const dayKey = (iso: string) => { const d = new Date(iso); return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`; };
 function dayLabel(t: typeof tr, iso: string) {
@@ -29,6 +30,21 @@ function Item({ n }: { n: Notice }) {
         <span className="x-nend" aria-hidden="true">{unread ? <i className="x-udot" /> : m.to ? <Icon name="arrow" size={16} className="x-chev" /> : null}</span>
       </button>
     </li>
+  );
+}
+
+// Messages from the phone itself, also when the website is closed. In the list it is only an offer while it is off; in the settings it is a switch.
+const PUSH_HELP = { blocked: 'Your browser is blocking notifications. Tap the icon beside the web address, allow Notifications for this site, then come back here.', install: 'On an iPhone, first tap Share, then Add to Home Screen. Open Pip Pilot from there and turn this on.', none: 'This browser cannot show push notifications. Chrome on Android works.' };
+function PushCard({ offer }: { offer?: boolean }) {
+  const t = useT(); const st = usePush(); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
+  const flip = async (on: boolean) => { if (busy) return; setBusy(true); setErr(''); try { await (on ? enablePush() : disablePush()); } catch { setErr(t('That did not work. Check your connection and try again.')); } finally { setBusy(false); } };
+  if (st === 'unknown' || (offer && st !== 'off' && st !== 'install')) return null; const help = st === 'blocked' || st === 'install' || st === 'none' ? t(PUSH_HELP[st]) : '';
+  if (offer) return <section className="x-grp pu"><Icon name="bell" size={24} /><div><b>{t('Get trade alerts on your phone')}</b><p>{help || t('See when the bot opens or closes a trade, even when this website is closed.')}</p>{err && <p className="x-inline-err" role="alert">{err}</p>}</div>{st === 'off' && <Btn type="button" className="primary" busy={busy} onClick={() => flip(true)}>{t('Turn on')}</Btn>}</section>;
+  return (
+    <Group title={t('On this device')} id="pu">
+      <Switch checked={st === 'on'} disabled={busy || !!help} onChange={flip} label={t('Push notifications')} desc={help || t('Shown by your phone, even when this website is closed.')} />
+      {err && <p className="x-inline-err" role="alert"><Icon name="warn" size={16} />{err}</p>}
+    </Group>
   );
 }
 
@@ -66,7 +82,8 @@ export function NotificationsPage() {
         <button type="button" aria-pressed={only} className={cx(only && 'on')} onClick={() => setView('unread')}>{t('Unread')}{st.unread > 0 && <em>{st.unread > 99 ? '99+' : st.unread}</em>}</button>
         <button type="button" aria-pressed={view === 'settings'} className={cx(view === 'settings' && 'on')} onClick={() => setView('settings')}>{t('Settings')}</button>
       </div>
-      {view === 'settings' ? <PrefsCard /> : <>
+      {view === 'settings' ? <><PushCard /><PrefsCard /></> : <>
+      <PushCard offer />
       {st.status === 'error' ? <section className="x-grp"><ErrorBlock text={t('We could not load your notifications.')} onRetry={refreshNotices} /></section>
         : st.status !== 'ready' ? <section className="x-grp"><div className="x-grp-b"><Skeleton rows={4} /></div></section>
           : !list.length ? <section className="x-grp"><EmptyBlock icon="bell" title={only ? t('Nothing unread') : t('You are all caught up')} text={only ? t('Every notification has been read.') : t('Trade results, plan reminders and messages from support show up here.')} /></section>

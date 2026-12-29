@@ -351,7 +351,7 @@ app.post('/admin/users/status', ah(async (req, res) => {
   const r = id ? await getDb().collection('users').updateOne({ _id: id }, { $set: { status } }) : { matchedCount: 0 };
   if (!r.matchedCount) return fail(res, 404, 'User not found');
   if (status === 'banned') {
-    await getDb().collection('sessions').deleteMany({ userId: String(id) });
+    await getDb().collection('sessions').deleteMany({ userId: String(id) }); await phone.forget(id);
     forgetUser(String(id));
     live.publishAndClose('user:' + String(id), 'signed_out', { code: 'suspended', message: 'This account has been suspended.' });
   }
@@ -365,7 +365,7 @@ app.post('/admin/users/reset-password', ah(async (req, res) => {
   if (!u) return fail(res, 404, 'User not found');
   const fresh = crypto.randomBytes(6).toString('base64').replace(/[^A-Za-z0-9]/g, 'x').slice(0, 8) + '7';
   await getDb().collection('users').updateOne({ _id: id }, { $set: { passwordHash: await hashPassword(fresh) } });
-  await getDb().collection('sessions').deleteMany({ userId: String(id) });
+  await getDb().collection('sessions').deleteMany({ userId: String(id) }); await phone.forget(id);
   forgetUser(String(id));
   live.publishAndClose('user:' + String(id), 'signed_out', { code: 'password_reset', message: 'Your password was reset. Sign in with the new one.' });
   loginGuard.clear(u.phone);
@@ -374,7 +374,7 @@ app.post('/admin/users/reset-password', ah(async (req, res) => {
 app.post('/admin/users/delete', ah(async (req, res) => {
   const id = toId(req.body.id);
   if (!id) return fail(res, 400, 'Invalid id');
-  await getDb().collection('sessions').deleteMany({ userId: String(id) });
+  await getDb().collection('sessions').deleteMany({ userId: String(id) }); await phone.forget(id);
   forgetUser(String(id));
   live.publishAndClose('user:' + String(id), 'signed_out', { code: 'account_removed', message: 'This account was removed.' });
   await getDb().collection('users').deleteOne({ _id: id }); // payment records are kept (they are the books)
@@ -432,7 +432,9 @@ app.post('/admin/activity', ah(async (req, res) => res.json({ status: 'success',
 
 // Anything that slipped through: a clean JSON answer, never a stack trace or an HTML page.
 // Feature modules: each file adds its own routes (user routes need requireAuth; /admin routes are already behind the admin check above). See API-NEW.md.
-const notifier = require('./notifications').create({ getDb, live });
+const pushLib = require('./push'); const phone = pushLib.createPush({ getDb, vault, subject: /^https:/.test(process.env.PUBLIC_URL || '') ? process.env.PUBLIC_URL : undefined });
+const notifier = require('./notifications').create({ getDb, live, phone });
+pushLib.mount({ app, ah, fail, requireAuth, rateLimit, push: phone });
 const featureCtx = { app, ah, fail, toId, requireAuth, getDb, live, audit, settingsLib, link, runner, calendar, vault, authLib, billing, rateLimit, subscribed, currentConnector, connectorProxy, notifier, cleanName, publicUser, security };
 require('./routes-trading').mount(featureCtx);
 // Charts tab: live market prices from the user's own broker (charts.js).

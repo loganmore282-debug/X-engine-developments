@@ -218,7 +218,7 @@ function createRunner({ getDb, connector, engine, calendar, link, getSettings, p
           await connector.modifyPosition(a.connectorAccountId, p.id, { stopLoss: tr.sl, takeProfit: p.takeProfit || undefined }); p.stopLoss = tr.sl;
           await activity(uid, 'warn', 'stop_restored', tr.symbol, `${tr.symbol}: the stop-loss was missing at your broker and has been put back at ${fmt(tr.sl, sp.spec.digits)}.`, { dedupeMs: 0 });
         }
-        const position = { id: String(p.id), symbol: tr.symbol, side: p.side, entry: p.openPrice, sl: p.stopLoss, initialSl: tr.initialSl, lots: p.volume, openedAt: tr.openedAt, partialDone: !!tr.partialDone, mode: tr.mode, tp: p.takeProfit, extended: tr.extended || 0, commissionPrice: sp.spec.commissionPerLot ? sp.spec.commissionPerLot * sp.spec.tickSize / sp.spec.tickValue : undefined };
+        const position = { id: String(p.id), symbol: tr.symbol, side: p.side, entry: p.openPrice, sl: p.stopLoss, initialSl: tr.initialSl, lots: p.volume, openedAt: tr.openedAt, partialDone: !!tr.partialDone, mode: tr.mode, tp: p.takeProfit, ride: tr.ride === true, extended: tr.extended || 0, commissionPrice: sp.spec.commissionPerLot ? sp.spec.commissionPerLot * sp.spec.tickSize / sp.spec.tickValue : undefined };
         const actions = engine.manageOpenTrade({ position, candles: bars, timeframe: tf, config, smart, now: t, spread: price.ask - price.bid, price: { bid: price.bid, ask: price.ask }, spec: sp.spec, newsEvents });
         for (const act of actions) {
           if (act.type === 'moveStop') {
@@ -339,7 +339,8 @@ function createRunner({ getDb, connector, engine, calendar, link, getSettings, p
             const trig = rolling(rules.live ? liveCandle(a, brokerSym, fine, price.bid, t) : fine, tTrig, boundary);
             const history = fine.slice(-100).map((c) => (isNum(c.spread) ? c.spread * sp.point : null)).filter((v) => v > 0);
             out.analysed += 1;
-            const d = engine.analyzeSymbol({ symbol: sym, spec: sp.spec, candles: { [tHigh]: higher, [tSetup]: setup, [tTrig]: trig }, now: t, spread: price.ask - price.bid, spreadHistory: history, config: cfg, mode, newsEvents });
+            const raw = engine.analyzeSymbol({ symbol: sym, spec: sp.spec, candles: { [tHigh]: higher, [tSetup]: setup, [tTrig]: trig }, now: t, spread: price.ask - price.bid, spreadHistory: history, config: cfg, mode, newsEvents });
+            const d = engine.applyEvidence && s.secondLook !== false && (!learner || !learner.look || await learner.look(mode, s)) ? engine.applyEvidence(raw) : raw;
             st.decisions[sym] = { at: t, decision: d.decision, regime: d.regime && d.regime.state, why: (d.reasons || [])[0] || '', blockedBy: d.blockedBy || [], side: d.side || null, passed: d.confluence ? d.confluence.passed : null, needed: d.confluence ? d.confluence.required : null };
             if (d.decision !== 'enter') continue;
             if (resting.has(sym)) { st.decisions[sym].decision = 'wait'; st.decisions[sym].blockedBy = ['resting']; continue; }
@@ -397,7 +398,7 @@ function createRunner({ getDb, connector, engine, calendar, link, getSettings, p
     try {
       if (await col('botTrades').findOne({ userId: uid, signalId: d.signalId })) return null;
       const clientId = 'pp' + crypto.createHash('sha1').update(key).digest('hex').slice(0, 22);
-      const rec = { userId: uid, signalId: d.signalId, clientId, symbol: sym, brokerSymbol: brokerSym, side: d.side, lots: size.lots, entry: d.entry, sl: d.sl, initialSl: d.sl, tp: d.tp, riskAmount: size.riskAmount, riskPercent: size.riskPercent, status: 'pending', createdAt: new Date(t), openedAt: t, strategy: d.strategy, mode: d.mode, confluence: `${d.confluence.passed} of ${d.confluence.required}`, reasons: (d.reasons || []).slice(0, 4), ...(seen.facts ? { facts: seen.facts } : {}), ...(seen.grade ? { grade: seen.grade } : {}) };
+      const rec = { userId: uid, signalId: d.signalId, clientId, symbol: sym, brokerSymbol: brokerSym, side: d.side, lots: size.lots, entry: d.entry, sl: d.sl, initialSl: d.sl, tp: d.tp, riskAmount: size.riskAmount, riskPercent: size.riskPercent, status: 'pending', createdAt: new Date(t), openedAt: t, strategy: d.strategy, mode: d.mode, confluence: `${d.confluence.passed} of ${d.confluence.required}`, reasons: (d.reasons || []).slice(0, 4), ...(seen.facts ? { facts: seen.facts } : {}), ...(d.ride ? { ride: true } : {}), ...(d.evidence ? { checks: Object.fromEntries(d.evidence.checks.map((c) => [c.name, c.v])) } : {}), ...(seen.grade || d.evidence ? { grade: seen.grade || (d.evidence.strong ? 'strong' : 'fair') } : {}) };
       try { const r = await col('botTrades').insertOne(rec); rec._id = r && r.insertedId; } catch (e) { if (e && e.code === 11000) return null; throw e; }
       // The user may have pressed Stop (or the plan ended) since this pass began: re-read the switch right before sending, so a stopped bot opens nothing.
       const fresh = await col('brokerAccounts').findOne({ userId: uid });

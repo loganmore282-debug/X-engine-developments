@@ -97,7 +97,7 @@ function makeDb() {
           let row = rows(name).find((d) => matches(d, filter));
           if (!row) {
             if (!opts || !opts.upsert) return { matchedCount: 0, modifiedCount: 0 };
-            row = { ...(filter._id !== undefined ? { _id: filter._id } : {}), ...(update.$setOnInsert || {}) };
+            row = { ...(filter._id !== undefined ? { _id: filter._id } : { _id: new ObjectId() }), ...(update.$setOnInsert || {}) };
             rows(name).push(row);
           }
           Object.assign(row, update.$set || {});
