@@ -32,7 +32,7 @@ const PROFILES = {
     },
   },
   scalper: {
-    frames: ['M15', 'M5', 'M1'], from: 'M1', everyMs: 5000, live: true, maxRisk: 0.2, cooldownMs: MIN, maxPerDay: 200, signals: 2, must: [],   // any two of the four (owner's request)
+    frames: ['M15', 'M5', 'M1'], from: 'M1', everyMs: 5000, live: true, maxRisk: 0.2, cooldownMs: MIN, maxPerDay: 200, signals: 1, must: [],   // any one of the four is enough (owner's request)
     over: {
       // In and out within a minute (owner's request). In that time price moves about half an M1 ATR, so only pairs whose spread and commission are
       // much smaller than that can be scalped at all (maxCostAtr); on the others every trade would lose its costs. The target is near enough to be

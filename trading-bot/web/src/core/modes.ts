@@ -7,7 +7,7 @@ export const MODES: Mode[] = [
   { id: 'aggressive', name: 'Active', every: 300, look: 'Every 5 minutes', line: 'More daily trades', text: '3 of 4 signals, whatever the market is doing.' },
   { id: 'turbo', name: 'Aggressive', every: 60, risk: 0.5, look: 'Every minute', line: 'Small, quick profits', text: '2 of 4 signals in almost any market.' },
   { id: 'rapid', name: 'Turbo', every: 15, risk: 0.3, look: 'Every 15 seconds', line: 'Early on fast moves', text: '2 of 4 signals. Joins breakouts and bursts as they start.' },
-  { id: 'scalper', name: 'Scalper', every: 5, risk: 0.2, look: 'Every 5 seconds', line: 'The most trades', text: 'Any 2 of 4 signals. In and out in under a minute.' },
+  { id: 'scalper', name: 'Scalper', every: 5, risk: 0.2, look: 'Every 5 seconds', line: 'The most trades', text: '1 or 2 signals are enough. In and out in under a minute.' },
 ];
 export const modeInfo = (id: ModeId) => MODES.find((m) => m.id === id) || MODES[0];
 const calmer: Partial<Record<ModeId, ModeId>> = { scalper: 'rapid', rapid: 'turbo', turbo: 'aggressive' };

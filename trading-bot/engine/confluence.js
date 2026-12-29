@@ -10,7 +10,7 @@ const MANDATORY = ['setup', 'price_action'];
 const FOLLOW = new Set(['trend', 'breakout', 'session', 'pattern', 'zone']);
 
 /**
- * conservative: always 4. aggressive: always 3. turbo and rapid: 2, the two mandatory ones. scalper: any 2.
+ * conservative: always 4. aggressive: always 3. turbo and rapid: 2, the two mandatory ones. scalper: any 1.
  * auto: 3 while conditions are clean (clear regime, normal volatility, cheap spread), otherwise 4.
  */
 function requiredSignals({ mode, regime, atrFraction, cfg }) {

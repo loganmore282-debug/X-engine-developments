@@ -79,7 +79,7 @@ const post = async (path, body, token) => { const r = await fetch(API + path, { 
   await row('XAUUSD').locator('.pr-sw').click(); await page.waitForTimeout(300); await view('Control'); await page.waitForSelector('#bs-risk');
   if (!(await page.locator('button:has-text("Emergency stop")').count())) problems.push('the emergency stop belongs on the Bot tab');
   if (!(await page.locator('text=trading engine is not switched on yet').count())) problems.push('users should be told when the engine is not switched on');
-  if (!(await page.locator('.feed').count())) problems.push('the activity feed should show');
+  await page.waitForSelector('.feed', { timeout: 5000 }).catch(() => problems.push('the activity feed should show'));
   await page.waitForSelector('text=Start the bot'); await sameSize('Start the bot', '/broker/bot/start');
   await page.waitForSelector('text=Stop the bot').catch(() => problems.push('the bot should start')); await page.waitForSelector('.state.ok >> text=Running').catch(() => problems.push('the pill should say Running')); await shot('14-bot-running');
   // LIVE: an admin removes the plan; the open page moves to "Activate" by itself and the server has stopped the bot (not closed anything)
