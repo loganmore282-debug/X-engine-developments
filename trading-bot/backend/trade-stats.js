@@ -12,6 +12,8 @@ const monthKey = (ms) => new Date(ms).toISOString().slice(0, 7);
 const weekKey = (ms) => { const d = new Date(Date.UTC(new Date(ms).getUTCFullYear(), new Date(ms).getUTCMonth(), new Date(ms).getUTCDate())); const back = (d.getUTCDay() + 6) % 7; return dayKey(d.getTime() - back * DAY); };
 const startOfUtcDay = (ms) => Date.UTC(new Date(ms).getUTCFullYear(), new Date(ms).getUTCMonth(), new Date(ms).getUTCDate());
 
+// Thousands of old scalps are kept as one row per day, pair, side and won or lost (rapid.js): `folded` = how many trades it stands for.
+const nOf = (t) => (t.folded > 0 ? t.folded : 1); const count = (list) => list.reduce((n, t) => n + nOf(t), 0);
 const known = (t) => t && t.status === 'closed' && isNum(t.profit);
 const closedMs = (t) => (isNum(t.closedAt) ? t.closedAt : t.closedAt ? new Date(t.closedAt).getTime() : null);
 
@@ -25,7 +27,7 @@ function maxDrawdownPct(snaps) {
 
 function byPair(trades) {
   const m = new Map();
-  for (const t of trades.filter(known)) { const r = m.get(t.symbol) || { symbol: t.symbol, trades: 0, wins: 0, profit: 0 }; r.trades += 1; if (t.profit > 0) r.wins += 1; r.profit += t.profit; m.set(t.symbol, r); }
+  for (const t of trades.filter(known)) { const r = m.get(t.symbol) || { symbol: t.symbol, trades: 0, wins: 0, profit: 0 }; r.trades += nOf(t); if (t.profit > 0) r.wins += nOf(t); r.profit += t.profit; m.set(t.symbol, r); }
   return [...m.values()].map((r) => ({ symbol: r.symbol, trades: r.trades, wins: r.wins, profit: r2(r.profit), winRate: r.trades ? Math.round(r.wins / r.trades * 10000) / 10000 : null })).sort((a, b) => b.profit - a.profit || a.symbol.localeCompare(b.symbol));
 }
 
@@ -43,11 +45,11 @@ function totals(trades, { snapshots = [], open = 0 } = {}) {
   const closedAll = trades.filter((t) => t && t.status === 'closed'); const k = closedAll.filter(known);
   const wins = k.filter((t) => t.profit > 0); const losses = k.filter((t) => t.profit < 0);
   const grossWin = wins.reduce((n, t) => n + t.profit, 0); const grossLoss = losses.reduce((n, t) => n + t.profit, 0);
-  const avgWin = wins.length ? grossWin / wins.length : null; const avgLoss = losses.length ? grossLoss / losses.length : null;
+  const avgWin = wins.length ? grossWin / count(wins) : null; const avgLoss = losses.length ? grossLoss / count(losses) : null;
   const pairs = byPair(trades);
   return {
-    closedProfit: r2(k.reduce((n, t) => n + t.profit, 0)), open, closed: closedAll.length, wins: wins.length, losses: losses.length,
-    winRate: k.length ? Math.round(wins.length / k.length * 10000) / 10000 : null,
+    closedProfit: r2(k.reduce((n, t) => n + t.profit, 0)), open, closed: count(closedAll), wins: count(wins), losses: count(losses),
+    winRate: k.length ? Math.round(count(wins) / count(k) * 10000) / 10000 : null,
     avgWin: r2(avgWin), avgLoss: r2(avgLoss),
     profitFactor: losses.length && wins.length ? r2(grossWin / Math.abs(grossLoss)) : null,
     riskReward: avgWin != null && avgLoss != null ? r2(avgWin / Math.abs(avgLoss)) : null,
@@ -62,7 +64,7 @@ const closedSince = (trades, sinceMs) => r2(trades.filter((t) => known(t) && clo
 
 function bucket(trades, keyFn, field) {
   const m = new Map();
-  for (const t of trades.filter(known)) { const ms = closedMs(t); if (!isNum(ms)) continue; const key = keyFn(ms); const r = m.get(key) || { [field]: key, profit: 0, trades: 0 }; r.profit += t.profit; r.trades += 1; m.set(key, r); }
+  for (const t of trades.filter(known)) { const ms = closedMs(t); if (!isNum(ms)) continue; const key = keyFn(ms); const r = m.get(key) || { [field]: key, profit: 0, trades: 0 }; r.profit += t.profit; r.trades += nOf(t); m.set(key, r); }
   return [...m.values()].map((r) => ({ ...r, profit: r2(r.profit) })).sort((a, b) => (a[field] < b[field] ? -1 : 1));
 }
 const daily = (trades) => bucket(trades, dayKey, 'date');

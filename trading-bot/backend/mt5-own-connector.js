@@ -83,7 +83,7 @@ function createOwnConnector({ socketPath = SOCKET, call = socketCall(socketPath)
   }
   return { listSymbols,
     connect, isConnected, reconnect, remove, disconnect: remove, ping, getCandles, getDeals,
-    getAccountInfo: (id) => ask(id, 'info'), getPositions: (id) => ask(id, 'positions'), getSymbolSpec: (id, symbol) => ask(id, 'spec', { symbol }), getPrice: (id, symbol) => ask(id, 'price', { symbol }),
+    getAccountInfo: (id) => ask(id, 'info'), getPositions: (id) => ask(id, 'positions'), pulse: (id, symbols) => ask(id, 'pulse', { symbols }), getSymbolSpec: (id, symbol) => ask(id, 'spec', { symbol }), getPrice: (id, symbol) => ask(id, 'price', { symbol }),
     placeOrder: (id, { symbol, side, volume, stopLoss, takeProfit, clientId, comment }) => ask(id, 'order', { symbol, side, volume, stopLoss, takeProfit, clientId, comment }),
     modifyPosition: (id, positionId, { stopLoss, takeProfit }) => ask(id, 'modify', { positionId, stopLoss, takeProfit }),
     closePartial: (id, positionId, volume) => ask(id, 'close', { positionId, volume }), closePosition: (id, positionId) => ask(id, 'close', { positionId }),

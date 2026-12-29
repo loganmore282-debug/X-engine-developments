@@ -12,7 +12,7 @@
 // Stored in `brokerAccounts` (one per user): login, server, platform, passwordEnc (AES-256-GCM via vault.js, bound to the user id; never returned by
 // any route and never logged), connectorAccountId, status, error, account info, symbol mapping, botRunning.
 'use strict';
-const { SMALL, FREE_SMALL, isSmall, smallOn, freeOn } = require('./small'); const { readOwn, lossMax } = require('./own-size');
+const { SMALL, FREE_SMALL, isSmall, smallOn, freeOn } = require('./small'); const { isRapid, canRapid } = require('./small'); const { readOwn, lossMax } = require('./own-size');
 const { MODES, MOVED, NAMES, modesOn, nameOf } = require('./modes');
 const crypto = require('crypto');
 const { classify } = require('./broker-errors');
@@ -89,11 +89,13 @@ function createLink({ getDb, connector, vault, getSettings, symbolNames, now = (
   }
   const clean = (v, n = 80) => String(v == null ? '' : v).trim().slice(0, n);
 
+  // Scalping on a demo without limits runs without stop-losses (rapid.js): the texts must not promise one.
+  const keeps = (a) => (isRapid(a) ? 'Open scalps have no stop-loss. They are closed as soon as the link is back.' : 'Trades you already have keep their stop-loss and take-profit.');
   // What the user may see: never the password, never the encrypted text.
   const publicView = (a) => !a ? { status: STATUS.DISCONNECTED, botRunning: false, hasAccount: false } : {
     hasAccount: true, status: a.status, login: a.login, server: a.server, platform: a.platform, accountType: (a.info || {}).accountType || null,
     account: a.info ? { balance: a.info.balance, equity: a.info.equity, freeMargin: a.info.freeMargin, currency: a.info.currency, leverage: a.info.leverage, name: a.info.name } : null,
-    botRunning: !!a.botRunning, botStoppedReason: a.botStoppedReason || '', botNote: a.botNote || '', botSettings: a.botSettings || null, small: isSmall(a.info) ? { on: smallOn(a.botSettings, a.info, a.info.accountType || null), perTrade: freeOn(a.botSettings, null, a.info.accountType) ? FREE_SMALL : SMALL.perTrade, daily: SMALL.daily } : null, free: (a.info || {}).accountType === 'demo' ? freeOn(a.botSettings, null, 'demo') : null, lossMax: lossMax(freeOn(a.botSettings, null, (a.info || {}).accountType)),
+    botRunning: !!a.botRunning, botStoppedReason: a.botStoppedReason || '', botNote: a.botNote || '', botSettings: a.botSettings || null, small: isSmall(a.info) ? { on: smallOn(a.botSettings, a.info, a.info.accountType || null), perTrade: freeOn(a.botSettings, null, a.info.accountType) ? FREE_SMALL : SMALL.perTrade, daily: SMALL.daily } : null, rapid: isRapid(a), rapidCan: canRapid(a), free: (a.info || {}).accountType === 'demo' ? freeOn(a.botSettings, null, 'demo') : null, lossMax: lossMax(freeOn(a.botSettings, null, (a.info || {}).accountType)),
     error: a.error ? { code: a.error.code, title: a.error.title, message: a.error.message, at: a.error.at, fixBy: a.error.fixBy, suggestions: a.error.suggestions || undefined } : null,
     lastTradeError: a.lastTradeError ? { code: a.lastTradeError.code, title: a.lastTradeError.title, message: a.lastTradeError.message, symbol: a.lastTradeError.symbol || null, at: a.lastTradeError.at } : null,
     connectedAt: a.connectedAt || null, stage: a.status === STATUS.CONNECTING ? a.stage || 'preparing' : null, startedAt: a.status === STATUS.CONNECTING ? a.startedAt || null : null,
@@ -135,12 +137,12 @@ function createLink({ getDb, connector, vault, getSettings, symbolNames, now = (
       const stops = c.stopBot && a.botRunning;
       const saved = await save(userId, { ...base, status: STATUS.ERROR, nextRetryAt: null, botRunning: c.stopBot ? false : a.botRunning, botStoppedReason: c.stopBot ? c.code : a.botStoppedReason, ...(stops ? { botStoppedAt: new Date(now()) } : {}) });
       if (prev !== STATUS.ERROR) await tell(userId, { type: 'link', title: 'MT5 link problem: ' + c.title, body: c.message, data: { state: 'error', code: c.code }, dedupeKey: `link:error:${c.code}:${bucket(TEN)}` });
-      if (stops) await tell(userId, { type: 'bot', title: 'Bot stopped: ' + c.title, body: 'The bot stopped opening new trades. Trades you already have keep their stop-loss and take-profit.', data: { running: false, reason: c.code } });
+      if (stops) await tell(userId, { type: 'bot', title: 'Bot stopped: ' + c.title, body: 'The bot stopped opening new trades. ' + keeps(a), data: { running: false, reason: c.code } });
       return saved;
     }
     const wait = attempts >= MANY_FAILS ? SLOW_WAIT : WAITS[Math.min(attempts - 1, WAITS.length - 1)];
     const saved = await save(userId, { ...base, status: first ? STATUS.CONNECTING : STATUS.RECONNECTING, nextRetryAt: new Date(now() + wait) });
-    if (prev === STATUS.CONNECTED) await tell(userId, { type: 'link', title: 'MT5 connection lost', body: 'We are trying to reconnect. Trades you already have keep their stop-loss and take-profit.', data: { state: 'reconnecting' }, dedupeKey: `link:lost:${bucket(TEN)}` });
+    if (prev === STATUS.CONNECTED) await tell(userId, { type: 'link', title: 'MT5 connection lost', body: 'We are trying to reconnect. ' + keeps(a), data: { state: 'reconnecting' }, dedupeKey: `link:lost:${bucket(TEN)}` });
     return saved;
   }
 
@@ -198,10 +200,12 @@ function createLink({ getDb, connector, vault, getSettings, symbolNames, now = (
     const uid = String(userId); const a = await col().findOne({ userId: uid });
     if (!a) return { ok: true };
     const running = jobs.get(uid); if (running) { running.cancelled = true; jobs.delete(uid); locks.delete(uid); }   // still connecting: stop waiting and let the user start again
+    // Scalps have no stop-loss, so they are closed before the account is let go (server.js sets `beforeLeave`).
+    let left = 0; if (self.beforeLeave) { try { if (a.botRunning) await save(uid, { botRunning: false, botStoppedReason: 'user' }); left = await self.beforeLeave(uid); } catch (e) { log.error('[broker] scalps not closed before unlinking:', e && e.message); } }
     await col().deleteOne({ userId: uid });          // first, so that tick() does not see an account going down and bring it back while it is being removed
     try { if (a.connectorAccountId) await connector.remove(a.connectorAccountId); } catch (_) { /* the account is deleted on our side anyway */ }
     emit(uid, { status: STATUS.DISCONNECTED, botRunning: false });
-    await tell(uid, { type: 'link', title: 'MT5 disconnected', body: 'Your MT5 account was unlinked' + (a.botRunning ? ' and the bot stopped. Trades you already have keep their stop-loss and take-profit.' : '.'), data: { state: 'disconnected' } });
+    await tell(uid, { type: 'link', title: 'MT5 disconnected', body: 'Your MT5 account was unlinked' + (left ? `, but ${left} ${left === 1 ? 'scalp is' : 'scalps are'} still open without a stop-loss. Close them in your MT5 app now.` : a.botRunning ? ' and the bot stopped. ' + (isRapid(a) ? 'Its open scalps were closed.' : 'Trades you already have keep their stop-loss and take-profit.') : '.'), data: { state: 'disconnected' } });
     return { ok: true };
   }
 
@@ -225,7 +229,8 @@ function createLink({ getDb, connector, vault, getSettings, symbolNames, now = (
     const next = await save(uid, { botRunning: false, botStoppedReason: reason, ...(was ? { botStoppedAt: new Date(now()) } : {}) });
     if (was) {
       await snapshot(uid, next, { force: true });
-      const T = { user: ['Bot stopped', 'You stopped the bot. Trades you already have keep their stop-loss and take-profit.'], loss_limit: ['Your loss limit was reached', 'The bot closed its trades and stopped. Start it again when you are ready.'], profit_limit: ['Your profit limit was reached', 'The bot closed its trades and stopped, to keep the profit. Start it again when you are ready.'], emergency_stop: ['Emergency stop', 'The bot was stopped at once. No new trades will open.'], subscription_expired: ['Bot stopped: your plan ended', 'Your activation has expired, so the bot stopped. Trades you already have keep their stop-loss and take-profit.'] }[reason] || ['Bot stopped', 'The bot stopped opening new trades. Trades you already have keep their stop-loss and take-profit.'];
+      const left = isRapid(a) ? 'Its open scalps are closed now.' : 'Trades you already have keep their stop-loss and take-profit.';
+      const T = { user: ['Bot stopped', 'You stopped the bot. ' + left], loss_limit: ['Your loss limit was reached', 'The bot closed its trades and stopped. Start it again when you are ready.'], profit_limit: ['Your profit limit was reached', 'The bot closed its trades and stopped, to keep the profit. Start it again when you are ready.'], emergency_stop: ['Emergency stop', 'The bot was stopped at once. No new trades will open.'], subscription_expired: ['Bot stopped: your plan ended', 'Your activation has expired, so the bot stopped. ' + left] }[reason] || ['Bot stopped', 'The bot stopped opening new trades. ' + left];
       if (reason !== 'emergency_stop') await tell(uid, { type: 'bot', title: T[0], body: T[1], data: { running: false, reason } });
     }
     return { ok: true, status: 200, account: publicView(next) };
@@ -276,7 +281,7 @@ function createLink({ getDb, connector, vault, getSettings, symbolNames, now = (
         let alive = true; try { alive = a.connectorAccountId ? await connector.isConnected(a.connectorAccountId) : false; } catch (_) { alive = false; }
         if (alive) { await refreshPairs(a); continue; }
         if (!(await save(uid, { status: STATUS.RECONNECTING, error: { code: 'connection_lost', ...pick(classify({ code: 'connection_lost' })), at: new Date(t) }, nextRetryAt: new Date(t), attempts: 0 }))) continue;      // disconnected by the user meanwhile: nothing was lost
-        await tell(uid, { type: 'link', title: 'MT5 connection lost', body: 'We are trying to reconnect. Trades you already have keep their stop-loss and take-profit.', data: { state: 'reconnecting' }, dedupeKey: `link:lost:${bucket(TEN)}` });
+        await tell(uid, { type: 'link', title: 'MT5 connection lost', body: 'We are trying to reconnect. ' + keeps(a), data: { state: 'reconnecting' }, dedupeKey: `link:lost:${bucket(TEN)}` });
         continue;                                  // the retry happens on the next tick (no hammering within the same second)
       }
       if (a.nextRetryAt && new Date(a.nextRetryAt).getTime() > t) continue;
@@ -340,6 +345,7 @@ function createLink({ getDb, connector, vault, getSettings, symbolNames, now = (
     }
     return { ok: true, status: 200, account: publicView(await save(uid, { botSettings: next })) };
   }
-  return { connect, status, disconnect, startBot, stopBot, recordTradeError, chooseSymbol, pairs, tick, publicView, updateInfo, setBotNote, setBotSettings, setNotifier, snapshot, STATUS };
+  const self = { beforeLeave: null, connect, status, disconnect, startBot, stopBot, recordTradeError, chooseSymbol, pairs, tick, publicView, updateInfo, setBotNote, setBotSettings, setNotifier, snapshot, STATUS };
+  return self;
 }
 module.exports = { pairsOn, acctKey, onAccount, equityOf, createLink, WAITS, SLOW_WAIT, MANY_FAILS, STATUS };

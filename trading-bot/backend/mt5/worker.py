@@ -232,7 +232,7 @@ def info(_):
         denied = denied or time.time()
         raise Fail(no[1], no[0] if time.time() - denied > PAUSE * 40 else 'connection_lost')
     return {'balance': a.balance, 'equity': a.equity, 'margin': a.margin, 'freeMargin': a.margin_free, 'currency': a.currency, 'leverage': a.leverage,
-            'accountType': {0: 'demo', 1: 'contest', 2: 'real'}.get(a.trade_mode), 'name': a.name or None, 'server': a.server or None, 'broker': a.company or None, 'login': str(a.login), 'tradeAllowed': True}
+            'hedging': getattr(a, 'margin_mode', 2) == 2, 'accountType': {0: 'demo', 1: 'contest', 2: 'real'}.get(a.trade_mode), 'name': a.name or None, 'server': a.server or None, 'broker': a.company or None, 'login': str(a.login), 'tradeAllowed': True}
 
 def about(_):
     t = mt5.terminal_info()
@@ -256,6 +256,15 @@ def positions(_):
     r = mt5.positions_get()
     if r is None: lost('read positions')
     return [position(p) for p in r]
+
+def pulse(a):
+    """Everything rapid scalping needs in one answer: the account, the open trades and the newest prices of its pairs."""
+    out = {}
+    for name in a.get('symbols') or []:
+        t = mt5.symbol_info_tick(name)
+        if t is None: mt5.symbol_select(name, True); t = mt5.symbol_info_tick(name)
+        if t and t.bid and t.ask: out[name] = [t.bid, t.ask]
+    return {'info': info(a), 'positions': positions(a), 'prices': out}
 
 def spec(a):
     s = symbol(a['symbol'])
@@ -323,10 +332,10 @@ def order(a):
     if a.get('stopLoss'): req['sl'] = float(a['stopLoss'])
     if a.get('takeProfit'): req['tp'] = float(a['takeProfit'])
     r = deal(req, a['symbol'], 'place order'); pos = None
-    for _ in range(8):
+    for wait in (0.02, 0.05, 0.1, 0.25, 0.25, 0.5, 0.75):
         d = mt5.history_deals_get(ticket=r.deal) if r.deal else None
         if d: pos = str(d[0].position_id); break
-        time.sleep(0.25)
+        time.sleep(wait)
     return done(r, pos or (str(r.order) if r.order else None))
 
 def find(a):
@@ -355,7 +364,7 @@ def probe(a):
         return {'reached': False, 'why': 'no answer from the terminal' if term.poll() is None else 'the terminal closed by itself (%s)' % term.poll(), 'last': '%s %s' % (c, t)}
     finally: forget(ini)
 
-CMDS = {'start': start, 'probe': probe, 'ping': ping, 'info': info, 'positions': positions, 'spec': spec, 'price': price, 'candles': candles, 'deals': deals, 'order': order, 'modify': modify, 'close': close}
+CMDS = {'start': start, 'probe': probe, 'ping': ping, 'info': info, 'positions': positions, 'pulse': pulse, 'spec': spec, 'price': price, 'candles': candles, 'deals': deals, 'order': order, 'modify': modify, 'close': close}
 
 def main():
     for line in sys.stdin:

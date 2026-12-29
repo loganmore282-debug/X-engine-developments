@@ -16,11 +16,12 @@ const sizeAt = (fall) => 1 - (1 - LEAST) * Math.min(1, Math.max(0, (fall - FREE)
 /** closed: the bot's closed trades on this account [{ profit, closedAt (ms) }]. floating: the open profit; only an open LOSS counts, a profit is not made until it is closed. */
 function growthOf({ closed = [], balance, floating = 0, now }) {
   const l = closed.filter((x) => x && isNum(x.profit) && isNum(x.closedAt)).sort((a, b) => a.closedAt - b.closedAt); const today = Math.floor(now / DAY) * DAY;
-  let sum = 0; let best = 0; let day = 0; let dayBest = 0; for (const x of l) { sum += x.profit; best = Math.max(best, sum); if (x.closedAt >= today) { day += x.profit; dayBest = Math.max(dayBest, day); } }
+  let sum = 0; let best = 0; let day = 0; let dayBest = 0; l.forEach((x, i) => { const last = !l[i + 1] || l[i + 1].closedAt !== x.closedAt;   // closed at the same moment = one step
+    sum += x.profit; if (last) best = Math.max(best, sum); if (x.closedAt >= today) { day += x.profit; if (last) dayBest = Math.max(dayBest, day); } });
   const start = balance - sum; if (!isNum(balance) || !(balance > 0) || !(start > 0)) return null; const loss = Math.min(0, isNum(floating) ? floating : 0);
   const fall = 100 * Math.max(0, best - sum - loss) / (start + best); const kept = !(100 * dayBest / (balance - day) >= GOOD_DAY && day + loss <= dayBest * (1 - GIVEN_BACK));
   const size = sizeAt(fall) * (kept ? 1 : 0.5);
-  return { trades: l.length, start, gain: sum, gainPercent: 100 * sum / start, best, fallPercent: fall, size, state: !kept ? 'guard' : size < 1 ? 'careful' : 'full' };
+  return { trades: l.reduce((n, x) => n + (x.trades || 1), 0), start, gain: sum, gainPercent: 100 * sum / start, best, fallPercent: fall, size, state: !kept ? 'guard' : size < 1 ? 'careful' : 'full' };
 }
 /** The risk for one trade, in percent. strong: did the second look find a strong setup? */
 const riskFor = (riskPercent, g, strong) => riskPercent * (strong ? 1 : FAIR) * (g ? g.size : 1);

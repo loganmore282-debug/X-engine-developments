@@ -327,3 +327,8 @@ Everything above ran only against a pretend broker. Specifically NOT verified ag
 ## Signals and one-tap trades
 - `GET /broker/signals` (signed in): `{ status, at, styles: { scalp|day|swing|reversion|follow: [{ symbol, side: 'buy'|'sell'|null, percent: 0..100, why }] } }`, strongest first; `why` is a block code or ''. Empty `styles` while no account is linked.
 - `POST /broker/trade-now` `{ symbol }`: `{ status, opened: <orders sent>, why }`. 402 no plan, 409 bot stopped, engine off or real accounts not open.
+
+## Rapid scalping
+- `GET /broker/activity` has `rapid`: `null`, or `{ open, minute, pairs: { SYMBOL: { buys, sells, why } } }`.
+- The account has `rapid` (it scalps that way now) and `rapidCan` (it could). `POST /broker/bot/settings` takes `rapid: true` with `mode: 'scalp'`; then `buys` and `sells` are the most open at once per pair and `seconds` (from 1) is the longest time for one trade.
+- `POST /broker/trade-now` answers 409 while it runs. Trades have `strategy: 'rapid'`, no `sl` and `tp`, and `closeCode` scalp_win, scalp_cut, scalp_time or scalp_stop.

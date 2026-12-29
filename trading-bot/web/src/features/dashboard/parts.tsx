@@ -56,7 +56,7 @@ const NEXT: Record<StepKey, { title: string; items: string[] }> = {
   activate: { title: 'What happens next', items: ['Choose a coin and network, then send the exact amount we show.', 'Paste your transaction ID. We check it on the blockchain.', 'Your account switches on and the next step opens.'] },
   confirmed: { title: 'What happens next', items: ['Link your MT5 account with its login, server and trading password.', 'Set how much risk you accept on each trade.', 'Start the bot. You can stop it at any time.'] },
   connect: { title: 'What happens next', items: ['We check the link and show your balance and equity.', 'You choose your risk, how picky the bot is, and which pairs it may trade.', 'You start the bot when you are ready.'] },
-  run: { title: 'Good to know', items: ['Every trade has a stop-loss. A daily loss limit stops new trades for the day.', 'Stopping the bot only stops new trades. Open trades keep their stop-loss and take-profit.', 'Changes to your settings apply from the bot\u2019s next look at the market.'] },
+  run: { title: 'Good to know', items: ['Trades have a stop-loss. Only Scalping on a demo without limits trades without one.', 'Stopping the bot stops new trades. Open trades keep their stop-loss, open scalps are closed.', 'Changes to your settings apply from the bot\u2019s next look at the market.'] },
 };
 export function SideNext({ at }: { at: StepKey }) {
   const t = useT(); const n = NEXT[at]; if (!n.items.length) return null;

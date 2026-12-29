@@ -8,4 +8,7 @@ const isSmall = (info) => !!info && typeof info.equity === 'number' && info.equi
 const smallOn = (botSettings, info, accountType) => isSmall(info) && (typeof (botSettings || {}).small === 'boolean' ? botSettings.small : accountType === 'demo');
 // "No limits" (owner's request): only ever on a demo account, and on there unless the person switches it off. Both sources must say demo.
 const freeOn = (botSettings, live, saved) => (live || saved) === 'demo' && (saved || live) === 'demo' && (botSettings || {}).free !== false;
-module.exports = { FREE_SMALL: 20, freeOn, SMALL, isSmall, smallOn };
+/** Rapid scalping (rapid.js: no stop-loss, many trades at once) needs a demo, our own MT5 (its id starts with own-) and an account that can hold buys and sells of one pair together. */
+const canRapid = (a) => { const i = (a && a.info) || {}; return i.accountType === 'demo' && i.hedging !== false && String((a && a.connectorAccountId) || '').startsWith('own-'); };
+const isRapid = (a) => { const b = (a && a.botSettings) || {}; return ['scalp', 'scalper'].includes(b.mode) && canRapid(a) && b.free !== false; };
+module.exports = { canRapid, isRapid, FREE_SMALL: 20, freeOn, SMALL, isSmall, smallOn };

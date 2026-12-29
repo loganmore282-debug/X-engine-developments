@@ -1,0 +1,22 @@
+// Rapid scalping on a demo without limits: how many buys and sells are open on each pair right now, and why a pair waits.
+import { useT } from '../../core/i18n';
+import type { Scalps } from '../../core/types';
+import { PairIcon, pairName } from '../../components/PairIcon';
+import { words } from './Looks';
+
+export function Scalping({ s, pairs }: { s: Scalps | null; pairs: string[] }) {
+  const t = useT(); const of = (p: string) => s?.pairs[p] || { buys: 0, sells: 0, why: '' }; const n = (p: string) => of(p).buys + of(p).sells;
+  const rows = [...new Set([...pairs, ...Object.keys(s?.pairs || {})])].sort((a, b) => n(b) - n(a));
+  return (
+    <section className="x-card lk" aria-label={t('Open scalps')}>
+      <header className="x-card-h"><h2>{t('Open scalps')}</h2><span className="lk-t">{t('{n} open', { n: s?.open || 0 })} · {t('{n} new in the last minute', { n: s?.minute || 0 })}</span></header>
+      <ul>{rows.map((p) => { const x = of(p); return (
+        <li key={p}>
+          <PairIcon symbol={p} size={36} />
+          <span className="lk-n"><b>{pairName(p)}</b><small>{n(p) ? t('Trading') : x.why ? t(words([x.why])) : t('Looking for a place')}</small></span>
+          <span className="sc-n up"><b>{x.buys}</b><small>{t('Buys')}</small></span><span className="sc-n down"><b>{x.sells}</b><small>{t('Sells')}</small></span>
+        </li>
+      ); })}</ul>
+    </section>
+  );
+}

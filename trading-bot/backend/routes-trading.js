@@ -10,7 +10,7 @@ const stats = require('./trade-stats');
 const paging = require('./paging');
 const subSweep = require('./subscription-sweep');
 const { RETRY_WINDOW_MS } = require('./trade-results');
-const { classify } = require('./broker-errors'); const { smallOn } = require('./small'); const { equityOf, onAccount, acctKey } = require('./broker-link'); const { growthOf } = require('../engine/growth'); const { targetsOf } = require('../engine/tradeManagement');
+const { classify } = require('./broker-errors'); const { smallOn, isRapid } = require('./small'); const { equityOf, onAccount, acctKey } = require('./broker-link'); const { growthOf } = require('../engine/growth'); const { targetsOf } = require('../engine/tradeManagement');
 
 const DAY = 86400000;
 const LIVE_TTL_MS = 5000;          // broker figures are cached this long per user, so many tabs never hammer MetaApi
@@ -60,7 +60,7 @@ exports.mount = function mount(ctx) {
   async function liveData(a, uid, { fresh = false } = {}) {
     if (!a || a.status !== 'connected' || !a.connectorAccountId) return null;
     const c = liveCache.get(uid); const t = now();
-    if (c && c.data && !fresh && t - c.at < LIVE_TTL_MS) return c.data;
+    if (c && c.data && !fresh && t - c.at < (isRapid(a) ? 1500 : LIVE_TTL_MS)) return c.data;
     if (c && c.promise) return c.promise;
     const entry = c || { at: 0, data: null, promise: null }; liveCache.set(uid, entry);
     entry.promise = (async () => {
@@ -84,7 +84,7 @@ exports.mount = function mount(ctx) {
   async function userTrades(uid, filter = {}, projection) {
     return col('botTrades').find({ userId: String(uid), status: { $in: FINAL_STATES }, ...filter }, projection ? { projection } : undefined).toArray();
   }
-  const TRADE_FIELDS = { symbol: 1, side: 1, status: 1, profit: 1, closedAt: 1, openedAt: 1, createdAt: 1, positionId: 1, acct: 1 };
+  const TRADE_FIELDS = { symbol: 1, side: 1, status: 1, profit: 1, closedAt: 1, openedAt: 1, createdAt: 1, positionId: 1, acct: 1, folded: 1 };
 
   const snapshots = (uid, a, sinceMs) => equityOf(getDb(), uid, a, sinceMs);
 
@@ -109,7 +109,7 @@ exports.mount = function mount(ctx) {
     const lastClosed = closed.filter((x) => stats.closedMs(x) != null).sort((x, y) => stats.closedMs(y) - stats.closedMs(x))[0];
     const running = !!(a && a.botRunning); const since = running && a.botSince ? iso(a.botSince) : null;
     // How the linked account has grown through the bot, and what that means for the size of the next trade.
-    const plan = (await settingsLib.getSettings()).growthPlan !== false; const g = a && info && num(info.balance) !== null ? growthOf({ closed: current.filter(onAccount(a)).map((x) => ({ profit: x.profit, closedAt: stats.closedMs(x) })), balance: info.balance, floating: floating || 0, now: t }) : null; const r2 = (v) => Math.round(v * 100) / 100;
+    const plan = (await settingsLib.getSettings()).growthPlan !== false; const g = a && info && num(info.balance) !== null ? growthOf({ closed: current.filter(onAccount(a)).map((x) => ({ profit: x.profit, trades: x.folded || 1, closedAt: stats.closedMs(x) })), balance: info.balance, floating: floating || 0, now: t }) : null; const r2 = (v) => Math.round(v * 100) / 100;
     const growth = g && { trades: g.trades, start: r2(g.start), best: r2(g.start + g.best), gain: r2(g.gain), gainPercent: r2(g.gainPercent), fallPercent: r2(g.fallPercent), ...(smallOn(a.botSettings, info, info.accountType || (a.info || {}).accountType || null) ? { sizePercent: 100, state: 'small' } : { sizePercent: plan ? Math.round(100 * g.size) : 100, state: plan ? g.state : 'fixed' }) };
     const margin = info ? num(info.margin) : null; const equity = info ? num(info.equity) : null;
     return {
@@ -143,7 +143,7 @@ exports.mount = function mount(ctx) {
     };
     const positions = data.positions.map((p) => ({
       care: careOf(p), id: String(p.id), symbol: toOurSymbol(a, p.symbol), brokerSymbol: p.symbol, side: p.side, lots: num(p.volume), entry: num(p.openPrice), current: num(p.currentPrice), sl: num(p.stopLoss), tp: num(p.takeProfit),
-      profit: num(p.profit), swap: num(p.swap), openedAt: iso(p.time), source: ids.has(String(p.id)) || (p.clientId && clients.has(p.clientId)) ? 'bot' : 'other',
+      profit: num(p.profit), swap: num(p.swap), openedAt: iso(p.time), source: ids.has(String(p.id)) || (p.clientId && (clients.has(p.clientId) || /^pp[0-9a-f]{22}$/.test(p.clientId))) ? 'bot' : 'other',
     }));
     res.json({ status: 'success', linked: true, positions, lastSyncAt: iso(data.at), stale: !!data.stale });
   }));
@@ -166,14 +166,14 @@ exports.mount = function mount(ctx) {
     let where = filter;
     if (q.cursor) { const c = paging.decodeCursor(q.cursor); if (!c) return fail(res, 400, 'That page marker is not valid'); where = { ...filter, ...paging.afterCursor(c, field, byClose) }; }
     const n = paging.clampLimit(q.limit, 30, 100);
-    const rows = await col('botTrades').find(where).sort({ [field]: -1, _id: -1 }).limit(n + 1).toArray();
+    const rows = await col('botTrades').find({ ...where, folded: { $exists: false } }).sort({ [field]: -1, _id: -1 }).limit(n + 1).toArray();
     const page = rows.slice(0, n);
     const out = { status: 'success', trades: page.map((r) => apiTrade(r)), nextCursor: rows.length > n ? paging.encodeCursor(page[page.length - 1], field) : null };
     // The totals of everything the filter matches (not only this page), asked for with the first page.
     if (byClose && String(q.summary) === '1' && !q.cursor) {
-      const all = await col('botTrades').find(filter, { projection: { symbol: 1, status: 1, profit: 1, closedAt: 1 } }).toArray();
-      const x = stats.totals(all); const known = all.filter((r) => num(r.profit) !== null).map((r) => r.profit);
-      out.summary = { trades: x.closed, wins: x.wins, losses: x.losses, winRate: x.winRate, net: x.closedProfit, grossProfit: money2(known.filter((v) => v > 0)), grossLoss: money2(known.filter((v) => v < 0)), best: known.length ? Math.max(...known) : null, worst: known.length ? Math.min(...known) : null,
+      const all = await col('botTrades').find(filter, { projection: { symbol: 1, status: 1, profit: 1, closedAt: 1, folded: 1 } }).toArray();
+      const x = stats.totals(all); const known = all.filter((r) => num(r.profit) !== null).map((r) => r.profit); const single = all.filter((r) => !r.folded && num(r.profit) !== null).map((r) => r.profit);
+      out.summary = { trades: x.closed, wins: x.wins, losses: x.losses, winRate: x.winRate, net: x.closedProfit, grossProfit: money2(known.filter((v) => v > 0)), grossLoss: money2(known.filter((v) => v < 0)), best: single.length ? Math.max(...single) : null, worst: single.length ? Math.min(...single) : null,
         ever: await col('botTrades').countDocuments({ userId: filter.userId, status: 'closed' }) };   // all closed trades of this account, whatever the filter: 0 = a brand new account
     }
     res.json(out);
@@ -184,7 +184,7 @@ exports.mount = function mount(ctx) {
     if (!(range in RANGES)) return fail(res, 400, 'range must be 7d, 30d, 90d or all');
     const t = now(); const since = RANGES[range] === null ? 0 : t - RANGES[range] * DAY;
     const uid = String(req.userId);
-    const closed = (await col('botTrades').find({ userId: uid, status: 'closed', ...(since ? { closedAt: { $gte: since } } : {}) }, { projection: { symbol: 1, side: 1, status: 1, profit: 1, closedAt: 1 } }).toArray());
+    const closed = (await col('botTrades').find({ userId: uid, status: 'closed', ...(since ? { closedAt: { $gte: since } } : {}) }, { projection: { symbol: 1, side: 1, status: 1, profit: 1, closedAt: 1, folded: 1 } }).toArray());
     const open = await col('botTrades').countDocuments({ userId: uid, status: { $in: ['open', 'pending'] } });
     const snaps = await snapshots(uid, await acctOf(uid), since);
     const dailyRows = stats.daily(closed);
@@ -211,7 +211,7 @@ exports.mount = function mount(ctx) {
     const cl = out.closeAll;
     const msg = body.closeAll === true
       ? `Emergency stop: the bot was stopped and ${cl.closed} trade${cl.closed === 1 ? '' : 's'} the bot opened ${cl.closed === 1 ? 'was' : 'were'} closed${cl.failed.length ? `; ${cl.failed.length} could not be closed` : ''}${cl.error ? '. ' + cl.error : ''}.`
-      : 'Emergency stop: the bot was stopped. Trades you already have keep their stop-loss and take-profit.';
+      : isRapid(a) ? 'Emergency stop: the bot was stopped and closes its open scalps.' : 'Emergency stop: the bot was stopped. Trades you already have keep their stop-loss and take-profit.';
     try { await runner.logActivity(uid, 'warn', 'emergency_stop', null, msg, { dedupeMs: 0 }); } catch (_) { /* the feed is a convenience */ }
     if (notifier) await notifier.notify(uid, { type: 'bot', title: 'Emergency stop', body: msg.replace(/^Emergency stop: /, ''), data: { running: false, reason: 'emergency_stop', closed: cl.closed, failed: cl.failed.length } });
     res.json(out);
@@ -231,7 +231,8 @@ exports.mount = function mount(ctx) {
         await connectorProxy.closePosition(a.connectorAccountId, pos.id);
         await col('botTrades').updateOne({ _id: tr._id, status: { $in: ['open', 'pending'] } }, { $set: { status: 'closed', positionId: String(pos.id), closedAt: now(), closeReason: 'manual', closeNote: 'closed by the emergency stop', closePrice: null, profit: null } });
         result.closed += 1;
-      } catch (e) { result.failed.push({ id: String(pos.id), symbol: tr.symbol, message: classify(e).title }); }
+      } catch (e) { if (tr.rapid && Number(e.numericCode) === 10036) { result.closed += 1; continue; }   // the scalping loop was a moment faster
+        result.failed.push({ id: String(pos.id), symbol: tr.symbol, message: classify(e).title }); }
     }
     try { await runner.settleResults(a, uid, now()); } catch (_) { /* the result is looked up again within the next minute */ }
     return result;
@@ -386,7 +387,7 @@ exports.mount = function mount(ctx) {
     const b = req.body || {}; const state = b.status === undefined ? 'all' : String(b.status);
     if (!['open', 'closed', 'all'].includes(state)) return fail(res, 400, 'status must be open, closed or all');
     const filter = { status: state === 'open' ? { $in: ['open', 'pending'] } : state === 'closed' ? 'closed' : { $in: FINAL_STATES } };
-    if (b.userId) filter.userId = String(b.userId);
+    filter.folded = { $exists: false }; if (b.userId) filter.userId = String(b.userId);
     if (b.cursor) { const c = paging.decodeCursor(b.cursor); if (!c) return fail(res, 400, 'That page marker is not valid'); Object.assign(filter, paging.afterCursor(c)); }
     const n = paging.clampLimit(b.limit, 50, 200);
     const rows = await col('botTrades').find(filter).sort({ createdAt: -1, _id: -1 }).limit(n + 1).toArray();
@@ -405,7 +406,7 @@ exports.adminUserExtras = async function adminUserExtras(user) {
   if (!deps) return {};
   const { getDb, link, security } = deps; const uid = String(user._id);
   const a = await getDb().collection('brokerAccounts').findOne({ userId: uid });
-  const closed = await getDb().collection('botTrades').find({ userId: uid, status: 'closed' }, { projection: { symbol: 1, status: 1, profit: 1, closedAt: 1 } }).toArray();
+  const closed = await getDb().collection('botTrades').find({ userId: uid, status: 'closed' }, { projection: { symbol: 1, status: 1, profit: 1, closedAt: 1, folded: 1 } }).toArray();
   const open = await getDb().collection('botTrades').countDocuments({ userId: uid, status: { $in: ['open', 'pending'] } });
   const snaps = await equityOf(getDb(), uid, a);
   const view = a ? link.publicView(a) : null;

@@ -1408,9 +1408,9 @@ async function settings(v) {
 
     grp('g-trade', 'Trading',
       sect('Trading engine', 'The part that trades for users whose bot is ON. <b>It is OFF until you switch it on here.</b> Start with demo accounts only.',
-        sw('runnerEnabled', 'Trading engine switched ON', 'Off = nobody trades. Open trades keep their stop-loss and take-profit.', s.runnerEnabled) +
+        sw('runnerEnabled', 'Trading engine switched ON', 'Off = nobody trades. Open trades keep their stop-loss and take-profit, open scalps without one are closed.', s.runnerEnabled) +
         sw('runnerAllowReal', 'Allow REAL-money accounts', 'Off = demo accounts only. Switch on only after weeks of demo results you have checked yourself.', s.runnerAllowReal, 'sw-danger') +
-        sw('scalpEnabled', 'Scalping', 'Looks every 5 seconds, trades last about a minute, 0.2 percent risk at most. Many trades, and each one pays the costs. Off = hidden, and its users trade as Day Trading.', s.scalpEnabled !== false) +
+        sw('scalpEnabled', 'Scalping', 'On a demo without limits: many trades at once on every pair, closed within seconds, without stop-loss. On other accounts: slower, with a stop-loss and 0.2 percent risk at most. Each trade pays the costs. Off = hidden, and its users trade as Day Trading.', s.scalpEnabled !== false) +
         sw('swingEnabled', 'Swing Trading', 'Trades last days to weeks, 1 percent risk at most. Off = hidden, and its users trade as Day Trading.', s.swingEnabled !== false) +
         sw('reversionEnabled', 'Mean Reversion', 'Trades back to the middle in sideways markets, 0.5 percent risk at most. Never adds to a losing trade. Off = hidden, and its users trade as Day Trading.', s.reversionEnabled !== false) +
         sw('followEnabled', 'Trend Following', 'Stays with a trend for as long as it lasts, 1 percent risk at most. Off = hidden, and its users trade as Day Trading.', s.followEnabled !== false) +

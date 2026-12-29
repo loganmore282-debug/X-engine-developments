@@ -8,7 +8,7 @@ one() { # name, env for the mock server, env + command of the test
   local ns='unshare -n'; [ "$1" = arch ] && ns=''
   $ns bash -c "[ $1 = arch ] || python3 -c 'import fcntl,socket,struct;s=socket.socket();fcntl.ioctl(s,0x8914,struct.pack(\"16sh\",b\"lo\",1))'; env $2 node e2e/mock-server.cjs >'$OUT/$1.mock' 2>&1 & node node_modules/vite/bin/vite.js preview --strictPort --port 4174 >'$OUT/$1.web' 2>&1 & for i in \$(seq 60); do (echo > /dev/tcp/127.0.0.1/4011) 2>/dev/null && (echo > /dev/tcp/127.0.0.1/4174 || echo > /dev/tcp/::1/4174) 2>/dev/null && break; sleep 0.25; done; env $3 >'$OUT/$1.log' 2>&1; echo \$? >'$OUT/$1.code'; kill \$(jobs -p) 2>/dev/null"
 }
-SETS=("$@"); [ ${#SETS[@]} -eq 0 ] && SETS=(smoke connect pairs charts nav theme arch features-1 features-2)
+SETS=("$@"); [ ${#SETS[@]} -eq 0 ] && SETS=(smoke connect pairs charts rapid nav theme arch features-1 features-2)
 for s in "${SETS[@]}"; do
   case "$s" in
     audit-*) one "$s" MOCK_METAAPI=1 "WIDTHS=${s#audit-} node e2e/overflow-audit.cjs" & ;;

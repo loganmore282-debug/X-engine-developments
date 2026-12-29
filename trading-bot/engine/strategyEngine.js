@@ -181,7 +181,7 @@ function describeMarket(input) {
   } catch (e) { return fail(`internal error: ${e && e.message}`); }
 }
 
-module.exports = { ...require('./ownsize'), growthOf, riskFor,
+module.exports = { ...require('./ownsize'), rapid: require('./rapid'), growthOf, riskFor,
   describeMarket, resample, correlationMatrix, MODULES: configLib.MODULES, STRATEGIES: STRATEGIES.map(({ id, name }) => ({ id, name })),
   PROFILES, profileOf, modeConfig: (config, mode) => { const r = configLib.resolveConfig(config); return r.ok && profileOf(mode) ? fastConfig(r.config, mode) : config; },
   FULL_SIGNAL: FULL, analyzeSymbol, sizeOrder, manageOpenTrade, manageTogether, applyEvidence, riskGate, dailyLock,

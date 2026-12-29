@@ -246,6 +246,7 @@ const link = createLink({ getDb, connector: connectorProxy, vault, getSettings: 
 // What past trades teach (study.js, once a night). The study reads long price histories, which only our own MT5 can give.
 const learner = require('./learner').createLearner({ getDb, getSettings: settingsLib.getSettings, canStudy: () => !!ownMt5 && !brokerConnector });
 const runner = createRunner({ getDb, connector: connectorProxy, engine: engineLib, calendar, link, getSettings: settingsLib.getSettings, learner, tickMs: 2000 });
+link.beforeLeave = (userId) => runner.rapid.flush(String(userId));
 const lookNow = (userId) => runner.visit(userId, { again: true }).catch((e) => console.error('look after a change failed:', e && e.message));   // nobody has to wait for the next round
 // Wrong logins can lock a broker account, so connecting is slow on purpose: 6 attempts per 10 minutes per user.
 const brokerLimiter = [rateLimit({ windowMs: 10 * 60 * 1000, max: Number(process.env.BROKER_RATE_MAX) || 6, standardHeaders: true, legacyHeaders: false, keyGenerator: (req) => 'b:' + (req.userId || req.ip) })];
@@ -277,6 +278,7 @@ app.post('/broker/trade-now', requireAuth, tradeLimiter, ah(async (req, res) => 
   const r = await runner.visit(req.userId, { force: symbol });
   if (r.why === 'stopped') return fail(res, 409, 'Start the bot first.'); if (r.why === 'engine_off') return fail(res, 409, 'The trading engine is switched off at the moment.');
   if (r.skipped === 'real_off') return fail(res, 409, 'Trading on real accounts is not open yet.'); if (r.skipped === 'plan') return fail(res, 402, 'Your activation has expired. Renew it to trade.');
+  if (r.why === 'rapid') return fail(res, 409, 'Scalping opens and closes its trades by itself.');
   res.json({ status: 'success', opened: r.orders, why: r.orders ? '' : r.why || 'no_answer' });
 }));
 const learningOf = async (userId) => { const s = await settingsLib.getSettings(); const a = await getDb().collection('brokerAccounts').findOne({ userId: String(userId) }); return learner.summary(modeOf(a && a.botSettings, s), s); };

@@ -7,13 +7,13 @@ const { OWN } = require('../engine/ownsize'); const { FULL, LEAN } = require('..
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 const SECONDS = { min: 5, max: 30 * 86400 }; const PROFIT = { min: 1, max: 1000 };
 const lossMax = (free) => (free ? OWN.loss : OWN.lossLimited);
-const FIELDS = ['lots', 'buys', 'sells', 'seconds', 'wait', 'from'];
+const FIELDS = ['lots', 'buys', 'sells', 'seconds', 'wait', 'from', 'rapid'];
 /** One style's settings as saved. Before 2026-12-29 lots counted for every style, buys and sells for Scalping only. */
 function saved(b, mode) { const x = ((b || {}).styles || {})[mode] || {}; const old = b || {}; return { ...(old.lots !== undefined ? { lots: old.lots } : {}), ...(mode === 'scalp' ? Object.fromEntries(['buys', 'sells'].filter((k) => old[k] !== undefined).map((k) => [k, old[k]])) : {}), ...x }; }
 function ownOf(botSettings, mode, free) {
   const all = botSettings || {}; const b = saved(all, mode); const n = (v) => (Number.isInteger(v) && v >= 0 && v <= OWN.entries ? v : 1); const lots = isNum(b.lots) && b.lots > 0 ? b.lots : null; const top = lossMax(free);
   return {
-    lots, loss: Math.min(isNum(all.maxLoss) ? all.maxLoss : OWN.lossDefault, top), buy: n(b.buys), sell: n(b.sells), seconds: isNum(b.seconds) && b.seconds >= SECONDS.min ? b.seconds : null, wait: b.wait !== false,
+    lots, loss: Math.min(isNum(all.maxLoss) ? all.maxLoss : OWN.lossDefault, top), buy: n(b.buys), sell: n(b.sells), seconds: isNum(b.seconds) && b.seconds >= (b.rapid ? 1 : SECONDS.min) ? b.seconds : null, wait: b.wait !== false,
     from: free ? (isNum(b.from) ? b.from : LEAN) : Math.max(FULL, isNum(b.from) ? b.from : 0),
     lossLimit: isNum(all.maxLoss) ? Math.min(all.maxLoss, top) : lots ? Math.min(OWN.lossDefault, top) : null, profitLimit: isNum(all.maxProfit) ? all.maxProfit : null,
   };
@@ -28,9 +28,10 @@ function readOwn(input, cur, free, mode, now = Date.now()) {
   }
   for (const k of ['buys', 'sells']) if (input[k] !== undefined) { if (!Number.isInteger(input[k]) || input[k] < 0 || input[k] > OWN.entries) return no(`Choose from 0 to ${OWN.entries} ${k}.`); x[k] = input[k]; }
   if (x.buys === 0 && x.sells === 0) return no('Buys and sells cannot both be 0, or the bot would never trade.');
-  if (input.seconds !== undefined) { if (input.seconds === null) x.seconds = null; else { const v = Number(input.seconds); if (!Number.isInteger(v) || v < SECONDS.min || v > SECONDS.max) return no('The time must be between 5 seconds and 30 days.'); x.seconds = v; } }
+  if (input.seconds !== undefined) { if (input.seconds === null) x.seconds = null; else { const v = Number(input.seconds); if (!Number.isInteger(v) || v < (input.rapid ? 1 : SECONDS.min) || v > SECONDS.max) return no(`The time must be between ${input.rapid ? '1 second' : '5 seconds'} and 30 days.`); x.seconds = v; } }
   if (input.wait !== undefined) { if (typeof input.wait !== 'boolean') return no('Choose on or off for waiting.'); x.wait = input.wait; }
   if (input.from !== undefined) { const v = Number(input.from); if (!Number.isInteger(v) || v < 5 || v > 100) return no('The signal must be between 5 and 100 percent.'); x.from = v; }
+  if (input.rapid !== undefined) x.rapid = input.rapid === true;   // buys, sells and time were chosen for rapid scalping (rapid.js), where they mean something else
   if (FIELDS.some((k) => input[k] !== undefined)) set.styles = { ...(had.styles || {}), [mode]: x };
   if (input.maxLoss !== undefined) { if (input.maxLoss === null) set.maxLoss = null; else { const v = Number(input.maxLoss); const top = lossMax(free); if (!Number.isFinite(v) || v < 1 || v > top) return no(`The loss limit must be between 1 and ${top} percent of your account.`); set.maxLoss = Math.round(v * 10) / 10; } }
   if (input.maxProfit !== undefined) { if (input.maxProfit === null) set.maxProfit = null; else { const v = Number(input.maxProfit); if (!Number.isFinite(v) || v < PROFIT.min || v > PROFIT.max) return no(`The profit limit must be between ${PROFIT.min} and ${PROFIT.max} percent of your account.`); set.maxProfit = Math.round(v * 10) / 10; } }

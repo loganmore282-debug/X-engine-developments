@@ -17,7 +17,7 @@ const DOES: Row[] = [
 ];
 const PROMISES: Row[] = [
   ['wallet', 'ok', 'Your money stays with your broker', 'We never hold it, and we cannot withdraw it.'],
-  ['shieldCheck', 'ok', 'Every trade is protected', 'The bot sends each order with a stop-loss and a take-profit.'],
+  ['shieldCheck', 'ok', 'Every trade is protected', 'The bot sends each order with a stop-loss and a take-profit. Only Scalping on a demo account without limits works without them.'],
   ['gauge', 'ok', 'Built-in limits', 'You choose the risk. A daily loss limit and pauses around major news hold the bot back.'],
   ['info', 'ok', 'Honest about risk', 'Trading can lose money. We promise no profit, and we show losing trades too.'],
 ];

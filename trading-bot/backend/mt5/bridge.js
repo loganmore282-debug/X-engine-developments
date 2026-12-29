@@ -142,7 +142,7 @@ const SLOW = { order: 60000, close: 60000, modify: 45000 };
 async function call({ id, cmd, a: args }) {
   const a = accounts.get(id); if (!a || a.state === 'starting' || !a.child) throw err('connection_lost', 'this account is not connected right now');
   if (cmd === 'ready') return a.ready;
-  if (!['info', 'positions', 'spec', 'price', 'candles', 'deals', 'order', 'modify', 'close'].includes(cmd)) throw err('unknown', 'unknown command');
+  if (!['info', 'positions', 'pulse', 'spec', 'price', 'candles', 'deals', 'order', 'modify', 'close'].includes(cmd)) throw err('unknown', 'unknown command');
   return send(a, cmd, args || {}, SLOW[cmd] || 30000);
 }
 const list = () => Object.fromEntries([...accounts.values()].map((a) => [a.id, { state: a.state, stage: a.stage, error: a.error }]));

@@ -182,7 +182,7 @@ export function EmergencyStop({ b, tr }: { b: ReturnType<typeof useBroker>; tr: 
       {!open ? <button className="x-danger-link" onClick={() => { setOpen(true); setMsg(''); }}><Icon name="power" size={16} />Emergency stop</button> : (
         <div className="x-estop-box" role="alertdialog" aria-label="Emergency stop">
           <b>Stop the bot right now?</b>
-          <p>It will not open anything new. By default, trades that are already open keep their stop-loss and take-profit.</p>
+          <p>It will not open anything new. By default, open trades keep their stop-loss and take-profit. Open scalps without a stop-loss are closed.</p>
           <label className="x-check"><input type="checkbox" checked={closeAll} onChange={(e) => setCloseAll(e.target.checked)} /><span>Also close the trades this bot opened</span></label>
           {err && <div className="note bad" role="alert"><Icon name="warn" size={16} />{err}</div>}
           <div className="x-estop-actions"><Btn className="danger" onClick={go} busy={busy}>{closeAll ? 'Stop and close trades' : 'Stop the bot'}</Btn><button className="btn ghost" onClick={() => setOpen(false)} disabled={busy}>Cancel</button></div>
@@ -218,7 +218,7 @@ export function PositionList({ pos, compact }: { pos: Position[] | null; compact
       {pos.map((p) => (
         <li key={p.id} className="x-row">
           <div className="x-row-main"><b>{p.symbol}</b><span className={cx('x-side', p.side)}>{p.side === 'buy' ? 'Buy' : 'Sell'}</span><small>{p.lots} lots{p.source === 'other' ? ' · not opened by the bot' : ''}</small></div>
-          <div className="x-row-meta"><span>{priceOf(p.symbol, p.entry)} → {priceOf(p.symbol, p.current)}</span>{!compact && !(p.sl && p.tp && p.care?.tps) && <span>SL {priceOf(p.symbol, p.sl)} · TP {priceOf(p.symbol, p.tp)}</span>}{!compact && <span>Opened {dt(p.openedAt)}</span>}</div>
+          <div className="x-row-meta"><span>{priceOf(p.symbol, p.entry)} → {priceOf(p.symbol, p.current)}</span>{!compact && (!!p.sl || !!p.tp) && !(p.sl && p.tp && p.care?.tps) && <span>SL {priceOf(p.symbol, p.sl)} · TP {priceOf(p.symbol, p.tp)}</span>}{!compact && <span>Opened {dt(p.openedAt)}</span>}</div>
           <div className={cx('x-row-pl', tone(p.profit))}>{signed(p.profit)}</div>
           {!compact && <TradeCare p={p} />}
         </li>
