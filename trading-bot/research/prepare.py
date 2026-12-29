@@ -3,11 +3,13 @@
 import csv, datetime as d, glob, os, struct, sys
 m15, m1, out = sys.argv[1:4]
 UTC = d.timezone.utc
-def nth_sunday(y, m, n):
-    x = d.datetime(y, m, 1); return x + d.timedelta(days=(6 - x.weekday()) % 7 + 7 * (n - 1))
-DST = {y: (nth_sunday(y, 3, 2), nth_sunday(y, 11, 1)) for y in range(2005, 2030)}
-def broker_to_utc(t):  # MT5 broker time is New York + 7 hours: midnight is the New York close
-    a, b = DST[t.year]; return t - d.timedelta(hours=3 if a <= t < b else 2)
+def last_sunday(y, m):
+    x = d.datetime(y, m, 31); return x - d.timedelta(days=(x.weekday() + 1) % 7)
+DST = {y: (last_sunday(y, 3), last_sunday(y, 10)) for y in range(2005, 2030)}
+# This source's broker follows EUROPE's summer time (UTC+2, summer +3); its currency files (not gold) ran an hour further behind until 23 Nov 2014.
+# Seen from the US jobs reports, which must land at 08:30 New York. Always check a new source this way: a wrong clock spoils sessions and H1/H4 candles.
+def broker_to_utc(t, sym):
+    a, b = DST[t.year]; return t - d.timedelta(hours=(1 if sym != 'XAUUSD' and t < d.datetime(2014, 11, 23) else 2) + (1 if a <= t < b else 0))
 ms = lambda t: int(t.replace(tzinfo=UTC).timestamp() * 1000)
 CUT = {'M15': ('2019-01-01', '2020-07-01'), 'M1': ('2026-07-15', '2026-08-20')}
 def write(tf, sym, rows):
@@ -27,7 +29,7 @@ for p in sorted(glob.glob(f'{m15}/*/*m15.csv')):
     sym = os.path.basename(p)[:6]; k = 1000 if sym.endswith('JPY') else 1000 if sym.startswith('XAU') else 100000
     if sym == 'XAUUSD': k = 100
     dig = {100: 2, 1000: 3}.get(k, 5)
-    write('M15', sym, [(ms(broker_to_utc(d.datetime.fromisoformat(r['Date']))), *(round(float(r[x]) / k, dig) for x in ('open', 'high', 'low', 'close'))) for r in csv.DictReader(open(p))])
+    write('M15', sym, [(ms(broker_to_utc(d.datetime.fromisoformat(r['Date']), sym)), *(round(float(r[x]) / k, dig) for x in ('open', 'high', 'low', 'close'))) for r in csv.DictReader(open(p))])
 for p in sorted(glob.glob(f'{m1}/*/*_1m.csv')):
     sym = os.path.basename(p).split('_')[0]
     write('M1', sym, [(int(d.datetime.fromisoformat(r['datetime']).timestamp() * 1000), *(round(float(r[x]), 6) for x in ('open', 'high', 'low', 'close'))) for r in csv.DictReader(open(p))])
