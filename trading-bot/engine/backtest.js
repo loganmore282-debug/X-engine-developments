@@ -56,7 +56,7 @@ function runBacktest({ symbol, spec, data, config, mode, costs = {}, account = {
     const s = pos.side === 'buy' ? 1 : -1; const nights = Math.floor((time + 7200000) / 86400000) - Math.floor((pos.openedAt + 7200000) / 86400000); const net = money(s * (price - pos.entry) - pos.entry * (costs.swapPerYear || 0) / 365 * nights, lots) - commission * lots;
     balance += net; realised += net; pos.net += net; pos.lots = Number((pos.lots - lots).toFixed(8));
     if (pos.lots > 1e-9) return;
-    trades.push({ id: pos.id, symbol, side: pos.side, strategy: pos.strategy, regime: pos.regime, mode: pos.mode, pattern: pos.pattern, openedAt: pos.openedAt, closedAt: time, entry: pos.entry, exit: price, sl: pos.initialSl, tp: pos.tp, lots: pos.startLots, ...(pos.facts ? { facts: pos.facts } : {}), points: pos.points, strength: pos.strength, ok: pos.ok, ride: !!pos.ride, r: pos.net / pos.risk1R, net: pos.net, exitReason: why });
+    trades.push({ id: pos.id, symbol, side: pos.side, strategy: pos.strategy, regime: pos.regime, mode: pos.mode, pattern: pos.pattern, openedAt: pos.openedAt, closedAt: time, entry: pos.entry, exit: price, steps: pos.steps || 0, sl: pos.initialSl, tp: pos.tp, lots: pos.startLots, ...(pos.facts ? { facts: pos.facts } : {}), points: pos.points, strength: pos.strength, promising: pos.promising, ok: pos.ok, ride: !!pos.ride, r: pos.net / pos.risk1R, net: pos.net, exitReason: why });
     pos = null; closedAt = time;
   };
 
@@ -75,7 +75,7 @@ function runBacktest({ symbol, spec, data, config, mode, costs = {}, account = {
         const gate = riskGate({ account: { ...acc, realisedToday: realised, floatingPnl: 0 }, dayStart, lockState, openPositions: [], candidate: { symbol, side: d.side, riskAmount: size.riskAmount }, config: cfg, now: c.time, free }); lockState = gate.lockState;
         if (!size.ok) skip(size.blockedBy); else if (!gate.allowed) skip(gate.blockedBy);
         // 1R is the price risk without commission, so commission shows up as a loss of a little more than 1R.
-        else pos = { id: d.signalId, symbol, commissionPrice: spec.commissionPerLot > 0 ? spec.commissionPerLot * spec.tickSize / spec.tickValue : undefined, side: d.side, entry: fill, sl: d.sl, initialSl: d.sl, tp: d.tp, lots: size.lots, startLots: size.lots, openedAt: c.time, net: 0, risk1R: money(Math.abs(fill - d.sl), size.lots), strategy: d.strategy, regime: d.regime.state, mode: d.mode, pattern: d.trigger.pattern, strength: d.strength, facts: d.facts, ride: d.ride, points: d.evidence ? d.evidence.points : null, ok: d.evidence ? d.evidence.ok : true, commissionPrice: commission / spec.tickValue * spec.tickSize };
+        else pos = { id: d.signalId, symbol, commissionPrice: spec.commissionPerLot > 0 ? spec.commissionPerLot * spec.tickSize / spec.tickValue : undefined, side: d.side, entry: fill, sl: d.sl, initialSl: d.sl, tp: d.tp, lots: size.lots, startLots: size.lots, openedAt: c.time, net: 0, risk1R: money(Math.abs(fill - d.sl), size.lots), strategy: d.strategy, regime: d.regime.state, mode: d.mode, pattern: d.trigger.pattern, strength: d.strength, promising: d.promising, facts: d.facts, ride: d.ride, points: d.evidence ? d.evidence.points : null, ok: d.evidence ? d.evidence.ok : true, commissionPrice: commission / spec.tickValue * spec.tickSize };
       }
     }
 
@@ -86,12 +86,12 @@ function runBacktest({ symbol, spec, data, config, mode, costs = {}, account = {
     }
     if (pos) { // candle i has closed: same management code as live
       const s = pos.side === 'buy' ? 1 : -1; const out = c.close + (s < 0 ? sp : 0) - s * slip;
-      const win = bars.slice(Math.max(0, i + 1 - Math.max(200, Math.round((c.time - pos.openedAt) / ms) + 20)), i + 1);
+      const open = c.open + (s < 0 ? sp : 0); const win = bars.slice(Math.max(0, i + 1 - Math.max(200, Math.round((c.time - pos.openedAt) / ms) + 20)), i + 1);
       for (const a of manageOpenTrade({ position: pos, candles: win, timeframe: tf, atr: atrs[i], config: cfg, now: closeAt, spread: sp, spec, newsEvents, smart })) {
         if (a.type === 'close') { settle(out, pos.lots, closeAt, a.code); break; }
         if (a.type === 'moveStop') pos.sl = a.sl;
         if (a.type === 'moveTarget') { pos.sl = a.sl; pos.tp = a.tp; pos.extended = (pos.extended || 0) + 1; }
-        if (a.type === 'partial') { const lots = Math.floor(pos.lots * a.fraction / spec.lotStep + 1e-9) * spec.lotStep; pos.partialDone = true; if (lots >= spec.minLot && pos.lots - lots >= spec.minLot - 1e-9) settle(out, lots, closeAt, 'partial'); }
+        if (a.type === 'partial') { const lots = Math.floor(pos.lots * a.fraction / spec.lotStep + 1e-9) * spec.lotStep; pos.partialDone = true; if (a.step) pos.steps = a.step; if (lots >= spec.minLot && pos.lots - lots >= spec.minLot - 1e-9) settle(a.at ? (s * (a.at - open) > 0 ? a.at : open) - s * slip : out, lots, closeAt, 'partial'); }
       }
     }
     const equity = balance + floating(c.close, sp); mark(equity);

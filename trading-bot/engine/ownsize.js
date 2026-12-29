@@ -1,13 +1,13 @@
 'use strict';
 /**
  * The person's own trade size: they choose the lots, how many trades open at once, and how much of the account may be lost.
- * The stop-loss is then as far away as that loss allows, so the trade has room to wait. The target stays where the chart puts it.
+ * The stop-loss is the chart's, brought closer when it would cost more than that loss. The target is never nearer than three stops.
  * A stop is always set. Entries are opened together, on one signal: nothing is ever added to a trade that is already losing.
  */
 const { specProblem, roundPrice, isNum } = require('./stops');
 const { resolveConfig } = require('./config');
 const { marginPerLot, roundLots } = require('./risk');
-const OWN = { entries: 10, loss: 30, lossLimited: 5, lossDefault: 10, far: 0.1 };   // loss: percent of the account; lossLimited: on an account that keeps its limits; far: no stop is further from the price than this part of it
+const OWN = { entries: 10, loss: 30, lossLimited: 5, lossDefault: 10 };   // loss: percent of the account; lossLimited: on an account that keeps its limits
 
 function ownOrder({ decision: d, account, spec, lots, count = 1, lossPercent, config } = {}) {
   const out = { ok: false, lots: 0, count: 0, sl: null, riskAmount: 0, riskPercent: 0, blockedBy: [], reasons: [] }; const no = (code, why) => ({ ...out, blockedBy: [code], reasons: [why] });
@@ -25,7 +25,7 @@ function ownOrder({ decision: d, account, spec, lots, count = 1, lossPercent, co
   const base = Math.min(account.balance, account.equity); const commission = isNum(spec.commissionPerLot) && spec.commissionPerLot > 0 ? spec.commissionPerLot : 0; const worth = spec.tickValue / spec.tickSize;   // money per lot when price moves by 1
   const s = d.side === 'buy' ? 1 : -1; const chart = Math.abs(d.entry - d.sl); const room = (base * Math.min(lossPercent, OWN.loss) / 100 / (each * n) - commission) / worth;
   if (room < 0.5 * chart || (isNum(spec.minStopDistance) && room < spec.minStopDistance)) return no('lots_too_large', `with ${n > 1 ? n + ' x ' : ''}${each} lots an ordinary move would already cost ${lossPercent} percent of the account`);
-  const sl = roundPrice(d.entry - s * Math.min(room, OWN.far * d.entry), spec, s);   // rounded towards the price: never more than the chosen loss
+  const sl = roundPrice(d.entry - s * Math.min(room, chart), spec, s);   // rounded towards the price: never more than the chosen loss
   const risk = (Math.abs(d.entry - sl) * worth + commission) * each * n;
   return { ...out, ok: true, lots: each, count: n, sl, riskAmount: Number(risk.toFixed(2)), riskPercent: Number((100 * risk / base).toFixed(4)) };
 }

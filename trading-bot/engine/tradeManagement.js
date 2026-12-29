@@ -5,7 +5,7 @@
  */
 const { resolveConfig } = require('./config');
 const { closedCandles } = require('./candles');
-const { fastConfig } = require('./fast');
+const { fastConfig, profileOf } = require('./fast');
 const { careConfig } = require('./care');
 const { atr: atrOf, ema } = require('./indicators');
 const { findSwings } = require('./levels');
@@ -16,6 +16,7 @@ const { roundPrice, isNum } = require('./stops');
  * smart: true adds the professional care of care.js to the exits of the mode.
  * position = { id, symbol, side, entry, sl, tp?, initialSl, lots, openedAt, partialDone?, extended?, commissionPrice?, mode? }
  *   ride: a strong setup that may run (evidence.js): it gets more room.
+ *   steps: how many of the targets on the way (TP1, TP2) have been taken.
  *   extended: how often the target has already moved on.
  *   seconds, wait: the person's own time for this trade and whether it may stay open while it is behind (both optional, they replace the style's).
  *   mode: the mode that opened it; the quick modes have their own exits (fast.js).
@@ -89,14 +90,21 @@ function manageOpenTrade({ position, candles, timeframe = 'M15', atr, config, no
     if (e !== null && s * (c.close - e) < 0 && s * (c.close - c.open) < 0) return [{ type: 'close', code: 'turned', reason: 'the move turned, profit taken' }];
   }
 
-  if (m.partialEnabled && !p.partialDone && bestR >= m.partialAtR && nowR > 0) actions.push({ type: 'partial', code: 'partial', fraction: m.partialFraction, reason: `${m.partialAtR} R reached` });
+  // Several targets: TP1 and TP2 each close a part, TP3 is the target at the broker. The stop follows: to entry after TP1, to TP1 after TP2.
+  const at = (x) => p.entry + s * x * R; const steps = p.steps || 0; const commission = isNum(p.commissionPrice) && p.commissionPrice > 0 ? p.commissionPrice : 0;
+  if (m.tp1R > 0) {
+    if (steps < 1 && bestR >= m.tp1R && nowR > 0) actions.push({ type: 'partial', code: 'tp1', step: 1, at: at(m.tp1R), fraction: m.tp1Part, reason: 'TP1 reached' });
+    else if (steps === 1 && m.tp2R > 0 && bestR >= m.tp2R && nowR > 0) actions.push({ type: 'partial', code: 'tp2', step: 2, at: at(m.tp2R), fraction: m.tp2Part, reason: 'TP2 reached' });
+  } else if (m.partialEnabled && !p.partialDone && bestR >= m.partialAtR && nowR > 0) actions.push({ type: 'partial', code: 'partial', fraction: m.partialFraction, reason: `${m.partialAtR} R reached` });
 
   const want = [];
   if (bestR >= m.breakEvenR) {
-    const commission = isNum(p.commissionPrice) && p.commissionPrice > 0 ? p.commissionPrice : 0;
     // A buffer so that "break-even" pays its own costs; capped, or a wide spread would put the stop in front of price.
-    want.push({ sl: p.entry + s * Math.min(0.5 * R, Math.max(sp + commission, m.breakEvenBufferR * R)), code: 'break_even', reason: `${m.breakEvenR} R reached, stop to entry plus costs` });
+    // The smallest lot cannot be taken in parts: its stop keeps half of TP1 instead of only the costs.
+    const whole = m.tp1R > 0 && spec && isNum(spec.minLot) && p.lots < 2 * spec.minLot - 1e-9;
+    want.push({ sl: p.entry + s * Math.min(0.5 * R, Math.max(sp + commission, (whole ? 0.5 * m.tp1R : m.breakEvenBufferR) * R)), code: 'break_even', reason: `${m.breakEvenR} R reached, stop to entry plus costs` });
   }
+  if (m.tp1R > 0 && m.tp2R > 0 && bestR >= m.tp2R) want.push({ sl: at(m.tp1R), code: 'after_tp2', reason: 'TP2 reached, stop to TP1' });
   if (m.lockFraction > 0 && bestR >= m.lockFromR) want.push({ sl: p.entry + s * m.lockFraction * bestR * R, code: 'lock_profit', reason: 'part of the profit locked in' });
   if (A > 0 && m.trailMode !== 'off' && bestR >= Math.max(m.breakEvenR, m.trailStartR)) {
     const trail = Math.max(Math.min(m.trailAtr, m.trailMinAtr), m.trailAtr - m.trailTightenPerR * Math.max(0, bestR - m.trailStartR));
@@ -146,4 +154,10 @@ function deadSigns({ all, i, s, A, position: p, cfg, averages, left }) {
   return out;
 }
 
-module.exports = { manageOpenTrade, deadSigns };
+/** The prices of TP1 and TP2 of a trade, for the screens. null when its style has one target only. */
+function targetsOf({ mode, side, entry, initialSl, spec }) {
+  const pr = profileOf(mode); const m = pr && pr.over.manage; const s = side === 'buy' ? 1 : -1; const R = s * (entry - initialSl);
+  if (!m || !(m.tp1R > 0) || !(m.tp2R > 0) || !(R > 0)) return null;
+  return [m.tp1R, m.tp2R].map((x) => { const v = entry + s * x * R; return spec && Number.isInteger(spec.digits) ? Number(v.toFixed(spec.digits)) : v; });
+}
+module.exports = { targetsOf, manageOpenTrade, deadSigns };

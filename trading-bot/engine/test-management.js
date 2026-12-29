@@ -58,4 +58,16 @@ ck(manageOpenTrade()[0].type === 'alert', 'no input at all');
   const up = [...Array.from({ length: 12 }, (_, k) => 1.1 + 0.00018 * (k + 1)), ...Array.from({ length: 22 }, (_, k) => 1.10216 - 0.00009 * (k + 1))]; const seen = Array.from({ length: up.length - 17 }, (_, k) => code(go(up.slice(0, k + 18), { tp: 1.112 }))); ck(seen.includes('close:target_unlikely') && !seen.includes('close:no_life'), 'a winner that will not reach its target any more is closed in profit');
   ck(!/no_life|target_unlikely/.test(code(go(down(30), { mode: 'aggressive' }))) && !/no_life/.test(code(go(down(30), { smart: false }))), 'other modes, and the simple exits, do not judge life');
 }
+{ // TP1, TP2, TP3 (all five styles)
+  const { targetsOf } = require('./tradeManagement');
+  for (const side of ['buy', 'sell']) {
+    const s = side === 'buy' ? 1 : -1; const t = { side, mode: 'day', sl: 1.1 - s * 0.002, initialSl: 1.1 - s * 0.002, tp: 1.1 + s * 0.006, lots: 1 }; const at = (r, o = {}) => { const v = 1.1 + s * 0.002 * r; return manageOpenTrade({ position: { ...long, ...t, ...o }, candles: warm, timeframe: 'M15', config: {}, now: T0 + 60000, price: { bid: v - (s > 0 ? 0 : 0.00001), ask: v + (s > 0 ? 0.00001 : 0) }, spread: 0.00001, spec: S.EURUSD, smart: true }); };
+    const part = (l) => l.filter((x) => x.type === 'partial').map((x) => `${x.code} ${x.fraction}`).join(); const stop = (l) => { const x = l.find((y) => y.type === 'moveStop'); return x ? s * (x.sl - 1.1) / 0.002 : null; };
+    ck(!at(0.45).length && part(at(0.52)) === 'tp1 0.5' && stop(at(0.52)) > 0 && stop(at(0.52)) < 0.2, `${side}: TP1 closes half and the stop goes to entry plus costs`);
+    ck(part(at(1.4, { steps: 1 })) === '' && part(at(1.52, { steps: 1 })) === 'tp2 0.5' && Math.abs(stop(at(1.52, { steps: 1 })) - 0.5) < 0.01 && part(at(1.7, { steps: 2 })) === '', `${side}: TP2 closes half of the rest once, and the stop goes to TP1`);
+    ck(stop(at(0.52, { lots: 0.01 })) > 0.2, `${side}: a trade too small to split keeps half of TP1 instead`);
+    const [a1, a2] = targetsOf({ mode: 'day', side, entry: 1.1, initialSl: t.sl, spec: S.EURUSD }); ck(near(s * (a1 - 1.1), 0.001, 1e-9) && near(s * (a2 - 1.1), 0.003, 1e-9), `${side}: the prices of TP1 and TP2 for the screens`);
+  }
+  ck(targetsOf({ mode: 'turbo', side: 'buy', entry: 1.1, initialSl: 1.09 }) === null && targetsOf({ mode: 'day', side: 'buy', entry: 1.1, initialSl: 1.11 }) === null, 'trades of the old modes have one target');
+}
 end('trade management');

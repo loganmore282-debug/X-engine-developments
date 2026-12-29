@@ -17,47 +17,48 @@
 const { validateConfig } = require('./config');
 const MIN = 60000;
 const BUSY = [{ name: 'London and New York', start: '07:00', end: '19:00' }];
+// The owner's rule for all five styles: the target is three times the stop, taken in three parts. TP1 at half the risk closes half and takes the risk off,
+// TP2 at 1.5 closes half of the rest and moves the stop to TP1, TP3 is the target at the broker. On real past prices 62 to 67 percent of the trades won
+// this way and about 30 percent with one target at three times the stop; the average was about the same, a little below zero after costs.
+const FULL_TARGET = { rewardRisk: 3, minRewardRisk: 1, fullTarget: true };
+const LADDER = { holdLosers: true, tp1R: 0.5, tp1Part: 0.5, tp2R: 1.5, tp2Part: 0.5, breakEvenR: 0.5, trailMode: 'off', lockFraction: 0, turnExitR: 0 };
 const PROFILES = {
   scalp: {
     frames: ['M15', 'M5', 'M1'], from: 'M1', everyMs: 5000, live: true, loose: true, maxRisk: 0.2, cooldownMs: MIN, restMs: 5000, maxPerDay: 200, signals: 1, must: [], hours: BUSY, together: false,
     over: {
-      // In and out within a minute (owner's request), one after the other. On real one-minute prices about 90 percent of these trades won on gold and
-      // NAS100 when losers may wait (41 percent when everything was closed after 45 seconds), and the average was still a little below zero.
-      // Costs are the whole loss, so the stop is wide against them and the target half of it. In one
-      // minute a currency pair moves less than it costs to trade it, so maxCostAtr leaves the dear pairs out, also on a demo without limits.
-      stops: { slAtr: 6, maxSlAtr: 12, rewardRisk: 0.5, minRewardRisk: 0.2, minCostMultiple: 20, maxCostAtr: 0.35 }, spread: { maxAtrFraction: 0.35, hardAtrFraction: 0.5 },
+      // Costs weigh most here: the stop is at least ten times spread plus commission, and maxCostAtr leaves the dear pairs out on accounts with limits.
+      stops: { ...FULL_TARGET, slAtr: 2, maxSlAtr: 12, minCostMultiple: 30, maxCostAtr: 0.35 }, spread: { maxAtrFraction: 0.35, hardAtrFraction: 0.5 },
       regime: { spikeAtrRatio: 3, spikeCandleAtr: 5 }, zones: { minTouches: 3, minDistanceAtr: 0.3 }, data: { maxStaleCandles: 5 },
       risk: { maxOpenTrades: 8, maxCorrelated: 2, maxOpenRiskPercent: 3 },
-      manage: { holdLosers: true, breakEvenR: 0.8, trailStartR: 1, trailAtr: 3, trailMode: 'atr', timeStopCandles: 0, maxSeconds: 60, flatAtMinute: 1230, lockFraction: 0, turnExitR: 0 },
+      manage: { ...LADDER, timeStopCandles: 0, maxCandles: 30, flatAtMinute: 1230 },
     },
   },
   day: {
     frames: ['H1', 'M15', 'M5'], from: 'M1', everyMs: MIN, live: false, loose: true, maxRisk: 0.5, cooldownMs: 15 * MIN, maxPerDay: 40, signals: 2, hours: BUSY,
     over: {
-      stops: { slAtr: 6, maxSlAtr: 12, rewardRisk: 1, minRewardRisk: 0.5, minCostMultiple: 20 }, spread: { maxAtrFraction: 0.25, hardAtrFraction: 0.35 },
-      risk: { maxOpenTrades: 6, maxCorrelated: 2, maxOpenRiskPercent: 3 },
-      manage: { holdLosers: true, breakEvenR: 0.8, trailStartR: 1, trailAtr: 4, trailMode: 'atr', timeStopCandles: 0, maxCandles: 0, lockFraction: 0, turnExitR: 0, flatAtMinute: 1230 },
+      stops: { ...FULL_TARGET, slAtr: 2, maxSlAtr: 12, minCostMultiple: 45 }, spread: { maxAtrFraction: 0.25, hardAtrFraction: 0.35 },
+      risk: { maxOpenTrades: 6, maxCorrelated: 2, maxOpenRiskPercent: 3 }, manage: { ...LADDER, timeStopCandles: 0, maxCandles: 0, flatAtMinute: 1230 },
     },
   },
   swing: {
     frames: ['D1', 'H4', 'H1'], from: 'M15', everyMs: 15 * MIN, live: false, loose: false, maxRisk: 1, cooldownMs: 240 * MIN, maxPerDay: 6, signals: 3, ideas: ['trend', 'breakout', 'pattern', 'sweep', 'zone', 'divergence'],
     over: {
-      stops: { slAtr: 4, maxSlAtr: 10, rewardRisk: 2, minRewardRisk: 1 }, risk: { maxOpenTrades: 5, maxCorrelated: 2, maxOpenRiskPercent: 4 },
-      manage: { holdLosers: true, breakEvenR: 1, trailStartR: 1.5, trailAtr: 6, trailMode: 'atr', timeStopCandles: 240, timeStopMinR: 0.3, maxCandles: 480 },
+      stops: { ...FULL_TARGET, slAtr: 4, maxSlAtr: 10, minCostMultiple: 20 }, risk: { maxOpenTrades: 5, maxCorrelated: 2, maxOpenRiskPercent: 4 },
+      manage: { ...LADDER, timeStopCandles: 240, timeStopMinR: 0.3, maxCandles: 480 },
     },
   },
   reversion: {
     frames: ['H4', 'H1', 'M15'], from: 'M5', everyMs: 5 * MIN, live: false, loose: false, maxRisk: 0.5, cooldownMs: 60 * MIN, maxPerDay: 12, signals: 2, ideas: ['range', 'sweep', 'zone', 'divergence'],
     over: {
-      stops: { slAtr: 2.5, maxSlAtr: 7, rewardRisk: 1.2, minRewardRisk: 0.7 }, risk: { maxOpenTrades: 5, maxCorrelated: 2, maxOpenRiskPercent: 3 },
-      manage: { holdLosers: true, breakEvenR: 1, trailStartR: 1, trailAtr: 3, trailMode: 'atr', timeStopCandles: 0, maxCandles: 192 },
+      stops: { ...FULL_TARGET, slAtr: 2.5, maxSlAtr: 7, minCostMultiple: 20 }, risk: { maxOpenTrades: 5, maxCorrelated: 2, maxOpenRiskPercent: 3 },
+      manage: { ...LADDER, timeStopCandles: 0, maxCandles: 192 },
     },
   },
   follow: {
     frames: ['D1', 'H4', 'H1'], from: 'M15', everyMs: 15 * MIN, live: false, loose: false, maxRisk: 1, cooldownMs: 240 * MIN, maxPerDay: 6, signals: 3, ideas: ['trend', 'breakout', 'pattern'], open: true, together: false,
     over: {
-      stops: { slAtr: 4, maxSlAtr: 10, rewardRisk: 8, minRewardRisk: 1 }, risk: { maxOpenTrades: 5, maxCorrelated: 2, maxOpenRiskPercent: 4 },
-      manage: { holdLosers: true, breakEvenR: 1.5, trailStartR: 1.5, trailAtr: 6, trailMode: 'atr', timeStopCandles: 240, timeStopMinR: 0, maxCandles: 1000 },
+      stops: { ...FULL_TARGET, slAtr: 4, maxSlAtr: 10, minCostMultiple: 20 }, risk: { maxOpenTrades: 5, maxCorrelated: 2, maxOpenRiskPercent: 4 },
+      manage: { ...LADDER, timeStopCandles: 240, timeStopMinR: 0, maxCandles: 1000 },
     },
   },
   turbo: {

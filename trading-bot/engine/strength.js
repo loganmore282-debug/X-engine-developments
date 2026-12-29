@@ -14,15 +14,25 @@ const HARD = /^(bad_|internal_error|missing_timeframe|not_enough_candles|stale_d
 
 /** -1 (down) to 1 (up): where price and its averages stand on the three timeframes, the trigger counting least. */
 function leanOf(frames) {
-  const part = (f) => {
+  return 0.4 * partOf(frames.higher) + 0.35 * partOf(frames.setup) + 0.25 * partOf(frames.trigger);
+}
+function partOf(f) {
     const i = f.last; const a = f.atr()[i]; const quick = f.ema(9)[i]; const slow = f.ema(21)[i]; const back = f.ema(21)[i - 5]; if (!(a > 0) || slow === null || back == null) return 0;
     const clip = (v) => Math.max(-1, Math.min(1, v)); return (clip((f.closes[i] - slow) / a) + clip(2 * (quick - slow) / a) + clip(2 * (slow - back) / a)) / 3;
-  };
-  return 0.4 * part(frames.higher) + 0.35 * part(frames.setup) + 0.25 * part(frames.trigger);
 }
 /** For a style that trades back to the middle: far above the average means down. */
 function stretchOf({ setup }) { const i = setup.last; const a = setup.atr()[i]; const e = setup.ema(21)[i]; return a > 0 && e !== null ? Math.max(-1, Math.min(1, (e - setup.closes[i]) / (2.5 * a))) : 0; }
 
+/**
+ * Is the chart promising, although the style's rules are not all met? All of these must hold:
+ *   the three timeframes point the same way, the last candle closed that way, the short average is still moving, and price has not run away from it.
+ */
+function promising(frames, side, mode) {
+  if (!frames) return false; const s = side === 'buy' ? 1 : -1; const f = frames.trigger; const i = f.last; const a = f.atr()[i]; const e = f.ema(9); if (!(a > 0) || e[i - 3] == null) return false; const c = f.candles[i];
+  const candle = s * (c.close - c.open) > 0 && s * (c.close - (c.high + c.low) / 2) > 0; const room = s * (c.close - e[i]) < 1.5 * a;
+  if (mode === 'reversion') return candle && s * stretchOf(frames) > 0.5;
+  return candle && room && s * (e[i] - e[i - 3]) > 0 && ['higher', 'setup', 'trigger'].every((k) => s * partOf(frames[k]) > 0.15);
+}
 /** Returns { percent, side }. `out` is the engine's finished answer. */
 function strengthOf(out, frames, mode) {
   if (out.decision === 'enter') return { percent: Math.min(100, FULL + Math.round(7.5 * out.confluence.passed)), side: out.side };
@@ -39,4 +49,4 @@ function earlyEntry({ out, side, close, spread, atr, spec, cfg }) {
   const sl = roundPrice(entry - s * risk, spec, -s); const tp = roundPrice(entry + s * st.rewardRisk * risk, spec); if (!(sl > 0) || !(tp > 0) || s * (entry - sl) <= 0 || s * (tp - entry) <= 0) return null;
   return { ...out, decision: 'enter', early: true, strategy: 'early', side, entry, sl, tp, rr: Number((Math.abs(tp - entry) / Math.abs(entry - sl)).toFixed(4)), blockedBy: [], reasons: [`${out.strength} percent: price leans ${side === 'buy' ? 'up' : 'down'}, taken early as you chose`, ...out.reasons], signalId: `${out.symbol}:${side}:${out.trigger.time}`, evidence: { points: 0, strong: false, ride: false, checks: [] } };
 }
-module.exports = { FULL, LEAN, strengthOf, earlyEntry, leanOf };
+module.exports = { FULL, LEAN, strengthOf, earlyEntry, leanOf, promising };

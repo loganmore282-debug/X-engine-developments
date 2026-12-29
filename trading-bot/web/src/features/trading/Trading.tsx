@@ -27,8 +27,8 @@ export interface Overview {
   growth?: { trades: number; start: number; best: number; gain: number; gainPercent: number; fallPercent: number; sizePercent: number; state: 'full' | 'careful' | 'guard' | 'fixed' | 'small' } | null;
   bot: { running: boolean; since: string | null; runningSeconds: number | null; lastTrade: { symbol: string; side: string; profit: number | null; closedAt: string } | null; lastDecisionAt: string | null };
 }
-export interface Position { id: string; symbol: string; brokerSymbol: string; side: 'buy' | 'sell'; lots: number; entry: number; current: number | null; sl: number | null; tp: number | null; profit: number; swap: number; openedAt: string; source: 'bot' | 'other'; care?: { firstSl: number | null; r: number | null; riskOff: boolean; banked: number | null; extended: number } | null }
-export interface TradeRow { id: string; symbol: string; strategy?: string; side: 'buy' | 'sell'; lots: number; entry: number | null; sl: number | null; tp: number | null; status: 'open' | 'pending' | 'closed'; openedAt: string | null; closedAt: string | null; closePrice: number | null; profit: number | null; closeReason: string | null; closeCode?: string | null; checks?: Record<string, number> | null; resultPending: boolean; confluence: string; grade?: 'strong' | 'fair' | null; reasons?: string[] }
+export interface Position { id: string; symbol: string; brokerSymbol: string; side: 'buy' | 'sell'; lots: number; entry: number; current: number | null; sl: number | null; tp: number | null; profit: number; swap: number; openedAt: string; source: 'bot' | 'other'; care?: { firstSl: number | null; r: number | null; riskOff: boolean; banked: number | null; extended: number; steps?: number; tps?: number[] | null } | null }
+export interface TradeRow { id: string; symbol: string; strategy?: string; side: 'buy' | 'sell'; lots: number; entry: number | null; sl: number | null; tp: number | null; status: 'open' | 'pending' | 'closed'; openedAt: string | null; closedAt: string | null; closePrice: number | null; profit: number | null; closeReason: string | null; closeCode?: string | null; steps?: number; checks?: Record<string, number> | null; resultPending: boolean; confluence: string; grade?: 'strong' | 'fair' | null; reasons?: string[] }
 interface Perf { range: string; daily: { date: string; profit: number; trades: number }[]; cumulative: { date: string; value: number }[]; equity: { t: string; equity: number }[]; byStrategy?: { strategy: string; trades: number; winRate: number | null; profit: number }[]; byPair: { symbol: string; trades: number; wins: number; profit: number; winRate: number | null }[]; monthly: { month: string; profit: number; trades: number }[]; summary: Totals }
 
 // One place that loads the account figures and open positions and keeps them current. Both come from the shared query cache:
@@ -197,11 +197,15 @@ export function EmergencyStop({ b, tr }: { b: ReturnType<typeof useBroker>; tr: 
 function TradeCare({ p }: { p: Position }) {
   const t = useT(); const { sl, tp, current: c, care } = p; if (!sl || !tp || c == null || sl === tp) return null;
   const at = (v: number) => Math.min(100, Math.max(0, 100 * (v - sl) / (tp - sl))); const now = at(c); const start = at(p.entry); const up = (c - p.entry) * (p.side === 'buy' ? 1 : -1) >= 0;
+  const steps = care?.steps || 0; const tps = care?.tps?.length === 2 ? care.tps : null;
   const done = care ? [care.riskOff && t('Risk off'), care.banked && t('{n} lots banked', { n: care.banked }), care.extended > 0 && t('Target moved on')].filter(Boolean) as string[] : [];
   return (
     <div className="tc">
-      <div className="tc-bar" role="img" aria-label={t('{n} percent of the way from the stop-loss to the target', { n: Math.round(now) })}><i className={up ? 'pos' : 'neg'} style={{ insetInlineStart: `${Math.min(now, start)}%`, width: `${Math.abs(now - start)}%` }} /><u style={{ insetInlineStart: `${start}%` }} /><b className={up ? 'pos' : 'neg'} style={{ insetInlineStart: `${now}%` }} /></div>
-      <div className="tc-x"><span>{t('Stop')}</span><span>{t('Target')}</span></div>
+      <div className="tc-bar" role="img" aria-label={t('{n} percent of the way from the stop-loss to the target', { n: Math.round(now) })}><i className={up ? 'pos' : 'neg'} style={{ insetInlineStart: `${Math.min(now, start)}%`, width: `${Math.abs(now - start)}%` }} /><u style={{ insetInlineStart: `${start}%` }} />{tps?.map((v, i) => <s key={i} className={i < steps ? 'hit' : ''} style={{ insetInlineStart: `${at(v)}%` }} />)}<b className={up ? 'pos' : 'neg'} style={{ insetInlineStart: `${now}%` }} /></div>
+      {tps ? <ol className="tc-t">
+        <li className={care?.riskOff ? 'hit' : 'sl'}><span>{t('Stop')}</span><b>{priceOf(p.symbol, sl)}</b></li>
+        {[...tps, tp].map((v, i) => <li key={i} className={i < steps ? 'hit' : ''}><span>{i < steps && <Icon name="check" size={13} />}TP{i + 1}</span><b>{priceOf(p.symbol, v)}</b></li>)}
+      </ol> : <div className="tc-x"><span>{t('Stop')}</span><span>{t('Target')}</span></div>}
       {done.length > 0 && <ul className="tc-done">{done.map((x) => <li key={x}><Icon name="check" size={14} />{x}</li>)}</ul>}
     </div>
   );
@@ -214,7 +218,7 @@ export function PositionList({ pos, compact }: { pos: Position[] | null; compact
       {pos.map((p) => (
         <li key={p.id} className="x-row">
           <div className="x-row-main"><b>{p.symbol}</b><span className={cx('x-side', p.side)}>{p.side === 'buy' ? 'Buy' : 'Sell'}</span><small>{p.lots} lots{p.source === 'other' ? ' · not opened by the bot' : ''}</small></div>
-          <div className="x-row-meta"><span>{priceOf(p.symbol, p.entry)} → {priceOf(p.symbol, p.current)}</span>{!compact && <span>SL {priceOf(p.symbol, p.sl)} · TP {priceOf(p.symbol, p.tp)}</span>}{!compact && <span>Opened {dt(p.openedAt)}</span>}</div>
+          <div className="x-row-meta"><span>{priceOf(p.symbol, p.entry)} → {priceOf(p.symbol, p.current)}</span>{!compact && !(p.sl && p.tp && p.care?.tps) && <span>SL {priceOf(p.symbol, p.sl)} · TP {priceOf(p.symbol, p.tp)}</span>}{!compact && <span>Opened {dt(p.openedAt)}</span>}</div>
           <div className={cx('x-row-pl', tone(p.profit))}>{signed(p.profit)}</div>
           {!compact && <TradeCare p={p} />}
         </li>

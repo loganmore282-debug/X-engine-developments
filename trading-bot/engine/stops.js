@@ -67,7 +67,7 @@ function buildStops({ side, close, spread, atr, extreme, zones, cfg, spec }) {
     // target is filled at ask, so it also needs the spread.
     const stopShort = edge(opp.z) - s * (buf + cost); const room = s * (stopShort - entry) / risk;
     if (room < st.minRewardRisk) return no('no_room_to_target', `only ${room.toFixed(2)} R of room to ${label}, ${st.minRewardRisk} needed`);
-    if (s * (tp - stopShort) > 0) { tp = stopShort; notes.push(`target placed in front of ${label}`); }
+    if (!st.fullTarget && s * (tp - stopShort) > 0) { tp = stopShort; notes.push(`target placed in front of ${label}`); }
   }
   tp = roundPrice(tp, spec, 0);
   if (!(tp > 0) || s * (tp - entry) <= 0) return no('bad_target', 'no sensible target could be placed');

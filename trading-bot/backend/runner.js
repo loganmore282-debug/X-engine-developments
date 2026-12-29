@@ -90,7 +90,7 @@ function createRunner({ getDb, connector, engine, calendar, link, getSettings, p
     try { await col('botActivity').insertOne(doc); } catch (_) { /* the feed is a convenience: never let it stop trading */ }
     try { publish('user:' + uid, 'activity', { at: doc.at, level, code, symbol: doc.symbol, message }); } catch (_) { /* ignore */ }
   }
-  const publicTrade = (r) => ({ id: String(r._id || ''), symbol: r.symbol, side: r.side, lots: r.lots, entry: r.entry, sl: r.sl, tp: r.tp, status: r.status, openedAt: r.openedAt || null, closedAt: r.closedAt || null, closePrice: isNum(r.closePrice) ? r.closePrice : null, profit: isNum(r.profit) ? r.profit : null, closeReason: r.closeReason || null, closeCode: r.closeCode || null, closeNote: r.closeNote || '', grade: r.grade || null, reasons: r.reasons || [], strategy: r.strategy || '', confluence: r.confluence || '' });
+  const publicTrade = (r) => ({ id: String(r._id || ''), symbol: r.symbol, side: r.side, lots: r.lots, entry: r.entry, sl: r.sl, tp: r.tp, status: r.status, openedAt: r.openedAt || null, closedAt: r.closedAt || null, closePrice: isNum(r.closePrice) ? r.closePrice : null, profit: isNum(r.profit) ? r.profit : null, closeReason: r.closeReason || null, closeCode: r.closeCode || null, closeNote: r.closeNote || '', steps: r.steps || 0, grade: r.grade || null, reasons: r.reasons || [], strategy: r.strategy || '', confluence: r.confluence || '' });
 
   // ── data from the broker ────────────────────────────────────────────────
   // Candles are cached until the next candle of that timeframe has closed, then fetched again (and retried briefly while the broker catches up).
@@ -283,8 +283,9 @@ function createRunner({ getDb, connector, engine, calendar, link, getSettings, p
           await connector.modifyPosition(a.connectorAccountId, p.id, { stopLoss: tr.sl, takeProfit: p.takeProfit || undefined }); p.stopLoss = tr.sl;
           await activity(uid, 'warn', 'stop_restored', tr.symbol, `${tr.symbol}: the stop-loss was missing at your broker and has been put back at ${fmt(tr.sl, sp.spec.digits)}.`, { dedupeMs: 0 });
         }
-        const position = { id: String(p.id), symbol: tr.symbol, side: p.side, entry: p.openPrice, sl: p.stopLoss, initialSl: tr.initialSl, lots: p.volume, openedAt: tr.openedAt, partialDone: !!tr.partialDone, mode: tr.mode, tp: p.takeProfit, ride: tr.ride === true, extended: tr.extended || 0, ...(tr.mode === mode ? { seconds: own.seconds || undefined, wait: own.wait } : { seconds: tr.seconds, wait: tr.wait }), commissionPrice: sp.spec.commissionPerLot ? sp.spec.commissionPerLot * sp.spec.tickSize / sp.spec.tickValue : undefined };
+        const position = { id: String(p.id), symbol: tr.symbol, side: p.side, entry: p.openPrice, sl: p.stopLoss, initialSl: tr.initialSl, lots: p.volume, openedAt: tr.openedAt, partialDone: !!tr.partialDone, steps: tr.steps || 0, mode: tr.mode, tp: p.takeProfit, ride: tr.ride === true, extended: tr.extended || 0, ...(tr.mode === mode ? { seconds: own.seconds || undefined, wait: own.wait } : { seconds: tr.seconds, wait: tr.wait }), commissionPrice: sp.spec.commissionPerLot ? sp.spec.commissionPerLot * sp.spec.tickSize / sp.spec.tickValue : undefined };
         const actions = engine.manageOpenTrade({ position, candles: bars, timeframe: tf, config, smart, now: t, spread: price.ask - price.bid, price: { bid: price.bid, ask: price.ask }, spec: sp.spec, newsEvents });
+        actions.sort((x, y) => (y.type === 'moveStop') - (x.type === 'moveStop'));   // the stop first: if closing a part fails, the risk is off all the same
         for (const act of actions) {
           if (act.type === 'moveStop') {
             const better = p.side === 'buy' ? act.sl > p.stopLoss : act.sl < p.stopLoss;
@@ -302,14 +303,18 @@ function createRunner({ getDb, connector, engine, calendar, link, getSettings, p
             tr.sl = act.sl; tr.tp = act.tp; tr.extended = (tr.extended || 0) + 1; p.stopLoss = act.sl; p.takeProfit = act.tp; await col('botTrades').updateOne({ _id: tr._id }, { $set: { sl: tr.sl, tp: tr.tp, extended: tr.extended } });
             await activity(uid, 'trade', 'target_moved', tr.symbol, `${tr.symbol}: strong move, target now ${fmt(act.tp, sp.spec.digits)} and stop-loss ${fmt(act.sl, sp.spec.digits)}, in profit.`, { dedupeMs: 0 });
           } else if (act.type === 'partial') {
-            if (tr.partialDone) continue;   // once only, whatever the engine says
+            if (act.step ? (tr.steps || 0) >= act.step : tr.partialDone) continue;   // each part once only, whatever the engine says
+            const done = act.step ? { partialDone: true, steps: act.step } : { partialDone: true };
             const vol = Number(floorStep(p.volume * act.fraction, sp.spec.lotStep).toFixed(8));
             if (vol >= sp.spec.minLot && p.volume - vol >= sp.spec.minLot - 1e-9) {
               // Written down BEFORE it is sent: if the answer gets lost, it must not be done a second time.
-              tr.partialDone = true; await col('botTrades').updateOne({ _id: tr._id }, { $set: { partialDone: true } });
-              await connector.closePartial(a.connectorAccountId, p.id, vol); await col('botTrades').updateOne({ _id: tr._id }, { $set: { bankedLots: vol } });
+              Object.assign(tr, done); await col('botTrades').updateOne({ _id: tr._id }, { $set: done });
+              await connector.closePartial(a.connectorAccountId, p.id, vol); tr.bankedLots = Number(((tr.bankedLots || 0) + vol).toFixed(8)); await col('botTrades').updateOne({ _id: tr._id }, { $set: { bankedLots: tr.bankedLots } });
               await activity(uid, 'trade', 'partial', tr.symbol, `${tr.symbol}: closed ${vol} lots to bank part of the profit (${act.reason || act.code}).`, { dedupeMs: 0 });
-            } else { await col('botTrades').updateOne({ _id: tr._id }, { $set: { partialDone: true } }); tr.partialDone = true; }
+            } else {   // too small to be split: the whole trade goes on, and the stop moves into profit
+              Object.assign(tr, done); await col('botTrades').updateOne({ _id: tr._id }, { $set: done });
+              if (act.step) await activity(uid, 'trade', 'target_reached', tr.symbol, `${tr.symbol}: ${act.reason}. The trade is too small to close a part, so its stop-loss moves into profit.`, { dedupeMs: 0 });
+            }
           } else if (act.type === 'alert') {
             await activity(uid, 'warn', 'alert_' + act.code, tr.symbol, `${tr.symbol}: ${act.reason || act.code}`, { dedupeMs: 6 * 60 * MIN });
           }

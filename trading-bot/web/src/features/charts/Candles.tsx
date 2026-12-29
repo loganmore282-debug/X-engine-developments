@@ -73,7 +73,7 @@ export function Candles({ symbol, frame, digits, positions, past, onQuote }: { s
     positions.forEach((p) => { add(p.entry, ink, c.bg); add(p.sl, c.down); add(p.tp, c.up); });
     chart.current?.priceScale('right').applyOptions({ scaleMargins: positions.length ? { top: 0.16, bottom: 0.14 } : { top: 0.12, bottom: 0.08 } });
     layer.current?.set({ words: { tp: t('Take-profit'), sl: t('Stop-loss') }, colours: { up: c.up, down: c.down, ink, bg: c.bg, font: css('--num') },
-      open: positions.map((p) => ({ id: p.id, side: p.side, entry: p.entry, sl: p.sl, tp: p.tp, at: Date.parse(p.openedAt) || 0, label: `${p.side === 'buy' ? t('Buy') : t('Sell')} ${p.lots}`, result: signed(p.profit), win: p.profit >= 0 })),
+      open: positions.map((p) => ({ id: p.id, side: p.side, entry: p.entry, sl: p.sl, tp: p.tp, tps: p.care?.tps, steps: p.care?.steps, at: Date.parse(p.openedAt) || 0, label: `${p.side === 'buy' ? t('Buy') : t('Sell')} ${p.lots}`, result: signed(p.profit), win: p.profit >= 0 })),
       past: past.flatMap((r) => (r.openedAt && r.closedAt && r.entry && r.closePrice ? [{ id: r.id, side: r.side, from: Date.parse(r.openedAt), entry: r.entry, to: Date.parse(r.closedAt), exit: r.closePrice, win: (r.profit ?? 0) >= 0 }] : [])) });
   }, [positions, past, symbol, frame, state, themed]);   // eslint-disable-line react-hooks/exhaustive-deps
 

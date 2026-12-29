@@ -24,6 +24,7 @@ export function TradeSheet({ trade: r, currency, onClose }: { trade: TradeRow; c
   const rows: [string, string][] = [
     [t('Volume'), `${r.lots} ${t('lots')}`], [t('Entry price'), priceOf(r.symbol, r.entry)], [t('Close price'), priceOf(r.symbol, r.closePrice)],
     [t('Stop-loss'), priceOf(r.symbol, r.sl)], [t('Take-profit'), priceOf(r.symbol, r.tp)],
+    ...(r.steps ? [[t('Targets reached'), r.steps > 1 ? 'TP1, TP2' : 'TP1'] as [string, string]] : []),
     [t('Opened'), dt(r.openedAt) || '—'], [t('Closed'), dt(r.closedAt) || '—'], [t('Lasted'), lasted(r.openedAt, r.closedAt)],
     [t('Closed by'), reasonOf(r.closeReason) ? t(reasonOf(r.closeReason, r.profit, r.closeCode)) : t('Not known')],
     ...(strategyName(r.strategy) ? [[t('Strategy'), t(strategyName(r.strategy))] as [string, string]] : []),

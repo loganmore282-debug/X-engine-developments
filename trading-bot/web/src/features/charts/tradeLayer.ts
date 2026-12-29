@@ -4,7 +4,7 @@
 import type { CanvasRenderingTarget2D } from 'fancy-canvas';
 import type { AutoscaleInfo, IChartApi, ISeriesApi, ISeriesPrimitive, Logical, SeriesAttachedParameter, Time } from 'lightweight-charts';
 
-export interface OpenMark { id: string; side: 'buy' | 'sell'; entry: number; sl: number | null; tp: number | null; at: number; label: string; result: string; win: boolean }
+export interface OpenMark { id: string; side: 'buy' | 'sell'; entry: number; sl: number | null; tp: number | null; tps?: number[] | null; steps?: number; at: number; label: string; result: string; win: boolean }
 export interface PastMark { id: string; side: 'buy' | 'sell'; from: number; entry: number; to: number; exit: number; win: boolean }
 export interface LayerData { open: OpenMark[]; past: PastMark[]; words: { tp: string; sl: string }; colours: { up: string; down: string; ink: string; bg: string; font: string } }
 export type Bars = { current: [number, number, number, number, number][] };
@@ -23,7 +23,7 @@ export class TradeLayer implements ISeriesPrimitive<Time> {
   autoscaleInfo(from: Logical, to: Logical): AutoscaleInfo | null {
     const l = this.data?.open; const b = this.bars.current; if (!l?.length || !b.length) return null; let lo = Infinity; let hi = -Infinity;
     for (let i = Math.max(0, Math.floor(from)); i <= Math.min(b.length - 1, Math.ceil(to)); i++) { hi = Math.max(hi, b[i][2]); lo = Math.min(lo, b[i][3]); }
-    if (!(hi > lo)) return null; const want = l.flatMap((p) => [p.entry, p.sl, p.tp]).filter((v): v is number => !!v).sort((x, y) => Math.max(lo - x, x - hi) - Math.max(lo - y, y - hi)); let minValue = lo; let maxValue = hi;   // the nearest first
+    if (!(hi > lo)) return null; const want = l.flatMap((p) => [p.entry, p.sl, p.tp, ...(p.tps || [])]).filter((v): v is number => !!v).sort((x, y) => Math.max(lo - x, x - hi) - Math.max(lo - y, y - hi)); let minValue = lo; let maxValue = hi;   // the nearest first
     for (const v of want) { const a = Math.min(minValue, v); const z = Math.max(maxValue, v); if (z - a <= MAX_STRETCH * (hi - lo)) { minValue = a; maxValue = z; } }
     return { priceRange: { minValue, maxValue } };
   }
@@ -56,7 +56,8 @@ export class TradeLayer implements ISeriesPrimitive<Time> {
       const tags: { x: number; y: number; text: string; colour: string; solid: boolean }[] = [];
       for (const p of d.open) {
         const x = Math.max(0, this.x(p.at) ?? 0); if (x >= w) continue; const line = (price: number | null, colour: string, dash: number[], text: string, solid: boolean) => { const y = price ? this.y(price) : null; if (y === null || y < 0 || y > h) return; c.setLineDash(dash); c.lineWidth = 1.5; c.strokeStyle = colour; c.beginPath(); c.moveTo(x, y); c.lineTo(w, y); c.stroke(); c.setLineDash([]); if (solid && x > 10) { c.globalAlpha = 0.4; c.setLineDash([2, 4]); c.beginPath(); c.moveTo(10, y); c.lineTo(x, y); c.stroke(); c.setLineDash([]); c.globalAlpha = 1; } tags.push({ x: solid ? 10 : x + 10, y, text, colour, solid }); };   // the names of target and stop sit on their lines, the trade itself at the left edge, away from the newest candles
-        line(p.tp, k.up, [6, 4], d.words.tp, false); line(p.sl, k.down, [6, 4], d.words.sl, false); line(p.entry, k.ink, [], `${p.label}  ${p.result}`, true);
+        (p.tps || []).forEach((v, i) => line(v, k.up, [2, 4], `TP${i + 1}${i < (p.steps || 0) ? ' \u2713' : ''}`, false));
+        line(p.tp, k.up, [6, 4], p.tps?.length ? `TP${p.tps.length + 1}` : d.words.tp, false); line(p.sl, k.down, [6, 4], d.words.sl, false); line(p.entry, k.ink, [], `${p.label}  ${p.result}`, true);
         const y = this.y(p.entry); if (y !== null && barAt(this.bars.current, p.at) >= 0) arrow(x, y, p.side, p.side === 'buy' ? k.up : k.down);
       }
       // Labels never lie on top of each other: a stop moved to the entry would otherwise hide its own name.

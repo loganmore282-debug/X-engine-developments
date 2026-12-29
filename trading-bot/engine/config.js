@@ -83,7 +83,7 @@ const NUMBERS = [
   ['stops.rewardRisk', 2, 0.3, 10, 'Target distance as a multiple of risk, when no zone is in the way.'],
   ['stops.minRewardRisk', 1.5, 0.1, 10, 'Least free room (in R) to the next opposing zone.'],
   ['stops.maxCostAtr', 0, 0, 10, 'No trade when spread plus commission are more than this many trigger ATR: the usual move could not even pay for them. 0 = off.'],
-  ['stops.minCostMultiple', 4, 0, 20, 'The full target must be at least this many times the spread plus commission. Stop and target are widened (and the lots get smaller) until it is. 0 = off.'],
+  ['stops.minCostMultiple', 4, 0, 100, 'The full target must be at least this many times the spread plus commission. Stop and target are widened (and the lots get smaller) until it is. 0 = off.'],
 
   ['spread.maxAtrFraction', 0.15, 0.01, 1, 'Spread above this fraction of ATR is expensive.'],
   ['spread.maxMedianMultiple', 2, 1, 20, 'Spread above this multiple of its recent median is abnormal. Entry is blocked when BOTH are exceeded.'],
@@ -119,6 +119,10 @@ const NUMBERS = [
   ['manage.turnExitR', 0, 0, 5, 'A trade at or above this profit (R) is closed when a candle closes against it beyond the 9-candle average. 0 = off.'],
   ['manage.partialAtR', 1, 0.3, 10, 'Profit (R) at which a part is closed, if partial closing is on.'],
   ['manage.partialFraction', 0.5, 0.1, 0.9, 'Part of the position closed.'],
+  ['manage.tp1R', 0, 0, 10, 'First target (R): a part is closed there and the stop goes to entry plus costs. The last target is the one at the broker. 0 = one target only.'],
+  ['manage.tp2R', 0, 0, 20, 'Second target (R): another part is closed and the stop goes to the first target. 0 = off.'],
+  ['manage.tp1Part', 0.4, 0.1, 0.9, 'Part of the position closed at the first target.'],
+  ['manage.tp2Part', 0.5, 0.1, 0.9, 'Part of what is left closed at the second target.'],
   ['manage.trailTightenPerR', 0, 0, 3, 'For every R of profit beyond trailStartR the trailing distance shrinks by this many ATR. 0 = off.'],
   ['manage.trailMinAtr', 1, 0.3, 10, 'The trailing distance never shrinks below this many ATR.'],
   ['manage.cutLossR', 0, 0, 0.95, 'A trade losing at least this much (R) is closed early when structure and both averages have turned against it. 0 = off.'],
@@ -166,6 +170,7 @@ const BOOLEANS = [
   ['news.enabled', true, 'Block entries around the events the caller supplies.'],
   ['news.tightenStops', false, 'Also pull stops closer during the news window.'],
   ['manage.holdLosers', false, 'A trade that is behind is left alone until its stop, its target, the end of the day or the weekend: no time limit and no early judgement closes it.'],
+  ['stops.fullTarget', false, 'Levels never bring the target closer. Where one is nearer than minRewardRisk the trade is left out instead.'],
   ['stops.capCosts', false, 'When minCostMultiple asks for more than maxSlAtr: use maxSlAtr and trade, do not refuse. For demo accounts without limits.'],
   ['manage.partialEnabled', false, 'Close a part of the position on the way.'],
 ];

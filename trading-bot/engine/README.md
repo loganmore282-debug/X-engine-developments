@@ -99,7 +99,7 @@ Output: `{ decision: 'enter' | 'wait', side, entry, sl, tp, rr, signalId, mode, 
 
 ### manageOpenTrade({ position, candles, timeframe, atr, config, now, spread, price, spec, newsEvents })
 
-`position` = `{ id, symbol, side, entry, sl, initialSl, lots, openedAt, partialDone?, commissionPrice? }`. Returns a list of `moveStop { sl }`, `close`, `partial { fraction }` or `alert { code }`. An empty list means do nothing. `initialSl` must be the stop at opening, unchanged.
+`position` = `{ id, symbol, side, entry, sl, initialSl, lots, openedAt, partialDone?, steps?, commissionPrice? }`. Returns a list of `moveStop { sl }`, `close`, `partial { fraction, step? }` (step 1 = TP1, 2 = TP2) or `alert { code }`. An empty list means do nothing. `initialSl` must be the stop at opening, unchanged.
 
 ### evaluateManualSignal(input)
 
@@ -188,7 +188,7 @@ Reported: trades, win rate, average and expected R, standard error, profit facto
 - Session windows are fixed UTC windows, wide enough for summer and winter.
 - News protection is only as good as the event list the admin enters.
 - ATR uses Wilder's smoothing; the ATR shown in MT5 is a simple average and differs slightly.
-- The engine keeps no memory. The caller stores `lockState`, `initialSl`, `partialDone` and the used `signalId`s.
+- The engine keeps no memory. The caller stores `lockState`, `initialSl`, `partialDone`, `steps` and the used `signalId`s.
 
 ## Eight strategies, one decision
 

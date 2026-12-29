@@ -10,7 +10,7 @@ const stats = require('./trade-stats');
 const paging = require('./paging');
 const subSweep = require('./subscription-sweep');
 const { RETRY_WINDOW_MS } = require('./trade-results');
-const { classify } = require('./broker-errors'); const { smallOn } = require('./small'); const { equityOf, onAccount, acctKey } = require('./broker-link'); const { growthOf } = require('../engine/growth');
+const { classify } = require('./broker-errors'); const { smallOn } = require('./small'); const { equityOf, onAccount, acctKey } = require('./broker-link'); const { growthOf } = require('../engine/growth'); const { targetsOf } = require('../engine/tradeManagement');
 
 const DAY = 86400000;
 const LIVE_TTL_MS = 5000;          // broker figures are cached this long per user, so many tabs never hammer MetaApi
@@ -29,7 +29,7 @@ function apiTrade(r, now = Date.now()) {
     status: r.status, openedAt: iso(r.openedAt), closedAt: r.status === 'closed' ? iso(closedMs) : null, closePrice: num(r.closePrice), profit: num(r.profit), closeReason: r.status === 'closed' ? (r.closeReason || 'unknown') : null, closeCode: r.status === 'closed' ? r.closeCode || null : null,
     resultPending: r.status === 'closed' && num(r.profit) === null && !!r.positionId && closedMs != null && now - closedMs <= RETRY_WINDOW_MS,
     confluence: String(r.confluence || '').replace(/^(\d) of \d$/, '$1 of 4'),   // stored as agreed and needed (3 of 2); people read it as agreed out of the four there are
-    grade: r.grade || null, checks: r.checks || null, reasons: Array.isArray(r.reasons) ? r.reasons : [], strategy: r.strategy || '', mode: r.mode || '', riskAmount: num(r.riskAmount), riskPercent: num(r.riskPercent),
+    steps: r.steps || 0, grade: r.grade || null, checks: r.checks || null, reasons: Array.isArray(r.reasons) ? r.reasons : [], strategy: r.strategy || '', mode: r.mode || '', riskAmount: num(r.riskAmount), riskPercent: num(r.riskPercent),
   };
 }
 
@@ -139,7 +139,7 @@ exports.mount = function mount(ctx) {
     // What has been done for a trade of the bot: is the risk off (stop at entry or better), was a part banked, did the target move on, and how far is it in R.
     const careOf = (p) => {
       const tr = mine.find((x) => (x.positionId && String(x.positionId) === String(p.id)) || (x.clientId && x.clientId === p.clientId)); if (!tr) return null; const s = p.side === 'buy' ? 1 : -1; const first = tr.firstSl || tr.initialSl; const R = Math.abs(p.openPrice - first);   // own lots: the stop is further away than the chart's
-      return { firstSl: num(first), r: R > 0 && num(p.currentPrice) !== null ? Math.round(100 * s * (p.currentPrice - p.openPrice) / R) / 100 : null, riskOff: p.stopLoss > 0 && s * (p.stopLoss - p.openPrice) >= 0, banked: num(tr.bankedLots), extended: tr.extended || 0 };
+      return { firstSl: num(first), r: R > 0 && num(p.currentPrice) !== null ? Math.round(100 * s * (p.currentPrice - p.openPrice) / R) / 100 : null, riskOff: p.stopLoss > 0 && s * (p.stopLoss - p.openPrice) >= 0, banked: num(tr.bankedLots), extended: tr.extended || 0, steps: tr.steps || 0, tps: targetsOf({ mode: tr.mode, side: p.side, entry: p.openPrice, initialSl: tr.initialSl }) };
     };
     const positions = data.positions.map((p) => ({
       care: careOf(p), id: String(p.id), symbol: toOurSymbol(a, p.symbol), brokerSymbol: p.symbol, side: p.side, lots: num(p.volume), entry: num(p.openPrice), current: num(p.currentPrice), sl: num(p.stopLoss), tp: num(p.takeProfit),

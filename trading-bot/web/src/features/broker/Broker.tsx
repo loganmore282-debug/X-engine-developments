@@ -274,7 +274,7 @@ function Settings({ a, b, signals }: { a: BrokerAccount; b: ReturnType<typeof us
         <div className="bs-group">
           <div className="bs-line"><h3><label htmlFor="bs-from">Trade when the signal reaches</label></h3><output className={cx('bs-from', zone(f.from))} htmlFor="bs-from">{f.from}%</output></div>
           <input id="bs-from" className="bs-range" type="range" min={5} max={100} step={5} value={f.from} onChange={(e) => put({ from: Number(e.target.value) })} />
-          <p className="hint"><Icon name="info" size={15} />{f.from < 35 ? 'Red: it trades almost at once, on weak signals.' : f.from < 70 ? 'Yellow: it trades early, before everything agrees.' : 'Green: it waits for the full signal.'} The percentage shows how much agrees. It is not the chance of winning.</p>
+          <p className="hint"><Icon name="info" size={15} />{f.from < 35 ? 'Red: it trades almost at once, on weak signals.' : f.from < 70 ? 'Yellow: it trades early when the chart is promising, and always on green.' : 'Green: it waits for the full signal.'} The percentage shows how much agrees. It is not the chance of winning.</p>
         </div>
       )}
       <div className="bs-group">
@@ -289,6 +289,7 @@ function Settings({ a, b, signals }: { a: BrokerAccount; b: ReturnType<typeof us
           <button type="button" className={cx(!own && 'on')} aria-pressed={!own} onClick={() => put({ own: false })}>Automatic</button>
           <button type="button" className={cx(own && 'on')} aria-pressed={own} onClick={() => { put({ own: true }); if (!loss) setLoss('10'); }}>My own lots</button>
         </div>
+        <p className="hint"><Icon name="chart" size={15} />The last target is 3 times the stop-loss. TP1 closes half and takes the risk off, TP2 closes half of the rest.</p>
         {own ? (
           <div className={cx('field', lotsBad && 'has-err')}>
             <label htmlFor="bs-lots">Lots per trade</label><input id="bs-lots" inputMode="decimal" value={f.lots} onChange={num((v) => put({ lots: v }))} aria-invalid={lotsBad} />
@@ -307,7 +308,7 @@ function Settings({ a, b, signals }: { a: BrokerAccount; b: ReturnType<typeof us
         <h3><label htmlFor="bs-time">Close a winning trade after</label></h3>
         <div className="bs-time"><input id="bs-time" inputMode="decimal" placeholder="Auto" value={f.time} onChange={num((v) => put({ time: v }))} aria-invalid={timeBad} />
           <div className="x-seg bs-seg" role="group" aria-label="Unit of time">{(Object.keys(UNITS) as Unit[]).map((u) => <button key={u} type="button" className={cx(f.unit === u && 'on')} aria-pressed={f.unit === u} onClick={() => put({ unit: u })}>{u === 'seconds' ? 'Seconds' : u === 'minutes' ? 'Minutes' : 'Hours'}</button>)}</div></div>
-        {timeBad ? <Wrong>Enter a time from 5 seconds to 30 days.</Wrong> : <p className="hint"><Icon name="info" size={15} />{secs === null ? (mode === 'scalp' ? 'Empty means 60 seconds.' : `Empty means ${now.name} decides by itself.`) : 'It can close sooner, at its target or stop-loss.'}</p>}
+        {timeBad ? <Wrong>Enter a time from 5 seconds to 30 days.</Wrong> : <p className="hint"><Icon name="info" size={15} />{secs === null ? (mode === 'scalp' ? 'Empty means up to 30 minutes. A short time closes trades before TP3.' : `Empty means ${now.name} decides by itself.`) : 'It can close sooner, at its target or stop-loss.'}</p>}
         <Switch on={f.wait} set={(v) => put({ wait: v })} title="Losing trades wait">{f.wait ? 'They stay open until they are back in profit or hit the stop-loss. More trades win, but a loss is bigger.' : secs === null && mode !== 'scalp' ? 'The bot may close a losing trade early.' : 'Every trade closes when the time is up, also at a loss.'}</Switch>
       </div>
       <div className="bs-group">

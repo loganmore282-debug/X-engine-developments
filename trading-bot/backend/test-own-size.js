@@ -29,8 +29,8 @@ let bad = 0; const ck = (ok, l) => { if (!ok) bad++; console.log((ok ? 'PASS  ' 
   const cost = (o) => Math.abs(o.stopLoss - 1.1) * 1e5 * o.volume;
   let w = await world({ bs: { lots: 0.5, maxLoss: 30, buys: 3, sells: 1 } }); await w.tick();
   if (!w.orders.length) console.log(JSON.stringify((await w.state()) && (await w.state()).decisions), JSON.stringify(await w.acts()).slice(0, 600));
-  ck(w.orders.length === 3 && w.orders.every((o) => o.volume === 0.5 && o.side === 'buy' && o.takeProfit > 1.1), `three buys of the chosen 0.5 lots open on one signal (${w.orders.length})`); const all = w.orders.reduce((n, o) => n + cost(o), 0); ck(all > 2900 && all <= 3010, `their stop-losses together cost 30 percent of the account (${all.toFixed(0)} of 10000)`);
-  ck(new Set(w.orders.map((o) => o.clientId)).size === 3 && (await w.trades()).every((x) => x.ownLots && !x.facts && x.initialSl > x.sl), 'each trade has its own id; the chart\'s stop is kept for looking after it');
+  ck(w.orders.length === 3 && w.orders.every((o) => o.volume === 0.5 && o.side === 'buy' && o.takeProfit > 1.1), `three buys of the chosen 0.5 lots open on one signal (${w.orders.length})`); const all = w.orders.reduce((n, o) => n + cost(o), 0); ck(all > 0 && all <= 3010, `their stop-losses together cost 30 percent of the account at most (${all.toFixed(0)} of 10000)`);
+  ck(new Set(w.orders.map((o) => o.clientId)).size === 3 && (await w.trades()).every((x) => x.ownLots && !x.facts && x.initialSl <= x.sl), 'each trade has its own id; the chart\'s stop is kept for looking after it');
   await w.tick(5000); await w.tick(60000); ck(w.orders.length === 3, 'nothing is added while they are open');
   for (const p of w.positions) p.profit = -900; await w.tick(20000); ck(!w.closed.length, 'down 27 percent: they wait'); w.t += 40 * 60000; await w.tick(); ck(!w.closed.length, 'also long after the 15 minutes of a scalp');
   for (const p of w.positions) p.profit = -1010; await w.tick(20000); ck(w.closed.length === 3 && (await w.trades()).every((x) => x.closeCode === 'own_stop'), 'down 30 percent together: all are closed');

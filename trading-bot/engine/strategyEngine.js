@@ -22,7 +22,7 @@ const { resample } = require('./analysis/timeframes');
 const { correlationMatrix } = require('./analysis/crossMarket');
 
 const { PROFILES, profileOf, fastConfig, freeConfig } = require('./fast');
-const { FULL, strengthOf, earlyEntry } = require('./strength');
+const { FULL, LEAN, strengthOf, earlyEntry, promising } = require('./strength');
 
 const SIGNALS = ['higher_timeframe', 'setup', 'momentum', 'price_action'];
 const empty = (symbol, mode) => ({
@@ -104,7 +104,7 @@ function analyse({ symbol, spec, candles, now, spread, spreadHistory, config, mo
   // The quickest modes trade through a single recent high or low; only levels that held several times stand in their way.
   const walls = fast && fast.live ? major.filter((q) => q.touches >= z.minTouches) : major;
   // Without limits (demo only) the quick modes trade through every level; only the idea's own target still counts, and levels that protect the stop.
-  const inWay = (idea) => [...[...walls, ...local].filter((q) => !((free === true && fast) || (style && style.open)) || q.role === (idea.side === 'buy' ? 'support' : 'resistance')), ...(idea.target ? [idea.target] : [])];
+  const inWay = (idea) => [...[...walls, ...local].filter((q) => !((free === true && fast) || (style && style.open)) || q.role === (idea.side === 'buy' ? 'support' : 'resistance')), ...(idea.target && !(free === true && cfg.stops.fullTarget) ? [idea.target] : [])];
   /** One idea against all the rules. Nothing here depends on which strategy had the idea. */
   const judge = (idea) => {
     const r = { idea, codes: [], why: [], stops: null }; const no = (code, detail) => { r.codes.push(code); r.why.push(detail); };
@@ -158,9 +158,10 @@ function analyse({ symbol, spec, candles, now, spread, spreadHistory, config, mo
     out.evidence = weigh({ idea, side: idea.side, bias, setup, trigger, mode: usedMode, same: out.agree.length > 0, opposite: ready.some((r) => r.idea.side !== idea.side) });
     if (out.evidence.ride) out.tpFar = farTarget(out, buildStops({ side: idea.side, close, spread: sprd.atrFraction === null ? 0 : spread, atr, extreme: idea.extreme, zones: inWay(idea), spec, cfg: { ...cfg, stops: { ...cfg.stops, rewardRisk: Math.max(cfg.stops.rewardRisk, RIDE[usedMode]), minCostMultiple: cfg.stops.minCostMultiple * Math.max(1, RIDE[usedMode] / cfg.stops.rewardRisk) } } }));
   }
-  const how = strengthOf(out, frames, usedMode); out.strength = how.percent; out.lean = how.side;
-  // Only on a demo without limits: enter before the whole signal is there, from the percentage the person chose.
-  if (out.decision !== 'enter' && free === true && enterFrom < FULL && how.side && how.percent > 0 && how.percent >= enterFrom) return earlyEntry({ out, side: how.side, close, spread: sprd.atrFraction === null ? 0 : spread, atr, spec, cfg }) || out;
+  const how = strengthOf(out, frames, usedMode); out.strength = how.percent; out.lean = how.side; out.promising = !!how.side && how.percent > 0 && promising(frames, how.side, usedMode);
+  // Only on a demo without limits: enter before the whole signal is there, from the percentage the person chose. In the yellow the chart must also look promising.
+  if (out.decision !== 'enter' && free === true && enterFrom >= LEAN && how.side && how.percent >= enterFrom && !out.promising) out.blockedBy.unshift('not_promising');
+  if (out.decision !== 'enter' && free === true && enterFrom < FULL && how.side && how.percent > 0 && how.percent >= enterFrom && (out.promising || enterFrom < LEAN)) return earlyEntry({ out, side: how.side, close, spread: sprd.atrFraction === null ? 0 : spread, atr, spec, cfg }) || out;
   return out;
 }
 
