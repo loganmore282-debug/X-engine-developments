@@ -37,7 +37,7 @@ const stop = async () => { try { browser && await browser.close(); } catch (_) {
     DEPLOY_WEBHOOK_SECRET: 'x', DEPLOY_GIT_DIR: path.join(TMP, 'nogit'), DEPLOY_APP_DIR: path.join(TMP, 'nogit') }) });
   const gen = spawnSync(process.execPath, [path.join(__dirname, 'deploy/make-nginx.js'), 'dev', ADMIN_PATH], { env: Object.assign({}, process.env, { CHRONOVA_ROOT: __dirname, CHRONOVA_API_PORT: String(API_PORT), CHRONOVA_DEV_PORT: String(WEB_PORT) }) });
   fs.writeFileSync(path.join(TMP, 'site.conf'), gen.stdout.toString().replace(/^\s*listen \[::\][^\n]*\n/gm, ''));
-  fs.writeFileSync(path.join(TMP, 'nginx.conf'), `user root;\nworker_processes 1;\npid ${TMP}/nginx.pid;\nerror_log ${TMP}/error.log;\nevents { worker_connections 256; }\nhttp {\n  include /etc/nginx/mime.types;\n  access_log off;\n  client_body_temp_path ${TMP}/body; proxy_temp_path ${TMP}/proxy; fastcgi_temp_path ${TMP}/fc; uwsgi_temp_path ${TMP}/uw; scgi_temp_path ${TMP}/sc;\n  include ${TMP}/site.conf;\n}\n`);
+  fs.writeFileSync(path.join(TMP, 'nginx.conf'), `user root;\nworker_processes 1;\npid ${TMP}/nginx.pid;\nerror_log ${TMP}/error.log;\nevents { worker_connections 256; }\nhttp {\n  include /etc/nginx/mime.types;\n  access_log ${TMP}/access.log;\n  client_body_temp_path ${TMP}/body; proxy_temp_path ${TMP}/proxy; fastcgi_temp_path ${TMP}/fc; uwsgi_temp_path ${TMP}/uw; scgi_temp_path ${TMP}/sc;\n  include ${TMP}/site.conf;\n}\n`);
   nginx = spawn(NGINX, ['-p', TMP, '-c', path.join(TMP, 'nginx.conf'), '-g', 'daemon off;'], { stdio: 'ignore' });
   let up = false; for (let i = 0; i < 80 && !up; i++) { try { const r = await fetch(WEB + '/k7x2/health'); up = r.ok; } catch (_) {} if (!up) await sleep(250); }
   check('nginx and the server are up', up); if (!up) { await stop(); process.exit(1); }
@@ -100,6 +100,34 @@ const stop = async () => { try { browser && await browser.close(); } catch (_) {
   check('the NEW password works', await mainShown(p3));
   await page.reload(); await sleep(3500);
   check('the first phone, signed in before the change, is signed out by it', await page.evaluate(() => !document.getElementById('authView') || !document.getElementById('authView').classList.contains('hidden')));
+
+  console.log('\n── Pictures are downloaded once, then kept by the phone');
+  // A real, valid 1x1 PNG followed by 300 kB of padding (decoders ignore bytes after the end of the image), so the browser really decodes it.
+  const PIC = 'data:image/png;base64,' + Buffer.concat([Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64'), Buffer.alloc(300 * 1024, 7)]).toString('base64');
+  let rr = await adminCall('/admin/banners/set', { key: 'bannerHero', url: PIC });
+  check('(set-up) a 300 kB home banner is saved', rr.status === 'success', rr);
+  rr = await adminCall('/admin/products/save', { key: 'wa', label: 'Watch A', price: 30000, cycle: 8, image: PIC });
+  check('(set-up) a product with a 300 kB picture is saved', rr.status === 'success', rr);
+  // No request interception on this one: Playwright switches the browser's cache OFF whenever routes are set, which would hide what we want to see.
+  const ctx4 = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const p4 = await ctx4.newPage(); p4.on('pageerror', e => errs.push('member4: ' + String(e).slice(0, 200)));
+  const sizes = {}; p4.on('response', async r => { const u = new URL(r.url()); if (/^\/k7x2\/(products|settings\/public)$/.test(u.pathname)) { try { sizes[u.pathname] = Math.max(sizes[u.pathname] || 0, (await r.body()).length); } catch (_) {} } });
+  const imgLog = () => { try { return fs.readFileSync(path.join(TMP, 'access.log'), 'utf8').split('\n').filter(l => /GET \/k7x2\/img\//.test(l)); } catch (_) { return []; } };
+  await p4.goto(SITE + '/'); await p4.waitForSelector('#liPhone', { timeout: 20000 });
+  await p4.fill('#liPhone', '771000001'); await p4.fill('#liPass', 'newsecret34'); await p4.click('#liSubmit');
+  check('a member opens the app', await mainShown(p4));
+  await sleep(2500); await p4.click('.tab-btn[data-tab="products"]'); await sleep(2500);
+  const firstLoad = imgLog().length;
+  check('the first visit downloads the banner and the product picture (at least two picture requests reached the server)', firstLoad >= 2, imgLog());
+  check('the product picture on screen is really decoded (not a broken image)', await p4.evaluate(() => { const i = document.querySelector('img[src*="/k7x2/img/product/"]'); return !!i && i.complete && i.naturalWidth === 1; }));
+  check('the home banner and product addresses carry a fingerprint (?v=) and sit under /k7x2/', imgLog().every(l => /GET \/k7x2\/img\/(banner|product)\/[A-Za-z0-9_.%-]+\?v=[0-9a-f]{12} /.test(l)), imgLog());
+  check('/products and /settings/public are small now (each under 8 kB; they carried the pictures before: over 300 kB each)', (sizes['/k7x2/products'] || 0) > 0 && sizes['/k7x2/products'] < 8000 && sizes['/k7x2/settings/public'] < 8000, sizes);
+  await p4.reload(); check('the member reopens the app', await mainShown(p4));
+  await sleep(2500); await p4.click('.tab-btn[data-tab="products"]'); await sleep(2500);
+  await sleep(5000);   // the app also re-reads its settings in the background every few seconds
+  check('reopening the app and waiting through the background refreshes sends NO new picture request to the server (the phone kept them)', imgLog().length === firstLoad, [firstLoad, imgLog().length]);
+  check('the product picture is still on screen after the reopen', await p4.evaluate(() => { const i = document.querySelector('img[src*="/k7x2/img/product/"]'); return !!i && i.complete && i.naturalWidth === 1; }));
+  await ctx4.close();
 
   console.log('\n── The admin panel');
   const ap = await ctx.newPage();

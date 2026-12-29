@@ -68,7 +68,7 @@ function rlKeyByUser(req) {
 const globalLimiter = rateLimit({ windowMs: 60 * 1000, max: 400, keyGenerator: rlKeyByUser,
   standardHeaders: true, legacyHeaders: false,
   message: { status: 'error', message: 'Too many requests. Slow down.' } });
-app.use((req, res, next) => (req.path === '/health' ? next() : globalLimiter(req, res, next)));
+app.use((req, res, next) => (req.path === '/health' || req.path.startsWith('/img/') ? next() : globalLimiter(req, res, next)));
 
 const authLimiter = rateLimit({ windowMs: 60 * 1000, max: 40, standardHeaders: true, legacyHeaders: false,
   message: { status: 'error', message: 'Too many attempts. Try again in a minute.' } });
@@ -565,6 +565,55 @@ async function sendAdminPush(title, body, data) {
 // only, so a bad DB value never breaks the server.
 let _settingsCache = null, _settingsCacheTs = 0;
 let _bannersCache = null, _bannersCacheTs = 0;
+// ── CACHEABLE IMAGES ──
+// Admin pictures are stored as base64 text. Sending that text inside /products and /settings/public meant every phone downloaded hundreds of KB per
+// picture on every open AND again every few seconds (the app re-reads the settings in the background), with nothing cached. Now, when the app asks
+// with ?img=url, each picture is replaced by a short address, /img/<kind>/<id>?v=<fingerprint>, and the picture itself is served from that address
+// with a one-year "never changes" cache. The fingerprint changes the moment the admin uploads a new picture, so the phone fetches the new one at once
+// and never again after that. An old app that does not ask for ?img=url still gets the base64 text exactly as before.
+const _imgFp = new Map();   // "kind:id" -> { src, fp }   (src kept so an unchanged picture is not hashed again on every request)
+function imgFingerprint(kind, id, src) {
+  const k = kind + ':' + id, hit = _imgFp.get(k);
+  if (hit && hit.src === src) return hit.fp;
+  const fp = crypto.createHash('sha1').update(src).digest('hex').slice(0, 12);
+  _imgFp.set(k, { src, fp });
+  if (_imgFp.size > 300) _imgFp.delete(_imgFp.keys().next().value);
+  return fp;
+}
+function imgRef(kind, id, src) {
+  if (typeof src !== 'string' || !src) return '';
+  if (!/^data:image\//i.test(src)) return src;          // already an ordinary web address: leave it alone
+  return '/img/' + kind + '/' + encodeURIComponent(String(id)) + '?v=' + imgFingerprint(kind, String(id), src);
+}
+const wantsImgUrls = req => !!(req.query && req.query.img === 'url');
+const IMG_TYPES = new Set(['image/png', 'image/jpeg', 'image/jpg', 'image/webp', 'image/gif', 'image/avif', 'image/svg+xml']);
+app.get('/img/:kind/:id', async (req, res) => {
+  const { kind, id } = req.params;
+  let src = '';
+  try {
+    if (kind === 'product') { const p = await getProductByKeyOrId(id); src = p ? p.image : ''; }
+    else if (kind === 'banner') { src = (await getBanners())[id] || ''; }
+    else if (kind === 'setting' && id === 'announcementBg') { src = (await getSettings()).announcementBg || ''; }
+    else if (kind === 'slide') { const a = (await getSettings()).slideshowImages; src = Array.isArray(a) ? a[parseInt(id, 10)] : ''; }
+  } catch (e) { return res.status(503).type('text').send('Try again in a moment'); }
+  if (typeof src !== 'string' || !src) return res.status(404).type('text').send('No such picture');
+  if (/^https?:\/\//i.test(src)) return res.redirect(302, src);
+  const comma = src.indexOf(',');
+  const head = comma > 0 ? src.slice(0, comma) : '';
+  const m = /^data:([a-z]+\/[a-z0-9.+-]+);base64$/i.exec(head);
+  if (!m || !IMG_TYPES.has(m[1].toLowerCase())) return res.status(404).type('text').send('No such picture');
+  const fp = imgFingerprint(kind, id, src);
+  res.set({
+    'Content-Type': m[1].toLowerCase(),
+    'Cache-Control': 'public, max-age=31536000, immutable',   // overrides the API-wide no-store
+    'ETag': '"' + fp + '"',
+    'Content-Security-Policy': "default-src 'none'; sandbox",
+    'Cross-Origin-Resource-Policy': 'cross-origin',
+  });
+  if (req.fresh) return res.status(304).end();
+  return res.send(Buffer.from(src.slice(comma + 1), 'base64'));
+});
+
 // Each banner is its own document (id = slot key, e.g. bannerHero) so a save is
 // physically incapable of affecting another slot, and no single document grows
 // with every image. Legacy banners still sitting in settings/main are folded in
@@ -1185,8 +1234,10 @@ app.post('/deploy/webhook', (req, res) => {
   runAutoDeploy();
 });
 
-app.get('/settings/public', async (_req, res) => {
+app.get('/settings/public', async (req, res) => {
   const [s, B] = await Promise.all([getSettings(), getBanners()]);
+  const asUrls = wantsImgUrls(req);
+  const R = (kind, id, src) => asUrls ? imgRef(kind, id, src) : (src || '');
   res.json({
     status: 'success',
     minDeposit: s.minDeposit ?? MIN_DEPOSIT,
@@ -1206,25 +1257,13 @@ app.get('/settings/public', async (_req, res) => {
     appSize:          s.appSize || APP_SIZE,
     // Every image the app renders comes from here. There are deliberately no
     // built-in banners: an unset slot stays empty rather than falling back.
-    banners: {
-      hero:       B.bannerHero       || '',
-      checkin:    B.bannerCheckin    || '',
-      checkinBg:  B.bannerCheckinBg  || '',
-      contact:    B.bannerContact    || '',
-      gift:       B.bannerGift       || '',
-      team:       B.bannerTeam       || '',
-      inviteCode: B.bannerInviteCode || '',
-      inviteLink: B.bannerInviteLink || '',
-      balance:    B.bannerBalance    || '',
-      income:     B.bannerIncome     || '',
-      cumulative: B.bannerCumulative || '',
-      withdrawn:  B.bannerWithdrawn  || '',
-    },
+    banners: Object.fromEntries(['Hero', 'Checkin', 'CheckinBg', 'Contact', 'Gift', 'Team', 'InviteCode', 'InviteLink', 'Balance', 'Income', 'Cumulative', 'Withdrawn']
+      .map(n => [n[0].toLowerCase() + n.slice(1), R('banner', 'banner' + n, B['banner' + n])])),
     rulesText:       s.rulesText       || '',
     telegramGroup:   s.telegramGroup   || '',
     telegramChannel: s.telegramChannel || '',
-    slideshowImages: Array.isArray(s.slideshowImages) ? s.slideshowImages : [],
-    announcementBg:  s.announcementBg || '',
+    slideshowImages: Array.isArray(s.slideshowImages) ? s.slideshowImages.map((x, i) => R('slide', i, x)) : [],
+    announcementBg:  R('setting', 'announcementBg', s.announcementBg),
     brandTagline:    s.brandTagline || '',
     supportWhatsapp: s.supportWhatsapp || '',
     supportTelegram: s.supportTelegram || '',
@@ -1259,9 +1298,11 @@ async function getProductByKeyOrId(idOrKey) {
 }
 // The catalogue is EXACTLY what the admin has published. No seed list, no
 // fallback: if the panel is empty the app shows an empty catalogue.
-app.get('/products', async (_req, res) => {
+app.get('/products', async (req, res) => {
   try {
-    res.json({ status: 'success', products: await fetchProducts(false) });
+    let products = await fetchProducts(false);
+    if (wantsImgUrls(req)) products = products.map(p => ({ ...p, image: imgRef('product', p.id, p.image) }));
+    res.json({ status: 'success', products });
   } catch (e) {
     // NEVER mask a real failure (a DB hiccup, a dropped connection) as a
     // genuinely empty catalogue — the two look identical to the client
