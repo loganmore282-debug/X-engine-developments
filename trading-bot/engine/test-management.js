@@ -45,4 +45,17 @@ const al = (o, p) => { const x = run([bar(0, 1.1021, 1.0995, 1.1015)], o, p); re
 ck(al({}, { sl: null }) === 'missing_stop' && al({}, { side: 'x' }) === 'bad_position' && al({ candles: null }) === 'missing_timeframe' && al({ now: NaN }) === 'bad_time' && al({ config: { manage: { trailAtr: 'x' } } }) === 'bad_config', 'unusable input gives an alert, never a guess');
 ck(al({}, { initialSl: undefined, sl: 1.1005 }) === 'unknown_risk', 'without the opening stop 1 R is unknown');
 ck(manageOpenTrade()[0].type === 'alert', 'no input at all');
+{ // patience (Aggressive and Turbo): a losing trade gets time, and is closed only when no life is left in it
+  const M5 = 300000; const c5 = (i, close, prev) => ({ time: T0 + i * M5, open: prev, high: Math.max(prev, close) + 0.0001, low: Math.min(prev, close) - 0.0001, close });
+  const build = (path, side) => { const px = [...Array.from({ length: 150 }, (_, k) => 1.1 + 0.0004 * Math.sin(k / 5) - 0.0004 * Math.sin(150 / 5)), ...path]; const l = px.map((v, k) => c5(k - 150, v, k ? px[k - 1] : v)); return side === 'buy' ? l : l.map(mirror); };
+  const go = (path, { side = 'buy', mode = 'turbo', smart = true, tp = 1.106, ...p } = {}) => { const m = (v) => (side === 'buy' ? v : 2.2 - v); return manageOpenTrade({ position: { id: 1, symbol: 'EURUSD', side, entry: m(1.1), sl: m(1.096), initialSl: m(1.096), tp: m(tp), lots: 0.1, openedAt: T0, mode, ...p }, candles: build(path, side), timeframe: 'M5', now: T0 + path.length * M5, spec: S.EURUSD, spread: 0.00001, smart }); };
+  const code = (r) => (r[0] ? r[0].type + ':' + r[0].code : 'nothing'); const down = (n) => Array.from({ length: n }, (_, k) => 1.1 - 0.0001 * (k + 1) + 0.00015 * Math.sin(k));   // a slow fall
+  for (const side of ['buy', 'sell']) {
+    ck(code(go(down(17), { side })) === 'nothing', `${side}: a losing trade is left alone for the first 17 candles`);
+    const n = Array.from({ length: 22 }, (_, k) => k + 18).find((k) => code(go(down(k), { side })) === 'close:no_life'); ck(n >= 18, `${side}: once no life is left it is closed before the full loss (after ${n} candles)`);
+    const back = [...down(26), 1.0982, 1.0988, 1.0994]; ck(!/no_life/.test(code(go(back, { side }))), `${side}: not while price is coming back`);
+  }
+  const up = [...Array.from({ length: 12 }, (_, k) => 1.1 + 0.00018 * (k + 1)), ...Array.from({ length: 22 }, (_, k) => 1.10216 - 0.00009 * (k + 1))]; const seen = Array.from({ length: up.length - 17 }, (_, k) => code(go(up.slice(0, k + 18), { tp: 1.112 }))); ck(seen.includes('close:target_unlikely') && !seen.includes('close:no_life'), 'a winner that will not reach its target any more is closed in profit');
+  ck(!/no_life|target_unlikely/.test(code(go(down(30), { mode: 'aggressive' }))) && !/no_life/.test(code(go(down(30), { smart: false }))), 'other modes, and the simple exits, do not judge life');
+}
 end('trade management');

@@ -53,14 +53,22 @@ function manageOpenTrade({ position, candles, timeframe = 'M15', atr, config, no
   for (const c of since) { const x = s > 0 ? c.high : c.low + cost; if (s * (x - best) > 0) best = x; }
   const bestR = s * (best - p.entry) / R; const nowR = s * (nowPrice - p.entry) / R; const actions = [];
 
+  // Patience first: a trade that is merely behind often comes back, so it gets time. Then only a trade without life is closed.
+  const patient = m.patienceCandles > 0; const quiet = !(m.maxSpreadR > 0 && sp > m.maxSpreadR * R);
+  if (patient && quiet && since.length >= m.patienceCandles && nowR < 1) {
+    const closes = all.map((c) => c.close); const averages = [ema(closes, 9), ema(closes, 21), ema(closes, 63)]; const need = nowR > 0 ? m.lifeSigns - 1 : m.lifeSigns;   // giving up on a loser takes more proof than taking a profit
+    const life = (i, gone) => deadSigns({ all, i, s, A, position: p, cfg, averages, left: Math.max(1, (m.maxCandles || 96) - gone) });
+    const a = life(all.length - 1, since.length); const b = a && a.length >= need ? life(all.length - 2, since.length - 1) : null;
+    if (b && b.length >= need) return [nowR > 0 ? { type: 'close', code: 'target_unlikely', reason: `the target will probably not be reached (${a.join(', ')}), profit taken` } : { type: 'close', code: 'no_life', reason: `no life left in it after ${since.length} candles (${a.join(', ')})` }];
+  }
   // Going nowhere: the reason for the trade is gone, and the risk and margin are still in use.
-  if (m.timeStopCandles > 0 && since.length >= m.timeStopCandles && nowR < m.timeStopMinR) return [{ type: 'close', code: 'time_stop', reason: `${since.length} candles without reaching ${m.timeStopMinR} R` }];
+  if (!patient && m.timeStopCandles > 0 && since.length >= m.timeStopCandles && nowR < m.timeStopMinR) return [{ type: 'close', code: 'time_stop', reason: `${since.length} candles without reaching ${m.timeStopMinR} R` }];
 
   if (m.maxCandles > 0 && since.length >= m.maxCandles) return [{ type: 'close', code: 'max_time', reason: `open for ${since.length} candles, closed with what it has` }];
   // At the daily changeover the spread can be many times its usual size: what price "says" then is not a reason to do anything.
   if (m.maxSpreadR > 0 && sp > m.maxSpreadR * R) return [];
   const n = all.length - 1; const averages = m.cutLossR > 0 || m.extendMax > 0 ? [ema(all.map((c) => c.close), 9), ema(all.map((c) => c.close), 21)] : null; const has = averages && averages[1][n] !== null && averages[0][n - 3] != null;
-  if (m.cutLossR > 0 && has && since.length >= 2 && nowR <= -m.cutLossR && s * (averages[0][n] - averages[1][n]) < 0 && s * (lastClose - averages[1][n]) < 0) {
+  if (!patient && m.cutLossR > 0 && has && since.length >= 2 && nowR <= -m.cutLossR && s * (averages[0][n] - averages[1][n]) < 0 && s * (lastClose - averages[1][n]) < 0) {
     // The last turning point between stop and entry held the trade up; a candle has closed beyond it.
     const sw = findSwings(all, cfg.patterns.bosSwing, cfg.patterns.bosSwing); const l = (s > 0 ? sw.lows : sw.highs).filter((q) => s * (p.entry - q.price) > 0 && s * (q.price - p.sl) > 0); const q = l[l.length - 1];
     if (q && s * (lastClose - q.price) < 0) return [{ type: 'close', code: 'cut_early', reason: 'the chart turned against it, closed before the full loss' }];
@@ -109,4 +117,24 @@ function manageOpenTrade({ position, candles, timeframe = 'M15', atr, config, no
   return actions;
 }
 
-module.exports = { manageOpenTrade };
+/**
+ * Is there still life in the trade? Five signs that there is not, read from candles up to and including index i:
+ *   turned    price and the short average are on the wrong side of the longer one
+ *   bigger    so is the bigger direction (a five times longer average, by where it stands and where it goes)
+ *   stalled   no new best price for six candles
+ *   broken    a candle closed beyond the last turning point that held the trade up
+ *   too far   the target is further away than price usually travels in the time that is left
+ * One candle in the trade's favour larger than half an ATR counts as a sign of life, whatever the rest says.
+ */
+function deadSigns({ all, i, s, A, position: p, cfg, averages, left }) {
+  const [fast, slow, big] = averages; const c = all[i]; if (slow[i] === null || !(A > 0)) return null;
+  if (s * (c.close - c.open) > 0.5 * A) return [];
+  const out = []; if (s * (c.close - slow[i]) < 0 && s * (fast[i] - slow[i]) < 0) out.push('turned');
+  if (big[i] !== null && big[i - 6] != null && s * (c.close - big[i]) < 0 && s * (big[i] - big[i - 6]) < 0) out.push('bigger');
+  let best = -1; for (let k = 0; k <= i; k++) if (all[k].time >= p.openedAt && (best < 0 || (s > 0 ? all[k].high >= all[best].high : all[k].low <= all[best].low))) best = k; if (best >= 0 && i - best >= 6) out.push('stalled');
+  const sw = findSwings(all.slice(0, i + 1), cfg.patterns.bosSwing, cfg.patterns.bosSwing); const l = s > 0 ? sw.lows : sw.highs; const q = l[l.length - 1]; if (q && s * (c.close - q.price) < 0) out.push('broken');
+  if (isNum(p.tp) && p.tp > 0 && s * (p.tp - c.close) > 0.8 * A * Math.sqrt(Math.max(1, left))) out.push('too far');
+  return out;
+}
+
+module.exports = { manageOpenTrade, deadSigns };

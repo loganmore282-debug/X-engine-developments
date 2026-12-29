@@ -2,7 +2,8 @@
 /**
  * Professional care of open trades: settings laid over a mode's own exits, and what concerns all open trades together.
  * With it a trade is looked after in stages:
- *   1. wrong idea   a losing trade is closed at half its risk when the chart has clearly turned (structure broken and both averages against it)
+ *   1. wrong idea   Auto and Active: a losing trade is closed at half its risk when the chart has clearly turned (structure broken and both averages against it)
+ *                   Aggressive and Turbo: it gets time first (90 and 60 minutes), then it is closed only when no life is left in it
  *   2. bank half    at 1 R half is closed, the stop goes to entry plus costs: from here the trade cannot cost much any more
  *   3. follow       the trailing stop comes closer the further price has run
  *   4. let it run   close to the target, with strong momentum, the target moves on and the stop follows into the profit
@@ -15,7 +16,9 @@ const USUAL = {
   news: { tightenStops: true, tightenMinR: 0.3 },
 };
 const QUICK = { ...USUAL, manage: { ...USUAL.manage, trailTightenPerR: 0.4, trailMinAtr: 1 } };
-const CARE = { turbo: QUICK, rapid: QUICK, scalper: { manage: { weekendCloseMinutes: 30 } } };   // a scalp ends after seconds: there is nothing to look after
+// Patient: a losing trade gets time and is closed only when five signs agree that no life is left in it; a winner that will not reach its target is taken (tradeManagement.js).
+const patient = (candles) => ({ ...QUICK, manage: { ...QUICK.manage, patienceCandles: candles, lifeSigns: 5 } });
+const CARE = { turbo: patient(18), rapid: patient(12), scalper: { manage: { weekendCloseMinutes: 30 } } };   // a scalp ends after seconds: there is nothing to look after
 const memo = new WeakMap();
 // A strong setup with the move behind it: an ordinary pause is no reason to leave. The quick modes otherwise take profit at the first turn.
 const PATIENT = { lockFromR: 1, lockFraction: 0.4, turnExitR: 1, partialAtR: 1.2 };

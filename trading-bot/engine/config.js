@@ -122,6 +122,8 @@ const NUMBERS = [
   ['manage.trailTightenPerR', 0, 0, 3, 'For every R of profit beyond trailStartR the trailing distance shrinks by this many ATR. 0 = off.'],
   ['manage.trailMinAtr', 1, 0.3, 10, 'The trailing distance never shrinks below this many ATR.'],
   ['manage.cutLossR', 0, 0, 0.95, 'A trade losing at least this much (R) is closed early when structure and both averages have turned against it. 0 = off.'],
+  ['manage.patienceCandles', 0, 0, 500, 'Candles a trade is given before it may be judged. After that it is closed only when no life is left in it: a loser that will not come back, a winner that will not reach its target. It then replaces cutLossR and the time stop. 0 = off.'],
+  ['manage.lifeSigns', 4, 2, 5, 'How many of the five signs that a trade is dead must agree, on two candles in a row.'],
   ['manage.extendMax', 0, 0, 5, 'How many times the target may move on while price runs strongly towards it. 0 = off.'],
   ['manage.extendAtPart', 0.85, 0.5, 0.98, 'Part of the way to the target from which it may move on.'],
   ['manage.extendByR', 1, 0.2, 5, 'How far (R) the target moves on.'],
