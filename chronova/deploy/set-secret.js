@@ -9,6 +9,12 @@ const ALLOWED = /^[A-Z][A-Z0-9_]{2,60}$/;
 if (!ALLOWED.test(name)) { console.error('Give the secret\'s name in capitals, e.g. SOME_SECRET_NAME'); process.exit(1); }
 let cur; try { cur = fs.readFileSync(FILE, 'utf8'); } catch (e) { console.error('Cannot find the secrets file ' + FILE); process.exit(1); }
 const save = value => {
+  // Chronova signs members in through Firebase: a half-pasted service account (the first line of a multi-line file is just "{") would break every login, so refuse it here.
+  if (name === 'FIREBASE_SERVICE_ACCOUNT') {
+    let sa = null; try { sa = JSON.parse(value); } catch (e) {}
+    if (!sa || !sa.project_id || !sa.client_email || !sa.private_key) { console.error('That is not a complete Firebase service account (it must be ONE line of JSON with project_id, client_email and private_key; copy the value of FIREBASE_SERVICE_ACCOUNT from the old Render settings). NOTHING was changed.'); process.exit(2); }
+    console.log('Firebase project: ' + sa.project_id);
+  }
   const lineRe = new RegExp('^module\\.exports\\.' + name + '\\s*=.*$\\n?', 'gm');
   fs.copyFileSync(FILE, FILE + '.prev');
   fs.writeFileSync(FILE, cur.replace(lineRe, '').replace(/\n*$/, '\n') + 'module.exports.' + name + ' = ' + JSON.stringify(value) + ';\n', { mode: 0o600 });
