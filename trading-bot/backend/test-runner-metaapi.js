@@ -10,7 +10,7 @@ const { createRunner } = require('./runner'); const { createLink } = require('./
 let bad = 0; const ck = (ok, l) => { if (!ok) bad++; console.log((ok ? 'PASS  ' : 'FAIL  ') + l); };
 const quiet = { info() {}, warn() {}, error() {} }; const SP = 0.00005; const up = sim.trending();
 const spec = { ...S.EURUSD, currencies: ['EUR', 'USD'], leverage: 500, accountCurrency: 'USD' };
-let at = -1; for (let i = 3700; i < up.length; i++) { if (E.analyzeSymbol({ symbol: 'EURUSD', spec, ...sim.snapshot(up, i), spread: SP, spreadHistory: [], mode: 'auto' }).decision === 'enter') { at = i; break; } }
+let at = -1; for (let i = 3700; i < up.length; i++) { if (E.analyzeSymbol({ symbol: 'EURUSD', spec, ...sim.snapshot(up, i), spread: SP, spreadHistory: [], mode: 'reversion' }).decision === 'enter') { at = i; break; } }
 const snap = sim.snapshot(up, at); const T0 = snap.now + 6000;
 const wire = (list, tf) => list.map((c) => ({ symbol: 'EURUSD', timeframe: tf, time: new Date(c.time).toISOString(), open: c.open, high: c.high, low: c.low, close: c.close, tickVolume: c.volume, spread: 5 }));
 (async () => {
@@ -22,7 +22,7 @@ const wire = (list, tf) => list.map((c) => ({ symbol: 'EURUSD', timeframe: tf, t
   const linked = await connector.connect({ login: '12345678', password: 'x', server: 'Pretend-Server', names: ['EURUSD'] });
   const userId = String(new ObjectId()); await db.collection('users').insertOne({ _id: new ObjectId(userId), subscriptionUntil: new Date(Date.UTC(2099, 0, 1)) });
   await db.collection('brokerAccounts').insertOne({ userId, status: 'connected', botRunning: true, connectorAccountId: linked.accountId, info: { accountType: 'demo', ...linked.info }, mapping: { EURUSD: { status: 'mapped', broker: 'EURUSD' } } });
-  const clock = { t: T0 }; const settings = async () => ({ runnerEnabled: true, runnerAllowReal: false, engineMode: 'auto', engineConfig: null, riskMaxPercent: 1, riskDefaults: { riskPercent: 0.5 }, symbols: null, news: {} });
+  const clock = { t: T0 }; const settings = async () => ({ runnerEnabled: true, runnerAllowReal: false, engineMode: 'reversion', engineConfig: null, riskMaxPercent: 1, riskDefaults: { riskPercent: 0.5 }, symbols: null, news: {} });
   const link = createLink({ getDb: () => db, connector, vault: createVault({ CREDENTIAL_KEY: generateKey() }), getSettings: async () => ({}), symbolNames: ['EURUSD'], now: () => clock.t, publish: () => {}, log: quiet });
   const runner = createRunner({ getDb: () => db, connector, engine: E, calendar: { check: () => ({ blocked: false, currencies: ['EUR', 'USD'] }), eventsForEngine: () => [] }, link, getSettings: settings, publish: () => {}, now: () => clock.t, log: quiet });
   const cycle = async () => runner.cycle(await db.collection('brokerAccounts').findOne({ userId }), await settings(), clock.t);

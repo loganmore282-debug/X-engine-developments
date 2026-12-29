@@ -1,27 +1,25 @@
-// The five modes people can choose, in the order they are shown. The ids are older than the names: `aggressive` is shown as "Active" and `turbo` as "Aggressive".
-// "Careful" (`conservative`) is no longer offered; whoever had chosen it trades on Auto.
+// The five trading styles people can choose, in the order they are shown. The rules of each one are in engine/fast.js.
+// Before 2026-12-30 there were other modes (Auto, Active, Aggressive, Turbo, Scalper); whoever had chosen one trades on the style in MOVED.
 'use strict';
 const { profileOf } = require('../engine/fast');
-const MIN = 60000;
 const MODES = [
-  { id: 'auto', name: 'Auto' }, { id: 'aggressive', name: 'Active' },
-  // the admin can switch each quick mode off; `calmer` is what its users then trade on
-  { id: 'turbo', name: 'Aggressive', flag: 'turboEnabled', calmer: 'aggressive' },
-  { id: 'rapid', name: 'Turbo', flag: 'rapidEnabled', calmer: 'turbo', bell: 'closed' },
-  { id: 'scalper', name: 'Scalper', flag: 'scalperEnabled', calmer: 'rapid', bell: 'none' },   // dozens of trades: they are in History and Activity, the bell would never stop
+  { id: 'scalp', name: 'Scalping', flag: 'scalpEnabled', bell: 'none' },   // dozens of trades: they are in History and Activity, the bell would never stop
+  { id: 'day', name: 'Day Trading', bell: 'closed' },
+  { id: 'swing', name: 'Swing Trading', flag: 'swingEnabled' },
+  { id: 'reversion', name: 'Mean Reversion', flag: 'reversionEnabled' },
+  { id: 'follow', name: 'Trend Following', flag: 'followEnabled' },
 ];
-const find = (id) => MODES.find((m) => m.id === id);
+const BASE = 'day';   // cannot be switched off: people whose style the admin switches off trade on this one
+const MOVED = { auto: 'day', conservative: 'day', aggressive: 'day', turbo: 'day', rapid: 'day', scalper: 'scalp' };
+const now = (id) => (Object.hasOwn(MOVED, id || '') ? MOVED[id] : id);
+const find = (id) => MODES.find((m) => m.id === now(id));
 const isOn = (m, s) => !m.flag || (s || {})[m.flag] !== false;
 const modesOn = (s) => MODES.filter((m) => isOn(m, s)).map((m) => m.id);
-/** The mode that counts for this user, after the admin's switches. */
-function modeOf(botSettings, s) {
-  let m = find((botSettings || {}).mode || (s || {}).engineMode || 'auto') || MODES[0];
-  while (!isOn(m, s)) m = find(m.calmer);
-  return m.id;
-}
-/** How often the bot looks for a trade in this mode. */
-const stepOf = (mode) => { const p = profileOf(mode); return p ? p.everyMs : 5 * MIN; };
-const nameOf = (id) => (find(id) || MODES[0]).name;
+/** The style that counts for this user, after the admin's switches. */
+function modeOf(botSettings, s) { const m = find((botSettings || {}).mode) || find((s || {}).engineMode); return m && isOn(m, s) ? m.id : BASE; }
+/** How often the bot looks for a trade in this style. */
+const stepOf = (mode) => { const p = profileOf(now(mode)); return p ? p.everyMs : 300000; };
+const nameOf = (id) => (find(id) || find(BASE)).name;
 const bellOf = (id) => (find(id) || {}).bell || 'all';
-const NAMES = 'Choose Auto, Active, Aggressive, Turbo or Scalper.';
-module.exports = { MODES, modesOn, modeOf, stepOf, nameOf, bellOf, NAMES };
+const NAMES = 'Choose Scalping, Day Trading, Swing Trading, Mean Reversion or Trend Following.';
+module.exports = { MODES, MOVED, modesOn, modeOf, stepOf, nameOf, bellOf, NAMES };

@@ -73,13 +73,13 @@ function staleProblem({ higher, setup, trigger }, now, cfg) {
 }
 
 function analyse({ symbol, spec, candles, now, spread, spreadHistory, config, mode, newsEvents, market, free }) {
-  const rc = configLib.resolveConfig(config, symbol); const usedMode = configLib.resolveMode(mode, rc.config); const fast = profileOf(usedMode); const cfg = !rc.ok ? rc.config : free === true ? freeConfig(rc.config, usedMode) : fast ? fastConfig(rc.config, usedMode) : rc.config;
+  const rc = configLib.resolveConfig(config, symbol); const usedMode = configLib.resolveMode(mode, rc.config); const style = profileOf(usedMode); const fast = style && style.loose ? style : null; const cfg = !rc.ok ? rc.config : free === true ? freeConfig(rc.config, usedMode) : fastConfig(rc.config, usedMode);
   const out = empty(symbol, usedMode); const block = (code, why) => { out.blockedBy.push(code); out.reasons.push(why); return out; };
   if (!rc.ok) return block('bad_config', rc.errors[0]);
   if (typeof symbol !== 'string' || !symbol) return block('bad_symbol', 'no symbol given');
   if (typeof now !== 'number' || !Number.isFinite(now) || now < 1e11 || now > 8e15) return block('bad_time', 'now must be UTC milliseconds');
   const sp = specProblem(spec); if (sp) return block('bad_spec', sp);
-  const frames = loadFrames(candles, now, cfg, fast); if (!frames.ok) return block(frames.code, frames.detail);
+  const frames = loadFrames(candles, now, cfg, style); if (!frames.ok) return block(frames.code, frames.detail);
   const stale = staleProblem(frames, now, cfg); if (stale) return block('stale_data', stale);
   const { higher, setup, trigger } = frames; out.reasons.push(...frames.notes);
   if (mode !== undefined && mode !== null && mode !== usedMode) out.reasons.push(`mode "${mode}" is not known, ${usedMode} used`);
@@ -103,7 +103,7 @@ function analyse({ symbol, spec, candles, now, spread, spreadHistory, config, mo
   // The quickest modes trade through a single recent high or low; only levels that held several times stand in their way.
   const walls = fast && fast.live ? major.filter((q) => q.touches >= z.minTouches) : major;
   // Without limits (demo only) the quick modes trade through every level; only the idea's own target still counts, and levels that protect the stop.
-  const inWay = (idea) => [...[...walls, ...local].filter((q) => !(free === true && fast) || q.role === (idea.side === 'buy' ? 'support' : 'resistance')), ...(idea.target ? [idea.target] : [])];
+  const inWay = (idea) => [...[...walls, ...local].filter((q) => !((free === true && fast) || (style && style.open)) || q.role === (idea.side === 'buy' ? 'support' : 'resistance')), ...(idea.target ? [idea.target] : [])];
   /** One idea against all the rules. Nothing here depends on which strategy had the idea. */
   const judge = (idea) => {
     const r = { idea, codes: [], why: [], stops: null }; const no = (code, detail) => { r.codes.push(code); r.why.push(detail); };

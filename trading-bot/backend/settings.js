@@ -1,7 +1,7 @@
 // Settings the owner changes from the admin panel without touching the server. One document, read through a 15 s cache.
 // Secret keys (MarzPay now; the cloud MT5 connector and Telegram later) are stored here, written from the panel, and NEVER sent back.
 'use strict';
-const { MODES, NAMES } = require('./modes');
+const { MODES, NAMES, modeOf } = require('./modes');
 const { getDb } = require('./db');
 const { cleanPlans } = require('./billing');
 const { cleanSymbols } = require('./symbols');
@@ -27,14 +27,15 @@ const DEFAULTS = {
   // The strategy runner. It is OFF until the owner switches it on, and it trades DEMO accounts only until the owner also allows real ones.
   runnerEnabled: false,
   runnerAllowReal: false,
-  turboEnabled: true,         // may people choose the fast mode ("Aggressive" on the screens)? Off = those who chose it trade as Active
-  rapidEnabled: true,         // the same for "Turbo" (looks every 15 seconds); off = its users trade as Aggressive
+  scalpEnabled: true,         // may people choose Scalping? Off = hidden, and whoever chose it trades as Day Trading (modes.js); the same for the next three
+  swingEnabled: true,
+  reversionEnabled: true,
+  followEnabled: true,
   growthPlan: true,           // trade size follows the bot's own results (engine/growth.js); never above the user's setting
   secondLook: true,           // every signal gets the second look of engine/evidence.js; strong ones may run further
   smartCare: true,            // open trades get the professional care of engine/care.js on top of the mode's own exits
   learningEnabled: true,      // the bot leaves out kinds of trade that clearly did worse before (learner.js); off = every signal is taken
-  scalperEnabled: true,       // the same for "Scalper" (looks every 5 seconds); off = its users trade as Turbo
-  engineMode: 'auto',         // an id from modes.js: the default for users who did not pick one
+  engineMode: 'day',          // an id from modes.js: the default for users who did not pick one
   engineConfig: null,         // overrides for the strategy engine (validated by the engine itself); null = the engine's own defaults
   riskMaxPercent: 2,          // the most a user may risk per trade (the engine itself never allows more than 2)
   metaApiToken: '',           // MetaApi API token (secret: never sent back); the cloud MT5 bridge
@@ -101,7 +102,7 @@ function cryptoAssetsOn(s) {
 // What the admin panel may see: everything except secrets (it only learns whether a key is set).
 function adminView(s) {
   const { marzpayKey, tronApiKey, bscRpcUrl, metaApiToken, i18nApiKey, ...rest } = s;
-  return { ...rest, marzpayKeySet: !!marzpayKey, tronApiKeySet: !!tronApiKey, bscRpcUrlSet: !!bscRpcUrl, metaApiTokenSet: !!metaApiToken, i18nApiKeySet: !!i18nApiKey };
+  return { ...rest, engineMode: modeOf(null, s), marzpayKeySet: !!marzpayKey, tronApiKeySet: !!tronApiKey, bscRpcUrlSet: !!bscRpcUrl, metaApiTokenSet: !!metaApiToken, i18nApiKeySet: !!i18nApiKey };
 }
 
 // Validates and saves what the panel sent. Returns { ok } or { ok:false, message }. A blank key means "keep the one I have".
@@ -142,7 +143,7 @@ async function saveSettings(input) {
   if (input.metaApiReliability !== undefined) next.metaApiReliability = input.metaApiReliability === 'high' ? 'high' : 'regular';
   if (input.runnerEnabled !== undefined) next.runnerEnabled = !!input.runnerEnabled;
   if (input.runnerAllowReal !== undefined) next.runnerAllowReal = !!input.runnerAllowReal;
-  for (const k of ['turboEnabled', 'rapidEnabled', 'scalperEnabled', 'learningEnabled', 'smartCare', 'secondLook', 'growthPlan']) if (input[k] !== undefined) next[k] = !!input[k];
+  for (const k of ['scalpEnabled', 'swingEnabled', 'reversionEnabled', 'followEnabled', 'learningEnabled', 'smartCare', 'secondLook', 'growthPlan']) if (input[k] !== undefined) next[k] = !!input[k];
   if (input.engineMode !== undefined) { if (!MODES.some((m) => m.id === input.engineMode)) return { ok: false, message: NAMES }; next.engineMode = input.engineMode; }
   if (input.riskMaxPercent !== undefined) next.riskMaxSet = true;
   if (input.riskMaxPercent !== undefined) next.riskMaxPercent = num(input.riskMaxPercent, 0.1, 2, cur.riskMaxPercent == null ? DEFAULTS.riskMaxPercent : cur.riskMaxPercent);

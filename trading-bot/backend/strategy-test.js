@@ -5,6 +5,7 @@ const engine = require('../engine/strategyEngine'); const { runBacktest, stats }
 const { engineSpec } = require('./engine-spec'); const { engineConfigFor } = require('./instruments');
 const { MODES, modeOf } = require('./modes'); const { compareCare } = require('../engine/care'); const { replay } = require('../engine/growth'); const { compareLook } = require('../engine/evidence'); const { profileOf } = require('../engine/fast');
 const FAST_DAYS = { M5: 60, M1: 13 };   // the quick modes read small candles, and MT5 keeps about 70 days (5 minutes) and 14 days (1 minute) of those here
+const SWAP = 0.035;   // a careful guess: brokers differ, and one side is often cheaper
 const PAGE = 1000; const ENOUGH = 30;
 const median = (a) => { const b = [...a].sort((x, y) => x - y); return b.length ? b[Math.floor(b.length / 2)] : 0; };
 
@@ -25,7 +26,14 @@ async function history(connector, id, sym, tf, want, pauseMs = 4000) {
 
 const pad = (s, n) => String(s).padEnd(n); const num = (s, n) => String(s).padStart(n); const r1 = (v) => (v > 0.05 ? '+' : '') + (Math.abs(v) < 0.05 ? 0 : v).toFixed(1);
 const MODE_NAMES = Object.fromEntries(MODES.map((m) => [m.id, m.name.toUpperCase()]));   // as the website calls them
-const smallest = (mode) => { const p = profileOf(mode); return p ? p.frames[2] : null; };
+const smallest = (mode) => { const p = profileOf(mode); return p && FAST_DAYS[p.frames[2]] ? p.frames[2] : null; };
+const isLong = (mode) => { const p = profileOf(mode); return !!p && p.frames[2] === 'H1'; }; const LONG_DAYS = 700;   // swing and trend trades are few and last for days: they need a longer past
+/** The candles one mode is replayed on: { bars, data, from }, or null when there are too few. */
+function playOf(mode, x) {
+  const tf = smallest(mode); const bars = tf ? x.small[tf] : isLong(mode) ? x.long && x.long.H1 : x.data.M15; if (!bars || bars.length < 1000) return null;
+  if (isLong(mode)) return { bars, data: x.long, from: bars[400].time }; if (!tf) return { bars, data: x.data, from: x.start };
+  const data = { ...x.data, M5: x.small.M5, [tf]: bars }; if (!data.M5) delete data.M5; return { bars, data, from: bars[400].time };
+}
 // Judged on all trades; to count as earned both halves of the time must be up, because one lucky stretch is not proof.
 const verdict = (s, older = 1, newer = 1) => (s.trades < ENOUGH ? 'too few' : Math.abs(s.expectancyR) < 2 * s.standardErrorR ? 'unclear' : s.expectancyR < 0 ? 'LOST' : older > 0 && newer > 0 ? 'EARNED' : 'unclear');
 const half = (trades, middle) => { const sum = (l) => l.reduce((x, t) => x + t.r, 0); return [sum(trades.filter((t) => t.openedAt < middle)), sum(trades.filter((t) => t.openedAt >= middle))]; };
@@ -43,7 +51,8 @@ async function readPair({ connector, id, sym, broker, info, modes, days, now = D
   // Accounts with almost no spread pay a commission instead, which MT5 does not tell. Every trade is charged at least a tenth of a normal candle.
   const a = median(atr(m15, 14).filter((v) => v !== null)); const spread = median(data.M15.map((c) => c.spread)); const slippage = 0.1 * spread + Math.max(0, 0.1 * a - spread) / 2;
   const small = {}; for (const tf of new Set(modes.map(smallest).filter(Boolean))) small[tf] = priced(await history(connector, id, broker, tf, Math.round(Math.min(days, FAST_DAYS[tf]) * (tf === 'M1' ? 1440 : 288)) + 400, pauseMs));
-  return { spec: sp.spec, data, small, slippage, start: m15[Math.min(300, m15.length - 1)].time };
+  let long; if (modes.some(isLong)) { const n = Math.max(days, LONG_DAYS); const get = (tf, want) => history(connector, id, broker, tf, want, pauseMs); long = { H1: priced(await get('H1', Math.ceil(n * 17.2) + 400)), H4: await get('H4', Math.ceil(n * 4.3) + 400), D1: await get('D1', n + 300) }; if (!long.D1.length) delete long.D1; }
+  return { spec: sp.spec, data, small, long, slippage, start: m15[Math.min(300, m15.length - 1)].time };
 }
 
 async function strategyTest({ connector, account, settings, pairs, modes, days = 180, out = console.log, now = Date.now(), pauseMs }) {
@@ -53,11 +62,10 @@ async function strategyTest({ connector, account, settings, pairs, modes, days =
     k += 1; const m = (account.mapping || {})[sym]; if (!m || m.status !== 'mapped') { out(`${sym}: your broker does not have it, skipped`); continue; }
     try {
       const x = await readPair({ connector, id, sym, broker: m.broker, info, modes: list, days, now, pauseMs }); if (x.problem) { out(`${sym}: skipped, ${x.problem}`); continue; }
-      const { spec, data, small, slippage, start } = x; const m15 = data.M15; from = Math.min(from, start);
+      const { spec, slippage, start } = x; from = Math.min(from, start);
       for (const mode of list) {
-        const tf = smallest(mode); const bars = tf ? small[tf] : m15; if (bars.length < 1000) { out(`${sym}: too few small candles, no ${MODE_NAMES[mode]}`); continue; }
-        const first = tf ? bars[400].time : start; const quick = tf ? { ...data, M5: small.M5, [tf]: bars } : null; if (quick && !quick.M5) delete quick.M5; since[mode] = Math.min(since[mode] || Infinity, first);
-        const memo = new Map(); const go = (smart, deep) => runBacktest({ smart, deep, memo, symbol: sym, spec, data: quick || data, config: engineConfigFor(settings.engineConfig, [sym]), mode, costs: { slippage }, account: { balance: 10000, leverage: info.leverage > 1 ? info.leverage : 100 }, risk: { riskPercent: 0.5 }, from: first }).trades; const smart = go(true); const simple = go(false); const deep = go(true, true); (care[mode] = care[mode] || { smart: [], simple: [], deep: [] }).smart.push(...smart); care[mode].simple.push(...simple); care[mode].deep.push(...deep); all[mode].push(...(settings.smartCare === false ? simple : settings.secondLook === false ? smart : deep));
+        const play = playOf(mode, x); if (!play) { out(`${sym}: too few candles, no ${MODE_NAMES[mode]}`); continue; } since[mode] = Math.min(since[mode] || Infinity, play.from);
+        const memo = new Map(); const go = (smart, deep) => runBacktest({ smart, deep, memo, symbol: sym, spec, data: play.data, config: engineConfigFor(settings.engineConfig, [sym]), mode, costs: { slippage, swapPerYear: SWAP }, account: { balance: 10000, leverage: info.leverage > 1 ? info.leverage : 100 }, risk: { riskPercent: 0.5 }, from: play.from }).trades; const smart = go(true); const simple = go(false); const deep = go(true, true); (care[mode] = care[mode] || { smart: [], simple: [], deep: [] }).smart.push(...smart); care[mode].simple.push(...simple); care[mode].deep.push(...deep); all[mode].push(...(settings.smartCare === false ? simple : settings.secondLook === false ? smart : deep));
       }
       read += 1; out(`${k} of ${pairs.length}  ${pad(sym, 8)} done, ${Math.round((now - start) / 86400000)} days`); await new Promise((x) => setImmediate(x));
     } catch (e) { out(`${sym}: skipped, ${String((e && e.message) || e).replace(/\d{6,}/g, '***').slice(0, 120)}`); }
@@ -78,7 +86,7 @@ async function strategyTest({ connector, account, settings, pairs, modes, days =
   if (lost.length) out(`RESULT: lost clearly in your mode: ${lost.join(', ')}`); else out('RESULT: no strategy lost clearly in your mode.');
   return all;
 }
-module.exports = { strategyTest, history, verdict, readPair, smallest, median };
+module.exports = { strategyTest, history, verdict, readPair, playOf, SWAP, median };
 
 if (require.main === module) (async () => {
   const { MongoClient } = require('mongodb'); const { pairsOn } = require('./broker-link'); const { DEFAULTS } = require('./settings'); const { createOwnConnector } = require('./mt5-own-connector');

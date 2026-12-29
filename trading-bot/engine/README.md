@@ -63,7 +63,7 @@ Before any real money: (1) a backtest on several years of the user's own broker 
 | `aggressive` | 3 of 4 |
 | `auto` | 3 of 4 in clean conditions, otherwise 4. Clean = trend with ADX 30 or more, or range with ADX 16 or less; ATR at most 1.5 times its median; spread at most 60 percent of the ATR limit |
 
-The quick modes `turbo`, `rapid` and `scalper` (`fast.js`) use smaller candles and need 2 of 4 (setup and candle; the scalper needs only one, whichever); the rules on direction and zones below are looser for them.
+The five trading styles people choose (`scalp`, `day`, `swing`, `reversion`, `follow`) are the first profiles in `fast.js`: own candles, strategies, hours and exits. The old quick modes `turbo`, `rapid` and `scalper` stay for open trades and comparison; they use smaller candles and need 2 of 4 (setup and candle; the scalper needs only one, whichever); the rules on direction and zones below are looser for them.
 
 All modes choose the logic by regime. These rules hold in every mode: never against the H4 direction, never into an opposing zone, always the room to target.
 

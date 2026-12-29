@@ -18,12 +18,15 @@ const USUAL = {
 const QUICK = { ...USUAL, manage: { ...USUAL.manage, trailTightenPerR: 0.4, trailMinAtr: 1 } };
 // Patient: a losing trade gets time and is closed only when five signs agree that no life is left in it; a winner that will not reach its target is taken (tradeManagement.js).
 const patient = (candles) => ({ ...QUICK, manage: { ...QUICK.manage, patienceCandles: candles, lifeSigns: 5 } });
-const CARE = { turbo: patient(18), rapid: patient(12), scalper: { manage: { weekendCloseMinutes: 30 } } };   // a scalp ends after seconds: there is nothing to look after
+// The styles. A trend trade is not cut in half and not taken early: its few large winners pay for the many small losses. Swing and trend trades stay over the weekend.
+const HOLD = { ...USUAL, manage: { ...USUAL.manage, weekendCloseMinutes: 0, cutLossR: 0 } };
+const STYLES = { scalp: { manage: { weekendCloseMinutes: 30, maxSpreadR: 0.3 } }, day: patient(48), swing: { ...HOLD, manage: { ...HOLD.manage, patienceCandles: 48, lifeSigns: 5, trailTightenPerR: 0 } }, reversion: { ...USUAL, manage: { ...USUAL.manage, cutLossR: 0, patienceCandles: 32, lifeSigns: 5, extendMax: 0 } }, follow: { manage: { weekendCloseMinutes: 0, maxSpreadR: 0.3 } } };
+const CARE = { ...STYLES, turbo: patient(18), rapid: patient(12), scalper: { manage: { weekendCloseMinutes: 30 } } };   // a scalp ends after seconds: there is nothing to look after
 const memo = new WeakMap();
 // A strong setup with the move behind it: an ordinary pause is no reason to leave. The quick modes otherwise take profit at the first turn.
 const PATIENT = { lockFromR: 1, lockFraction: 0.4, turnExitR: 1, partialAtR: 1.2 };
 function careConfig(cfg, mode, ride = false) {
-  if (!memo.has(cfg)) memo.set(cfg, {}); const of = memo.get(cfg); const key = Object.hasOwn(CARE, mode) ? mode : 'usual'; const at = ride && key !== 'scalper' ? key + ':ride' : key; if (of[at]) return of[at];
+  if (!memo.has(cfg)) memo.set(cfg, {}); const of = memo.get(cfg); const key = Object.hasOwn(CARE, mode) ? mode : 'usual'; const at = ride && !['scalper', 'scalp', 'follow', 'reversion'].includes(key) ? key + ':ride' : key; if (of[at]) return of[at];
   const c = JSON.parse(JSON.stringify(cfg)); for (const [k, v] of Object.entries(CARE[key] || USUAL)) c[k] = { ...c[k], ...v };
   if (at !== key) for (const [k, v] of Object.entries(PATIENT)) if (c.manage[k] > 0) c.manage[k] = v;
   return (of[at] = validateConfig(c).config);

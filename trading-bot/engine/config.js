@@ -78,7 +78,7 @@ const NUMBERS = [
 
   ['stops.atrPeriod', 14, 5, 50, 'Wilder ATR period.'],
   ['stops.slAtr', 1.5, 0.5, 6, 'Smallest stop distance (trigger ATR): closer stops are hit by noise.'],
-  ['stops.maxSlAtr', 4, 1, 12, 'If the structure needs a wider stop than this, skip the trade.'],
+  ['stops.maxSlAtr', 4, 1, 30, 'If the structure needs a wider stop than this, skip the trade.'],
   ['stops.bufferAtr', 0.25, 0, 2, 'Extra distance beyond the wick or zone, because obvious levels get overshot.'],
   ['stops.rewardRisk', 2, 0.3, 10, 'Target distance as a multiple of risk, when no zone is in the way.'],
   ['stops.minRewardRisk', 1.5, 0.1, 10, 'Least free room (in R) to the next opposing zone.'],
@@ -129,6 +129,7 @@ const NUMBERS = [
   ['manage.extendByR', 1, 0.2, 5, 'How far (R) the target moves on.'],
   ['manage.extendLock', 0.6, 0.2, 0.9, 'Part of the present profit the stop protects when the target moves on.'],
   ['manage.weekendCloseMinutes', 0, 0, 600, 'Trades are closed this many minutes before Friday 21:00 UTC, except where trading goes on at weekends. 0 = off.'],
+  ['manage.flatAtMinute', 0, 0, 1439, 'Minute of the UTC day at which every open trade is closed (1230 = 20:30): a day trade does not stay over night. 0 = off.'],
   ['manage.maxSpreadR', 0, 0, 5, 'While the spread is wider than this (R) no stop is pulled closer and no trade is closed by judgement. 0 = off.'],
 
   ['auto.strongAdx', 30, 20, 60, 'Auto mode: a trend this strong is a clean condition.'],
@@ -149,7 +150,7 @@ const INTEGERS = new Set(NUMBERS.filter((n) => /(extendMax|Candles|Period|Lookba
 
 const MODULES = ['trendMap', 'levels', 'chartPatterns', 'candles', 'momentum', 'smartMoney', 'volatility', 'crossMarket'];
 const CHOICES = [
-  ['strategyMode', 'auto', ['auto', 'conservative', 'aggressive', 'turbo', 'rapid', 'scalper'], 'Admin default; each user may choose another.'],
+  ['strategyMode', 'auto', ['auto', 'conservative', 'aggressive', 'scalp', 'day', 'swing', 'reversion', 'follow', 'turbo', 'rapid', 'scalper'], 'Admin default; each user may choose another.'],
   // off = not computed; report = shown and part of the context score; filter = may also BLOCK entries.
   // Default is report for all: no module has shown on real data that it improves results, so none may touch a trade.
   ...MODULES.map((m) => [`analysis.modules.${m}`, 'report', ['off', 'report', 'filter'], `Context module ${m}.`]),

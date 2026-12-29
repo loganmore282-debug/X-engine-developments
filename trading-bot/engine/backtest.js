@@ -7,7 +7,8 @@
  *   - stop and target inside one candle: the stop was hit first;
  *   - a gap through the stop fills at the gap, plus slippage; a gap through the target only pays the target;
  *   - a stop moved after candle i counts from candle i+1 on.
- * Not simulated: swap, partial fills, requotes, changing spread inside a candle, several symbols at once.
+ * costs.swapPerYear: what holding over night costs, as a part of the price per year (0.035 = 3.5 percent), charged per calendar night on both sides: careful, because one side is often cheaper.
+ * Not simulated: partial fills, requotes, changing spread inside a candle, several symbols at once.
  * The decision library is pure; only the command line part at the bottom reads files.
  */
 const { analyzeSymbol, sizeOrder, riskGate, manageOpenTrade, applyEvidence } = require('./strategyEngine');
@@ -51,7 +52,7 @@ function runBacktest({ symbol, spec, data, config, mode, costs = {}, account = {
   const mark = (equity) => { peak = Math.max(peak, equity); maxDd = Math.max(maxDd, 100 * (peak - equity) / peak); };
 
   const settle = (price, lots, time, why) => {
-    const s = pos.side === 'buy' ? 1 : -1; const net = money(s * (price - pos.entry), lots) - commission * lots;
+    const s = pos.side === 'buy' ? 1 : -1; const nights = Math.floor((time + 7200000) / 86400000) - Math.floor((pos.openedAt + 7200000) / 86400000); const net = money(s * (price - pos.entry) - pos.entry * (costs.swapPerYear || 0) / 365 * nights, lots) - commission * lots;
     balance += net; realised += net; pos.net += net; pos.lots = Number((pos.lots - lots).toFixed(8));
     if (pos.lots > 1e-9) return;
     trades.push({ id: pos.id, symbol, side: pos.side, strategy: pos.strategy, regime: pos.regime, mode: pos.mode, pattern: pos.pattern, openedAt: pos.openedAt, closedAt: time, entry: pos.entry, exit: price, sl: pos.initialSl, tp: pos.tp, lots: pos.startLots, ...(pos.facts ? { facts: pos.facts } : {}), points: pos.points, ok: pos.ok, ride: !!pos.ride, r: pos.net / pos.risk1R, net: pos.net, exitReason: why });

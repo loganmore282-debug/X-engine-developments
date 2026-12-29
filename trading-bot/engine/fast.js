@@ -1,18 +1,64 @@
 'use strict';
 /**
- * The three quick modes. Ids and the names people see: turbo = "Aggressive", rapid = "Turbo", scalper = "Scalper" (the first id is older than the names).
- * They lift what makes the engine PATIENT (clean markets, 3 of 4 signals, the bigger trend) and keep what makes it SAFE: a stop loss on every trade,
- * spread and cost limits, abnormal spikes, news, rollover, weekend, daily loss lock.
+ * The trading styles people choose: scalp = Scalping, day = Day Trading, swing = Swing Trading, reversion = Mean Reversion, follow = Trend Following.
+ * (turbo, rapid and scalper are the quick modes from before the styles. Nobody can choose them any more; they stay for trades still open and for comparison.)
+ * Every style keeps what makes the engine SAFE: a stop loss on every trade, spread and cost limits, abnormal spikes, news, rollover, daily loss lock.
+ * loose: true also lifts what makes it PATIENT: it trades in unclear markets and against the bigger trend.
  *
  *  frames   direction, setup, trigger    from: the small candles the runner builds the trigger from (rolling() in candles.js)
  *  everyMs  how often the runner looks   live: the unfinished candle counts too, so a move is seen while it happens
  *  maxRisk  percent per trade, whatever the user chose: many trades at 2 percent would hit the daily limit after two losses
+ *  ideas    the strategies that belong to the style; missing = all
+ *  hours    when it opens trades; missing = all day except the rollover hour, the weekend and Friday evening
+ *  together false = its winners are not closed when the open profit of all trades falls back (care.js manageTogether)
+ *  open     true = levels in the way do not limit the target (a trend is meant to break them)
  */
 const { validateConfig } = require('./config');
 const MIN = 60000;
+const BUSY = [{ name: 'London and New York', start: '07:00', end: '19:00' }];
 const PROFILES = {
+  scalp: {
+    frames: ['M15', 'M5', 'M1'], from: 'M1', everyMs: 5000, live: true, loose: true, maxRisk: 0.2, cooldownMs: MIN, maxPerDay: 200, signals: 1, must: [], hours: BUSY, together: false,
+    over: {
+      // Measured on real one-minute prices (research/): costs are the whole loss, so the stop is wide against them and the target half of it. In one
+      // minute a currency pair moves less than it costs to trade it, so maxCostAtr leaves the dear pairs out, also on a demo without limits.
+      stops: { slAtr: 6, maxSlAtr: 12, rewardRisk: 0.5, minRewardRisk: 0.2, minCostMultiple: 20, maxCostAtr: 0.35 }, spread: { maxAtrFraction: 0.35, hardAtrFraction: 0.5 },
+      regime: { spikeAtrRatio: 3, spikeCandleAtr: 5 }, zones: { minTouches: 3, minDistanceAtr: 0.3 }, data: { maxStaleCandles: 5 },
+      risk: { maxOpenTrades: 8, maxCorrelated: 2, maxOpenRiskPercent: 3 },
+      manage: { breakEvenR: 0.8, trailStartR: 1, trailAtr: 3, trailMode: 'atr', timeStopCandles: 0, maxSeconds: 900, lockFraction: 0, turnExitR: 0 },
+    },
+  },
+  day: {
+    frames: ['H1', 'M15', 'M5'], from: 'M1', everyMs: MIN, live: false, loose: true, maxRisk: 0.5, cooldownMs: 15 * MIN, maxPerDay: 40, signals: 2, hours: BUSY,
+    over: {
+      stops: { slAtr: 6, maxSlAtr: 12, rewardRisk: 1, minRewardRisk: 0.5, minCostMultiple: 20 }, spread: { maxAtrFraction: 0.25, hardAtrFraction: 0.35 },
+      risk: { maxOpenTrades: 6, maxCorrelated: 2, maxOpenRiskPercent: 3 },
+      manage: { breakEvenR: 0.8, trailStartR: 1, trailAtr: 4, trailMode: 'atr', timeStopCandles: 0, maxCandles: 160, lockFraction: 0, turnExitR: 0, flatAtMinute: 1230 },
+    },
+  },
+  swing: {
+    frames: ['D1', 'H4', 'H1'], from: 'M15', everyMs: 15 * MIN, live: false, loose: false, maxRisk: 1, cooldownMs: 240 * MIN, maxPerDay: 6, signals: 3, ideas: ['trend', 'breakout', 'pattern', 'sweep', 'zone', 'divergence'],
+    over: {
+      stops: { slAtr: 4, maxSlAtr: 10, rewardRisk: 2, minRewardRisk: 1 }, risk: { maxOpenTrades: 5, maxCorrelated: 2, maxOpenRiskPercent: 4 },
+      manage: { breakEvenR: 1, trailStartR: 1.5, trailAtr: 6, trailMode: 'atr', timeStopCandles: 240, timeStopMinR: 0.3, maxCandles: 480 },
+    },
+  },
+  reversion: {
+    frames: ['H4', 'H1', 'M15'], from: 'M5', everyMs: 5 * MIN, live: false, loose: false, maxRisk: 0.5, cooldownMs: 60 * MIN, maxPerDay: 12, signals: 2, ideas: ['range', 'sweep', 'zone', 'divergence'],
+    over: {
+      stops: { slAtr: 2.5, maxSlAtr: 7, rewardRisk: 1.2, minRewardRisk: 0.7 }, risk: { maxOpenTrades: 5, maxCorrelated: 2, maxOpenRiskPercent: 3 },
+      manage: { breakEvenR: 1, trailStartR: 1, trailAtr: 3, trailMode: 'atr', timeStopCandles: 0, maxCandles: 192 },
+    },
+  },
+  follow: {
+    frames: ['D1', 'H4', 'H1'], from: 'M15', everyMs: 15 * MIN, live: false, loose: false, maxRisk: 1, cooldownMs: 240 * MIN, maxPerDay: 6, signals: 3, ideas: ['trend', 'breakout', 'pattern'], open: true, together: false,
+    over: {
+      stops: { slAtr: 4, maxSlAtr: 10, rewardRisk: 8, minRewardRisk: 1 }, risk: { maxOpenTrades: 5, maxCorrelated: 2, maxOpenRiskPercent: 4 },
+      manage: { breakEvenR: 1.5, trailStartR: 1.5, trailAtr: 6, trailMode: 'atr', timeStopCandles: 240, timeStopMinR: 0, maxCandles: 1000 },
+    },
+  },
   turbo: {
-    frames: ['H1', 'M15', 'M5'], from: 'M1', everyMs: MIN, live: false, maxRisk: 0.5, cooldownMs: 15 * MIN, maxPerDay: 40, signals: 2,
+    frames: ['H1', 'M15', 'M5'], from: 'M1', everyMs: MIN, live: false, loose: true, maxRisk: 0.5, cooldownMs: 15 * MIN, maxPerDay: 40, signals: 2,
     over: {
       // A 5-minute candle is small, so the stop needs more of them and the spread weighs more.
       stops: { slAtr: 2, maxSlAtr: 5, rewardRisk: 1.5, minRewardRisk: 1, minCostMultiple: 8 }, spread: { maxAtrFraction: 0.25, hardAtrFraction: 0.35 },
@@ -22,7 +68,7 @@ const PROFILES = {
     },
   },
   rapid: {
-    frames: ['H1', 'M15', 'M5'], from: 'M1', everyMs: 15000, live: true, maxRisk: 0.3, cooldownMs: 5 * MIN, maxPerDay: 80, signals: 2,
+    frames: ['H1', 'M15', 'M5'], from: 'M1', everyMs: 15000, live: true, loose: true, maxRisk: 0.3, cooldownMs: 5 * MIN, maxPerDay: 80, signals: 2,
     over: {
       stops: { slAtr: 2, maxSlAtr: 6, rewardRisk: 1.5, minRewardRisk: 1, minCostMultiple: 8 }, spread: { maxAtrFraction: 0.3, hardAtrFraction: 0.45 },
       regime: { spikeAtrRatio: 3, spikeCandleAtr: 5 },   // it wants to be there when price starts to run; a real shock still stops it
@@ -32,7 +78,7 @@ const PROFILES = {
     },
   },
   scalper: {
-    frames: ['M15', 'M5', 'M1'], from: 'M1', everyMs: 5000, live: true, maxRisk: 0.2, cooldownMs: MIN, maxPerDay: 200, signals: 1, must: [],   // any one of the four is enough (owner's request)
+    frames: ['M15', 'M5', 'M1'], from: 'M1', everyMs: 5000, live: true, loose: true, maxRisk: 0.2, cooldownMs: MIN, maxPerDay: 200, signals: 1, must: [],   // any one of the four is enough (owner's request)
     over: {
       // In and out within a minute (owner's request). In that time price moves about half an M1 ATR, so only pairs whose spread and commission are
       // much smaller than that can be scalped at all (maxCostAtr); on the others every trade would lose its costs. The target is near enough to be
@@ -52,7 +98,7 @@ function fastConfig(cfg, mode) {
   const p = profileOf(mode); if (!p) return cfg;
   const of = (k) => { if (!memo.has(k)) memo.set(k, {}); return memo.get(k); };
   if (of(cfg)[mode]) return of(cfg)[mode];
-  const c = JSON.parse(JSON.stringify(cfg)); for (const [k, v] of Object.entries(p.over)) c[k] = { ...c[k], ...v }; c.sessions.windows = DAY;
+  const c = JSON.parse(JSON.stringify(cfg)); for (const [k, v] of Object.entries(p.over)) c[k] = { ...c[k], ...v }; c.sessions.windows = p.hours || DAY; if (p.ideas) for (const k of Object.keys(c.strategies)) c.strategies[k] = c.strategies[k] && p.ideas.includes(k);
   const out = validateConfig(c).config; of(cfg)[mode] = out; of(out)[mode] = out; return out;
 }
 const freed = new WeakMap();
@@ -63,9 +109,9 @@ const freed = new WeakMap();
  */
 function freeConfig(cfg, mode) {
   const base = fastConfig(cfg, mode); if (!freed.has(base)) freed.set(base, {}); const seen = freed.get(base); if (seen[mode]) return seen[mode];
-  const c = JSON.parse(JSON.stringify(base)); const p = profileOf(mode); const scalper = mode === 'scalper';
-  Object.assign(c.stops, { maxCostAtr: 0, minCostMultiple: scalper ? 3 : 4, maxSlAtr: 12, minRewardRisk: scalper ? 0.2 : 0.5 }); Object.assign(c.spread, { maxAtrFraction: 1, hardAtrFraction: 2 });
-  c.zones.minDistanceAtr = p ? 0.1 : 0.25; c.sessions.windows = DAY; c.sessions.fridayCutoff = '20:30';
+  const c = JSON.parse(JSON.stringify(base)); const p = profileOf(mode); const scalper = mode === 'scalper'; const own = mode === 'scalp' || mode === 'day';   // these two were measured with their own cost rules: they are part of the style
+  Object.assign(c.stops, { maxCostAtr: own ? base.stops.maxCostAtr : 0, minCostMultiple: own ? base.stops.minCostMultiple : scalper ? 3 : 4, maxSlAtr: own ? 30 : 12, minRewardRisk: Math.min(base.stops.minRewardRisk, scalper ? 0.2 : 0.5) }); Object.assign(c.spread, { maxAtrFraction: 1, hardAtrFraction: 2 });
+  c.zones.minDistanceAtr = p && p.loose ? 0.1 : 0.25; c.sessions.windows = (p && p.hours) || DAY; c.sessions.fridayCutoff = '20:30';   // the hours of a style are part of it, not a limit
   return (seen[mode] = validateConfig(c).config);
 }
 module.exports = { PROFILES, profileOf, fastConfig, freeConfig };

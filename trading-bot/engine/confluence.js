@@ -10,13 +10,13 @@ const MANDATORY = ['setup', 'price_action'];
 const FOLLOW = new Set(['trend', 'breakout', 'session', 'pattern', 'zone']);
 
 /**
- * conservative: always 4. aggressive: always 3. turbo and rapid: 2, the two mandatory ones. scalper: any 1.
+ * conservative: always 4. aggressive: always 3. the styles and quick modes: the number in fast.js.
  * auto: 3 while conditions are clean (clear regime, normal volatility, cheap spread), otherwise 4.
  */
 function requiredSignals({ mode, regime, atrFraction, cfg }) {
   if (mode === 'conservative') return { required: 4, why: 'conservative mode' };
   if (mode === 'aggressive') return { required: 3, why: 'aggressive mode' };
-  const p = profileOf(mode); if (p) return { required: p.signals, why: 'fast mode' };
+  const p = profileOf(mode); if (p) return { required: p.signals, why: `the ${mode} style` };
   const a = cfg.auto; const doubts = [];
   if (regime.state === 'trending' && regime.adx < a.strongAdx) doubts.push('trend not strong');
   if (regime.state === 'ranging' && regime.adx > a.quietAdx) doubts.push('range not quiet');

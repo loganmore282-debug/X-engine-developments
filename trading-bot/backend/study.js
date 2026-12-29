@@ -3,9 +3,9 @@
 // Runs as its own low-priority process (learner.js starts it). Reads prices and old results only: it opens no trade and changes no setting.
 'use strict';
 const engine = require('../engine/strategyEngine'); const { runBacktest } = require('../engine/backtest'); const { train, featuresOf } = require('../engine/learning'); const { profileOf } = require('../engine/fast'); const { compareCare } = require('../engine/care'); const { compareLook } = require('../engine/evidence');
-const { readPair, smallest, median } = require('./strategy-test'); const { engineConfigFor } = require('./instruments'); const { commissionBySymbol, commissionFor } = require('./trade-costs');
+const { readPair, playOf, SWAP, median } = require('./strategy-test'); const { engineConfigFor } = require('./instruments'); const { commissionBySymbol, commissionFor } = require('./trade-costs');
 const DAYS = 180; const PAUSE = 150;   // a short rest between two requests, so that the terminal stays free for live trading
-const FRAMES = ['H4', 'H1', 'M15']; const KEEP = { H4: 300 };   // the same amount of history the runner has (LIMITS in runner.js)
+const FRAMES = ['H4', 'H1', 'M15']; const KEEP = { D1: 300, H4: 300 };   // the same amount of history the runner has (LIMITS in runner.js)
 
 /** What the engine sees around one signal, as facts. The same function describes past and live signals, otherwise they could not be compared. */
 function describe({ symbol, spec, decision, candles, now, spread, config, market }) {
@@ -23,14 +23,13 @@ async function study({ connector, account, settings, pairs, mode, own = [], days
     const m = (account.mapping || {})[sym]; if (!m || m.status !== 'mapped') continue;
     try { const x = await readPair({ connector: calm, id, sym, broker: m.broker, info, modes: [mode], days, now, pauseMs }); if (x.problem) { log(`${sym}: ${x.problem}`); continue; } got[sym] = { ...x, broker: m.broker }; contracts[m.broker] = x.spec.contractSize; } catch (e) { log(`${sym}: ${String((e && e.message) || e).replace(/\d{6,}/g, '***').slice(0, 100)}`); }
   }
-  const tf = smallest(mode); const mTf = marketTf(mode); const frames = (profileOf(mode) || { frames: FRAMES }).frames; const config = engineConfigFor(settings.engineConfig, Object.keys(got)); const by = { smart: [], simple: [], deep: [] };
-  const others = Object.fromEntries(Object.entries(got).map(([k, x]) => [k, mTf === 'H1' ? x.data.H1 : x.data.M15])); const step = mTf === 'H1' ? 3600000 : 900000;
+  const mTf = marketTf(mode); const frames = (profileOf(mode) || { frames: FRAMES }).frames; const config = engineConfigFor(settings.engineConfig, Object.keys(got)); const by = { smart: [], simple: [], deep: [] };
+  const others = Object.fromEntries(Object.entries(got).map(([k, x]) => [k, mTf === 'H1' ? (x.long || x.data).H1 : x.data.M15])); const step = mTf === 'H1' ? 3600000 : 900000;
   const upTo = (list, t) => { let a = 0; let b = list.length; while (a < b) { const c = (a + b) >> 1; if (list[c].time + step <= t) a = c + 1; else b = c; } return list.slice(Math.max(0, a - 300), a); };
   for (const [sym, x] of Object.entries(got)) {
-    const bars = tf ? x.small[tf] : x.data.M15; if (!bars || bars.length < 1000) { log(`${sym}: too few candles`); continue; }
-    const quick = tf ? { ...x.data, M5: x.small.M5, [tf]: bars } : null; if (quick && !quick.M5) delete quick.M5; const from = tf ? bars[400].time : x.start; first = Math.min(first, from);
+    const play = playOf(mode, x); if (!play) { log(`${sym}: too few candles`); continue; } const { bars, from } = play; first = Math.min(first, from);
     const fee = commissionFor(fees, x.broker, x.spec.contractSize, contracts); const known = fee !== null; const spec = known ? { ...x.spec, commissionPerLot: fee } : x.spec;
-    const memo = new Map(); const run = (smart, deep) => runBacktest({ smart, deep, memo, symbol: sym, spec, data: quick || x.data, config, mode, costs: { slippage: known ? 0.1 * median(bars.map((c) => c.spread)) : x.slippage, commissionPerLot: known ? fee : 0 }, account: { balance: 10000, leverage: info.leverage > 1 ? info.leverage : 100 }, risk: { riskPercent: 0.2 }, from,
+    const memo = new Map(); const run = (smart, deep) => runBacktest({ smart, deep, memo, symbol: sym, spec, data: play.data, config, mode, costs: { slippage: known ? 0.1 * median(bars.map((c) => c.spread)) : x.slippage, commissionPerLot: known ? fee : 0, swapPerYear: SWAP }, account: { balance: 10000, leverage: info.leverage > 1 ? info.leverage : 100 }, risk: { riskPercent: 0.2 }, from,
       describe: ({ decision, candles, now: at, spread }) => describe({ symbol: sym, spec, decision, at, now: at, spread, config, market: { timeframe: mTf, candles: Object.fromEntries(Object.entries(others).map(([k, l]) => [k, upTo(l, at)])) }, candles: Object.fromEntries(frames.map((k) => [k, (candles[k] || []).slice(-(KEEP[k] || 400))])) }) });
     // The same signals three times: with the professional care of open trades, without it, and with the second look as well. The signals are worked out only once.
     const done = (r) => r.trades.filter((t) => t.exitReason !== 'end_of_data'); for (const [k, r] of [['smart', done(run(true))], ['simple', done(run(false))], ['deep', done(run(true, true))]]) by[k].push(...r); await new Promise((ok) => setImmediate(ok));

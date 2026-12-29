@@ -1,19 +1,18 @@
-// The five modes of the bot, in the order they are shown. The ids are older than the names (backend/modes.js, engine/fast.js).
+// The five trading styles, in the order they are shown (backend/modes.js, engine/fast.js).
 import type { BotSettings, BrokerAccount, BrokerLimits } from './types';
 export type ModeId = BotSettings['mode'];
-export interface Mode { id: ModeId; name: string; look: string; every: number; risk?: number; line: string; text: string }   // every: seconds between two looks; risk: the most it risks on one trade
+export interface Mode { id: ModeId; name: string; every: number; risk: number; hold: string; pace: string; text: string; tip: string; plans: string[] | null }   // every: seconds between two looks; risk: the most it risks on one trade; plans: its strategies, null = all
 export const MODES: Mode[] = [
-  { id: 'auto', name: 'Auto', every: 300, look: 'Every 5 minutes', line: 'Smart default', text: '3 of 4 signals in clean markets, all 4 in messy ones.' },
-  { id: 'aggressive', name: 'Active', every: 300, look: 'Every 5 minutes', line: 'More daily trades', text: '3 of 4 signals, whatever the market is doing.' },
-  { id: 'turbo', name: 'Aggressive', every: 60, risk: 0.5, look: 'Every minute', line: 'Small, quick profits', text: '2 of 4 signals in almost any market.' },
-  { id: 'rapid', name: 'Turbo', every: 15, risk: 0.3, look: 'Every 15 seconds', line: 'Early on fast moves', text: '2 of 4 signals. Joins breakouts and bursts as they start.' },
-  { id: 'scalper', name: 'Scalper', every: 5, risk: 0.2, look: 'Every 5 seconds', line: 'The most trades', text: '1 or 2 signals are enough. In and out in under a minute.' },
+  { id: 'scalp', name: 'Scalping', every: 5, risk: 0.2, hold: 'Up to 15 minutes', pace: 'Most trades', text: 'Small moves in busy hours.', tip: 'Every trade pays the costs, so it skips pairs that cost too much. Gold and indices suit it best.', plans: null },
+  { id: 'day', name: 'Day Trading', every: 60, risk: 0.5, hold: 'Minutes to hours', pace: 'Several a day', text: 'London and New York hours. Closed before night.', tip: 'It opens trades from 10 AM to 10 PM East African time on weekdays.', plans: null },
+  { id: 'swing', name: 'Swing Trading', every: 900, risk: 1, hold: 'Days to weeks', pace: 'Few trades', text: 'Bigger moves between two turning points.', tip: 'Some days have no trade at all. Trades stay open over nights and weekends.', plans: ['trend', 'breakout', 'pattern', 'sweep', 'zone', 'divergence'] },
+  { id: 'reversion', name: 'Mean Reversion', every: 300, risk: 0.5, hold: 'Hours to days', pace: 'Some trades', text: 'Sideways markets, back to the middle.', tip: 'It never adds to a losing trade.', plans: ['range', 'sweep', 'zone', 'divergence'] },
+  { id: 'follow', name: 'Trend Following', every: 900, risk: 1, hold: 'Days to months', pace: 'Fewest trades', text: 'Stays with a strong trend until it ends.', tip: 'Most trades end in a small loss. A few long trends must pay for them.', plans: ['trend', 'breakout', 'pattern'] },
 ];
-export const modeInfo = (id: ModeId) => MODES.find((m) => m.id === id) || MODES[0];
-const calmer: Partial<Record<ModeId, ModeId>> = { scalper: 'rapid', rapid: 'turbo', turbo: 'aggressive' };
-// What the bot really runs: a mode the admin switched off falls back to the next calmer one.
+const MOVED: Record<string, ModeId> = { auto: 'day', conservative: 'day', aggressive: 'day', turbo: 'day', rapid: 'day', scalper: 'scalp' };   // the modes from before the styles
+export const modeInfo = (id: string) => MODES.find((m) => m.id === (MOVED[id] || id)) || MODES[1];
+// What the bot really runs: a style the admin switched off falls back to Day Trading.
 export function modeNow(a: BrokerAccount, lim?: BrokerLimits): ModeId {
-  let m = modeInfo(a.botSettings?.mode ?? ((lim?.mode as ModeId) || 'auto')).id;
-  while (lim?.modes && !lim.modes.includes(m) && calmer[m]) m = calmer[m] as ModeId;
-  return m;
+  const m = modeInfo(a.botSettings?.mode ?? lim?.mode ?? 'day').id;
+  return lim?.modes && !lim.modes.includes(m) ? 'day' : m;
 }

@@ -34,10 +34,11 @@ const WARM = { M15: 90 * DAY, M1: 20 * DAY };
 
 /** Candles for a mode. The quick modes are looked at once per closed trigger candle (5 minutes, scalper 1 minute), so live they trade somewhat more. */
 function load(mode, sym, part = 'learn') {
-  const p = profileOf(mode); const base = p ? 'M1' : 'M15'; const fine = read(part, sym, base); if (!fine) return null;
+  const p = profileOf(mode); const base = p && ['M1', 'M5'].includes(p.frames[2]) ? 'M1' : 'M15'; let fine = read(part, sym, base); if (!fine) return null;
+  const daily = p && p.frames[0] === 'D1'; if (daily && part !== 'learn') { const early = read('learn', sym, base); fine = [...early.filter((c) => c.time < fine[0].time), ...fine]; }   // the 200-day average needs a year of earlier prices
   const tf = p ? p.frames[2] : 'M15'; const data = { [tf]: tf === base ? fine : aggregate(fine, tf) };
-  for (const k of ['M5', 'M15', 'H1', 'H4']) if (!data[k] && !(tf === 'M15' && k === 'M5')) data[k] = aggregate(fine, k);
-  return { data, from: fine[0].time + WARM[base], to: fine[fine.length - 1].time, spec: specOf(sym, fine[fine.length >> 1].close) };
+  for (const k of ['M5', 'M15', 'H1', 'H4', 'D1']) if (!data[k] && !(base === 'M15' && k === 'M5')) data[k] = aggregate(fine, k);
+  return { data, from: daily && part !== 'learn' ? read(part, sym, base)[0].time + WARM[base] : fine[0].time + (daily ? 320 * DAY : WARM[base]), to: fine[fine.length - 1].time, spec: specOf(sym, fine[fine.length >> 1].close) };
 }
 /** One pair, one mode. o: anything runBacktest takes (config, free, smart, deep, from, to ...); cost: 1 = normal costs, 0 = none, 2 = double. */
 function run(mode, sym, part = 'learn', { cost = 1, days, ...o } = {}) {
@@ -46,7 +47,7 @@ function run(mode, sym, part = 'learn', { cost = 1, days, ...o } = {}) {
   const spread = (k) => { const h = (k.time / 3600000) % 24; return cost * c.spread * (h >= 20.75 && h < 23 ? 5 : 1); };
   // A very large account, so that lot sizes never refuse or change a trade: with 10 dollars a trade 70 percent of the gold trades vanished silently.
   const r = runBacktest({ smart: true, deep: !o.free,   // live, the second look is skipped when there are no limits
-     symbol: sym, mode, spec: x.spec, data: x.data, costs: { spread, slippage: cost * c.slip, commissionPerLot: cost * c.fee }, account: { balance: 1e7, leverage: 200000 }, risk: { riskPercent: 0.1 }, ...o, from });
+     symbol: sym, mode, spec: { ...x.spec, commissionPerLot: cost * c.fee }, data: x.data, costs: { spread, slippage: cost * c.slip, commissionPerLot: cost * c.fee, swapPerYear: cost * 0.035 }, account: { balance: 1e7, leverage: 200000 }, risk: { riskPercent: 0.1 }, ...o, from });
   const trades = r.trades.filter((t) => t.exitReason !== 'end_of_data'); return { ...r, trades, days: ((o.to || x.to) - from) / DAY };
 }
 const sum = (a) => a.reduce((x, y) => x + y, 0);
@@ -64,7 +65,7 @@ const by = (trades, key) => { const m = new Map(); for (const t of trades) { con
 module.exports = { run, load, read, score, line, by, pairsOf, specOf, COSTS, DAY, WARM };
 
 if (require.main === module) {
-  const [mode, part = 'learn', only, days] = process.argv.slice(2); const list = only && only !== 'all' ? only.split(',') : pairsOf(profileOf(mode) ? 'M1' : 'M15', part); const all = []; let span = 0; const t0 = Date.now();
+  const [mode, part = 'learn', only, days] = process.argv.slice(2); const list = only && only !== 'all' ? only.split(',') : pairsOf(profileOf(mode) && ['M1', 'M5'].includes(profileOf(mode).frames[2]) ? 'M1' : 'M15', part); const all = []; let span = 0; const t0 = Date.now();
   for (const sym of list) { const r = run(mode, sym, part, { free: process.env.FREE === '1', cost: Number(process.env.COST || 1), days: days ? Number(days) : undefined }); if (!r) continue; span = Math.max(span, r.days); all.push(...r.trades); console.log(line(sym, r.trades, r.days)); }
   if (process.env.OUT) fs.writeFileSync(process.env.OUT, JSON.stringify(all));
   console.log(line('ALL', all, span)); for (const [k, l] of by(all, (t) => t.strategy)) console.log(line('  ' + k, l)); console.log(`${Math.round((Date.now() - t0) / 1000)} s`);

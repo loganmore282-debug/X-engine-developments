@@ -13,7 +13,7 @@ const T0 = Date.UTC(2026, 11, 29, 9, 0, 6); const H = 3600000; const SP = 0.0000
 ck(isSmall({ equity: 20, currency: 'USD' }) && !isSmall({ equity: 200, currency: 'USD' }) && !isSmall({ equity: 150, currency: 'USC' }) && !isSmall({ equity: 0, currency: 'USD' }) && !isSmall(null), 'what counts as small');
 { const i = { equity: 20, currency: 'USD' }; ck(smallOn({}, i, 'demo') && !smallOn({}, i, 'real') && !smallOn({}, i, null) && smallOn({ small: true }, i, 'real') && !smallOn({ small: false }, i, 'demo'), 'on for demos, on real accounts only when the person chose it'); }
 
-async function world({ balance = 20.21, state, deals = [], trades = [], bs = {}, free = false, type = 'demo', stop = 0.0007, signal = true, mode = 'turbo' } = {}) {
+async function world({ balance = 20.21, state, deals = [], trades = [], bs = {}, free = false, type = 'demo', stop = 0.0007, signal = true, mode = 'day' } = {}) {
   for (const n of ['users', 'brokerAccounts', 'botTrades', 'botState', 'botActivity', 'equitySnapshots']) await db.collection(n).deleteMany({});
   const clock = { t: T0 }; const w = { clock, orders: [], positions: [], deals, info: { balance, equity: balance, margin: 0, freeMargin: balance, currency: 'USD', leverage: 200, accountType: type } };
   const candles = (tf) => { const ms = { M1: 6e4, M5: 3e5, M15: 9e5, H1: H, H4: 4 * H }[tf]; const end = Math.floor(clock.t / ms) * ms; return Array.from({ length: 400 }, (_, i) => ({ time: end - (400 - i) * ms, open: 1.1, high: 1.1003, low: 1.0997, close: 1.1, volume: 9 })); };
@@ -34,7 +34,7 @@ const move = (profit, at, id = 'm' + at) => ({ id, type: 'DEAL_TYPE_BALANCE', pr
   ck(w.orders.length === 1 && w.orders[0].volume === 0.01, `after a withdrawal the bot goes on with 0.01 lots (${JSON.stringify((await w.look()).blockedBy)})`); ck(st.dayStart.balance === 20.21 && !(st.lockState && st.lockState.locked) && st.fund.at === T0 - 600000, 'the day starts again from what is left, and the false lock is gone');
   const n = w.asked; await w.next(); await w.next(); ck(w.asked - n <= 1, 'the history is only read again when the balance changed');
   for (const [t, equity] of [[T0 - 5 * H, 203000], [T0 - 60000, 20.21], [T0, 20.3]]) await db.collection('equitySnapshots').insertOne({ userId: w.userId, acct: w.key, t: new Date(t), equity }); const line = await equityOf(db, w.userId, await w.acc()); ck(line.length === 2 && line[0].equity === 20.21, 'the equity line starts after the withdrawal');
-  for (const mode of ['auto', 'aggressive', 'turbo', 'rapid', 'scalper']) { w = await world({ mode }); await w.tick(); await w.next(5000); ck(w.orders.length === 1 && w.orders[0].volume === 0.01, `20 dollars: ${mode} trades`); }
+  for (const mode of ['scalp', 'day', 'reversion', 'follow', 'swing']) { w = await world({ mode }); await w.tick(); await w.next(5000); ck(w.orders.length === 1 && w.orders[0].volume === 0.01, `20 dollars: ${mode} trades`); }
   // ---- limits
   w = await world({ stop: 0.0015 }); await w.tick(); ck(!w.orders.length && (await w.look()).blockedBy[0] === 'min_lot_too_risky' && (await w.look()).decision === 'wait', 'a stop too far away for this account: skipped, and the last look says why');
   w = await world({ type: 'real' }); await w.tick(); ck(!w.orders.length, 'a small real account does not get this by itself'); w = await world({ type: 'real', bs: { small: true } }); await w.tick(); ck(w.orders.length === 1, 'but may choose it'); w = await world({ bs: { small: false } }); await w.tick(); ck(!w.orders.length, 'and a demo can switch it off');

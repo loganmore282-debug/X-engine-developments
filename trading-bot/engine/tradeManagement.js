@@ -39,7 +39,8 @@ function manageOpenTrade({ position, candles, timeframe = 'M15', atr, config, no
     const d = new Date(now); const left = 21 * 60 - (d.getUTCHours() * 60 + d.getUTCMinutes());
     if (d.getUTCDay() === 5 && left <= m.weekendCloseMinutes) return [{ type: 'close', code: 'weekend', reason: 'closed before the weekend' }];
   }
-  if (!['M15', 'M5', 'M1'].includes(timeframe)) return alert('bad_timeframe', 'management works on M15, M5 or M1 candles');
+  if (m.flatAtMinute > 0) { const day = 86400000; const at = Math.floor(p.openedAt / day) * day + m.flatAtMinute * 60000; if (now >= (p.openedAt < at ? at : at + day)) return [{ type: 'close', code: 'day_end', reason: 'closed for the night' }]; }
+  if (!['H4', 'H1', 'M15', 'M5', 'M1'].includes(timeframe)) return alert('bad_timeframe', 'management works on candles from M1 to H4');
   const got = closedCandles(candles, timeframe, now, cfg.data.maxCandles); if (!got.ok) return alert(got.code, got.detail);
   const all = got.candles; if (!all.length) return [];
   const A = isNum(atr) && atr > 0 ? atr : atrOf(all, cfg.stops.atrPeriod)[all.length - 1];

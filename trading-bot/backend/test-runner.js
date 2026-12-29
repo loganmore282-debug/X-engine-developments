@@ -12,7 +12,7 @@ const SP = 0.00005; const up = sim.trending();
 
 // the first candle at which the engine itself says "enter" (with the very spec the runner will build from the broker's figures)
 const runnerSpec = { ...S.EURUSD, currencies: ['EUR', 'USD'], leverage: 500, accountCurrency: 'USD' };
-let at = -1; for (let i = 3700; i < up.length; i += 1) { const d = E.analyzeSymbol({ symbol: 'EURUSD', spec: runnerSpec, ...sim.snapshot(up, i), spread: SP, spreadHistory: [], mode: 'auto' }); if (d.decision === 'enter') { at = i; break; } }
+let at = -1; for (let i = 3700; i < up.length; i += 1) { const d = E.analyzeSymbol({ symbol: 'EURUSD', spec: runnerSpec, ...sim.snapshot(up, i), spread: SP, spreadHistory: [], mode: 'reversion' }); if (d.decision === 'enter') { at = i; break; } }
 if (at < 0) { console.log('FAIL  no entry found on the synthetic uptrend'); process.exit(1); }
 const snap = sim.snapshot(up, at); const fine = sim.withFine(snap.candles); const T0 = snap.now + 6000;   // six seconds after that candle closed
 
@@ -40,7 +40,7 @@ function fakeBroker() {
   return b;
 }
 const cal = (over = {}) => ({ check: () => ({ blocked: false, currencies: ['EUR', 'USD'] }), eventsForEngine: () => [], ...over });
-const settings = (o = {}) => async () => ({ runnerEnabled: true, runnerAllowReal: false, engineMode: 'auto', engineConfig: null, riskMaxPercent: 1, riskDefaults: { riskPercent: 0.5 }, symbols: null, news: {}, ...o });
+const settings = (o = {}) => async () => ({ runnerEnabled: true, runnerAllowReal: false, engineMode: 'reversion', engineConfig: null, riskMaxPercent: 1, riskDefaults: { riskPercent: 0.5 }, symbols: null, news: {}, ...o });
 let uidN = 0;
 async function world({ s = {}, broker = fakeBroker(), calendar = cal(), engine = E, acct = {}, user = {}, state = null } = {}) {
   for (const n of ['users', 'brokerAccounts', 'botTrades', 'botState', 'botActivity']) await db.collection(n).deleteMany({});
@@ -62,7 +62,7 @@ const forget = (w) => db.collection('botState').deleteMany({ userId: w.userId })
   let tr = await w.trades(); const o = w.broker.orders[0];
   ck(r.orders === 1 && w.broker.orders.length === 1 && tr.length === 1 && tr[0].status === 'open', 'a valid signal sends exactly one order and records it');
   ck(o && o.symbol === 'EURUSD' && o.side === 'buy' && o.stopLoss > 0 && o.takeProfit > o.stopLoss && o.stopLoss < w.broker.mid, 'a BUY with a stop-loss below price and a take-profit above');
-  ck(o.volume > 0 && Math.abs(tr[0].riskPercent - 0.5) < 0.06 && tr[0].riskAmount <= 50.01, 'sized to the default 0.5 percent risk (lots rounded down)');
+  ck(o.volume > 0 && tr[0].riskPercent > 0.33 && tr[0].riskPercent <= 0.5 && tr[0].riskAmount <= 50.01, `sized to the default 0.5 percent risk (three quarters of it for a usual signal), lots rounded down (${tr[0].riskPercent}, ${o.volume} lots)`);
   ck(/^pp[0-9a-f]{22}$/.test(o.clientId) && o.clientId === tr[0].clientId, 'the order carries a client id that is stored');
   const A = await w.acts(); ck(A.some((x) => x.code === 'opened' && /Opened BUY EURUSD/.test(x.message) && /stop-loss/.test(x.message)), 'the user\'s activity feed says what happened in plain words');
   ck(w.events.some((e) => e.ev === 'trade' && e.ch === 'user:' + w.userId) && w.events.some((e) => e.ev === 'activity'), 'live "trade" and "activity" events reach the user');
@@ -70,7 +70,7 @@ const forget = (w) => db.collection('botState').deleteMany({ userId: w.userId })
   await w.run(); ck(w.broker.orders.length === 1, 'running again on the same candle sends nothing');
   const st = (await w.runner.decisionsOf(w.userId)); ck(st.decisions.EURUSD && st.decisions.EURUSD.decision === 'enter' && st.dayStart && st.dayStart.balance === 10000, 'the last decision and the start-of-day figures are stored');
   await forget(w); await w.run(); ck(w.broker.orders.length === 1 && (await w.trades()).length === 1, 'even if the candle is looked at again, the same signal is never sent twice');
-  ck(st.decisions.EURUSD.passed >= 3 && st.decisions.EURUSD.needed >= 3 && st.decisions.EURUSD.side, 'and how many of the four signals agreed, for the dashboard');
+  ck(st.decisions.EURUSD.passed >= 2 && st.decisions.EURUSD.needed === 2 && st.decisions.EURUSD.side, 'and how many of the four signals agreed, for the dashboard');
 
   console.log('— things that must stop it —');
   w = await world({ s: { runnerEnabled: false } }); await w.runner.tick(); ck(w.broker.calls.length === 0, 'with the runner switched off (the default) nothing is read or sent');
@@ -80,7 +80,7 @@ const forget = (w) => db.collection('botState').deleteMany({ userId: w.userId })
   w = await world({ s: { runnerAllowReal: true }, acct: { info: { accountType: 'real', balance: 10000, equity: 10000 } } }); r = await w.run(); ck(r.orders === 1 && !(await w.acc()).botNote, 'once the owner allows real accounts it trades, and the note clears');
   w = await world({ acct: { info: { balance: 10000, equity: 10000 } } }); r = await w.run(); ck(r.skipped === 'real_off', 'an account whose type is unknown counts as real');
   w = await world({ acct: { mapping: { EURUSD: { status: 'ambiguous', broker: null, candidates: ['EURUSD', 'EURUSDm'] } } } }); r = await w.run(); ck(w.broker.orders.length === 0, 'a pair whose broker name is not settled is not traded');
-  w = await world({ acct: { botSettings: { riskPercent: 0.5, mode: 'auto', symbols: ['GBPUSD'] } } }); await w.run(); ck(w.broker.orders.length === 0, 'only the pairs the user chose are traded');
+  w = await world({ acct: { botSettings: { riskPercent: 0.5, mode: 'reversion', symbols: ['GBPUSD'] } } }); await w.run(); ck(w.broker.orders.length === 0, 'only the pairs the user chose are traded');
 
   console.log('— news —');
   w = await world({ calendar: cal({ check: () => ({ blocked: true, currencies: ['EUR', 'USD'], event: { id: 1, title: 'Non-Farm Payrolls', currency: 'USD', time: T0 + 10 * 60000 }, minutesUntil: 10, resumesAt: T0 + 40 * 60000, reason: 'Paused due to High-Impact News' }) }) });

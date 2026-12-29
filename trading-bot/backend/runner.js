@@ -29,8 +29,8 @@ const { describe, marketTf } = require('./study');
 const live = require('./live');
 
 const MIN = 60000; const M15 = 15 * MIN; const M5 = 5 * MIN;
-const TF_MS = { M1: MIN, M5, M15, H1: 60 * MIN, H4: 240 * MIN };
-const LIMITS = { M1: 400, H4: 300, H1: 400, M15: 400, M5: 400 };
+const TF_MS = { M1: MIN, M5, M15, H1: 60 * MIN, H4: 240 * MIN, D1: 1440 * MIN };
+const LIMITS = { M1: 400, D1: 300, H4: 300, H1: 400, M15: 400, M5: 400 };
 const SPEC_TTL = 60 * MIN;
 const PENDING_GIVE_UP = 10 * MIN;
 const RECONCILE_EVERY = 60 * 1000;   // how often trades of users whose bot is OFF are checked (read-only)
@@ -46,7 +46,7 @@ function marketClosed(sym, t) {
 // How often it looks for a trade is in modes.js and engine/fast.js. The trigger candles are put together from smaller ones, so that they end at the moment of the
 // look. The quick modes that look several times a minute also count the unfinished candle, built from the prices seen so far (`liveCandle`).
 const USUAL = { frames: ['H4', 'H1', 'M15'], from: 'M5', live: false, cooldownMs: M15 };
-const KEEP = { M1: 2000, M5: 1200 };  // how many small candles are kept
+const KEEP = { M1: 2000, M5: 1200, M15: 1700 };  // how many small candles are kept
 const REST = M15;                     // a pair rests this long after a refused order (after a closed trade: cooldownMs)
 const COSTS_EVERY = 30 * MIN;         // how often the commission is read again from the deal history
 const LOOK_EVERY = 15 * 1000;         // the dashboard is told about new looks at most this often
@@ -243,7 +243,7 @@ function createRunner({ getDb, connector, engine, calendar, link, getSettings, p
     const newsEvents = calendar.eventsForEngine(s.news); const smartIn = {};
     const smartFor = async (mode) => { if (!(mode in smartIn)) smartIn[mode] = s.smartCare !== false && (!learner || !learner.care || await learner.care(mode, s)); return smartIn[mode]; };   // the nightly study may have found that it does worse in this mode
     if (s.smartCare !== false && engine.manageTogether) {   // all trades together: well ahead as a group and much of it gone again
-      const group = trades.filter((x) => x.status === 'open' && !(engine.profileOf && (engine.profileOf(x.mode) || { over: { manage: {} } }).over.manage.maxSeconds) && byId.has(String(x.positionId)));
+      const group = trades.filter((x) => x.status === 'open' && !(engine.profileOf && ((q) => q && (q.together === false || q.over.manage.maxSeconds))(engine.profileOf(x.mode))) && byId.has(String(x.positionId)));
       const g = engine.manageTogether({ trades: group.map((x) => { const p = byId.get(String(x.positionId)); return { id: String(p.id), lots: p.volume, profit: p.profit }; }), balance: info.balance, state: st.together }); st.together = g.state;
       for (const tr of group) if (g.close.includes(String(tr.positionId))) { try { await closeTrade({ a, uid, tr, p: byId.get(String(tr.positionId)), t, act: { code: 'together', reason: 'open profit of all trades was falling back, this winner was taken' } }); } catch (e) { await tradeFailure(a, uid, e, tr.symbol, 'closing the trade'); } }
     }
@@ -270,7 +270,7 @@ function createRunner({ getDb, connector, engine, calendar, link, getSettings, p
             await col('botTrades').updateOne({ _id: tr._id }, { $set: { sl: act.sl } }); tr.sl = act.sl; p.stopLoss = act.sl;
             await activity(uid, 'trade', 'stop_moved', tr.symbol, `${tr.symbol}: stop-loss moved to ${fmt(act.sl, sp.spec.digits)} (${act.reason || act.code}).`, prof ? { dedupeMs: 5 * MIN, once: true } : { dedupeMs: 0 });
           } else if (act.type === 'close') {
-            await closeTrade({ a, uid, tr, p, act, t, quiet: !!(prof && prof.over.manage.maxSeconds) });
+            await closeTrade({ a, uid, tr, p, act, t, quiet: !!prof && bellOf(tr.mode) === 'none' });
             break;
           } else if (act.type === 'moveTarget') {
             const further = buy ? act.tp > p.takeProfit : act.tp < p.takeProfit; const safe = buy ? act.sl >= p.stopLoss && act.sl > p.openPrice : act.sl <= p.stopLoss && act.sl < p.openPrice;
@@ -360,7 +360,7 @@ function createRunner({ getDb, connector, engine, calendar, link, getSettings, p
         const account = { balance: info.balance, equity: info.equity, freeMargin: info.freeMargin, currency: info.currency, leverage: info.leverage, floatingPnl: positions.reduce((n, p) => n + (isNum(p.profit) ? p.profit : 0), 0), realisedToday: await realisedToday(uid, t, st.dayStart.from) };
         // Looking this often, the same move would be traded again at once: after a loss, after a refused order, or while an order's answer is still missing.
         const resting = new Set(trades.filter((x) => x.status === 'pending').map((x) => x.symbol)); let today = 0;
-        for (const x of await col('botTrades').find({ userId: uid, status: { $in: ['closed', 'failed'] }, closedAt: { $gt: t - REST } }).toArray()) if (x.status === 'failed' || x.closedAt > t - (free ? Math.min(MIN, rules.cooldownMs) : rules.cooldownMs)) resting.add(x.symbol);
+        for (const x of await col('botTrades').find({ userId: uid, status: { $in: ['closed', 'failed'] }, closedAt: { $gt: t - Math.max(REST, rules.cooldownMs) } }).toArray()) if ((x.status === 'failed' && x.closedAt > t - REST) || x.closedAt > t - (free ? Math.min(MIN, rules.cooldownMs) : rules.cooldownMs)) resting.add(x.symbol);
         if (fast && !free) {
           today = (await col('botTrades').find({ userId: uid, mode, openedAt: { $gte: Date.parse(day(t)) } }).toArray()).filter((x) => x.status !== 'failed').length;
         }
@@ -382,7 +382,7 @@ function createRunner({ getDb, connector, engine, calendar, link, getSettings, p
             const [tHigh, tSetup, tTrig] = rules.frames; const ms = TF_MS[rules.from]; const edge = Math.floor(boundary / ms) * ms;
             const fine = await fineCandles(a, brokerSym, { tf: rules.from, keep: KEEP[rules.from] }, t); const newest = fine.length ? fine[fine.length - 1].time : 0;
             const higher = await candles(a, brokerSym, tHigh, t); const setup = await candles(a, brokerSym, tSetup, t);
-            if (newest < edge - ms && t < edge + (fast ? 25000 : MIN)) { mark = false; continue; }   // the broker has not sent the newest candle yet: look again shortly
+            if (newest < edge - ms && t < edge + (step <= MIN ? 25000 : MIN)) { mark = false; continue; }   // the broker has not sent the newest candle yet: look again shortly
             const trig = rolling(rules.live ? liveCandle(a, brokerSym, fine, price.bid, t) : fine, tTrig, boundary);
             const history = fine.slice(-100).map((c) => (isNum(c.spread) ? c.spread * sp.point : null)).filter((v) => v > 0);
             out.analysed += 1;

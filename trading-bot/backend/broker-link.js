@@ -13,7 +13,7 @@
 // any route and never logged), connectorAccountId, status, error, account info, symbol mapping, botRunning.
 'use strict';
 const { SMALL, FREE_SMALL, isSmall, smallOn, freeOn } = require('./small');
-const { MODES, NAMES, modesOn, nameOf } = require('./modes');
+const { MODES, MOVED, NAMES, modesOn, nameOf } = require('./modes');
 const crypto = require('crypto');
 const { classify } = require('./broker-errors');
 const { mapSymbols, mapOne } = require('./symbol-mapper'); const { identify, byRank } = require('./instruments'); const { MAX_ON } = require('./symbols');
@@ -317,10 +317,10 @@ function createLink({ getDb, connector, vault, getSettings, symbolNames, now = (
     return save(uid, { botNote: note || '' });
   }
   // What the user chose for their bot: risk per trade, strategy mode, which pairs. Limits come from the admin; the engine caps risk at 2 percent anyway.
-  async function setBotSettings(userId, input, { maxRisk = 1, defaultRisk = 0.5, defaultMode = 'auto', enabled = [], modes = modesOn({}) } = {}) {
+  async function setBotSettings(userId, input, { maxRisk = 1, defaultRisk = 0.5, defaultMode = 'day', enabled = [], modes = modesOn({}) } = {}) {
     const uid = String(userId); const a = await col().findOne({ userId: uid });
     if (!a) return { ok: false, status: 409, message: 'Connect your MT5 account first.' };
-    const cur = a.botSettings || {}; const next = { riskPercent: cur.riskPercent == null ? defaultRisk : cur.riskPercent, mode: cur.mode || defaultMode, symbols: cur.symbols || null, ...(typeof cur.small === 'boolean' ? { small: cur.small } : {}), ...(typeof cur.free === 'boolean' ? { free: cur.free } : {}) };
+    const cur = a.botSettings || {}; const next = { riskPercent: cur.riskPercent == null ? defaultRisk : cur.riskPercent, mode: MOVED[cur.mode] || cur.mode || defaultMode, symbols: cur.symbols || null, ...(typeof cur.small === 'boolean' ? { small: cur.small } : {}), ...(typeof cur.free === 'boolean' ? { free: cur.free } : {}) };
     if (input.free !== undefined) { if (typeof input.free !== 'boolean') return { ok: false, status: 400, message: 'Choose on or off for no limits.' }; next.free = input.free; }
     if (input.small !== undefined) { if (typeof input.small !== 'boolean') return { ok: false, status: 400, message: 'Choose on or off for small account trades.' }; next.small = input.small; }
     if (input.riskPercent !== undefined) {

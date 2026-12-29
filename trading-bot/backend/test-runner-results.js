@@ -11,7 +11,7 @@ let bad = 0; const ck = (ok, l) => { if (!ok) bad++; console.log((ok ? 'PASS  ' 
 const quiet = { info() {}, warn() {}, error() {} };
 const SP = 0.00005; const up = sim.trending(); const MIN = 60000;
 const runnerSpec = { ...S.EURUSD, currencies: ['EUR', 'USD'], leverage: 500, accountCurrency: 'USD' };
-let at = -1; for (let i = 3700; i < up.length; i += 1) { const d = E.analyzeSymbol({ symbol: 'EURUSD', spec: runnerSpec, ...sim.snapshot(up, i), spread: SP, spreadHistory: [], mode: 'auto' }); if (d.decision === 'enter') { at = i; break; } }
+let at = -1; for (let i = 3700; i < up.length; i += 1) { const d = E.analyzeSymbol({ symbol: 'EURUSD', spec: runnerSpec, ...sim.snapshot(up, i), spread: SP, spreadHistory: [], mode: 'reversion' }); if (d.decision === 'enter') { at = i; break; } }
 if (at < 0) { console.log('FAIL  no entry found on the synthetic uptrend'); process.exit(1); }
 const snap = sim.snapshot(up, at); const fine = sim.withFine(snap.candles); const T0 = snap.now + 6000;
 
@@ -34,7 +34,7 @@ function fakeBroker() {
 }
 const HOLD = { ...E, analyzeSymbol: () => ({ decision: 'hold', reasons: ['test: nothing to do'], blockedBy: [] }) };   // no new trades: these tests are about CLOSED ones
 const cal = { check: () => ({ blocked: false, currencies: ['EUR', 'USD'] }), eventsForEngine: () => [] };
-const settings = (o = {}) => async () => ({ runnerEnabled: true, runnerAllowReal: false, engineMode: 'auto', engineConfig: null, riskMaxPercent: 1, riskDefaults: { riskPercent: 0.5 }, symbols: null, news: {}, ...o });
+const settings = (o = {}) => async () => ({ runnerEnabled: true, runnerAllowReal: false, engineMode: 'reversion', engineConfig: null, riskMaxPercent: 1, riskDefaults: { riskPercent: 0.5 }, symbols: null, news: {}, ...o });
 async function world({ broker = fakeBroker(), engine = HOLD, acct = {}, s = {} } = {}) {
   for (const n of ['users', 'brokerAccounts', 'botTrades', 'botState', 'botActivity']) await db.collection(n).deleteMany({});
   const userId = String(new ObjectId()); await db.collection('users').insertOne({ _id: new ObjectId(userId), name: 'U', subscriptionUntil: new Date(Date.UTC(2099, 0, 1)) });

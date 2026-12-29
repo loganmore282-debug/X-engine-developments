@@ -219,7 +219,7 @@ function Settings({ a, b }: { a: BrokerAccount; b: ReturnType<typeof useBroker> 
       <div className={cx('field', riskBad && 'has-err')}>
         <label htmlFor="bs-risk">Risk per trade (percent of your account)</label>
         <input id="bs-risk" inputMode="decimal" value={risk} onChange={(e) => setRisk(e.target.value.replace(',', '.'))} aria-invalid={riskBad} />
-        <p className="hint"><Icon name="info" size={15} />{tiny && eq && small ? `Your account is small, so the smallest trade counts here, not this number.` : riskBad || !eq ? `Between 0.1 and ${max}. Smaller is safer.` : `Between 0.1 and ${max}. ${cap && r > cap ? `${now.name} makes many trades, so it uses ${cap} percent at most` : `At ${r} percent`}: a losing trade costs about ${money(eq * real / 100, a.account?.currency)}.`}</p>
+        <p className="hint"><Icon name="info" size={15} />{tiny && eq && small ? `Your account is small, so the smallest trade counts here, not this number.` : riskBad || !eq ? `Between 0.1 and ${max}. Smaller is safer.` : `Between 0.1 and ${max}. ${cap && r > cap ? `${now.name} uses ${cap} percent at most` : `At ${r} percent`}: a losing trade costs about ${money(eq * real / 100, a.account?.currency)}.`}</p>
         {riskBad && <p className="field-err" role="alert"><Icon name="warn" size={15} />Enter a number from 0.1 to {max}.</p>}
       </div>
       {demo && (
@@ -234,12 +234,12 @@ function Settings({ a, b }: { a: BrokerAccount; b: ReturnType<typeof useBroker> 
           <p className="hint"><Icon name="info" size={15} />{small ? `Every trade is 0.01 lots and can lose up to ${money(eq * tiny.perTrade / 100, a.account?.currency)}, ${tiny.perTrade} percent.${free ? '' : ` New trades stop for the day at a loss of ${tiny.daily} percent.`}` : 'Off: your account is too small for most trades, so the bot will skip them.'}</p>
         </div>
       )}
-      <fieldset className="modes"><legend>Mode</legend>
+      <fieldset className="modes"><legend>Trading style</legend>
         {MODES.filter((m) => !lim?.modes || lim.modes.includes(m.id)).map((m) => (
           <label key={m.id} className={cx('mode', mode === m.id && 'on')}><input type="radio" name="bs-mode" checked={mode === m.id} onChange={() => setMode(m.id)} />
-            <b>{m.name}<i className="pace" aria-hidden="true">{MODES.map((x, i) => <i key={x.id} className={cx(i <= MODES.indexOf(m) && 'on')} />)}</i></b><em>{m.look}</em><span>{m.text}</span></label>
+            <b>{m.name}</b><span>{m.text}</span><em>{m.hold}<i aria-hidden="true" />{m.pace}</em></label>
         ))}
-        {cap && <p className="hint"><Icon name="info" size={15} />{mode === 'scalper' ? 'Trades last under a minute and each one pays the costs, so many small ones can lose money. It only trades pairs with low costs. Try it on a demo account first.' : 'More trades also means more losing ones, and each one pays the spread.'}</p>}
+        <p className="hint"><Icon name="info" size={15} />{now.tip}</p>
       </fieldset>
       {err && <div className="note bad" role="alert"><Icon name="warn" size={16} />{err}</div>}
       {msg && <div className="note info" role="status"><Icon name="check" size={16} />{msg}</div>}
@@ -250,7 +250,7 @@ function Settings({ a, b }: { a: BrokerAccount; b: ReturnType<typeof useBroker> 
 
 // The strategies this bot trades with. The best signal of all of them wins.
 function Plans({ on, mode }: { on?: string[]; mode: ModeId }) {
-  const list = STRATEGIES.filter(([id]) => on?.includes(id) && (id === 'quick' ? !!modeInfo(mode).risk : id === 'burst' ? mode === 'rapid' || mode === 'scalper' : true));   // two of them belong to the quick modes
+  const list = STRATEGIES.filter(([id]) => on?.includes(id) && (modeInfo(mode).plans?.includes(id) ?? true));
   if (!list.length) return null;
   return (
     <section className="x-card">

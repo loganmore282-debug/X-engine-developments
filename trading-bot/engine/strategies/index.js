@@ -12,7 +12,7 @@ const STRATEGIES = [
   { id: 'breakout', name: 'Breakout', run: evaluateBreakout }, { id: 'session', name: 'London breakout', run: evaluateSession },
   { id: 'pattern', name: 'Chart patterns', run: evaluatePattern }, { id: 'sweep', name: 'Liquidity sweep', run: evaluateSweep },
   { id: 'zone', name: 'Supply and demand', run: evaluateZone }, { id: 'divergence', name: 'Divergence', run: evaluateDivergence },
-  { id: 'quick', name: 'Quick moves', run: evaluateQuick, modes: ['turbo', 'rapid', 'scalper'] }, { id: 'burst', name: 'Momentum bursts', run: evaluateBurst, modes: ['rapid', 'scalper'] },
+  { id: 'quick', name: 'Quick moves', run: evaluateQuick, modes: ['scalp', 'day', 'turbo', 'rapid', 'scalper'] }, { id: 'burst', name: 'Momentum bursts', run: evaluateBurst, modes: ['scalp', 'day', 'rapid', 'scalper'] },
 ];
 const aside = (why) => { const d = { ok: false, detail: why }; return { strategy: null, side: null, extreme: null, target: null, setup: d, momentum: { ...d } }; };
 
