@@ -96,4 +96,11 @@ function classify(err) {
   code = code || 'unknown';
   return { code, ...CATALOG[code] };
 }
-module.exports = { classify, CATALOG, RETCODES };
+// Did the broker ANSWER and refuse an order? Our own MT5 service gives the MT5 return code, MetaApi its text code. Not certain, so not a refusal: 10011 (error while
+// processing), 10012 (timed out at the broker) and 10031 (no link to the trade server): there the order may have gone through and is looked up at the broker first.
+const UNSURE = new Set([10011, 10012, 10031]);
+function saidNo(err) {
+  const e = err || {}; const n = Number(e.numericCode); if (UNSURE.has(n) || /TRADE_RETCODE_(ERROR|TIMEOUT|CONNECTION)$/.test(String(e.stringCode || ''))) return false;
+  return !!e.stringCode || e.status === 400 || (n >= 10004 && n <= 10050) || e.code === 'market_closed';   // market_closed as a code: there was no price, so nothing was sent
+}
+module.exports = { classify, saidNo, CATALOG, RETCODES };

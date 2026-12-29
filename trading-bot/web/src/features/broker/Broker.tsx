@@ -11,9 +11,7 @@ import { cx, supportOf, useLock } from '../../core/util';
 import type { ActivityItem, BotFeed, BotSettings, BrokerAccount, BrokerStatus, Config, Signals } from '../../core/types';
 import { Flight } from '../../components/Loader';
 import { Btn } from '../../components/Btn';
-import { Learning } from './Learning';
 import { Looks } from './Looks';
-import { STRATEGIES } from '../../core/strategies';
 import { styleSaved, splitTime, UNITS, zone, type Unit } from '../../core/own';
 import { Strength } from './Strength';
 import { pairName } from '../../components/PairIcon';
@@ -187,7 +185,7 @@ export function Connect({ cfg, b, onConnected }: { cfg: Config; b: ReturnType<ty
 // What the bot did and why: loaded once, then kept current by the live `activity` and `trade` events.
 export function useBotFeed(enabled: boolean) {
   const [feed, setFeed] = useState<BotFeed | null>(null);
-  const load = useCallback(() => api<BotFeed & { status: string }>('/broker/activity').then((r) => setFeed({ activity: r.activity, trades: r.trades, decisions: r.decisions || {}, lock: r.lock || null, session: r.session || null, learning: r.learning || null })).catch(() => {}), []);
+  const load = useCallback(() => api<BotFeed & { status: string }>('/broker/activity').then((r) => setFeed({ activity: r.activity, trades: r.trades, decisions: r.decisions || {}, lock: r.lock || null, session: r.session || null })).catch(() => {}), []);
   useEffect(() => { if (enabled) load(); }, [enabled, load]);
   useEffect(() => {
     if (!enabled) return;
@@ -330,18 +328,6 @@ function Settings({ a, b, signals }: { a: BrokerAccount; b: ReturnType<typeof us
   );
 }
 
-// The strategies this bot trades with. The best signal of all of them wins.
-function Plans({ on, mode }: { on?: string[]; mode: ModeId }) {
-  const list = STRATEGIES.filter(([id]) => on?.includes(id) && (modeInfo(mode).plans?.includes(id) ?? true));
-  if (!list.length) return null;
-  return (
-    <section className="x-card">
-      <header className="x-card-h"><h2>Strategies</h2><span className="lk-t">{list.length} working</span></header>
-      <ul className="pl-g">{list.map(([id, name]) => <li key={id}><Icon name="check" size={16} />{name}</li>)}</ul>
-    </section>
-  );
-}
-
 const ago = (iso: string) => { const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000); return s < 60 ? 'just now' : s < 3600 ? `${Math.floor(s / 60)} min ago` : s < 86400 ? `${Math.floor(s / 3600)} h ago` : new Date(iso).toLocaleDateString(); };
 
 function Feed({ items }: { items: ActivityItem[] }) {
@@ -411,8 +397,6 @@ export function Run({ b, subscribed, onManage, onPairs, stop }: { b: ReturnType<
     </div>
     <Settings a={a} b={b} signals={signals} />
     {a.botRunning && feed && !!b.data.limits?.engineOn && <Looks decisions={feed.decisions} pairs={looked} every={modeInfo(modeNow(a, b.data.limits)).every} signals={signals?.styles[modeNow(a, b.data.limits)]} early={!!a.free} />}
-    {feed?.learning && !!b.data.limits?.engineOn && <Learning data={feed.learning} />}
-    <Plans on={b.data.limits?.strategies} mode={modeNow(a, b.data.limits)} />
     {results}
     </>
   );

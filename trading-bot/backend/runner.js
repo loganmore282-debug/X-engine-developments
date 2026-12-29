@@ -19,7 +19,7 @@
 //   * An error with one user or one pair never stops the others.
 'use strict';
 const crypto = require('crypto');
-const { classify } = require('./broker-errors');
+const { classify, saidNo } = require('./broker-errors');
 const { isActive } = require('./subscription-sweep');
 const { summarize, RETRY_WINDOW_MS } = require('./trade-results');
 const { symbolList } = require('./symbols'); const { isCrypto, engineConfigFor } = require('./instruments'); const { pairsOn, acctKey, onAccount } = require('./broker-link');
@@ -547,7 +547,7 @@ function createRunner({ getDb, connector, engine, calendar, link, getSettings, p
       try {
         res = await connector.placeOrder(a.connectorAccountId, { symbol: brokerSym, side: d.side, volume: size.lots, stopLoss: d.sl, takeProfit: d.tp, clientId, comment: 'PipPilot' });
       } catch (e) {
-        const definite = !!e.stringCode || e.status === 400;   // the broker ANSWERED and said no, versus a timeout where the order may have gone through
+        const definite = saidNo(e);   // the broker ANSWERED and said no, versus a timeout where the order may have gone through
         if (definite) {
           await col('botTrades').updateOne({ userId: uid, signalId: d.signalId }, { $set: { status: 'failed', closedAt: t, closeNote: String(e.message || '').slice(0, 200), errorCode: classify(e).code } });
           await tradeFailure(a, uid, e, sym, 'sending the order');

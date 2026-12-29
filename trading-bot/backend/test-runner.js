@@ -107,6 +107,10 @@ const forget = (w) => db.collection('botState').deleteMany({ userId: w.userId })
   w = await world({ broker: Object.assign(fakeBroker(), { failPlace: Object.assign(new Error('place order: No money'), { stringCode: 'TRADE_RETCODE_NO_MONEY', numericCode: 10019 }) }) }); await w.run();
   tr = await w.trades(); ck(tr.length === 1 && tr[0].status === 'failed' && (await w.acc()).lastTradeError.title === 'Insufficient margin' && (await w.acts()).some((x) => /Insufficient margin/.test(x.message)), 'a refused order is recorded as failed and the user sees "Insufficient margin"');
   await forget(w); await w.run(); ck(w.broker.orders.length === 1, 'and it is NOT retried on the next look at the same signal');
+  for (const [err, status, title] of [[{ numericCode: 10019 }, 'failed', 'Insufficient margin'], [{ numericCode: 10016 }, 'failed', 'Stop-loss too close'], [{ code: 'market_closed' }, 'failed', 'Market closed'], [{ numericCode: 10012 }, 'pending', null], [{ numericCode: 10031 }, 'pending', null], [{ code: 'timeout' }, 'pending', null]]) {
+    w = await world({ broker: Object.assign(fakeBroker(), { failPlace: Object.assign(new Error('place order: x'), err) }) }); await w.run(); tr = await w.trades(); const lost = (await w.acts()).some((x) => /answer was lost/.test(x.message));
+    ck(tr.length === 1 && tr[0].status === status && lost === (status === 'pending') && (!title || (await w.acc()).lastTradeError.title === title), `our own MT5 service: ${JSON.stringify(err)} is ${status === 'failed' ? `a refusal, shown as "${title}"` : 'an answer that was lost'}`);
+  }
   w = await world({ broker: Object.assign(fakeBroker(), { lostAnswer: true }) }); await w.run();
   tr = await w.trades(); ck(w.broker.orders.length === 1 && tr[0].status === 'pending', 'an order whose answer was lost stays "pending" (it may have gone through)');
   w.broker.lostAnswer = false; await forget(w); await w.run(); tr = await w.trades(); ck(w.broker.orders.length === 1 && tr[0].status === 'open' && tr[0].positionId === 'P1', 'next pass it is found at the broker by its client id and adopted: never sent again');
