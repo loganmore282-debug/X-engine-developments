@@ -44,7 +44,9 @@ function run(mode, sym, part = 'learn', { cost = 1, days, ...o } = {}) {
   const x = load(mode, sym, part); if (!x) return null; const c = COSTS[sym]; const from = o.from || (days ? Math.max(x.from, x.to - days * DAY) : x.from);
   // Spreads are several times wider around the daily changeover of the banks.
   const spread = (k) => { const h = (k.time / 3600000) % 24; return cost * c.spread * (h >= 20.75 && h < 23 ? 5 : 1); };
-  const r = runBacktest({ smart: true, deep: true, symbol: sym, mode, spec: x.spec, data: x.data, costs: { spread, slippage: cost * c.slip, commissionPerLot: cost * c.fee }, account: { balance: 10000, leverage: 200 }, risk: { riskPercent: 0.1 }, ...o, from });
+  // A very large account, so that lot sizes never refuse or change a trade: with 10 dollars a trade 70 percent of the gold trades vanished silently.
+  const r = runBacktest({ smart: true, deep: !o.free,   // live, the second look is skipped when there are no limits
+     symbol: sym, mode, spec: x.spec, data: x.data, costs: { spread, slippage: cost * c.slip, commissionPerLot: cost * c.fee }, account: { balance: 1e7, leverage: 200000 }, risk: { riskPercent: 0.1 }, ...o, from });
   const trades = r.trades.filter((t) => t.exitReason !== 'end_of_data'); return { ...r, trades, days: ((o.to || x.to) - from) / DAY };
 }
 const sum = (a) => a.reduce((x, y) => x + y, 0);
