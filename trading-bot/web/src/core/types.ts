@@ -28,7 +28,7 @@ export interface BrokerAccount {
   lastTradeError?: { code: string; title: string; message: string; symbol?: string | null; at?: string } | null;
   connectedAt?: string | null; nextRetryAt?: string | null; attempts?: number; mapping?: Record<string, MapEntry> | null;
 }
-export interface BotSettings { riskPercent: number; mode: 'scalp' | 'day' | 'swing' | 'reversion' | 'follow'; symbols: string[] | null; lots?: number | null; buys?: number; sells?: number; maxLoss?: number | null; maxProfit?: number | null; styles?: Partial<Record<'scalp' | 'day' | 'swing' | 'reversion' | 'follow', StyleSettings>> }
+export interface BotSettings { riskPercent: number; mode: 'scalp' | 'day' | 'swing' | 'reversion' | 'follow'; symbols: string[] | null; lots?: number | null; buys?: number; sells?: number; maxLoss?: number | null; maxProfit?: number | null; keepProfit?: number; styles?: Partial<Record<'scalp' | 'day' | 'swing' | 'reversion' | 'follow', StyleSettings>> }
 export interface StyleSettings { lots?: number | null; buys?: number; sells?: number; seconds?: number | null; wait?: boolean; from?: number; rapid?: boolean }
 /** How strong the signal is right now, per style, the strongest pair first. */
 export interface Signal { symbol: string; side: 'buy' | 'sell' | null; percent: number; why: string }
@@ -37,5 +37,5 @@ export interface BrokerLimits { modes?: string[]; riskMax: number; riskDefault: 
 export interface BrokerStatus { account: BrokerAccount; linkAvailable: boolean; subscribed: boolean; limits?: BrokerLimits }
 export interface ActivityItem { at: string; level: 'info' | 'warn' | 'trade' | 'error'; code: string; symbol: string | null; message: string }
 export interface BotTrade { id: string; symbol: string; side: 'buy' | 'sell'; lots: number; entry: number; sl: number; tp: number; status: 'pending' | 'open' | 'closed' | 'failed'; openedAt: number | null; closedAt: number | null; closeNote: string; reasons: string[]; strategy: string; confluence: string }
-export interface BotFeed { activity: ActivityItem[]; trades: BotTrade[]; decisions: Record<string, { at: number; decision: string; regime?: string; why: string; blockedBy: string[]; side?: 'buy' | 'sell' | null; passed?: number | null; needed?: number | null; percent?: number | null; lean?: 'buy' | 'sell' | null }>; lock: { day: string; locked: boolean } | null; session?: { at: number; change: number; percent: number } | null; rapid?: Scalps | null }
+export interface BotFeed { activity: ActivityItem[]; trades: BotTrade[]; decisions: Record<string, { at: number; decision: string; regime?: string; why: string; blockedBy: string[]; side?: 'buy' | 'sell' | null; passed?: number | null; needed?: number | null; percent?: number | null; lean?: 'buy' | 'sell' | null }>; lock: { day: string; locked: boolean } | null; session?: { at: number; change: number; percent: number; best?: number; floor?: number | null } | null; rapid?: Scalps | null }
 export interface Scalps { open: number; slow?: boolean; minute: number; pairs: Record<string, { buys: number; sells: number; why: string; signal?: { side: 'buy' | 'sell'; percent: number; by?: string | null } }> }

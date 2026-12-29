@@ -24,7 +24,7 @@ const { isActive } = require('./subscription-sweep');
 const { summarize, RETRY_WINDOW_MS } = require('./trade-results');
 const { symbolList } = require('./symbols'); const { isCrypto, engineConfigFor } = require('./instruments'); const { pairsOn, acctKey, onAccount } = require('./broker-link');
 const { engineSpec } = require('./engine-spec');
-const { rolling } = require('../engine/candles'); const { modeOf, modesOn, stepOf, bellOf } = require('./modes'); const { SMALL, FREE_SMALL, smallOn, freeOn } = require('./small'); const { ownOf } = require('./own-size'); const { commissionBySymbol, commissionFor } = require('./trade-costs');
+const { rolling } = require('../engine/candles'); const { modeOf, modesOn, stepOf, bellOf } = require('./modes'); const { SMALL, FREE_SMALL, isSmall, smallOn, freeOn } = require('./small'); const { ownOf, floorOf } = require('./own-size'); const { createForm } = require('./form'); const { commissionBySymbol, commissionFor } = require('./trade-costs');
 const { describe, marketTf } = require('./study');
 const live = require('./live');
 const { createRapid } = require('./rapid'); const R1 = require('../engine/rapid');
@@ -245,20 +245,23 @@ function createRunner({ getDb, connector, engine, calendar, link, getSettings, p
   // The loss and the profit at which the person wants the bot to stop, in percent of the account, counted from Start (or from the moment the limit was
   // set). It is read from the equity, so it holds everything: closed trades, open ones and costs. Deposits and withdrawals are taken out (noticeFunds).
   // At the limit all trades of the bot are closed and the bot is switched off. Returns true while that is going on: then nothing else is done.
+  const guards = new Map();   // the equity at which a limit is reached: the fast loop asks for a full round at once when it sees that (rapid.js)
   async function accountLimit({ a, uid, trades, positions, info, st, t, own }) {
     const key = [new Date(a.botSince || 0).getTime(), (a.botSettings || {}).limitsAt || 0, acctKey(a)].join('|');
     if (!st.session || st.session.key !== key) st.session = { key, at: t, base: info.balance, equity: info.equity };
     const x = st.session; const change = info.equity - x.equity; const percent = x.base > 0 ? 100 * change / x.base : 0; x.change = Number(change.toFixed(2)); x.percent = Number(percent.toFixed(2));
+    x.best = Math.max(isNum(x.best) ? x.best : 0, percent); x.floor = floorOf(x.best, own.keep, isSmall(info));
+    { const at = (p) => x.equity + x.base * p / 100; const lows = [x.floor, own.lossLimit ? -own.lossLimit : null].filter(isNum); guards.set(uid, { low: lows.length ? at(Math.max(...lows)) : null, high: own.profitLimit ? at(own.profitLimit) : null }); }
     if (!x.hit) {
-      x.hit = own.lossLimit && percent <= -own.lossLimit ? 'loss_limit' : own.profitLimit && percent >= own.profitLimit ? 'profit_limit' : null; if (!x.hit) return false;
+      x.hit = own.lossLimit && percent <= -own.lossLimit ? 'loss_limit' : own.profitLimit && percent >= own.profitLimit ? 'profit_limit' : x.floor !== null && percent <= x.floor ? 'profit_kept' : null; if (!x.hit) return false;
       x.hitAt = t; const cur = info.currency || '';
-      await activity(uid, 'warn', x.hit, null, x.hit === 'loss_limit' ? `Your loss limit of ${own.lossLimit} percent was reached (${money(change, cur)}). The bot closes its trades and stops.` : `Your profit limit of ${own.profitLimit} percent was reached (${money(change, cur)}). The bot closes its trades and stops.`, { dedupeMs: 0 });
+      await activity(uid, 'warn', x.hit, null, x.hit === 'loss_limit' ? `Your loss limit of ${own.lossLimit} percent was reached (${money(change, cur)}). The bot closes its trades and stops.` : x.hit === 'profit_kept' ? `Profit protected: the best was ${money(x.base * x.best / 100, cur)}, now ${money(change, cur)}. The bot closes its trades and stops.` : `Your profit limit of ${own.profitLimit} percent was reached (${money(change, cur)}). The bot closes its trades and stops.`, { dedupeMs: 0 });
     }
     let left = 0;
     for (const tr of trades) {
       if (tr.status === 'pending') { left += 1; continue; } if (tr.status !== 'open') continue;
       const p = positions.find((q) => String(q.id) === String(tr.positionId)); if (!p) { await markVanished(uid, tr, t); continue; }
-      try { await closeTrade({ a, uid, tr, p, t, act: { code: x.hit === 'loss_limit' ? 'own_stop' : 'own_profit', reason: x.hit === 'loss_limit' ? 'your loss limit was reached' : 'your profit limit was reached' } }); } catch (e) { left += 1; await tradeFailure(a, uid, e, tr.symbol, 'closing the trade'); }
+      try { await closeTrade({ a, uid, tr, p, t, act: { loss_limit: { code: 'own_stop', reason: 'your loss limit was reached' }, profit_limit: { code: 'own_profit', reason: 'your profit limit was reached' }, profit_kept: { code: 'kept_profit', reason: 'the profit was falling back and is protected' } }[x.hit] }); } catch (e) { left += 1; await tradeFailure(a, uid, e, tr.symbol, 'closing the trade'); }
     }
     if (!left || t - x.hitAt > 2 * MIN) await link.stopBot(uid, x.hit);   // what could not be closed keeps its stop-loss and take-profit
     return true;
@@ -417,7 +420,8 @@ function createRunner({ getDb, connector, engine, calendar, link, getSettings, p
             const seenNow = await view({ a, brokerSym, rules, step, boundary, sp, price, t }); const { tHigh, tSetup, tTrig, higher, setup, trig, history } = seenNow;
             if (!seenNow.fresh && !force) { mark = false; continue; }   // the broker has not sent the newest candle yet: look again shortly
             out.analysed += 1;
-            const raw = engine.analyzeSymbol({ symbol: sym, spec: sp.spec, candles: { [tHigh]: higher, [tSetup]: setup, [tTrig]: trig }, now: t, spread: price.ask - price.bid, spreadHistory: history, config: cfg, mode, newsEvents, free, enterFrom: force && free ? 1 : own.from });
+            const { config: cfgHere, tired } = await inForm(a, uid, mode, sym, cfg);
+            const raw = engine.analyzeSymbol({ symbol: sym, spec: sp.spec, candles: { [tHigh]: higher, [tSetup]: setup, [tTrig]: trig }, now: t, spread: price.ask - price.bid, spreadHistory: history, config: cfgHere, mode, newsEvents, free, enterFrom: force && free ? 1 : tired.includes('early') ? Math.max(own.from, engine.FULL_SIGNAL || 70) : own.from });
             let d = !free && engine.applyEvidence && s.secondLook !== false && (!learner || !learner.look || await learner.look(mode, s)) ? engine.applyEvidence(raw) : raw;
             st.decisions[sym] = { at: t, decision: d.decision, regime: d.regime && d.regime.state, why: (d.reasons || [])[0] || '', blockedBy: d.blockedBy || [], side: d.side || null, passed: d.confluence ? d.confluence.passed : null, needed: d.confluence ? d.confluence.required : null, percent: isNum(raw.strength) ? raw.strength : null, lean: raw.lean || null };
             if (d.decision !== 'enter') continue;
@@ -532,6 +536,13 @@ function createRunner({ getDb, connector, engine, calendar, link, getSettings, p
   }
 
   // Writes the record FIRST, then sends the order. A lost answer is resolved by the client id on the next pass, never by sending again.
+  // Strategies that kept losing on this pair lately are left out for a while (form.js); the others go on.
+  const resting_ = createForm({ col, now }); const nameOfStrategy = (k) => (((engine.STRATEGIES || []).find((x) => x.id === k)) || {}).name || (k === 'early' ? 'Early entry' : k);
+  async function inForm(a, uid, mode, sym, config) {
+    let tired = []; try { tired = await resting_(uid, acctKey(a), mode, sym); } catch (e) { try { log.warn('[runner] recent results not read: ' + (e && e.message)); } catch (_) { /* ignore */ } } if (!tired.length) return { config, tired };
+    for (const k of tired) await activity(uid, 'info', 'resting_' + k, sym, `${sym}: ${nameOfStrategy(k)} kept losing lately, so the bot uses its other strategies there for a while.`, { dedupeMs: 60 * MIN, once: true });
+    const off = Object.fromEntries(tired.filter((k) => (engine.STRATEGIES || []).some((x) => x.id === k)).map((k) => [k, false])); return { config: { ...config, strategies: { ...(config.strategies || {}), ...off } }, tired };
+  }
   async function openTrade({ a, uid, sym, brokerSym, d, chartSl = d.sl, own = false, part = '', seen = {}, size, spec, t, quiet = false }) {
     const key = `${uid}|${d.signalId}`; if (inflight.has(key)) return null; inflight.add(key);
     try {
@@ -630,17 +641,18 @@ function createRunner({ getDb, connector, engine, calendar, link, getSettings, p
   // For the dashboard.
   async function recent_(userId, n = 40) { return (await col('botActivity').find({ userId: String(userId) }).sort({ at: -1 }).limit(n).toArray()).map((x) => ({ at: x.at, level: x.level, code: x.code, symbol: x.symbol, message: x.message })); }
   async function tradesOf(userId, n = 30) { return (await col('botTrades').find({ userId: String(userId), folded: { $exists: false } }).sort({ createdAt: -1 }).limit(n).toArray()).filter((x) => x.status !== 'failed').map(publicTrade); }
-  async function decisionsOf(userId) { const st = await col('botState').findOne({ userId: String(userId) }); return st ? { decisions: st.decisions || {}, lock: st.lockState || null, dayStart: st.dayStart || null, session: st.session ? { at: st.session.at, change: st.session.change || 0, percent: st.session.percent || 0 } : null, rapid: rapid.view(String(userId)) } : { decisions: {}, lock: null, dayStart: null, session: null, rapid: rapid.view(String(userId)) }; }
+  async function decisionsOf(userId) { const st = await col('botState').findOne({ userId: String(userId) }); return st ? { decisions: st.decisions || {}, lock: st.lockState || null, dayStart: st.dayStart || null, session: st.session ? { at: st.session.at, change: st.session.change || 0, percent: st.session.percent || 0, best: Number((st.session.base * (st.session.best || 0) / 100).toFixed(2)), floor: isNum(st.session.floor) ? Number((st.session.base * st.session.floor / 100).toFixed(2)) : null } : null, rapid: rapid.view(String(userId)) } : { decisions: {}, lock: null, dayStart: null, session: null, rapid: rapid.view(String(userId)) }; }
 
   // Which way the Scalping style would trade this pair right now, for the fast loop: its strategies, the admin's switches and the person's percentage all count.
-  async function scalpLean({ a, s, sym, brokerSym, from, pairs }) {
-    const t = now(); const rules = engine.profileOf('scalp'); const step = stepOf('scalp'); const price = await connector.getPrice(a.connectorAccountId, brokerSym); const sp = await specFor(a, a.info || {}, sym, brokerSym, price, t); if (sp.problem) return { side: null, why: 'pair_problem' };
+  async function scalpLean({ a, s, sym, brokerSym, from: from_, pairs }) {
+    let from = from_; const t = now(); const rules = engine.profileOf('scalp'); const step = stepOf('scalp'); const price = await connector.getPrice(a.connectorAccountId, brokerSym); const sp = await specFor(a, a.info || {}, sym, brokerSym, price, t); if (sp.problem) return { side: null, why: 'pair_problem' };
     const v = await view({ a, brokerSym, rules, step, boundary: Math.floor(t / step) * step, sp, price, t });
-    const d = engine.analyzeSymbol({ symbol: sym, spec: sp.spec, candles: { [v.tHigh]: v.higher, [v.tSetup]: v.setup, [v.tTrig]: v.trig }, now: t, spread: price.ask - price.bid, spreadHistory: v.history, config: engine.modeConfig(configFor(s.engineConfig, pairs), 'scalp'), mode: 'scalp', newsEvents: calendar.eventsForEngine(s.news), free: true, enterFrom: from });
+    const { config, tired } = await inForm(a, a.userId, 'scalp', sym, engine.modeConfig(configFor(s.engineConfig, pairs), 'scalp')); if (tired.includes('early')) from = Math.max(from, engine.FULL_SIGNAL || 70);
+    const d = engine.analyzeSymbol({ symbol: sym, spec: sp.spec, candles: { [v.tHigh]: v.higher, [v.tSetup]: v.setup, [v.tTrig]: v.trig }, now: t, spread: price.ask - price.bid, spreadHistory: v.history, config, mode: 'scalp', newsEvents: calendar.eventsForEngine(s.news), free: true, enterFrom: from });
     await new Promise((r) => setImmediate(r)); const move = R1.minuteMove(v.trig); const go = d.decision === 'enter' && d.strength >= from;
     return { side: go ? d.side : null, by: go ? d.strategy : null, percent: d.strength || 0, move, why: go ? '' : d.decision === 'enter' ? 'below_percent' : d.blockedBy[0] || 'no_signal' };
   }
-  const rapid = createRapid({ lean: rapidLean || scalpLean, col, connector, rapid: engine.rapid || require('../engine/rapid'), calendar, getSettings, now, specFor, marketClosed, publish, activity, tradeFailure, locks, wanted, cycle, log, active: async (uid, t) => { let u = null; try { u = await col('users').findOne({ _id: new (ObjectId())(uid) }); } catch (_) { /* no such user */ } return !!u && isActive(u, t); } });
+  const rapid = createRapid({ lean: rapidLean || scalpLean, guard: (uid) => guards.get(uid) || null, groups: async (pairs) => configFor((await getSettings()).engineConfig, pairs).correlationGroups || [], col, connector, rapid: engine.rapid || require('../engine/rapid'), calendar, getSettings, now, specFor, marketClosed, publish, activity, tradeFailure, locks, wanted, cycle, log, active: async (uid, t) => { let u = null; try { u = await col('users').findOne({ _id: new (ObjectId())(uid) }); } catch (_) { /* no such user */ } return !!u && isActive(u, t); } });
   return { rapid, tick, cycle, visit, signals, start, stop, status: () => ({ ...status }), activityOf: recent_, tradesOf, decisionsOf, setNotifier, logActivity: activity, settleResults, reconcileIdle, _cache: cache, _specCache: specCache };
 }
 module.exports = { createRunner, marketClosed };

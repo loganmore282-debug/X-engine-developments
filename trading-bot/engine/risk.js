@@ -103,7 +103,7 @@ function openRisk(p, specs) {
   return lossPerLot(Math.abs(p.entry - p.sl), spec) * p.lots;
 }
 
-const FREED = new Set(['daily_loss_lock', 'max_open_trades', 'max_open_risk', 'correlated_exposure', 'position_without_stop']);
+const FREED = new Set(['daily_loss_lock', 'max_open_trades', 'max_open_risk', 'position_without_stop']);
 /**
  * May a new trade be opened at all? candidate = { symbol, side, riskAmount? | riskPercent? } adds the per-symbol,
  * total-risk and correlation checks. correlations = output of correlationMatrix (optional): adds measured correlations to
@@ -111,7 +111,7 @@ const FREED = new Set(['daily_loss_lock', 'max_open_trades', 'max_open_risk', 'c
  */
 function riskGate({ account, dayStart, lockState, openPositions, candidate, specs, correlations, config, now, bypass = {}, free = false } = {}) {
   const reasons = []; const blockedBy = []; let lock = { locked: false, lossPercent: null, lockState: lockState || null }; let roomPercent = null;
-  // free = a demo account without limits: the caps on loss, number, size and similarity do not count. Unreadable figures and a second trade on the same pair still do.
+  // free = a demo account without limits: the caps on loss, number and size do not count. Unreadable figures, a second trade on the same pair and pairs that move alike still do.
   const block = (code, why) => { if (free === true && FREED.has(code)) return; blockedBy.push(code); reasons.push(why); };
   const done = () => ({ allowed: !blockedBy.length, locked: lock.locked, lossPercent: lock.lossPercent, lockState: lock.lockState, roomPercent, blockedBy, reasons });
   if (!isNum(now) || now < 1e11) { block('bad_time', 'the time is not known'); return done(); }
@@ -148,7 +148,7 @@ function riskGate({ account, dayStart, lockState, openPositions, candidate, spec
       for (const g of cfg.correlationGroups) {
         const sign = (sym, side) => (Object.hasOwn(g.symbols, up(sym)) ? g.symbols[up(sym)] * (side === 'buy' ? 1 : -1) : 0);
         const mine = sign(candidate.symbol, candidate.side); if (!mine) continue;
-        const n = openPositions.filter((p) => up(p.symbol) !== up(candidate.symbol) && sign(p.symbol, p.side) === mine).length;
+        const like = openPositions.filter((p) => up(p.symbol) !== up(candidate.symbol) && sign(p.symbol, p.side) === mine).map((p) => up(p.symbol)); const n = free === true ? new Set(like).size : like.length;   // without limits several trades of one pair count as one
         if (n >= cfg.risk.maxCorrelated) block('correlated_exposure', `already in the same direction on ${g.name}`);
       }
       const row = correlations && Object.hasOwn(correlations, up(candidate.symbol)) ? correlations[up(candidate.symbol)] : null;

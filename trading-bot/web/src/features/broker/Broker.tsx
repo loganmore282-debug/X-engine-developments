@@ -234,17 +234,18 @@ function Settings({ a, b, signals }: { a: BrokerAccount; b: ReturnType<typeof us
   const load = (m: ModeId, noLimits = free) => { const saved_ = styleSaved(cur, m); const fast = fastFor(m, noLimits); const x = fast === !!saved_.rapid ? saved_ : { ...saved_, buys: undefined, sells: undefined, seconds: undefined }; const each = fast ? RAPID.each : 1; const time = splitTime(x.seconds); return { own: !!x.lots, lots: String(x.lots || advice), buys: x.buys ?? each, sells: x.sells ?? each, time: time.n, unit: x.seconds ? time.unit : (m === 'scalp' ? 'seconds' : m === 'day' ? 'minutes' : 'hours') as Unit, wait: x.wait !== false, from: x.from ?? 35 }; };
   const [f, setF] = useState(() => load(mode)); const put = (x: Partial<typeof f>) => setF((o) => ({ ...o, ...x })); const { own, buys, sells } = f;
   const shownLoss = () => (cur?.maxLoss != null ? String(cur.maxLoss) : fastFor(modeNow(a, lim), !!a.free) && !styleSaved(cur, 'scalp').rapid ? '30' : styleSaved(cur, mode).lots ? '10' : ''); const [loss, setLoss] = useState(shownLoss); const [gain, setGain] = useState(cur?.maxProfit != null ? String(cur.maxProfit) : '');
+  const [keep, setKeep] = useState(cur?.keepProfit ?? 70);
   const choose = (m: ModeId) => { setMode(m); const x = load(m); setF(x); if (!loss && fastFor(m, free)) setLoss('30'); else if (x.own && !loss) setLoss('10'); };
   const unlimited = (v: boolean) => { setFree(v); if (mode === 'scalp') { setF(load(mode, v)); if (v && !loss) setLoss('30'); } };
   // The page may start from a remembered copy: when the server's answer differs, the form shows the server's settings.
-  const saved = JSON.stringify([cur?.mode, cur?.riskPercent, cur?.lots, cur?.maxLoss, cur?.maxProfit, cur?.buys, cur?.sells, cur?.styles]); const shown = useRef(saved); const form = useRef(''); const sent = useRef('');
+  const saved = JSON.stringify([cur?.mode, cur?.riskPercent, cur?.lots, cur?.maxLoss, cur?.maxProfit, cur?.keepProfit, cur?.buys, cur?.sells, cur?.styles]); const shown = useRef(saved); const form = useRef(''); const sent = useRef('');
   useEffect(() => {
     if (shown.current === saved) return; shown.current = saved; if (sent.current && sent.current !== form.current) return;   // changed while saving: keep what was typed
     const m = modeNow(a, lim);
-    setMode(m); setF(load(m)); setRisk(String(cur?.riskPercent ?? lim?.riskDefault ?? 0.5)); setLoss(shownLoss()); setGain(cur?.maxProfit != null ? String(cur.maxProfit) : '');
+    setMode(m); setF(load(m)); setRisk(String(cur?.riskPercent ?? lim?.riskDefault ?? 0.5)); setLoss(shownLoss()); setGain(cur?.maxProfit != null ? String(cur.maxProfit) : ''); setKeep(cur?.keepProfit ?? 70);
   }, [saved]);
   const [busy, setBusy] = useState(false); const [msg, setMsg] = useState(''); const [err, setErr] = useState(''); const lock = useLock();
-  form.current = JSON.stringify([mode, f, risk, loss, gain, small, free]);
+  form.current = JSON.stringify([mode, f, risk, loss, gain, keep, small, free]);
   const max = lim?.riskMax ?? 2; const r = Number(risk);
   const real = cap ? Math.min(r, cap) : r; const riskBad = !own && !rapid && (!Number.isFinite(r) || r < 0.1 || r > max);
   const lossTop = demo ? (free ? 30 : 5) : a.lossMax ?? 5; const l = Number(f.lots); const x = Number(loss); const g = Number(gain); const secs = f.time.trim() ? Math.round(Number(f.time) * UNITS[f.unit]) : null;
@@ -254,7 +255,7 @@ function Settings({ a, b, signals }: { a: BrokerAccount; b: ReturnType<typeof us
     e.preventDefault(); if (bad) return;
     await lock(async () => {
       setBusy(true); setErr(''); setMsg(''); sent.current = form.current;
-      const body = { mode, ...(own ? { lots: l } : { lots: null, ...(rapid ? {} : { riskPercent: r }) }), buys, sells, seconds: secs, ...(rapid ? { rapid: true } : { wait: f.wait, ...(mode === 'scalp' ? { rapid: false } : {}) }), ...(demo && free ? { from: f.from } : {}), maxLoss: loss.trim() ? x : null, maxProfit: gain.trim() ? g : null, ...(tiny && !own && !rapid ? { small } : {}), ...(demo ? { free } : {}) };
+      const body = { mode, ...(own ? { lots: l } : { lots: null, ...(rapid ? {} : { riskPercent: r }) }), buys, sells, seconds: secs, ...(rapid ? { rapid: true } : { wait: f.wait, ...(mode === 'scalp' ? { rapid: false } : {}) }), ...(demo && free ? { from: f.from } : {}), maxLoss: loss.trim() ? x : null, maxProfit: gain.trim() ? g : null, keepProfit: keep, ...(tiny && !own && !rapid ? { small } : {}), ...(demo ? { free } : {}) };
       try { const res = await api<{ account: BrokerAccount }>('/broker/bot/settings', body); b.set(res.account); setMsg(res.account.botRunning ? 'Saved. The bot is looking at all your pairs right now.' : 'Saved. The bot uses this when you start it.'); }
       catch (e2) { setErr((e2 as Error).message); } finally { setBusy(false); }
     });
@@ -313,6 +314,11 @@ function Settings({ a, b, signals }: { a: BrokerAccount; b: ReturnType<typeof us
         {!rapid && <Switch on={f.wait} set={(v) => put({ wait: v })} title="Losing trades wait">{f.wait ? 'They stay open until they are back in profit or hit the stop-loss. More trades win, but a loss is bigger.' : secs === null && mode !== 'scalp' ? 'The bot may close a losing trade early.' : 'Every trade closes when the time is up, also at a loss.'}</Switch>}
       </div>
       <div className="bs-group">
+        <h3>Protect my profit</h3>
+        <div className="x-seg bs-seg" role="group" aria-label="Protect my profit">{[0, 50, 70, 80].map((k) => <button key={k} type="button" className={cx(keep === k && 'on')} aria-pressed={keep === k} onClick={() => setKeep(k)}>{k ? `${k}%` : 'Off'}</button>)}</div>
+        <p className="hint"><Icon name="info" size={15} />{keep ? `Starts when the bot is ${eq && eq < 1000 ? 3 : 1} percent ahead. If the profit then falls back, the bot closes all and stops, to keep about ${keep} percent of the best. Early on it keeps less.` : 'Off: the bot can lose again what it has won.'}</p>
+      </div>
+      <div className="bs-group">
         <h3>Close all and stop the bot when</h3>
         <div className="bs-pair">
           <div className={cx('field', lossBad && 'has-err')}><label htmlFor="bs-loss">Loss reaches (percent)</label><input id="bs-loss" inputMode="decimal" placeholder="No limit" value={loss} onChange={num(setLoss)} aria-invalid={lossBad} />{!!eq && !lossBad && !!loss.trim() && <small className="bs-m down">−{money(eq * x / 100, cy)}</small>}</div>
@@ -365,7 +371,7 @@ export function Run({ b, subscribed, onManage, onPairs, stop }: { b: ReturnType<
   }
   const mapping = Object.entries(a.mapping || {}).filter(([, m]) => m.on !== false);
   const mapped = mapping.filter(([, m]) => m.status === 'mapped').length; const toChoose = mapping.filter(([, m]) => m.status === 'ambiguous').length;
-  const stoppedMsg = a.botStoppedReason === 'subscription_expired' ? 'Your activation has expired, so the bot stopped. ' + (a.rapid ? 'Its open scalps were closed.' : 'Trades you already have keep their stop-loss and take-profit.') + ' Renew to start it again.' : a.botStoppedReason === 'loss_limit' ? 'Your loss limit was reached, so the bot closed its trades and stopped. Start it again when you are ready.' : a.botStoppedReason === 'profit_limit' ? 'Your profit limit was reached, so the bot closed its trades and stopped. Start it again when you are ready.' : '';
+  const stoppedMsg = a.botStoppedReason === 'subscription_expired' ? 'Your activation has expired, so the bot stopped. ' + (a.rapid ? 'Its open scalps were closed.' : 'Trades you already have keep their stop-loss and take-profit.') + ' Renew to start it again.' : a.botStoppedReason === 'loss_limit' ? 'Your loss limit was reached, so the bot closed its trades and stopped. Start it again when you are ready.' : a.botStoppedReason === 'profit_limit' ? 'Your profit limit was reached, so the bot closed its trades and stopped. Start it again when you are ready.' : a.botStoppedReason === 'profit_kept' ? 'Profit protected. It was falling back, so the bot closed its trades and stopped to keep the rest. Start it again when you are ready.' : '';
   const ses = a.botRunning ? feed?.session : null;
   const looked = mapping.filter(([k, m]) => m.status === 'mapped' && m.on !== false).map(([k]) => k);
   const startOff = busy || !subscribed || mapped === 0 || !live;
@@ -384,7 +390,7 @@ export function Run({ b, subscribed, onManage, onPairs, stop }: { b: ReturnType<
       {b.data.limits && !b.data.limits.engineOn && <div className="note info" role="status"><Icon name="info" size={16} />The trading engine is not switched on yet. You can set everything up and start your bot, and it will begin when we switch the engine on.</div>}
       {a.botNote && <div className="note info" role="status"><Icon name="info" size={16} />{a.botNote}</div>}
       {feed?.lock?.locked && !a.free && <div className="note warn" role="status"><Icon name="warn" size={16} />Daily loss limit reached. No new trades until tomorrow (UTC). Trades already open keep their stop-loss and take-profit.</div>}
-      {ses && <div className="bot-ses"><span>Since you started it</span><b className={ses.change > 0 ? 'up' : ses.change < 0 ? 'down' : ''}>{ses.change > 0 ? '+' : ''}{money(ses.change, a.account?.currency)} <small>{ses.percent > 0 ? '+' : ''}{ses.percent.toFixed(2)}%</small></b></div>}
+      {ses && <div className="bot-ses"><span>Since you started it</span><b className={ses.change > 0 ? 'up' : ses.change < 0 ? 'down' : ''}>{ses.change > 0 ? '+' : ''}{money(ses.change, a.account?.currency)} <small>{ses.percent > 0 ? '+' : ''}{ses.percent.toFixed(2)}%</small></b>{!!ses.best && ses.best > 0 && <p><span>Best <b className="up">+{money(ses.best, a.account?.currency)}</b></span>{ses.floor != null && <span>Protected <b className="up">+{money(ses.floor, a.account?.currency)}</b></span>}</p>}</div>}
       <div className="control">
         <div>
           <b>{a.botRunning ? 'The bot is running' : 'The bot is stopped'}</b>

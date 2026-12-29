@@ -13,6 +13,7 @@
  *  restMs   on a demo without limits: how long a pair rests after a closed trade (missing = a minute)
  *  together false = its winners are not closed when the open profit of all trades falls back (care.js manageTogether)
  *  trend    true = only in the direction in which the 5-minute, 15-minute and 1-hour charts all point (strength.js trendSide)
+ *  calm     no trades when the 15-minute ADX is below `adx` or its ATR below `atr` times the usual size (strength.js tooCalm)
  *  first    these strategies are used before all others when their pattern is there
  *  open     true = levels in the way do not limit the target (a trend is meant to break them)
  */
@@ -26,7 +27,7 @@ const FULL_TARGET = { rewardRisk: 3, minRewardRisk: 1, fullTarget: true };
 const LADDER = { holdLosers: true, tp1R: 0.5, tp1Part: 0.5, tp2R: 1.5, tp2Part: 0.5, breakEvenR: 0.5, trailMode: 'off', lockFraction: 0, turnExitR: 0 };
 const PROFILES = {
   scalp: {
-    frames: ['M15', 'M5', 'M1'], from: 'M1', everyMs: 5000, live: true, loose: true, maxRisk: 0.2, cooldownMs: MIN, restMs: 5000, maxPerDay: 200, signals: 1, must: [], hours: BUSY, together: false, trend: true, first: ['liquidity_scalp', 'momentum_scalp', 'trend_scalp'],
+    frames: ['M15', 'M5', 'M1'], from: 'M1', everyMs: 5000, live: true, loose: true, maxRisk: 0.2, cooldownMs: MIN, restMs: 5000, maxPerDay: 200, signals: 1, must: [], hours: BUSY, together: false, trend: true, calm: { adx: 15, atr: 0.6 }, first: ['liquidity_scalp', 'momentum_scalp', 'trend_scalp'],
     over: {
       // Costs weigh most here: the stop is at least ten times spread plus commission, and maxCostAtr leaves the dear pairs out on accounts with limits.
       stops: { ...FULL_TARGET, slAtr: 2, maxSlAtr: 12, minCostMultiple: 30, maxCostAtr: 0.35 }, spread: { maxAtrFraction: 0.35, hardAtrFraction: 0.5 },

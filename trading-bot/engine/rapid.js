@@ -24,6 +24,7 @@ const RAPID = {
   spreadMax: 2.5,     // no new trade while the spread is this many times its usual size (news, the broker's changeover)
   asleepMs: 30000,    // a price that has not moved for this long is not a market
   keepMs: 60000,      // how long prices are remembered
+  alike: 2,           // pairs that move alike (the same currency, or two share indices) open the same way at once
   each: 3,            // buys and sells that may be open on one pair, unless the person chose
   open: 60, per10s: 20,   // for the whole account; counted over 10 seconds, so it never uses up a minute and then sits still
   lossPercent: 0.005, // automatic lots: a trade that is cut costs about this much of the account

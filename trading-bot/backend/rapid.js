@@ -9,7 +9,7 @@ const { classify, saidNo } = require('./broker-errors'); const { modeOf } = requ
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 const PAUSE = 200; const PER_STEP = { close: 4, open: 2 }; const SPEC_EVERY = 60000; const LOST_AFTER = 120000; const GONE_AFTER = 3000; const TELL_EVERY = 3000; const KEEP = 2000; const SUM_EVERY = 5 * 60000; const HOUSE = 3000;
 
-function createRapid({ col, connector, rapid: R, calendar, getSettings, now, specFor, marketClosed, publish, activity, tradeFailure, locks, wanted, cycle, active, lean, log }) {
+function createRapid({ col, connector, rapid: R, calendar, getSettings, now, specFor, marketClosed, publish, activity, tradeFailure, locks, wanted, cycle, active, lean, log, guard = () => null, groups = async () => [] }) {
   const RULES = R.RAPID; const mem = new Map(); const without = new Map();   // without: accounts where the fast loop cannot work, and since when
   let stopped = false; const sleep = (ms) => new Promise((r) => { const h = setTimeout(r, ms); if (h.unref) h.unref(); });
   const memory = (uid) => { let m = mem.get(uid); if (!m) { m = { trades: null, prices: new Map(), specs: new Map(), last: {}, rest: {}, opens: [], why: {}, lean: new Map(), thinking: null, toldAt: 0, since: now(), sumAt: 0, seq: 0, running: false }; mem.set(uid, m); } return m; };
@@ -44,6 +44,7 @@ function createRapid({ col, connector, rapid: R, calendar, getSettings, now, spe
     const asked = now(); let p; try { p = await connector.pulse(id, [...new Set(names.values())]); }
     catch (e) { if (/unknown command|is not a function/.test(String(e && e.message))) { without.set(id, t); return m.trades.length ? 'wait' : 'done'; } throw e; }
     m.lookAt = now(); if (m.lookAt - asked > 5000 && m.lookAt - (m.slowAt || 0) > 60000) { m.slowAt = m.lookAt; try { log.warn(`[rapid] MT5 needed ${Math.round((m.lookAt - asked) / 1000)} s for the prices (${m.trades.length} open)`); } catch (_) { /* ignore */ } }
+    { const g = guard(uid); const e = p.info.equity; if (g && isNum(e) && ((isNum(g.low) && e <= g.low) || (isNum(g.high) && e >= g.high))) m.house = true; }   // a limit is reached: do not wait for the next round
     if (p.info.accountType !== 'demo') return m.trades.length ? 'wait' : 'done'; if (p.info.hedging === false && run) { await col('brokerAccounts').updateOne({ userId: uid }, { $set: { 'info.hedging': false } }); await activity(uid, 'warn', 'no_hedging', null, 'Your account cannot hold buys and sells of one pair at the same time, so Scalping runs the usual way.', { dedupeMs: 0 }); run = false; pairs.length = 0; }
     t = now(); for (const [k, b] of names) { const q = p.prices[b]; if (!q) continue; const list = m.prices.get(k) || []; list.push({ t, bid: q[0], ask: q[1] }); while (list.length > 2 && t - list[1].t > RULES.keepMs) list.shift(); m.prices.set(k, list); }
 
@@ -104,17 +105,20 @@ function createRapid({ col, connector, rapid: R, calendar, getSettings, now, spe
           if (r.ok) places.push({ sym, side, open, f, score: r.score }); else if (r.why !== 'full' && !m.why[sym]) m.why[sym] = r.why;
         }
       }
+      // Pairs that move alike are one bigger bet: at most RULES.alike of them the same way, the best signal first.
+      const key = pairs.join(); if (m.groupsOf !== key) { m.groups = await groups(pairs); m.groupsOf = key; } const sign = (g, k, side) => (Object.hasOwn(g.symbols, k) ? g.symbols[k] * (side === 'buy' ? 1 : -1) : 0);
+      const alike = (x) => m.groups.some((g) => { const mine = sign(g, x.sym, x.side); return !!mine && new Set(m.trades.filter((q) => q.symbol !== x.sym && sign(g, q.symbol, q.side) === mine).map((q) => q.symbol)).size >= RULES.alike; });
       places.sort((x, y) => (y.score - y.open * 0.5) - (x.score - x.open * 0.5)); let free = p.info.freeMargin - p.info.equity * (1 - RULES.marginPercent / 100);
       let sent = 0; for (const x of places) {
         if (sent >= PER_STEP.open || m.trades.length >= RULES.open || m.opens.filter((v) => t - v < 10000).length + sent >= RULES.per10s) break;
-        if ((m.rest[x.sym] || 0) > now()) continue;
+        if ((m.rest[x.sym] || 0) > now()) continue; if (alike(x)) { m.why[x.sym] = 'correlated_exposure'; continue; }
         const { spec, q, commission } = x.f; const cost = R.costOf(q, commission); const step_ = spec.lotStep || 0.01; const lots = want.lots ? Number(Math.min(spec.maxLot || 500, Math.max(spec.minLot, Math.floor(want.lots / step_ + 1e-9) * step_)).toFixed(8)) : R.rapidLots({ equity: p.info.equity, spec, cost, rules: RULES });
         const margin = (spec.marginPerLot || 0) * lots; if (margin > free) { m.why[x.sym] = 'insufficient_margin'; continue; }
         // Stop pressed while this look was going on: nothing more is opened.
         const fresh = await col('brokerAccounts').findOne({ userId: uid }); if (!fresh || fresh.botRunning !== true) break;
         free -= margin; sent += 1; const at = now(); m.last[x.sym + x.side] = at; m.opens.push(at); m.seq += 1;
         const signalId = `rapid|${at}|${m.seq}|${x.sym}|${x.side}`; const clientId = 'pp' + crypto.createHash('sha1').update(uid + signalId).digest('hex').slice(0, 22);
-        const rec = { userId: uid, signalId, clientId, rapid: true, symbol: x.sym, brokerSymbol: names.get(x.sym), side: x.side, lots, entry: x.side === 'buy' ? q.ask : q.bid, sl: null, initialSl: null, tp: null, riskAmount: Number((RULES.cut * cost / spec.tickSize * spec.tickValue * lots).toFixed(2)), acct: acctKey(a), status: 'pending', createdAt: new Date(at), openedAt: at, strategy: 'rapid', mode: 'scalp', fee: commission, confluence: '', reasons: [] };
+        const rec = { userId: uid, signalId, clientId, rapid: true, symbol: x.sym, brokerSymbol: names.get(x.sym), side: x.side, lots, entry: x.side === 'buy' ? q.ask : q.bid, sl: null, initialSl: null, tp: null, riskAmount: Number((RULES.cut * cost / spec.tickSize * spec.tickValue * lots).toFixed(2)), acct: acctKey(a), status: 'pending', createdAt: new Date(at), openedAt: at, strategy: 'rapid', by: (m.lean.get(x.sym) || {}).by || null, mode: 'scalp', fee: commission, confluence: '', reasons: [] };
         const r = await col('botTrades').insertOne(rec); rec._id = (r && r.insertedId) || rec._id; m.trades.push(rec);
         try { const res = await connector.placeOrder(id, { symbol: rec.brokerSymbol, side: x.side, volume: lots, clientId, comment: 'PipPilot' }); Object.assign(rec, { status: 'open', positionId: String(res.positionId || res.orderId || '') }); await col('botTrades').updateOne({ _id: rec._id }, { $set: { status: 'open', positionId: rec.positionId } }); changed = true; }
         catch (e) { if (!saidNo(e)) throw e; await gone(m, rec, { status: 'failed', closedAt: now(), closeNote: String(e.message || '').slice(0, 200), errorCode: classify(e).code }); m.rest[x.sym] = now() + 30000; m.why[x.sym] = 'order_refused'; await tradeFailure(a, uid, e, x.sym, 'sending a scalp'); }
@@ -157,7 +161,7 @@ function createRapid({ col, connector, rapid: R, calendar, getSettings, now, spe
         let r; try { r = await look(uid); bad = 0; } catch (e) { bad += 1; r = 'wait'; const c = classify(e); if (bad === 1 || bad % 30 === 0) { try { log.warn(`[rapid] ${c.code}: ${String((e && e.message) || e).slice(0, 160)}`); } catch (_) { /* ignore */ } } }
         if (r === 'done') break;
         // the usual round (limits, results, figures) runs in between, in this loop, so the two never wait for each other
-        if (r === 'on' && now() - house > HOUSE) { house = now(); const a = await col('brokerAccounts').findOne({ userId: uid }); if (a && a.botRunning && a.status === 'connected') { try { await cycle(a, await getSettings(), now()); } catch (e) { await tradeFailure(a, uid, e, null, 'a pass'); } } }
+        if (r === 'on' && now() - house > (m.house ? 700 : HOUSE)) { house = now(); m.house = false; const a = await col('brokerAccounts').findOne({ userId: uid }); if (a && a.botRunning && a.status === 'connected') { try { await cycle(a, await getSettings(), now()); } catch (e) { await tradeFailure(a, uid, e, null, 'a pass'); } } }
         await sleep(r === 'on' ? PAUSE : r === 'busy' ? 40 : Math.min(1000 * Math.max(1, bad), 5000));
       }
     } catch (e) { try { log.error('[rapid] the loop ended:', e && e.message); } catch (_) { /* ignore */ } }

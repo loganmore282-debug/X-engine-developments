@@ -7,7 +7,7 @@
  * An early entry (`earlyEntry`) exists only on demo accounts without limits. It has the style's own stop-loss and target, and it never happens in
  * a price shock, around big news, in the rollover hour, at the weekend, with a wide spread or with old prices.
  */
-const { roundPrice, isNum } = require('./stops'); const { aggregate, closedCandles, makeFrame } = require('./candles');
+const { roundPrice, isNum } = require('./stops'); const { median } = require('./indicators'); const { aggregate, closedCandles, makeFrame } = require('./candles');
 const FULL = 70; const LEAN = 35;
 // What no percentage gets past.
 const HARD = /^(bad_|internal_error|missing_timeframe|not_enough_candles|stale_data|no_volatility|volatility_spike|news|spread|weekend|friday_cutoff|rollover|off_session)/;
@@ -27,6 +27,14 @@ function partOf(f) {
 function trendSide(frames, now, cfg) {
   const h1 = closedCandles(aggregate(frames.higher.candles, 'H1'), 'H1', now, 500); if (!h1.ok || h1.candles.length < 27) return null;
   const v = [partOf(frames.setup), partOf(frames.higher), partOf(makeFrame('H1', h1.candles, cfg))]; return v.every((x) => x > 0.2) ? 'buy' : v.every((x) => x < -0.2) ? 'sell' : null;
+}
+/**
+ * Is there too little going on to scalp? ATR far below its usual size on the 15-minute chart, or an ADX that says there is no trend at all. Returns a code or ''.
+ * On real past prices the quiet market lost clearly more on both parts (-0.22 and -0.21 R), no trend a little more. Too few candles = not known = no objection.
+ */
+function tooCalm(frames, lim) {
+  const f = frames.higher; const i = f.last; const l = f.atr(); const usual = l.slice(Math.max(0, i - 200), i + 1).filter((v) => v !== null); const adx = f.adx().adx[i];
+  if (usual.length >= 60 && l[i] < lim.atr * median(usual)) return 'too_quiet'; return adx !== null && adx < lim.adx ? 'weak_trend' : '';
 }
 /** For a style that trades back to the middle: far above the average means down. */
 function stretchOf({ setup }) { const i = setup.last; const a = setup.atr()[i]; const e = setup.ema(21)[i]; return a > 0 && e !== null ? Math.max(-1, Math.min(1, (e - setup.closes[i]) / (2.5 * a))) : 0; }
@@ -57,4 +65,4 @@ function earlyEntry({ out, side, close, spread, atr, spec, cfg }) {
   const sl = roundPrice(entry - s * risk, spec, -s); const tp = roundPrice(entry + s * st.rewardRisk * risk, spec); if (!(sl > 0) || !(tp > 0) || s * (entry - sl) <= 0 || s * (tp - entry) <= 0) return null;
   return { ...out, decision: 'enter', early: true, strategy: 'early', side, entry, sl, tp, rr: Number((Math.abs(tp - entry) / Math.abs(entry - sl)).toFixed(4)), blockedBy: [], reasons: [`${out.strength} percent: price leans ${side === 'buy' ? 'up' : 'down'}, taken early as you chose`, ...out.reasons], signalId: `${out.symbol}:${side}:${out.trigger.time}`, evidence: { points: 0, strong: false, ride: false, checks: [] } };
 }
-module.exports = { FULL, LEAN, strengthOf, earlyEntry, leanOf, promising, trendSide };
+module.exports = { FULL, LEAN, strengthOf, earlyEntry, leanOf, promising, trendSide, tooCalm };

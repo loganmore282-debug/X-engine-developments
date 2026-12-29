@@ -25,6 +25,9 @@ ck([late, news, wide, none].every((d) => d.decision === 'wait' && d.strength ===
   const tell = (f) => { const c = path(f); return trendSide({ setup: makeFrame('M5', c.slice(-400), cfg), higher: makeFrame('M15', aggregate(c, 'M15').slice(-400), cfg) }, T + n * 5 * MIN, cfg); };
   const up = (i) => 1.1 + i * 0.00005; const dip = (i) => up(Math.min(i, n - 12)) - Math.max(0, i - n + 12) * 0.0003;
   ck(tell(up) === 'buy' && tell((i) => 2.2 - up(i)) === 'sell', 'all three charts point one way: that is the trend'); ck(tell(dip) === null, 'the small chart falls inside a rise: no agreement'); ck(tell(() => 1.1) === null, 'a flat market has no trend');
+  // ADX and ATR: a market with no trend, or one that has gone to sleep, is left alone
+  const { tooCalm } = require('./strength'); const lim = { adx: 15, atr: 0.6 }; const m15 = (g, h) => Array.from({ length: 300 }, (_, i) => { const o = g(i); const c2 = g(i + 1); return { time: T + i * 15 * MIN, open: o, close: c2, high: Math.max(o, c2) + h(i), low: Math.min(o, c2) - h(i) }; }); const calm = (g, h) => tooCalm({ higher: makeFrame('M15', m15(g, h), cfg) }, lim);
+  const rise = (i) => 1.1 + i * 0.0003; const even = () => 0.0002; ck(calm(rise, even) === '' && calm((i) => 1.1 + (i % 2) * 0.0003, even) === 'weak_trend', 'a clear trend may be scalped, going to and fro may not (ADX)'); ck(calm((i) => (i < 270 ? rise(i) : rise(270) + (i - 270) * 0.00002), (i) => (i < 270 ? 0.0002 : 0.00001)) === 'too_quiet', 'far less movement than usual: too quiet (ATR)');
   const c = path(up); ck(trendSide({ setup: makeFrame('M5', c.slice(-400), cfg), higher: makeFrame('M15', aggregate(c, 'M15').slice(-60), cfg) }, T + n * 5 * MIN, cfg) === null, 'too few candles for the 1-hour chart: unknown, so no trade');
 }
 ck(strengthOf({ decision: 'enter', confluence: { passed: 4 }, side: 'buy' }, null, 'day').percent === 100, 'all four signals: 100 percent');
