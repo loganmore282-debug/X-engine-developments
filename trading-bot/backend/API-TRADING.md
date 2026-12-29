@@ -51,7 +51,7 @@ Rules:
 - `link.state`: `disconnected|connecting|connected|reconnecting|error`. `link.error` is `{code,title,message}|null`.
 - `floating`: sum of open positions' profit; `null` when the broker was not read.
 - `today.closed`: net profit of trades closed today (UTC); trades whose result is still unknown count as 0 here and are not counted as wins or losses. `today.total` = closed + floating, `null` if floating is `null`.
-- `growth` (null without an account): `{trades, start, best, gain, gainPercent, fallPercent, sizePercent, state}`, the bot's own results on the linked account. `state` is `full`, `careful` (below its best), `guard` (gave back half of a good day) `fixed` (switched off in admin) or `small` (small account: every trade is the smallest lot). `growth`, the equity line and the drawdown start again after a deposit or withdrawal of 20 percent or more.
+- `growth` (null without an account): `{trades, start, best, gain, gainPercent, fallPercent, sizePercent, state}`, the bot's own results on the linked account. `state` is `full`, `careful` (below its best), `guard` (gave back half of a good day) `fixed` (switched off in admin) or `small` (small account: every trade is the smallest lot). `growth`, `totals`, `today`, the equity line and the drawdown start again after a deposit or withdrawal of 20 percent or more.
 - `totals` (same object as `summary` in performance and `stats` in admin detail):
   - `closedProfit` sum of known results; `open` number of open or pending bot trades; `closed` number of closed bot trades (including ones whose result is not known yet).
   - `wins` = profit > 0, `losses` = profit < 0 (a break-even or unknown result is neither). `winRate` = wins / (wins + losses) as 0 to 1, `null` when there are no known results.

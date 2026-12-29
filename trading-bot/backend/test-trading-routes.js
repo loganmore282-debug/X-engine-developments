@@ -120,6 +120,15 @@ const DAY = 86400000;
   await call('POST', '/broker/bot/start', {}, U.token);
   ck((await db.collection('brokerAccounts').findOne({ userId: U.id })).botRunning === true && (await call('GET', '/broker/overview', null, U.token)).json.bot.running === true, 'the bot is running');
   { const g = (await call('GET', '/broker/overview', null, U.token)).json; const x = g.growth; ck(x && Math.abs(x.start + x.gain - g.account.balance) < 0.011 && x.best >= x.start && x.sizePercent >= 20 && x.sizePercent <= 100 && ['full', 'careful', 'guard'].includes(x.state), `overview: growth since the bot started (${JSON.stringify(x)})`); }
+  { // after a large withdrawal Home counts from there; History keeps every trade
+    const { acctKey } = require('./broker-link'); const before = (await call('GET', '/broker/overview', null, U.token)).json; const all = (await call('GET', '/broker/trades?status=closed&summary=1', null, U.token)).json.summary; const acc = await db.collection('brokerAccounts').findOne({ userId: U.id }); const old = await db.collection('botState').findOne({ userId: U.id });
+    const times = (await db.collection('botTrades').find({ userId: U.id, status: 'closed' }).toArray()).map((x) => new Date(x.closedAt || 0).getTime()).sort((x, y) => x - y); const at = times[times.length - 1];
+    const fund = async (key) => { await db.collection('botState').deleteMany({ userId: U.id }); await db.collection('botState').insertOne({ ...(old || {}), userId: U.id, fund: { key, at, ids: [], balance: 20 } }); }; await fund(acctKey(acc)); const after = (await call('GET', '/broker/overview', null, U.token)).json;
+    ck(before.totals.closed > 1 && after.totals.closed === times.filter((x) => x >= at).length && after.totals.closed < before.totals.closed, `overview: the totals start again after a withdrawal (${before.totals.closed} -> ${after.totals.closed})`);
+    ck((await call('GET', '/broker/trades?status=closed&summary=1', null, U.token)).json.summary.trades === all.trades, 'the history still has them all');
+    await fund('another'); ck((await call('GET', '/broker/overview', null, U.token)).json.totals.closed === before.totals.closed, 'a withdrawal on another account does not count');
+    await db.collection('botState').deleteMany({ userId: U.id }); if (old) await db.collection('botState').insertOne(old);
+  }
   const ov2 = (await call('GET', '/broker/overview', null, U.token)).json; ck(typeof ov2.bot.since === 'string' && ov2.bot.runningSeconds >= 0 && ov2.bot.runningSeconds < 30, 'bot.since and runningSeconds come from botSince');
   const closesBefore = (fake.st.trades || []).filter((x) => x.actionType === 'POSITION_CLOSE_ID').length;
   r = await call('POST', '/broker/emergency-stop', { confirm: true }, U.token);

@@ -28,7 +28,8 @@ function apiTrade(r, now = Date.now()) {
     id: String(r._id), symbol: r.symbol, brokerSymbol: r.brokerSymbol || null, side: r.side, lots: num(r.lots), entry: num(r.entry), sl: num(r.sl), tp: num(r.tp),
     status: r.status, openedAt: iso(r.openedAt), closedAt: r.status === 'closed' ? iso(closedMs) : null, closePrice: num(r.closePrice), profit: num(r.profit), closeReason: r.status === 'closed' ? (r.closeReason || 'unknown') : null, closeCode: r.status === 'closed' ? r.closeCode || null : null,
     resultPending: r.status === 'closed' && num(r.profit) === null && !!r.positionId && closedMs != null && now - closedMs <= RETRY_WINDOW_MS,
-    confluence: r.confluence || '', grade: r.grade || null, checks: r.checks || null, reasons: Array.isArray(r.reasons) ? r.reasons : [], strategy: r.strategy || '', mode: r.mode || '', riskAmount: num(r.riskAmount), riskPercent: num(r.riskPercent),
+    confluence: String(r.confluence || '').replace(/^(\d) of \d$/, '$1 of 4'),   // stored as agreed and needed (3 of 2); people read it as agreed out of the four there are
+    grade: r.grade || null, checks: r.checks || null, reasons: Array.isArray(r.reasons) ? r.reasons : [], strategy: r.strategy || '', mode: r.mode || '', riskAmount: num(r.riskAmount), riskPercent: num(r.riskPercent),
   };
 }
 
@@ -99,14 +100,16 @@ exports.mount = function mount(ctx) {
     const floating = positions ? Math.round(positions.reduce((n, p) => n + (num(p.profit) !== null ? p.profit : 0), 0) * 100) / 100 : null;
     const trades = await userTrades(uid, {}, TRADE_FIELDS);
     const closed = trades.filter((x) => x.status === 'closed'); const open = trades.filter((x) => x.status === 'open' || x.status === 'pending').length;
-    const totals = stats.totals(closed, { snapshots: await snapshots(uid, a), open });
-    const todayClosed = stats.closedSince(closed, stats.startOfUtcDay(t));
     const st = await col('botState').findOne({ userId: String(uid) });
+    // After a large deposit or withdrawal Home counts from there, like the growth card and the equity line: results of a 200,000 balance say nothing about 20. History keeps everything.
+    const fresh = (st && st.fund && a && st.fund.key === acctKey(a) && st.fund.at) || 0; const current = fresh ? closed.filter((x) => stats.closedMs(x) >= fresh) : closed;
+    const totals = stats.totals(current, { snapshots: await snapshots(uid, a), open });
+    const todayClosed = stats.closedSince(current, stats.startOfUtcDay(t));
     const decisionTimes = st && st.decisions ? Object.values(st.decisions).map((d) => d && d.at).filter((v) => typeof v === 'number') : [];
     const lastClosed = closed.filter((x) => stats.closedMs(x) != null).sort((x, y) => stats.closedMs(y) - stats.closedMs(x))[0];
     const running = !!(a && a.botRunning); const since = running && a.botSince ? iso(a.botSince) : null;
     // How the linked account has grown through the bot, and what that means for the size of the next trade.
-    const plan = (await settingsLib.getSettings()).growthPlan !== false; const fresh = (st && st.fund && a && st.fund.key === acctKey(a) && st.fund.at) || 0; const g = a && info && num(info.balance) !== null ? growthOf({ closed: closed.filter(onAccount(a)).filter((x) => stats.closedMs(x) >= fresh).map((x) => ({ profit: x.profit, closedAt: stats.closedMs(x) })), balance: info.balance, floating: floating || 0, now: t }) : null; const r2 = (v) => Math.round(v * 100) / 100;
+    const plan = (await settingsLib.getSettings()).growthPlan !== false; const g = a && info && num(info.balance) !== null ? growthOf({ closed: current.filter(onAccount(a)).map((x) => ({ profit: x.profit, closedAt: stats.closedMs(x) })), balance: info.balance, floating: floating || 0, now: t }) : null; const r2 = (v) => Math.round(v * 100) / 100;
     const growth = g && { trades: g.trades, start: r2(g.start), best: r2(g.start + g.best), gain: r2(g.gain), gainPercent: r2(g.gainPercent), fallPercent: r2(g.fallPercent), ...(smallOn(a.botSettings, info, info.accountType || (a.info || {}).accountType || null) ? { sizePercent: 100, state: 'small' } : { sizePercent: plan ? Math.round(100 * g.size) : 100, state: plan ? g.state : 'fixed' }) };
     const margin = info ? num(info.margin) : null; const equity = info ? num(info.equity) : null;
     return {

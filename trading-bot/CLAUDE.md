@@ -265,3 +265,4 @@ Full contract for the web and admin UIs: `backend/API-TRADING.md` (every route, 
 - **Stays:** stop-loss on every trade, one trade per pair, percent per trade of the mode, free margin, news pause, rollover hour, weekend, price shocks.
 - **Measured on made-up prices, one pair a day:** Aggressive 0.2 -> 14, Turbo 5 -> 25, Scalper 7 -> hundreds; the average trade loses about its costs, so a demo without limits can fall fast.
 - `stops.minRewardRisk` may now go down to 0.1: before, Scalper's 0.2 was silently raised to 0.3.
+- Home (closed profit, win rate, profit factor, today) also starts again at `st.fund.at`; History and its totals keep every trade. A trade's signals are shown as "3 of 4" (stored as agreed of needed, "3 of 2").
