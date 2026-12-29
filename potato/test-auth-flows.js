@@ -94,7 +94,7 @@ function fakeServer(w, handle) {
   };
   return calls;
 }
-const okAccount = { status: 'success', account: { phone: '+260771234567', walletBalance: 0, totalDeposited: 0, totalEarned: 0, totalWithdrawn: 0, totalInvested: 0, team: { l1: 0, l2: 0, l3: 0, commission: 0 } }, region: {} };
+const okAccount = { status: 'success', account: { phone: '+233571234567', walletBalance: 0, totalDeposited: 0, totalEarned: 0, totalWithdrawn: 0, totalInvested: 0, team: { l1: 0, l2: 0, l3: 0, commission: 0 } }, region: {} };
 const toasts = w => { const t = []; w.notify = m => t.push(String(m)); return t; };
 
 (async () => {
@@ -161,13 +161,13 @@ const toasts = w => { const t = []; w.notify = m => t.push(String(m)); return t;
     eq(shown(w, 'authScreen'), true, 'watchdog shows the login screen');
     // Timing-proof: whether the watchdog fired before or after toasts() swapped notify for a collector, the message is either recorded or on screen.
     ok(/Could not load the sign-in service/.test($(w, 'notifyMsg').textContent) || t.some(m => /Could not load the sign-in service/.test(m)), 'watchdog says what is wrong');
-    $(w, 'loginPhone').value = '0771234567'; $(w, 'loginPassword').value = 'secret1secret1';
+    $(w, 'loginPhone').value = '0571234567'; $(w, 'loginPassword').value = 'secret1secret1';
     t.length = 0; await w.doLogin();
     const le = t[0] || '';   // every login refusal except a wrong phone number is the centred notice
     ok(/not available right now/.test(le) && !/not a function/.test(le), 'login says so instead of throwing: ' + le);
     eq($(w, 'loginBtn').disabled, false, 'login button usable again');
     eq($(w, 'loginBtn').textContent, 'Login');
-    $(w, 'regPhone').value = '0771234567'; $(w, 'regPassword').value = 'secret1secret1'; $(w, 'regPassword2').value = 'secret1secret1'; $(w, 'regTradePin').value = '123456'; $(w, 'regReferral').value = 'abc';
+    $(w, 'regPhone').value = '0571234567'; $(w, 'regPassword').value = 'secret1secret1'; $(w, 'regPassword2').value = 'secret1secret1'; $(w, 'regTradePin').value = '123456'; $(w, 'regReferral').value = 'abc';
     w._settings = { otpVerificationEnabled: false, referralRequired: false }; w.eval('STATE.settings={otpVerificationEnabled:false,referralRequired:false}');
     t.length = 0; await w.doRegister();
     ok(t.length === 1 && /not available right now/.test(t[0]), 'sign-up says so too: ' + t[0]);
@@ -177,9 +177,9 @@ const toasts = w => { const t = []; w.notify = m => t.push(String(m)); return t;
   {
     // Firebase arriving LATE (slow network) is waited for, not failed.
     const dom = load(w => { w._FIREBASE_WATCHDOG_MS = 100000; w._FIREBASE_READY_MS = 2000; }), w = dom.window; await sleep(20);
-    const t = toasts(w); const accounts = { '771234567@potato-platform.com': { pass: 'secret1secret1', uid: 'u1' } };
+    const t = toasts(w); const accounts = { '571234567@potato-platform.com': { pass: 'secret1secret1', uid: 'u1' } };
     fakeServer(w, async p => p === '/account' ? { status: 200, body: okAccount } : null);
-    $(w, 'loginPhone').value = '0771234567'; $(w, 'loginPassword').value = 'secret1secret1';
+    $(w, 'loginPhone').value = '0571234567'; $(w, 'loginPassword').value = 'secret1secret1';
     setTimeout(() => fakeFirebase(w, accounts, false), 300);
     await w.doLogin(); await sleep(50);
     eq(shown(w, 'app'), true, 'late Firebase: the app opened'); eq(shown(w, 'authScreen'), false);
@@ -197,7 +197,7 @@ const toasts = w => { const t = []; w.notify = m => t.push(String(m)); return t;
 
   // ─── 3. Login: every outcome ends in "app open" or "login screen + message" ───
   trace('section 3');
-  const phone = '0771234567', email = '771234567@potato-platform.com';
+  const phone = '0571234567', email = '571234567@potato-platform.com';
   async function loginScenario(setup, { expectOpen, expectMsg, expectSignOut = null }) {
     const dom = load(w => { w._FIREBASE_WATCHDOG_MS = 100000; }), w = dom.window; await sleep(20);
     const t = toasts(w);
@@ -248,7 +248,7 @@ const toasts = w => { const t = []; w.notify = m => t.push(String(m)); return t;
     eq($(w, 'loginBtn').disabled, false);
     if (expectGuided) {
       eq($(w, 'registerPane').style.display, '', 'Sign Up pane opened'); eq($(w, 'loginPane').style.display, 'none');
-      eq($(w, 'regPhone').value, '0771234567', 'number filled in for them');
+      eq($(w, 'regPhone').value, '0571234567', 'number filled in for them');
       ok(log.signOuts > 0, 'signed out cleanly so Sign Up can finish the account');
       eq($(w, 'regBtn').disabled, false);
     }
@@ -279,7 +279,7 @@ const toasts = w => { const t = []; w.notify = m => t.push(String(m)); return t;
     const dom = load(w => { w._FIREBASE_WATCHDOG_MS = 100000; }), w = dom.window; await sleep(20);
     const t = toasts(w), log = fakeFirebase(w, {});
     w.eval('STATE.settings={otpVerificationEnabled:true,referralRequired:false}');
-    $(w, 'regPhone').value = '0771234567'; $(w, 'regPassword').value = 'secret1secret1'; $(w, 'regPassword2').value = 'secret1secret1'; $(w, 'regTradePin').value = '12x'; await w.doRegister();
+    $(w, 'regPhone').value = '0571234567'; $(w, 'regPassword').value = 'secret1secret1'; $(w, 'regPassword2').value = 'secret1secret1'; $(w, 'regTradePin').value = '12x'; await w.doRegister();
     eq(log.creates, 0, 'invalid trade PIN cannot create an account');
     ok(t.some(m => /Trade Password must be exactly 6 digits/.test(m)), 'trade PIN validation is clear');
     await closeSoon(dom);
@@ -291,7 +291,7 @@ const toasts = w => { const t = []; w.notify = m => t.push(String(m)); return t;
     const dom = load(w => { w._FIREBASE_WATCHDOG_MS = 100000; }), w = dom.window; await sleep(20);
     const t = toasts(w); fakeFirebase(w, {});
     w.eval('STATE.settings={otpVerificationEnabled:false,referralRequired:false}');
-    $(w, 'regPhone').value = '0771234567'; $(w, 'regPassword').value = 'secret1secret1'; $(w, 'regPassword2').value = 'secret1secret1'; $(w, 'regTradePin').value = '123456'; w._fbFail = { code: 'auth/network-request-failed', message: 'Firebase: Error (auth/network-request-failed).' };
+    $(w, 'regPhone').value = '0571234567'; $(w, 'regPassword').value = 'secret1secret1'; $(w, 'regPassword2').value = 'secret1secret1'; $(w, 'regTradePin').value = '123456'; w._fbFail = { code: 'auth/network-request-failed', message: 'Firebase: Error (auth/network-request-failed).' };
     await w.doRegister();
     eq(w.eval('window._pendingRegPhone'), '', 'a failed sign-up stages nothing for the next sign-in');
     ok(t.length === 1 && /Check your connection/.test(t[0]) && !/Firebase/.test(t[0]), 'friendly message: ' + t[0]);
@@ -312,7 +312,7 @@ const toasts = w => { const t = []; w.notify = m => t.push(String(m)); return t;
       if (p === '/account') return profile ? { status: 200, body: okAccount } : { status: 404, body: { status: 'error', code: 'NOT_FOUND', message: 'User not found' } };
       return null;
     });
-    $(w, 'regPhone').value = '0771234567'; $(w, 'regPassword').value = 'secret1secret1'; $(w, 'regPassword2').value = 'secret1secret1'; $(w, 'regTradePin').value = '123456'; $(w, 'regReferral').value = 'WRONG';
+    $(w, 'regPhone').value = '0571234567'; $(w, 'regPassword').value = 'secret1secret1'; $(w, 'regPassword2').value = 'secret1secret1'; $(w, 'regTradePin').value = '123456'; $(w, 'regReferral').value = 'WRONG';
     await w.doRegister(); await sleep(80);
     eq(shown(w, 'app'), false); eq(shown(w, 'authScreen'), true, 'bad code: back on the form');
     ok(t.some(m => /does not exist/.test(m)), 'says the code is wrong');
@@ -320,7 +320,7 @@ const toasts = w => { const t = []; w.notify = m => t.push(String(m)); return t;
     t.length = 0; $(w, 'regReferral').value = 'GOODCODE'; // the first picture was used up by the first attempt
     await w.doRegister(); await sleep(150);
     eq(shown(w, 'app'), false, 'corrected code: a new account lands on Login, not in the app'); eq(shown(w, 'authScreen'), true); eq(shown(w, 'loadingScreen'), false);
-    eq($(w, 'loginPhone').value, '0771234567', 'the number is already filled in on Login'); eq($(w, 'loginPassword').value, '', 'only the password is left to type');
+    eq($(w, 'loginPhone').value, '0571234567', 'the number is already filled in on Login'); eq($(w, 'loginPassword').value, '', 'only the password is left to type');
     eq(profile, true, 'the profile was finished on the server');
     ok(!t.some(m => /Session changed|went wrong|not a function/.test(m)), 'no stray errors: ' + JSON.stringify(t));
     ok(t.some(m => /Registration successful/.test(m)), 'says it worked');
@@ -337,10 +337,10 @@ const toasts = w => { const t = []; w.notify = m => t.push(String(m)); return t;
     let loaderSeen = false; const ls = $(w, 'loadingScreen'); ls.style.display = 'none';
     new w.MutationObserver(() => { if (ls.style.display !== 'none') loaderSeen = true; }).observe(ls, { attributes: true, attributeFilter: ['style'] });
     const calls = fakeServer(w, async (p, b) => p === '/register' ? (profile = true, eq(b.pin, '123456', 'trade PIN is sent for registration'), ok(!Object.hasOwn(b, 'otpTicket'), 'registration sends no OTP ticket'), { status: 200, body: { status: 'success' } }) : p === '/account' ? (profile ? { status: 200, body: okAccount } : { status: 404, body: { status: 'error', code: 'NOT_FOUND' } }) : null);
-    $(w, 'regPhone').value = '0771234567'; $(w, 'regPassword').value = 'secret1secret1'; $(w, 'regPassword2').value = 'secret1secret1'; $(w, 'regTradePin').value = '123456'; await w.doRegister(); await sleep(120);
+    $(w, 'regPhone').value = '0571234567'; $(w, 'regPassword').value = 'secret1secret1'; $(w, 'regPassword2').value = 'secret1secret1'; $(w, 'regTradePin').value = '123456'; await w.doRegister(); await sleep(120);
     eq(shown(w, 'app'), false, 'a new account does not open the app'); eq(shown(w, 'authScreen'), true, 'it lands on Login'); eq(shown(w, 'loadingScreen'), false);
     eq(loaderSeen, false, 'the startup loader never appeared during sign-up');
-    eq($(w, 'loginPhone').value, '0771234567', 'the number is already on Login'); eq($(w, 'loginPassword').value, '', 'only the password is left to type');
+    eq($(w, 'loginPhone').value, '0571234567', 'the number is already on Login'); eq($(w, 'loginPassword').value, '', 'only the password is left to type');
     eq($(w, 'authTitle').textContent, 'Login', 'the Login form is the open one');
     ok(t.some(m => /Registration successful/.test(m)) && !t.some(m => /Login successful/.test(m)), 'sign-up toast, not login toast: ' + JSON.stringify(t));
     eq(log.signOuts, 1, 'the member is signed out once, so they log in themselves');

@@ -81,7 +81,7 @@ function setup(input = seed()) {
     FieldValue:{ increment:n=>({op:'inc',n}), arrayUnion:(...items)=>({op:'union',items}), delete:()=>({op:'delete'}), serverTimestamp:()=>new Date() },
     getSettings:async()=>({commL1:30,commL2:3,commL3:2}),
     withUserRegion:async(_id,work)=>work(), nowStr:()=>({date:'2026-09-24',time:'00:00'}),
-    newStatementId:()=> 'test-' + ++serial, fmtMoney:n=>'ZMW '+n,
+    newStatementId:()=> 'test-' + ++serial, fmtMoney:n=>'GHS '+n,
     verifyAuth:async()=> 'l1', markDepositAttemptSucceeded(){}, sendAdminPush:async()=>{},
     app:{post:(path,handler)=>{routes[path]=handler}},
     TEAM_MILESTONES:[{target:5,reward:5000}], TEAM_DEPOSIT_MILESTONES:[{target:250000,reward:5000}],

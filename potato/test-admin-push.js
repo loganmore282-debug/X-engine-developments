@@ -50,13 +50,13 @@ async function serverTests() {
     ownerA: { role: 'owner', quickApproveSecret: 'secret-A', username: 'boss' },
     ownerNoSecret: { role: 'owner' }, staff1: { role: 'staff', username: 'clerk' }, legacy: { token: 'legacy' },
     staffLeak: { role: 'staff', quickApproveSecret: 'leak-secret', username: 'clerk2' },
-  }, 'New withdrawal request', 'ZMW 5,000 requested via MTN', { type: 'withdrawal', withdrawalId: 'W1' }, { quickApprove: true });
+  }, 'New withdrawal request', 'GHS 5,000 requested via MTN', { type: 'withdrawal', withdrawalId: 'W1' }, { quickApprove: true });
   await t.run();
   const byTok = Object.fromEntries(t.sent.flat().map(m => [m.token, m]));
   eq(Object.keys(byTok).sort(), ['legacy', 'ownerA', 'ownerNoSecret', 'staff1', 'staffLeak'], 'every device is addressed');
   for (const m of Object.values(byTok)) {
     ok(!('notification' in m), 'data-only: no notification block, so the SDK cannot show a second copy');
-    eq(m.data.title, 'New withdrawal request'); eq(m.data.body, 'ZMW 5,000 requested via MTN');
+    eq(m.data.title, 'New withdrawal request'); eq(m.data.body, 'GHS 5,000 requested via MTN');
     eq(m.data.type, 'withdrawal'); eq(m.data.withdrawalId, 'W1');
     eq(m.webpush.headers, { Urgency: 'high', TTL: '7200' }, 'delivered promptly, expires if unseen');
     ok(Object.values(m.data).every(v => typeof v === 'string'), 'FCM data values are all strings');
@@ -157,7 +157,7 @@ async function serverTests() {
     const safeEqual = (a, b) => { const x = Buffer.from(String(a || '')), y = Buffer.from(String(b || '')); return x.length === y.length && crypto.timingSafeEqual(x, y); };
     const db = fakeDb(dbSeed);
     new Function('app', 'rateLimit', 'db', 'safeEqual', 'processWithdrawalCore', 'logAdminAction', 'console', 'pushRetiredExpired', qaSrc)(
-      app, () => (q, s, n) => n(), db, safeEqual, async (id, by) => { calls.core.push([id, by]); return { code: 200, body: { status: 'success', message: 'Sending ZMW 4,000 to 0771' }, meta: { amount: 4000 } }; },
+      app, () => (q, s, n) => n(), db, safeEqual, async (id, by) => { calls.core.push([id, by]); return { code: 200, body: { status: 'success', message: 'Sending GHS 4,000 to 0771' }, meta: { amount: 4000 } }; },
       (rq, action, meta) => calls.audit.push([rq.adminUser, action, meta]), { error() {} }, t => !!t.retiredAt && Date.now() - new Date(t.retiredAt).getTime() > 48 * 3600 * 1000);
     return { calls, db, call: async body => { const res = { code: 200, status(c) { this.code = c; return this; }, json(b) { this.body = b; return this; } }; await handlers['/admin/withdraw/quick-approve']({ body, ip: '1.2.3.4' }, res); return res; } };
   }
@@ -220,10 +220,10 @@ async function swTests() {
       click: async (data, action) => { let closed = false, p; const e = { action, notification: { data, close() { closed = true; } }, waitUntil: x => { p = x; } }; listeners.notificationclick(e); await p; return closed; } };
   }
   let w = boot();
-  const ownerPush = { data: { title: 'New withdrawal request', body: 'ZMW 5,000 requested via MTN', type: 'withdrawal', withdrawalId: 'W1', quickApprove: '1', pushToken: 'devA', secret: 'S' } };
+  const ownerPush = { data: { title: 'New withdrawal request', body: 'GHS 5,000 requested via MTN', type: 'withdrawal', withdrawalId: 'W1', quickApprove: '1', pushToken: 'devA', secret: 'S' } };
   await w.push(ownerPush);
   eq(w.shown.length, 1, 'exactly one notification');
-  eq([w.shown[0].title, w.shown[0].body, w.shown[0].tag], ['New withdrawal request', 'ZMW 5,000 requested via MTN', 'wd-W1']);
+  eq([w.shown[0].title, w.shown[0].body, w.shown[0].tag], ['New withdrawal request', 'GHS 5,000 requested via MTN', 'wd-W1']);
   eq(w.shown[0].actions, [{ action: 'approve', title: 'Approve' }], 'owner device: Approve button');
   ok(w.shown[0].requireInteraction, 'stays until acted on'); ok(w.shown[0].icon === 'https://app.example/panel/icon-192.png', "the admin panel's own built-in icon (never the uploaded member-app icon)");
   w = boot(); await w.push({ data: { title: 'New withdrawal request', body: 'b', type: 'withdrawal', withdrawalId: 'W1' } });
@@ -238,14 +238,14 @@ async function swTests() {
 
   // Approve tap
   let reqs = [];
-  w = boot(async (url, o) => { reqs.push([url, o]); return { ok: true, json: async () => ({ status: 'success', message: 'Sending ZMW 4,000 to 0771' }) }; });
+  w = boot(async (url, o) => { reqs.push([url, o]); return { ok: true, json: async () => ({ status: 'success', message: 'Sending GHS 4,000 to 0771' }) }; });
   w.clientsList.list = [w.mkClient()];
   const closed = await w.click(ownerPush.data, 'approve');
   ok(closed, 'notification dismissed'); eq(reqs.length, 1);
   eq(reqs[0][0], 'https://app.example/k7x2/admin/withdraw/quick-approve'); eq(reqs[0][1].method, 'POST');
   eq(JSON.parse(reqs[0][1].body), { withdrawalId: 'W1', pushToken: 'devA', secret: 'S' }, 'sends exactly the three fields');
   ok(!/authorization/i.test(JSON.stringify(reqs[0][1].headers)), 'no login session or master key is sent');
-  eq([w.shown[0].title, w.shown[0].body, w.shown[0].tag], ['Withdrawal approved', 'Sending ZMW 4,000 to 0771', 'wd-W1'], 'result replaces the alert (same tag)');
+  eq([w.shown[0].title, w.shown[0].body, w.shown[0].tag], ['Withdrawal approved', 'Sending GHS 4,000 to 0771', 'wd-W1'], 'result replaces the alert (same tag)');
   eq(w.posted, [{ type: 'potato-admin-refresh' }], 'an open panel is told to refresh');
   w = boot(async () => ({ ok: false, json: async () => ({ status: 'error', message: 'Cannot send, the status is \'completed\'' }) }));
   await w.click(ownerPush.data, 'approve'); eq([w.shown[0].title, w.shown[0].body], ['Could not approve', "Cannot send, the status is 'completed'"], 'already-handled withdrawal is explained, not paid again');
@@ -355,8 +355,8 @@ async function pageTests() {
   P = await page({ permission: 'granted', stored: { snow_admin_push_token: 'tok1', potato_admin_push_ver: '2' } }); await P.login();
   ok(typeof P.onMessage === 'function' || typeof P.w.firebase.messaging().onMessage === 'function', 'foreground handler registered');
   P.calls.length = 0;
-  await P.onMessage({ data: { title: 'New withdrawal request', body: 'ZMW 5,000 requested via MTN', type: 'withdrawal' } }); await sleep(150);
-  ok(/New withdrawal request: ZMW 5,000 requested via MTN/.test(P.toast()), 'data-only alert shown: ' + P.toast());
+  await P.onMessage({ data: { title: 'New withdrawal request', body: 'GHS 5,000 requested via MTN', type: 'withdrawal' } }); await sleep(150);
+  ok(/New withdrawal request: GHS 5,000 requested via MTN/.test(P.toast()), 'data-only alert shown: ' + P.toast());
   ok(P.pathCalls('/admin/badges').length >= 1, 'badges refreshed so the new request is counted');
   await P.onMessage({ notification: { title: 'Old', body: 'older server' } }); ok(/Old: older server/.test(P.toast()), 'older-format alert still readable');
   // taps routed from the service worker

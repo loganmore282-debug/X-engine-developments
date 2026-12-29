@@ -16,7 +16,7 @@ const S = n => (fm.__stores[n] = fm.__stores[n] || new Map());
 // ---- members and payments that exist BEFORE this boot (what the repair has to sort out) ----
 const tiers = [{ id: 's1', target: 30000, reward: 1000 }, { id: 's2', target: 90000, reward: 3000 }, { id: 's3', target: 270000, reward: 6000 }];
 S('settings').set('main', { _id: 'main', salaryTiers: tiers });
-const user = (id, extra) => S('users').set(id, Object.assign({ _id: id, phone: '07700' + id.length + id.charCodeAt(0), status: 'active', walletBalance: 0 }, extra));
+const user = (id, extra) => S('users').set(id, Object.assign({ _id: id, phone: '05700' + id.length + id.charCodeAt(0), status: 'active', walletBalance: 0 }, extra));
 user('looked', { salaryTierReward: 6000, claimedSalaryTiers: ['s1', 's2', 's3'] });   // only LOOKED at the old tab: the first repair wrongly locked every tier
 user('paid2', { salaryTierReward: 3000 });                                            // really paid daily up to tier 2
 user('claimedNew', { claimedSalaryTiers: ['s3'] });                                   // claimed tier 3 since claim-once
@@ -29,7 +29,7 @@ const base = 'http://127.0.0.1:' + PORT;
 const J = async (m, p, b, tok, adm) => { const r = await fetch(base + p, { method: m, headers: Object.assign({ 'content-type': 'application/json' }, tok ? { authorization: 'Bearer ' + tok } : {}, adm ? { authorization: 'Bearer e2e-admin-key-123456' } : {}), body: b ? JSON.stringify(b) : undefined }); let j = {}; try { j = await r.json(); } catch (_) {} return { s: r.status, j }; };
 let fails = 0, n = 0; const ok = (c, m, x) => { n++; if (!c) { fails++; realLog('FAIL', m, x ? JSON.stringify(x).slice(0, 300) : ''); } };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const ph = () => '07' + String(70000000 + Math.floor(Math.random() * 9999999)).padStart(8, '0').slice(-8);
+const ph = () => '05' + String(70000000 + Math.floor(Math.random() * 9999999)).padStart(8, '0').slice(-8);
 async function member(pass, pin, ref) { const c = await J('GET', '/auth/captcha'); const su = await J('POST', '/auth/signup', { phone: ph(), password: pass, captchaId: c.j.id, captchaCode: '0000' }); const reg = await J('POST', '/register', { pin, referralCode: ref || '' }, su.j.token); return { tok: su.j.token, reg: reg.j, uid: su.j.uid }; }
 (async () => {
   for (let i = 0; i < 60; i++) { try { const h = await fetch(base + '/health'); if (h.ok) break; } catch (_) {} await sleep(250); }

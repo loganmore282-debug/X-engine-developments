@@ -16,7 +16,7 @@
  *      builds are the same string, for every region. They are two separate
  *      implementations in two files; if they ever disagree, a member creates
  *      one Firebase account and then signs in looking for another.
- *   2. A second region cannot collide with Zambia's existing logins. Zambia
+ *   2. A second region cannot collide with Ghana's existing logins. Ghana
  *      keeps the bare local digits every deployed account already uses;
  *      every other country carries its dialling code.
  */
@@ -55,7 +55,7 @@ const bareClient = stripComments(client);
 const api = new Function('normalizeAllowedHost', `
   const DEFAULT_REGION_KEY = 'ug';
   const DEFAULT_REGION = Object.freeze({
-    key: 'ug', name: 'Zambia', currency: 'ZMW', dialCode: '256',
+    key: 'ug', name: 'Ghana', currency: 'GHS', dialCode: '256',
     localLength: 9, prefixes: ['7'], utcOffsetMin: 180, hosts: [], active: true, isDefault: true,
   });
   ${(src.match(/const LANGUAGE_CODES = \[[^\]]*\];/) || [''])[0]}
@@ -121,7 +121,7 @@ function pubView(region) {
 function clientApi(region) {
   return new Function(`
     var REGION = ${JSON.stringify(region)};
-    function cur(){ return (REGION && REGION.currency) || 'ZMW'; }
+    function cur(){ return (REGION && REGION.currency) || 'GHS'; }
     function dial(){ return (REGION && REGION.dialCode) || '256'; }
     function dialPlus(){ return '+' + dial(); }
     function localLen(){ return Number(REGION && REGION.localLength) || 9; }
@@ -145,7 +145,7 @@ const KE = api.normalizeRegion({
 console.log('— a country is stored in the shape the rest of the server relies on —');
 ck(KE.key === 'ke' && KE.currency === 'KES' && KE.dialCode === '254', 'a new country keeps its id, currency and dialling code');
 ck(KE.isDefault === false, 'and is not the founding region');
-ck(UG.isDefault === true && UG.key === 'ug', 'while Zambia is');
+ck(UG.isDefault === true && UG.key === 'ug', 'while Ghana is');
 {
   const messy = api.normalizeRegion({ key: 'NG', name: '  Nigeria  ', currency: 'ngn', dialCode: '+234 ', localLength: '10', prefixes: '70, 80 81', hosts: 'https://ng.chipz-platform.com/  , NG2.chipz-platform.com' }, 'ng');
   ck(messy.currency === 'NGN', 'a lowercase currency is stored uppercase');
@@ -179,22 +179,22 @@ ck(api.regionForHost('').key === 'ug', 'as does no address at all');
 }
 
 console.log('\n— each country has its own settings document —');
-ck(api.settingsDocId('ug') === 'main', 'Zambia keeps settings/main, so nothing migrates');
+ck(api.settingsDocId('ug') === 'main', 'Ghana keeps settings/main, so nothing migrates');
 ck(api.settingsDocId() === 'main', 'and so does an unspecified country');
 ck(api.settingsDocId('ke') === 'region-ke', 'Kenya gets its own');
 
 console.log('\n— the number a member types —');
 api.setCurrent(UG);
-ck(api.cleanPhone('0742730382') === '+260742730382', 'a Zambian 07 number is accepted');
-ck(api.cleanPhone('742730382') === '+260742730382', 'so is the bare 9-digit form');
-ck(api.cleanPhone('260742730382') === '+260742730382', 'and the full international one');
-ck(api.cleanPhone('0412345678') === null, 'a Zambian landline is refused (wrong prefix)');
+ck(api.cleanPhone('0542730382') === '+233542730382', 'a Ghanaian 07 number is accepted');
+ck(api.cleanPhone('542730382') === '+233542730382', 'so is the bare 9-digit form');
+ck(api.cleanPhone('233542730382') === '+233542730382', 'and the full international one');
+ck(api.cleanPhone('0412345678') === null, 'a Ghanaian landline is refused (wrong prefix)');
 ck(api.cleanPhone('07427303') === null, 'and a short number is refused');
 api.setCurrent(KE);
-ck(api.cleanPhone('0712345678') === '+254712345678', 'a Kenyan number gets Kenyaʼs code, not Zambiaʼs');
+ck(api.cleanPhone('0512345678') === '+254712345678', 'a Kenyan number gets Kenyaʼs code, not Ghanaʼs');
 ck(api.cleanPhone('0112345678') === '+254112345678', 'and Kenyaʼs second mobile block is accepted');
 ck(api.cleanPhone('0212345678') === null, 'while a prefix Kenya did not list is refused');
-ck(api.cleanPhone('260742730382') === null, 'a Zambian number is not a valid Kenyan one');
+ck(api.cleanPhone('233542730382') === null, 'a Ghanaian number is not a valid Kenyan one');
 {
   const anyPrefix = api.normalizeRegion({ key: 'zz', name: 'Nowhere', currency: 'ZZZ', dialCode: '999', localLength: 8, prefixes: [] }, 'zz');
   api.setCurrent(anyPrefix);
@@ -204,21 +204,21 @@ ck(api.cleanPhone('260742730382') === null, 'a Zambian number is not a valid Ken
 
 console.log('\n— the money label —');
 api.setCurrent(UG);
-ck(api.fmtMoney(30000) === 'ZMW 30,000', 'Zambia reads ZMW');
+ck(api.fmtMoney(30000) === 'GHS 30,000', 'Ghana reads GHS');
 api.setCurrent(KE);
 ck(api.fmtMoney(30000) === 'KES 30,000', 'Kenya reads KES');
 ck(api.fmtMoney(1234.5) === 'KES 1,234.50', 'and cents still show where they exist');
 
 console.log('\n— the login address, which the app and the server must agree on —');
-for (const [region, local] of [[UG, '0742730382'], [UG, '742730382'], [KE, '0712345678'], [KE, '712345678']]) {
+for (const [region, local] of [[UG, '0542730382'], [UG, '542730382'], [KE, '0512345678'], [KE, '512345678']]) {
   api.setCurrent(region);
   const server = api.phoneToEmail(api.cleanPhone(local) || local);
   const app = clientApi(pubView(region)).phoneToEmail(clientApi(pubView(region)).cleanPhone(local) || local);
   ck(server === app, `${region.key}/${local}: app and server build the same address (${server})`);
 }
 api.setCurrent(UG);
-ck(api.phoneToEmail('+260742730382') === '742730382@chipz-platform.com',
-  'Zambia keeps the bare local digits every deployed login already uses');
+ck(api.phoneToEmail('+233542730382') === '542730382@chipz-platform.com',
+  'Ghana keeps the bare local digits every deployed login already uses');
 api.setCurrent(KE);
 ck(api.phoneToEmail('+254712345678') === '254712345678@chipz-platform.com',
   'Kenya carries its dialling code');
@@ -226,33 +226,33 @@ ck(api.phoneToEmail('+254712345678') === '254712345678@chipz-platform.com',
   // The collision this exists to prevent: the same local number in two
   // countries must not resolve to one Firebase account.
   api.setCurrent(UG);
-  const ug = api.phoneToEmail('+260712345678');
+  const ug = api.phoneToEmail('+233512345678');
   api.setCurrent(KE);
   const ke = api.phoneToEmail('+254712345678');
-  ck(ug !== ke, `0712345678 in Zambia and in Kenya are different accounts (${ug} vs ${ke})`);
+  ck(ug !== ke, `0512345678 in Ghana and in Kenya are different accounts (${ug} vs ${ke})`);
 }
 
 {
   // ── THE LOCKOUT THAT WAS REPORTED FROM A LIVE SUBDOMAIN ──
-  // "that is Zambian subdomain but you can see it is saying wrong password,
+  // "that is Ghanaian subdomain but you can see it is saying wrong password,
   // yet on root domain, everything was working perfectly, and that password
   // is correct."
   //
   // The shape used to be chosen by `isDefault`, which means "key === 'ug'".
-  // So a SECOND region configured with Zambia's +260 -- which is what you
+  // So a SECOND region configured with Ghana's +233 -- which is what you
   // get if a short address is attached to the wrong country, or a country is
-  // re-created under a new id -- moved every deployed Zambian account's
-  // login address from 769968158@ to 260769968158@, and the password that
+  // re-created under a new id -- moved every deployed Ghanaian account's
+  // login address from 569968158@ to 233569968158@, and the password that
   // had always worked started being refused. Keyed on the DIALLING CODE
-  // instead, any Zambia-configured region keeps the address that exists.
-  const ug2 = api.normalizeRegion({ key: 'ug2', name: 'Zambia (second)', currency: 'ZMW',
+  // instead, any Ghana-configured region keeps the address that exists.
+  const ug2 = api.normalizeRegion({ key: 'ug2', name: 'Ghana (second)', currency: 'GHS',
     dialCode: '256', localLength: 9, prefixes: ['7'] }, 'ug2');
-  ck(ug2.isDefault === false, 'a second Zambia is not the founding region');
+  ck(ug2.isDefault === false, 'a second Ghana is not the founding region');
   api.setCurrent(ug2);
-  ck(api.phoneToEmail('0769968158') === '769968158@chipz-platform.com',
+  ck(api.phoneToEmail('0569968158') === '569968158@chipz-platform.com',
     'but its members still sign in with the address every deployed account already has');
   const appSide = clientApi(pubView(ug2));
-  ck(appSide.phoneToEmail('0769968158') === '769968158@chipz-platform.com',
+  ck(appSide.phoneToEmail('0569968158') === '569968158@chipz-platform.com',
     'and the app agrees, because the server tells it which shape to use');
   // The flag has to travel, or the app cannot know: it depends on the
   // FOUNDING region's dialling code, which is not in its own region block.
@@ -275,15 +275,15 @@ ck(api.phoneToEmail('+254712345678') === '254712345678@chipz-platform.com',
   // founding bare-local shape as a fallback can resolve the same local digits
   // to a different country's Firebase UID when the password happens to match.
   const ke = clientApi(pubView(KE));
-  const cands = ke.loginAddressCandidates('0712345678');
+  const cands = ke.loginAddressCandidates('0512345678');
   ck(cands.length === 1, 'a dial-code country has exactly one login namespace');
   ck(cands[0] === '254712345678@chipz-platform.com', 'that namespace is this country’s own canonical shape');
   api.setCurrent(UG);
-  const ugAddr = api.phoneToEmail('0712345678');
+  const ugAddr = api.phoneToEmail('0512345678');
   ck(!cands.includes(ugAddr), 'it never falls back into the founding country’s bare-local namespace');
-  const ugCands = clientApi(pubView(UG)).loginAddressCandidates('0742730382');
-  ck(ugCands[0] === '742730382@chipz-platform.com', 'Zambia tries the bare address first');
-  ck(ugCands.includes('260742730382@chipz-platform.com'),
+  const ugCands = clientApi(pubView(UG)).loginAddressCandidates('0542730382');
+  ck(ugCands[0] === '542730382@chipz-platform.com', 'Ghana tries the bare address first');
+  ck(ugCands.includes('233542730382@chipz-platform.com'),
     'the founding country may keep its own dial-prefixed migration fallback');
   // doLogin is `window.doLogin = async function(){...}`, not a named
   // declaration, so fnSource cannot find it -- sliced by hand.
@@ -298,15 +298,15 @@ ck(api.phoneToEmail('+254712345678') === '254712345678@chipz-platform.com',
 {
   // ── THE CHIP THAT LIED ──
   // "why when you tap the other country domain, still returns the 256 on
-  // login and register". Both prefix chips were the literal text "+260" in
+  // login and register". Both prefix chips were the literal text "+233" in
   // the markup with nothing ever updating them, so every country's address
-  // showed Zambia's code -- and the chip is the only thing on that screen
+  // showed Ghana's code -- and the chip is the only thing on that screen
   // naming the country, so an address pointing at the wrong one looked
   // completely normal until a correct password was refused.
   const shell = fs.readFileSync(__dirname + '/user-src/index.html', 'utf8');
   ck(/id="loginDial"/.test(shell) && /id="regDial"/.test(shell),
     'both dialling-code chips can be addressed');
-  ck(!/<span class="prefix">\+260<\/span>/.test(shell),
+  ck(!/<span class="prefix">\+233<\/span>/.test(shell),
     'and neither is left as un-updatable static text');
   const paint = stripComments(fnSource(client, 'paintRegionChrome'));
   ck(/loginDial/.test(paint) && /regDial/.test(paint) && /dialPlus\(\)/.test(paint),
@@ -436,15 +436,15 @@ console.log('\n— one country at a time, on every admin screen —');
   const readsM = /const REGION_FILTERED_READS = \[([^\]]*)\]/.exec(admin);
   const writesM = /const REGION_FILTERED_WRITES = \[([^\]]*)\]/.exec(admin);
   ck(!!readsM && !!writesM, 'the panel knows which screens take a country');
-  // ALWAYS stamped, Zambia included. For a LIST, "no region" means every
-  // country -- so not stamping it while Zambia is picked would show a mixed
-  // list under a label saying Zambia.
+  // ALWAYS stamped, Ghana included. For a LIST, "no region" means every
+  // country -- so not stamping it while Ghana is picked would show a mixed
+  // list under a label saying Ghana.
   ck(/if \(REGION_FILTERED_READS\.includes\(path\)\) path \+= '\?region=' \+ encodeURIComponent\(ADMIN_REGION \|\| 'all'\)/.test(admin),
-    'and stamps it on every time, not only when the country is not Zambia');
+    'and stamps it on every time, not only when the country is not Ghana');
   ck(/REGION_FILTERED_WRITES\.includes\(path\)\) body = Object\.assign\(\{ region: ADMIN_REGION \|\| 'all' \}/.test(admin),
     'on the POST-shaped ones too');
   ck(/ADMIN_REGION !== 'all' && !ADMIN_REGIONS\.some/.test(admin),
-    '"All countries" survives a region reload instead of snapping back to Zambia');
+    '"All countries" survives a region reload instead of snapping back to Ghana');
   ck(/REGION_SINGLE_TABS = \['settings', 'products'\]/.test(admin),
     'Settings and Products stay one country at a time');
   ck(/const one = \(!ADMIN_REGION \|\| ADMIN_REGION === 'all'\) \? 'ug' : ADMIN_REGION;/.test(admin),
@@ -510,8 +510,8 @@ console.log('\n— one country at a time, on every admin screen —');
              switchHidden: !!hidden.regionSwitch, noteHidden: !!hidden.regionNote,
              wired: !!nodes.regionSwitch._onChange, pick };
   }
-  const two = [{ key: 'ug', name: 'Zambia', currency: 'ZMW' }, { key: 'ke', name: 'Kenya', currency: 'KES' }];
-  const one = [{ key: 'ug', name: 'Zambia', currency: 'ZMW' }];
+  const two = [{ key: 'ug', name: 'Ghana', currency: 'GHS' }, { key: 'ke', name: 'Kenya', currency: 'KES' }];
+  const one = [{ key: 'ug', name: 'Ghana', currency: 'GHS' }];
 
   const onKenya = switchFor(two, 'ke', 'deposits');
   ck(!onKenya.switchHidden, 'the country switch is on screen once there is more than one country');
@@ -535,7 +535,7 @@ console.log('\n— one country at a time, on every admin screen —');
   ck(!allLists.noteHidden && /mix currencies/.test(allLists.note),
     'an "All countries" list says its figures are in more than one currency');
   const allSettings = switchFor(two, 'all', 'settings');
-  ck(/Zambia/.test(allSettings.note) && /one country at a time/.test(allSettings.note),
+  ck(/Ghana/.test(allSettings.note) && /one country at a time/.test(allSettings.note),
     'and an "All countries" Settings screen says which country it is actually editing');
   ck(switchFor(two, 'ke', 'admins').note === 'This screen is the same for every country.',
     'a screen no country owns says so rather than implying the switch changed it');
@@ -595,7 +595,7 @@ console.log('\n— one country at a time, on every admin screen —');
       baseDomain, regions,
     });
   }
-  const withLabel = [{ key: 'ug', name: 'Zambia', currency: 'ZMW', labels: ['g26e'] }];
+  const withLabel = [{ key: 'ug', name: 'Ghana', currency: 'GHS', labels: ['g26e'] }];
   // NOTE ON THE FIXTURE: these cases now configure a base domain of
   // 'ownersite.example', NOT 'chipz-platform.com'. That string is the value
   // server.js ships as its DEFAULT, and as of the www round it raises a
@@ -666,7 +666,7 @@ console.log('\n— a gift code is money, so it belongs to one country —');
     'and a code cut before this existed counts as every country');
   ck(giftCodeInRegion({ regionKey: 'ke' }, 'ke'), 'a Kenyan code is claimable in Kenya');
   ck(!giftCodeInRegion({ regionKey: 'ke' }, 'ug'),
-    'and NOT in Zambia -- 5,000 KES and 5,000 ZMW are not the same money');
+    'and NOT in Ghana -- 5,000 KES and 5,000 GHS are not the same money');
   ck(!giftCodeInRegion({ regionKey: 'ug' }, 'ke'), 'nor the other way round');
   ck(giftCodeInRegion({ regionKey: 'all' }, 'ke') && giftCodeInRegion({}, 'ke'),
     'an all-countries code, and a legacy one, stay claimable anywhere');
@@ -726,14 +726,14 @@ async function messageRegionChecks(){
   };
   const docs = [
     { id: 'm1', title: 'For Kenya', body: 'x', regionKey: 'ke' },
-    { id: 'm2', title: 'For Zambia', body: 'x', regionKey: 'ug' },
+    { id: 'm2', title: 'For Ghana', body: 'x', regionKey: 'ug' },
     { id: 'm3', title: 'For everybody', body: 'x', regionKey: 'all' },
     { id: 'm4', title: 'Legacy, no country', body: 'x' },
   ];
   const ids = async (want) => (await mk(docs).list(want)).map(m => m.id).sort().join(',');
   ck(await ids('ke') === 'm1,m3,m4,welcome',
     'a Kenyan member sees Kenya\'s messages, the all-countries ones and the legacy ones');
-  ck(await ids('ug') === 'm2,m3,m4,welcome', 'and a Zambian sees Zambia\'s, not Kenya\'s');
+  ck(await ids('ug') === 'm2,m3,m4,welcome', 'and a Ghanaian sees Ghana\'s, not Kenya\'s');
   ck(await ids(null) === 'm1,m2,m3,m4,welcome',
     'while the admin\'s All-countries view sees every one of them');
 
@@ -747,7 +747,7 @@ async function messageRegionChecks(){
     'a welcome written for Kenya is what Kenya gets');
   const ugRows = await mk(kenyaWelcome).list('ug');
   ck(ugRows.length === 1 && /Welcome to/.test(ugRows[0].title),
-    'and Zambia still gets the built-in one rather than nothing');
+    'and Ghana still gets the built-in one rather than nothing');
   const tomb = [{ id: 'welcome', deleted: true }];
   ck((await mk(tomb).list('ke')).length === 0 && (await mk(tomb).list('ug')).length === 0,
     'a deleted welcome stays deleted in every country');
@@ -779,15 +779,15 @@ async function messageRegionChecks(){
 
 console.log('\n— the format hint, and picking a payer out of an SMS —');
 api.setCurrent(UG);
-ck(api.phoneFormatHint().local === '07XXXXXXXX' && api.phoneFormatHint().intl === '+2607XXXXXXXX',
-  'Zambia is told to type 07XXXXXXXX or +2607XXXXXXXX');
-ck(/Zambia/.test(api.badPhoneMessage()), 'and a rejection names Zambia');
+ck(api.phoneFormatHint().local === '02XXXXXXXX' && api.phoneFormatHint().intl === '+2332XXXXXXXX',
+  'Ghana is told to type 02XXXXXXXX or +2332XXXXXXXX');
+ck(/Ghana/.test(api.badPhoneMessage()), 'and a rejection names Ghana');
 api.setCurrent(KE);
 ck(api.phoneFormatHint().intl === '+2547XXXXXXXX', 'Kenya is told its own shape');
 ck(/Kenya/.test(api.badPhoneMessage()), 'and a rejection names Kenya');
 api.setCurrent(UG);
-ck(api.looksLikeRegionMobile('+260742730382') === true, 'a Zambian mobile looks like one');
-ck(api.looksLikeRegionMobile('+260412345678') === false, 'a Zambian landline does not');
+ck(api.looksLikeRegionMobile('+233542730382') === true, 'a Ghanaian mobile looks like one');
+ck(api.looksLikeRegionMobile('+233412345678') === false, 'a Ghanaian landline does not');
 ck(api.looksLikeRegionMobile(null) === false, 'and nothing at all does not');
 
 console.log('\n— a product costs what its own country says —');
@@ -798,7 +798,7 @@ const PROD = {
 };
 {
   const ug = api.applyRegionToProduct(PROD, 'ug');
-  ck(ug.price === 30000 && ug.expectedReturn === 900000, 'Zambia sells it at the documentʼs own price');
+  ck(ug.price === 30000 && ug.expectedReturn === 900000, 'Ghana sells it at the documentʼs own price');
   ck(ug.regions === undefined, 'and the overrides never reach a client');
   const ke = api.applyRegionToProduct(PROD, 'ke');
   ck(ke.price === 500 && ke.expectedReturn === 15000, 'Kenya sells it at Kenyaʼs price');
@@ -819,7 +819,7 @@ ck(!api.PRODUCT_REGION_FIELDS.includes('name') && !api.PRODUCT_REGION_FIELDS.inc
 console.log('\n— the money-safety rules, in the code that ships —');
 // A member's region comes from THEIR ACCOUNT, not from the request. If it
 // came from the request, somebody could register where a product costs
-// 30,000 KES and buy it where the same product costs 30,000 ZMW.
+// 30,000 KES and buy it where the same product costs 30,000 GHS.
 {
   const mw = bare.slice(bare.indexOf('app.use(async (req, res, next) => {\n  let region = defaultRegion();'));
   const block = mw.slice(0, mw.indexOf('_regionCtx.run({ region }, next);'));
@@ -891,7 +891,7 @@ ck(/String\(d\.data\(\)\.regionKey \|\| DEFAULT_REGION_KEY\) === regionKey/.test
 }
 {
   // Background money jobs have no request, so they must adopt the member's
-  // own region -- or a Kenyan's maturity payout would be described in ZMW.
+  // own region -- or a Kenyan's maturity payout would be described in GHS.
   for (const fn of ['settleInvestmentIfDue', 'creditReferralCommission', 'creditDeposit', 'processWithdrawalCore'])
     ck(/return\s+(?:await\s+)?withUserRegion\(/.test(fnSource(bare, fn)),
       `${fn}() runs in the memberʼs own region`);
@@ -899,7 +899,7 @@ ck(/String\(d\.data\(\)\.regionKey \|\| DEFAULT_REGION_KEY\) === regionKey/.test
 
 console.log('\n— short addresses per country (g26e, shy) —');
 {
-  const ug = api.normalizeRegion({ key: 'ug', name: 'Zambia', currency: 'ZMW', dialCode: '256',
+  const ug = api.normalizeRegion({ key: 'ug', name: 'Ghana', currency: 'GHS', dialCode: '256',
     localLength: 9, prefixes: ['7'], labels: 'g26e, x7k2' }, 'ug');
   const ke2 = api.normalizeRegion({ key: 'ke', name: 'Kenya', currency: 'KES', dialCode: '254',
     localLength: 9, prefixes: ['7'], labels: ['shy'] }, 'ke');
@@ -908,7 +908,7 @@ console.log('\n— short addresses per country (g26e, shy) —');
   api.setHostPolicy({ baseDomain: 'chipz-platform.com', blockRootDomain: true, parkedHosts: [], strictRegionHosts: false });
   ck(api.regionHostnames(ug).includes('g26e.chipz-platform.com'),
     'a short name resolves against the base domain: ' + api.regionHostnames(ug).join(', '));
-  ck(api.regionForHost('g26e.chipz-platform.com').key === 'ug', 'g26e is Zambia');
+  ck(api.regionForHost('g26e.chipz-platform.com').key === 'ug', 'g26e is Ghana');
   ck(api.regionForHost('shy.chipz-platform.com').key === 'ke', 'shy is Kenya');
   ck(api.corsHosts().includes('shy.chipz-platform.com'),
     'and every short address is allowed to reach the backend without being typed into the allowlist');
@@ -1200,7 +1200,7 @@ async function askEntry(opts, req) {
   return out;
 }
 {
-  const ugPool = api.normalizeRegion({ key: 'ug', name: 'Zambia', currency: 'ZMW', dialCode: '256',
+  const ugPool = api.normalizeRegion({ key: 'ug', name: 'Ghana', currency: 'GHS', dialCode: '256',
     localLength: 9, prefixes: ['7'], labels: ['gfdt', 'b5dh', 'q7rk'] }, 'ug');
   const kePool = api.normalizeRegion({ key: 'ke', name: 'Kenya', currency: 'KES', dialCode: '254',
     localLength: 9, prefixes: ['7'], labels: ['shy', 'm4te'] }, 'ke');
@@ -1238,8 +1238,8 @@ async function askEntry(opts, req) {
     'a Kenyan arrival is only ever moved to another Kenyan address');
 
   // The region middleware hands a signed-in member his OWN region even on
-  // another country's hostname -- so a Kenyan member who opens a Zambian
-  // address must be offered Kenya's, never Zambia's.
+  // another country's hostname -- so a Kenyan member who opens a Ghanaian
+  // address must be offered Kenya's, never Ghana's.
   const cross = await askEntry(base(kePool, 'always'), from);
   ck(cross.rotate && cross.host === 'shy.example.test' || cross.host === 'm4te.example.test',
     'a member on another country’s address is offered his own country’s, not that one’s');
@@ -1264,11 +1264,11 @@ async function askEntry(opts, req) {
   }
 
   // Nowhere to send anybody.
-  const lone = api.normalizeRegion({ key: 'ug', name: 'Zambia', currency: 'ZMW', dialCode: '256',
+  const lone = api.normalizeRegion({ key: 'ug', name: 'Ghana', currency: 'GHS', dialCode: '256',
     localLength: 9, prefixes: ['7'], labels: ['gfdt'] }, 'ug');
   ck((await askEntry(base(lone, 'always'), from)).rotate === false,
     'a country with one short address moves nobody, rather than sending him round to himself');
-  const none = api.normalizeRegion({ key: 'ug', name: 'Zambia', currency: 'ZMW', dialCode: '256',
+  const none = api.normalizeRegion({ key: 'ug', name: 'Ghana', currency: 'GHS', dialCode: '256',
     localLength: 9, prefixes: ['7'], labels: [] }, 'ug');
   ck((await askEntry(base(none, 'always'), from)).rotate === false, 'and a country with none moves nobody');
 
@@ -1437,7 +1437,7 @@ async function askShare(opts) {
   return out;
 }
 {
-  const ug = api.normalizeRegion({ key: 'ug', name: 'Zambia', currency: 'ZMW', dialCode: '256',
+  const ug = api.normalizeRegion({ key: 'ug', name: 'Ghana', currency: 'GHS', dialCode: '256',
     localLength: 9, prefixes: ['7'], labels: ['gdfs', 't3gs', 'q7rk'] }, 'ug');
   const ke = api.normalizeRegion({ key: 'ke', name: 'Kenya', currency: 'KES', dialCode: '254',
     localLength: 9, prefixes: ['7'], labels: ['shy', 'm4te'] }, 'ke');
@@ -1469,7 +1469,7 @@ async function askShare(opts) {
   }
 
   // "in that very country" -- a Kenyan member's invite can never carry a
-  // Zambian address. Sending one would be worse than cosmetic: the code is
+  // Ghanaian address. Sending one would be worse than cosmetic: the code is
   // refused at sign-up as belonging to another currency.
   const keSeen = new Set();
   for (let i = 0; i < 120; i++) {
@@ -1482,7 +1482,7 @@ async function askShare(opts) {
 
   // Nothing to rotate to, and a broken read: both answer "use the address
   // you are already on", which is always a working invite.
-  const none = api.normalizeRegion({ key: 'ug', name: 'Zambia', currency: 'ZMW', dialCode: '256',
+  const none = api.normalizeRegion({ key: 'ug', name: 'Ghana', currency: 'GHS', dialCode: '256',
     localLength: 9, prefixes: ['7'], labels: [] }, 'ug');
   const empty = await askShare({ currentRegion: () => none });
   ck(empty.status === 'success' && empty.host === '' && empty.count === 0,
@@ -1793,7 +1793,7 @@ console.log('\n— the app is told its region, and never tells the server —');
   // Checked PER ROUTE. One shared "does the file mention publicRegionView"
   // assertion passed happily with the /public/settings one deleted, because
   // /account still had its own -- and the Sign Up screen would then have
-  // shown Zambia's currency on every subdomain.
+  // shown Ghana's currency on every subdomain.
   const pub = bare.slice(bare.indexOf("app.get('/public/settings'"));
   ck(/region: publicRegionView\(\)/.test(pub.slice(0, pub.indexOf('app.get(', 10))),
     '/public/settings tells a visitor which country the address belongs to');
@@ -1814,7 +1814,7 @@ ck(/localStorage\.setItem\('chipzRegion'/.test(bareClient),
   const one = clientApi(pubView(api.normalizeRegion({ key: 'x', name: 'X', currency: 'KSH', dialCode: '111', localLength: 9, prefixes: ['7'] }, 'x')));
   ck(one.fmtUGX(1000) === 'KSH 1,000', 'including a label that is not three letters long');
 }
-ck(!/'ZMW ' \+|"ZMW " \+|>ZMW</.test(bareClient), 'no screen still prints a hardcoded ZMW');
+ck(!/'GHS ' \+|"GHS " \+|>GHS</.test(bareClient), 'no screen still prints a hardcoded GHS');
 ck(!/\.slice\(3\)/.test(stripComments(fnSource(client, 'fmtUGXCents'))),
   'and the cents formatter no longer assumes the label is exactly three characters');
 

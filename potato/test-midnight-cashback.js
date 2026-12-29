@@ -6,7 +6,7 @@ const server = fs.readFileSync(__dirname + '/server.js', 'utf8'), mod = fs.readF
 const cut = (src, name) => { const a = src.indexOf('function ' + name + '('); assert.ok(a >= 0, name); let d = 0, i = src.indexOf('{', a); for (let j = i; j < src.length; j++) { if (src[j] === '{') d++; else if (src[j] === '}' && --d === 0) return src.slice(a, j + 1); } };
 let n = 0; const ok = (c, m) => { n++; assert.ok(c, m); };
 const DAY = 86400000;
-for (const off of [180, 60]) {   // Zambia (UTC+2) and Nigeria (UTC+1)
+for (const off of [180, 60]) {   // Ghana (UTC+0) and Nigeria (UTC+1)
   const c = vm.createContext({ tzOffMs: () => off * 60000 });
   vm.runInContext(['eatNextMidnight', 'payoutDueAtMs', 'payoutsDueCount', 'payoutInstants'].map(f => cut(server, f)).join('\n'), c);
   const local = (y, mo, d, h, mi, s, ms) => Date.UTC(y, mo - 1, d, h, mi, s, ms || 0) - off * 60000;   // an instant given as local wall-clock time

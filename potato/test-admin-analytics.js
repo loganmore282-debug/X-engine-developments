@@ -148,7 +148,7 @@ async function read(body = {}, authorized = true) {
   dom.window.eval(`const SESSION_ROLE = 'staff';
     const $ = id => document.getElementById(id);
     const staleTab = () => false;
-    const ugx = n => 'ZMW ' + n;
+    const ugx = n => 'GHS ' + n;
     const esc = s => String(s ?? '');
     const fdate = n => String(n);
     ${view}`);
@@ -164,5 +164,5 @@ async function read(body = {}, authorized = true) {
   assert.equal(calls.at(-1).day, '');
   assert.equal(dom.window.document.getElementById('analytics-day').hasAttribute('max'), false);
   dom.window.close();
-  console.log('PASS: analytics settlement dates, CAT midnight, historical day selection, unresolved credits, zero net, live contracts, caps, query failure, authorization and midnight rollover');
+  console.log('PASS: analytics settlement dates, GMT midnight, historical day selection, unresolved credits, zero net, live contracts, caps, query failure, authorization and midnight rollover');
 })().catch(e => { console.error(e); process.exitCode = 1; });

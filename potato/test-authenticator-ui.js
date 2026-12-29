@@ -76,7 +76,7 @@ const ev = expr => JSON.parse(JSON.stringify(w.eval(expr)));   // objects made i
   $('gaPin').value = '654321'; await w.gaStart(); ok($('ptPwErr').textContent === 'Incorrect Trade Password.' && !$('gaQr'), 'start: the server\'s reason is shown and nothing starts');
   // success -> the setup view
   const secret = 'B334PITH2GQ3FON4RON25AADNPZ7GG3Q', link = 'otpauth://totp/Potato:%2B256770300047?secret=' + secret + '&issuer=Potato&algorithm=SHA1&digits=6&period=30';
-  w.eval(`__answers['/account/2fa/start'] = { status: 'success', secret: '${secret}', otpauth: '${link}', issuer: 'Potato', account: '+260770300047', expiresInSec: 900 };`);
+  w.eval(`__answers['/account/2fa/start'] = { status: 'success', secret: '${secret}', otpauth: '${link}', issuer: 'Potato', account: '+233570300047', expiresInSec: 900 };`);
   $('gaPin').value = '123456'; await w.gaStart(); await tick();
   eq(ev('__calls.filter(c => c[0] === "/account/2fa/start").pop()[1]'), { pin: '123456' }, 'start: the Trade Password is what is sent');
   ok($('gaKey').innerHTML === 'B334 PITH 2GQ3 FON4<br>RON2 5AAD NPZ7 GG3Q', 'setup: the key is shown in two tidy lines of four groups', $('gaKey').innerHTML);
@@ -159,7 +159,7 @@ const ev = expr => JSON.parse(JSON.stringify(w.eval(expr)));   // objects made i
   // the whole set-up from Withdraw, then back to Withdraw with the amount
   w.eval(`_openSheetTitle = 'Withdraw'; __notes.length = 0; __calls.length = 0;`);
   w.openAuthenticatorSheet({ forWithdraw: true, amount: '25,000' }); await tick();
-  w.eval(`__answers['/account/2fa/start'] = { status: 'success', secret: '${secret}', otpauth: '${link}', issuer: 'Potato', account: '+260770300047', expiresInSec: 900 };`);
+  w.eval(`__answers['/account/2fa/start'] = { status: 'success', secret: '${secret}', otpauth: '${link}', issuer: 'Potato', account: '+233570300047', expiresInSec: 900 };`);
   $('gaPin').value = '123456'; await w.gaStart(); await tick();
   w.eval(`__answers['/account/2fa/confirm'] = { status: 'success', backupCodes: ${JSON.stringify(codes)} };`);
   $('gaCode').value = '123456'; await w.gaConfirm(); await tick();

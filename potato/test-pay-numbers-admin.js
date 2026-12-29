@@ -48,11 +48,11 @@ const srv = http.createServer((q, r) => {
     await page.click('#payNumbersTab'); await page.waitForSelector('#pcAdd');
     ok((await page.textContent('#content')).includes('No payment numbers yet'), 'empty state is explained');
     await page.click('#pcAdd');
-    ok(await page.evaluate(() => getComputedStyle(document.querySelector('.pc-dial')).display !== 'none') && (await page.textContent('.pc-dial')) === '+260', 'the number box carries a +260 chip');
+    ok(await page.evaluate(() => getComputedStyle(document.querySelector('.pc-dial')).display !== 'none') && (await page.textContent('.pc-dial')) === '+233', 'the number box carries a +233 chip');
     ok((await page.$$eval('#pcKind option', o => o.map(x => x.textContent).join())) === 'MTN Mobile Money,Airtel Money', 'the network is MTN Mobile Money or Airtel Money, nothing else');
     ok(!(await page.$('#pcName')), 'no free-text payment name any more');
     ok((await page.textContent('#content')).includes('Built-in MTN logo'), 'with no upload the built-in MTN logo is offered');
-    await page.fill('#pcAccName', 'Mary Nakato'); await page.fill('#pcAccNo', '772123456');
+    await page.fill('#pcAccName', 'Mary Nakato'); await page.fill('#pcAccNo', '572123456');
     // A logo drawn in the page: a white 400x300 canvas, a blue disc, a WHITE ring inside the disc.
     const dataUrl = await page.evaluate(() => {
       const c = document.createElement('canvas'); c.width = 400; c.height = 300; const x = c.getContext('2d');
@@ -64,13 +64,13 @@ const srv = http.createServer((q, r) => {
     const tmp = path.join(require('os').tmpdir(), 'pay-logo-test.png'); fs.writeFileSync(tmp, Buffer.from(dataUrl.split(',')[1], 'base64'));
     await page.setInputFiles('#pcLogoFile', tmp);
     await page.waitForFunction(() => /Your logo is ready/.test(document.getElementById('content').textContent), null, { timeout: 8000 });
-    ok(await page.inputValue('#pcAccName') === 'Mary Nakato' && await page.inputValue('#pcAccNo') === '772123456', 'what was typed survives choosing a logo');
+    ok(await page.inputValue('#pcAccName') === 'Mary Nakato' && await page.inputValue('#pcAccNo') === '572123456', 'what was typed survives choosing a logo');
     await page.click('#pcSave'); await page.waitForSelector('[data-pcid]');
     eqSaved(); 
     function eqSaved() {
       ok(saved.length === 1, 'one save request');
       const s = saved[0];
-      ok(s.kind === 'mtn' && !('name' in s) && s.accountName === 'Mary Nakato' && s.accountNumber === '772123456' && s.active === true, 'the typed fields are sent (network, name, number)');
+      ok(s.kind === 'mtn' && !('name' in s) && s.accountName === 'Mary Nakato' && s.accountNumber === '572123456' && s.active === true, 'the typed fields are sent (network, name, number)');
       ok(/^data:image\/png;base64,/.test(s.logo), 'the logo is sent as a PNG');
       ok(s.logo.length < 220 * 1024, 'and is small enough for the server (' + s.logo.length + ' characters)');
     }
@@ -87,16 +87,16 @@ const srv = http.createServer((q, r) => {
     ok(Math.abs(px.w - px.h) <= 2, 'cropped tight: the disc fills the picture (' + px.w + 'x' + px.h + ')');
     // edit without touching the logo -> no logo field sent (server keeps it)
     await page.click('[data-pc-edit]'); await page.waitForSelector('#pcAccNo');
-    ok(await page.inputValue('#pcAccNo') === '772123456', 'editing shows the nine digits after the +260 chip');
-    await page.fill('#pcAccNo', '772123457'); await page.click('#pcSave'); await page.waitForSelector('[data-pcid]');
+    ok(await page.inputValue('#pcAccNo') === '572123456', 'editing shows the nine digits after the +233 chip');
+    await page.fill('#pcAccNo', '572123457'); await page.click('#pcSave'); await page.waitForSelector('[data-pcid]');
     ok(saved.length === 2 && !('logo' in saved[1]), 'editing without a new logo does not resend the logo');
     // an Airtel number with no logo of its own: the built-in Airtel logo is what the list shows
     await page.click('#pcAdd'); await page.selectOption('#pcKind', 'airtel');
     ok((await page.textContent('#content')).includes('Built-in Airtel logo'), 'choosing Airtel offers the built-in Airtel logo');
-    await page.fill('#pcAccName', 'John Okello'); await page.fill('#pcAccNo', '0752987654'); await page.click('#pcSave'); await page.waitForFunction(() => document.querySelectorAll('[data-pcid]').length === 2);
+    await page.fill('#pcAccName', 'John Okello'); await page.fill('#pcAccNo', '0552987654'); await page.click('#pcSave'); await page.waitForFunction(() => document.querySelectorAll('[data-pcid]').length === 2);
     ok(saved.length === 3 && saved[2].kind === 'airtel' && !('logo' in saved[2]), 'an Airtel number is saved without a logo');
     ok(await page.evaluate(DL => [...document.querySelectorAll('[data-pcid] img')].map(i => i.getAttribute('src'))[1] === DL, DEFAULT_LOGOS.airtel), 'its row shows the built-in Airtel logo');
-    ok((await page.textContent('#content')).includes('John Okello') && (await page.textContent('#content')).includes('0752987654') && (await page.textContent('#content')).includes('Airtel Money'), 'the row names the network, the account name and the number');
+    ok((await page.textContent('#content')).includes('John Okello') && (await page.textContent('#content')).includes('0552987654') && (await page.textContent('#content')).includes('Airtel Money'), 'the row names the network, the account name and the number');
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'admin-payment-numbers-two.png'), fullPage: true });
     page.once('dialog', d => d.accept());
     await page.click('[data-pcid]:nth-child(2) [data-pc-del], [data-pc-del] >> nth=1'); await page.waitForFunction(() => document.querySelectorAll('[data-pcid]').length === 1);

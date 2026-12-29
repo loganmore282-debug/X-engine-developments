@@ -31,7 +31,7 @@ function setup(users, publicIds) {
   {
     const { c, rows } = setup({ ref1: { referralCode: 'XYZ12', walletBalance: 0, status: 'active' } });
     order.length = 0; const t0 = Date.now();
-    const r = await c.completeRegistrationCore('new1', 'XYZ12', '123456', '260700000001');
+    const r = await c.completeRegistrationCore('new1', 'XYZ12', '123456', '233500000001');
     ok(r.code === 200 && r.body.status === 'success', 'a valid sign-up succeeds');
     ok(order.slice(0, 3).sort().join() === 'hash,lookup,refcode', 'the hash, the referral-code look-up and the member\'s own code all start before any of them finishes (' + order.join(',') + ')');
     ok(rows.users.new1.transactionPinHash === 'h:123456' && rows.users.new1.referralCode === 'ABCDE' && /^[1-9]\d{4}$/.test(rows.users.new1.publicId), 'the member gets the hash, their own code and a random account number');
@@ -40,7 +40,7 @@ function setup(users, publicIds) {
   }
   {
     const { c, rows } = setup({});
-    const r = await c.completeRegistrationCore('new2', 'NOSUCH', '123456', '260700000002');
+    const r = await c.completeRegistrationCore('new2', 'NOSUCH', '123456', '233500000002');
     ok(r.code === 400 && r.body.code === 'BAD_REFERRAL', 'an unknown referral code is refused');
     await new Promise(r => setTimeout(r, 80));
     ok(Object.keys(rows.publicIds).length === 0, 'and the account number it claimed is given back');

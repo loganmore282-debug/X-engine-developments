@@ -53,12 +53,12 @@ const bad = (label, t) => ACCENTS.test(t) ? 'accent in ' + label + ': ' + t.slic
   const collect = async (page, label) => { let rows = []; try { rows = await page.evaluate('(' + SWEEP + ')()'); } catch (e) { errs.push(label + ': ' + String(e.message).slice(0, 120)); return; } for (const r of rows) { const k = r.k + '|' + r.t; if (!found.has(k)) found.set(k, new Set()); found.get(k).add(label); } };
   try {
     // ---- a real member with something in every list
-    const cp = await J('GET', '/auth/captcha'); const su = await J('POST', '/auth/signup', { phone: '772123456', password: 'secret12', captchaId: cp.j.id, captchaCode: '0000' }); await J('POST', '/register', { referralCode: '', pin: '123456' }, su.j.token); const T = su.j.token;
+    const cp = await J('GET', '/auth/captcha'); const su = await J('POST', '/auth/signup', { phone: '572123456', password: 'secret12', captchaId: cp.j.id, captchaCode: '0000' }); await J('POST', '/register', { referralCode: '', pin: '123456' }, su.j.token); const T = su.j.token;
     await A('/admin/credit', { userId: (await J('GET', '/account', null, T)).j.account.userId, amount: 200000, note: 'test' }).catch(() => {});
     await A('/admin/messages/send', { title: 'Welcome', body: 'Thank you for joining.' }).catch(() => {});
-    await J('POST', '/bank/save', { holder: 'Aisha Nakato', network: 'MTN Mobile Money', phone: '773555666' }, T);
+    await J('POST', '/bank/save', { holder: 'Aisha Nakato', network: 'MTN Mobile Money', phone: '573555666' }, T);
     // the owner's two payment numbers (Admin > Payment Numbers): without one, Recharge is closed
-    const pc1 = await A('/admin/pay-channels/save', { kind: 'mtn', accountName: 'Mary Nakato', accountNumber: '0772123456' }), pc2 = await A('/admin/pay-channels/save', { kind: 'airtel', accountName: 'John Okello', accountNumber: '0752987654' });
+    const pc1 = await A('/admin/pay-channels/save', { kind: 'mtn', accountName: 'Mary Nakato', accountNumber: '0572123456' }), pc2 = await A('/admin/pay-channels/save', { kind: 'airtel', accountName: 'John Okello', accountNumber: '0552987654' });
     ok(pc1.status === 'success' && pc2.status === 'success', 'the sweep added an MTN and an Airtel payment number', [pc1, pc2]);
     // ---- Part 2: the member app
     const ctx = await br.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
@@ -68,7 +68,7 @@ const bad = (label, t) => ACCENTS.test(t) ? 'accent in ' + label + ': ' + t.slic
     await collect(page, 'login'); await page.evaluate(() => showAuthTab('register')); await sleep(500); await collect(page, 'register');
     await page.click('#regBtn').catch(() => {}); await sleep(600); await collect(page, 'register-empty');
     await page.evaluate(() => showAuthTab('login')); await sleep(400); await page.click('#loginBtn').catch(() => {}); await sleep(600); await collect(page, 'login-empty');
-    await page.fill('#loginPhone', '772123456'); await page.fill('#loginPassword', 'wrongpass1'); await page.click('#loginBtn'); await sleep(2500); await collect(page, 'login-wrong');
+    await page.fill('#loginPhone', '572123456'); await page.fill('#loginPassword', 'wrongpass1'); await page.click('#loginBtn'); await sleep(2500); await collect(page, 'login-wrong');
     await page.fill('#loginPassword', 'secret12'); await page.click('#loginBtn'); await sleep(4500); await collect(page, 'announcement'); try { await page.evaluate(() => closeAnnouncement()); } catch (_) {} await sleep(500);
     const W = 'await new Promise(r=>setTimeout(r,450));';
     const STEPS = [['home', "showPage('home')"], ['assets', "showPage('assets')"], ['network', "showPage('network')"], ['promo', "showPage('promo')"], ['account', "showPage('account')"],
@@ -108,7 +108,7 @@ const bad = (label, t) => ACCENTS.test(t) ? 'accent in ' + label + ': ' + t.slic
     // ---- the verdict on everything that was visible
     const problems = []; for (const [k, where] of found) { const i = k.indexOf('|'); const kind = k.slice(0, i), t = k.slice(i + 1); const b = bad(kind, t); if (b) problems.push(b + '   [' + [...where].join(',') + ']'); }
     const seenText = [...found.keys()].join('\n');
-    // nothing of the older periods may be visible anywhere (Ethiopia, Cote d'Ivoire, a gateway): money is ZMW, numbers are MTN / Airtel
+    // nothing of the older periods may be visible anywhere (Ethiopia, Cote d'Ivoire, a gateway): money is GHS, numbers are MTN / Airtel
     const OLD = /\b(Telebirr|ETB|Birr|FCFA|XOF|Wave|Commercial Bank|Ethiopia|MarzPay|PesaJet|Orange Money|Approve payment on your phone)\b|\bBr\s?\d|\bBr\b\s*$/;
     const oldHits = [...found.keys()].filter(k => OLD.test(k.slice(k.indexOf('|') + 1))); ok(!oldHits.length, 'no Ethiopian / Ivorian / gateway word is visible anywhere', oldHits.slice(0, 6));
     for (const must of ['Payment numbers', 'Network', 'Please choose payment', 'Copy account for payment', 'Order Remaining', 'Please enter the correct payment SMS or Transaction ID.', 'Submitted. Our team is checking your payment.', 'This order has expired. Please start again.', 'MTN Mobile Money', 'Airtel Money', 'Withdraw', 'Loading', 'Create Account']) ok(seenText.includes(must), 'the sweep really reached: ' + must);

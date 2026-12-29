@@ -13,7 +13,7 @@ let n = 0; const ok = (c, m) => { n++; assert.ok(c, m); };
 {
   const i = server.indexOf('const TASK_MAX_ROWS'), j = server.indexOf('// The WHOLE team (L1+L2+L3)');
   const k = server.indexOf('function salaryTierFor'), l = server.indexOf('async function salaryView');
-  const ctx = { crypto: require('node:crypto'), MAX_MONEY_AMOUNT: 999999999, tzOffMs: () => 3 * 3600000 }; vm.createContext(ctx);
+  const ctx = { crypto: require('node:crypto'), MAX_MONEY_AMOUNT: 299999999, tzOffMs: () => 3 * 3600000 }; vm.createContext(ctx);
   vm.runInContext(server.slice(i, j) + '\n' + server.slice(k, l) + '\nthis.S=sanitizeTaskRows;this.T=taskRows;this.tierFor=salaryTierFor;this.claimedSet=salaryClaimedSet;', ctx);
   const good = ctx.S([{ id: 's1', target: 500000, reward: 2000 }, { target: 100, reward: 5 }], 'salary');
   ok(good.rows.map(r => r.target).join() === '100,500000' && good.rows[1].id === 's1', 'tiers are sorted and keep their id');
@@ -59,12 +59,12 @@ for (const s of d.scripts) {
   ok([...d.querySelectorAll('.bottom-nav .lbl')].map(e => e.textContent).join() === 'Home,Income,Myteam,Share,My', 'tab names: Home, Income, Myteam, Share, My');
   ok(calls.includes('/salary/status'), 'the Myteam page reads the salary status');
   const cards = [...d.querySelectorAll('.pt-tier')];
-  ok(cards.length === 3 && /Tier 1/.test(cards[0].textContent) && /\+ZMW 2,000/.test(cards[0].textContent) && /ZMW 500,000/.test(cards[0].textContent), 'one card per tier with its reward and threshold');
-  ok(/ZMW 500,000 \/ ZMW 500,000/.test(cards[0].querySelector('.pt-tn').textContent) && /ZMW 700,000 \/ ZMW 1,000,000/.test(cards[1].querySelector('.pt-tn').textContent), 'the progress line shows the team total against the threshold');
+  ok(cards.length === 3 && /Tier 1/.test(cards[0].textContent) && /\+GHS 2,000/.test(cards[0].textContent) && /GHS 500,000/.test(cards[0].textContent), 'one card per tier with its reward and threshold');
+  ok(/GHS 500,000 \/ GHS 500,000/.test(cards[0].querySelector('.pt-tn').textContent) && /GHS 700,000 \/ GHS 1,000,000/.test(cards[1].querySelector('.pt-tn').textContent), 'the progress line shows the team total against the threshold');
   ok(cards[0].querySelector('.pt-rbtn.go') && !cards[1].querySelector('.pt-rbtn.go') && cards[1].querySelector('.pt-rbtn').textContent === 'Share to Unlock', 'a reached tier shows Claim, an unreached one Share to Unlock');
   w.claimSalary(d.querySelector('.pt-rbtn.go'), 's0'); await new Promise(r => setTimeout(r, 40));
   ok(calls.includes('/salary/claim {"tierId":"s0"}'), 'Claim names its tier');
-  ok(/ZMW 2,000 added to your wallet/.test(d.getElementById('notifyMsg').textContent), 'the member is told what was paid');
+  ok(/GHS 2,000 added to your wallet/.test(d.getElementById('notifyMsg').textContent), 'the member is told what was paid');
   ok(w.eval('STATE.account.walletBalance') === 9000 && w.eval('STATE.salary.tiers[0].claimed') === true, 'the wallet figure and the tier\'s claimed mark are updated');
   const after = [...d.querySelectorAll('.pt-tier')];
   ok(after[0].querySelector('.pt-rbtn.done') && after[0].querySelector('.pt-rbtn').textContent === 'Claimed' && !after[0].querySelector('.pt-rbtn.go'), 'a claimed tier reads Claimed and offers no Claim');
