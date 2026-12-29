@@ -81,7 +81,7 @@ const NUMBERS = [
   ['stops.maxSlAtr', 4, 1, 12, 'If the structure needs a wider stop than this, skip the trade.'],
   ['stops.bufferAtr', 0.25, 0, 2, 'Extra distance beyond the wick or zone, because obvious levels get overshot.'],
   ['stops.rewardRisk', 2, 0.3, 10, 'Target distance as a multiple of risk, when no zone is in the way.'],
-  ['stops.minRewardRisk', 1.5, 0.3, 10, 'Least free room (in R) to the next opposing zone.'],
+  ['stops.minRewardRisk', 1.5, 0.1, 10, 'Least free room (in R) to the next opposing zone.'],
   ['stops.maxCostAtr', 0, 0, 10, 'No trade when spread plus commission are more than this many trigger ATR: the usual move could not even pay for them. 0 = off.'],
   ['stops.minCostMultiple', 4, 0, 20, 'The full target must be at least this many times the spread plus commission. Stop and target are widened (and the lots get smaller) until it is. 0 = off.'],
 

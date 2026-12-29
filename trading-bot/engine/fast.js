@@ -55,4 +55,17 @@ function fastConfig(cfg, mode) {
   const c = JSON.parse(JSON.stringify(cfg)); for (const [k, v] of Object.entries(p.over)) c[k] = { ...c[k], ...v }; c.sessions.windows = DAY;
   const out = validateConfig(c).config; of(cfg)[mode] = out; of(out)[mode] = out; return out;
 }
-module.exports = { PROFILES, profileOf, fastConfig };
+const freed = new WeakMap();
+/**
+ * "No limits", for DEMO accounts only (the runner decides who gets it): nothing is refused because it is dear, late, tight or crowded. What stays: a stop loss on
+ * every trade, no trade in the thin rollover hour or a price shock, the news pause, and a target that is worth more than the spread and commission: where costs
+ * are high, stop and target are moved further away (and the lots get smaller) instead of refusing the trade.
+ */
+function freeConfig(cfg, mode) {
+  const base = fastConfig(cfg, mode); if (!freed.has(base)) freed.set(base, {}); const seen = freed.get(base); if (seen[mode]) return seen[mode];
+  const c = JSON.parse(JSON.stringify(base)); const p = profileOf(mode); const scalper = mode === 'scalper';
+  Object.assign(c.stops, { maxCostAtr: 0, minCostMultiple: scalper ? 3 : 4, maxSlAtr: 12, minRewardRisk: scalper ? 0.2 : 0.5 }); Object.assign(c.spread, { maxAtrFraction: 1, hardAtrFraction: 2 });
+  c.zones.minDistanceAtr = p ? 0.1 : 0.25; c.sessions.windows = DAY; c.sessions.fridayCutoff = '20:30';
+  return (seen[mode] = validateConfig(c).config);
+}
+module.exports = { PROFILES, profileOf, fastConfig, freeConfig };

@@ -21,7 +21,7 @@ const { analyzeContext, contextBlocks } = require('./analysis/context');
 const { resample } = require('./analysis/timeframes');
 const { correlationMatrix } = require('./analysis/crossMarket');
 
-const { PROFILES, profileOf, fastConfig } = require('./fast');
+const { PROFILES, profileOf, fastConfig, freeConfig } = require('./fast');
 
 const SIGNALS = ['higher_timeframe', 'setup', 'momentum', 'price_action'];
 const empty = (symbol, mode) => ({
@@ -72,8 +72,8 @@ function staleProblem({ higher, setup, trigger }, now, cfg) {
   return null;
 }
 
-function analyse({ symbol, spec, candles, now, spread, spreadHistory, config, mode, newsEvents, market }) {
-  const rc = configLib.resolveConfig(config, symbol); const usedMode = configLib.resolveMode(mode, rc.config); const fast = profileOf(usedMode); const cfg = fast && rc.ok ? fastConfig(rc.config, usedMode) : rc.config;
+function analyse({ symbol, spec, candles, now, spread, spreadHistory, config, mode, newsEvents, market, free }) {
+  const rc = configLib.resolveConfig(config, symbol); const usedMode = configLib.resolveMode(mode, rc.config); const fast = profileOf(usedMode); const cfg = !rc.ok ? rc.config : free === true ? freeConfig(rc.config, usedMode) : fast ? fastConfig(rc.config, usedMode) : rc.config;
   const out = empty(symbol, usedMode); const block = (code, why) => { out.blockedBy.push(code); out.reasons.push(why); return out; };
   if (!rc.ok) return block('bad_config', rc.errors[0]);
   if (typeof symbol !== 'string' || !symbol) return block('bad_symbol', 'no symbol given');
@@ -102,6 +102,8 @@ function analyse({ symbol, spec, candles, now, spread, spreadHistory, config, mo
   const sprd = checkSpread(spread, spreadHistory, atr, cfg); const ctx = { higher, setup, trigger, regime, range, bias, zones: major, patterns, now, cfg, fast, mode: usedMode };
   // The quickest modes trade through a single recent high or low; only levels that held several times stand in their way.
   const walls = fast && fast.live ? major.filter((q) => q.touches >= z.minTouches) : major;
+  // Without limits (demo only) the quick modes trade through every level; only the idea's own target still counts, and levels that protect the stop.
+  const inWay = (idea) => [...[...walls, ...local].filter((q) => !(free === true && fast) || q.role === (idea.side === 'buy' ? 'support' : 'resistance')), ...(idea.target ? [idea.target] : [])];
   /** One idea against all the rules. Nothing here depends on which strategy had the idea. */
   const judge = (idea) => {
     const r = { idea, codes: [], why: [], stops: null }; const no = (code, detail) => { r.codes.push(code); r.why.push(detail); };
@@ -110,7 +112,7 @@ function analyse({ symbol, spec, candles, now, spread, spreadHistory, config, mo
       // Hard rule in every mode but the quick ones: never trade against the direction of the higher timeframe.
       if (!fast && bias.bias === (idea.side === 'buy' ? 'down' : 'up')) no('against_higher_timeframe', `higher timeframe points ${bias.bias}`);
       if (idea.extreme !== null) {
-        r.stops = buildStops({ side: idea.side, close, spread: sprd.atrFraction === null ? 0 : spread, atr, extreme: idea.extreme, zones: [...walls, ...local, ...(idea.target ? [idea.target] : [])], cfg, spec });
+        r.stops = buildStops({ side: idea.side, close, spread: sprd.atrFraction === null ? 0 : spread, atr, extreme: idea.extreme, zones: inWay(idea), cfg, spec });
         r.why.push(...r.stops.notes); if (!r.stops.ok) no(r.stops.code, r.stops.detail);
       }
     }
@@ -153,7 +155,7 @@ function analyse({ symbol, spec, candles, now, spread, spreadHistory, config, mo
     out.signalId = `${symbol}:${out.side}:${out.trigger.time}`;
     // The second look only reports here; whoever trades decides whether it counts (applyEvidence).
     out.evidence = weigh({ idea, side: idea.side, bias, setup, trigger, mode: usedMode, same: out.agree.length > 0, opposite: ready.some((r) => r.idea.side !== idea.side) });
-    if (out.evidence.ride) out.tpFar = farTarget(out, buildStops({ side: idea.side, close, spread: sprd.atrFraction === null ? 0 : spread, atr, extreme: idea.extreme, zones: [...walls, ...local, ...(idea.target ? [idea.target] : [])], spec, cfg: { ...cfg, stops: { ...cfg.stops, rewardRisk: Math.max(cfg.stops.rewardRisk, RIDE[usedMode]), minCostMultiple: cfg.stops.minCostMultiple * Math.max(1, RIDE[usedMode] / cfg.stops.rewardRisk) } } }));
+    if (out.evidence.ride) out.tpFar = farTarget(out, buildStops({ side: idea.side, close, spread: sprd.atrFraction === null ? 0 : spread, atr, extreme: idea.extreme, zones: inWay(idea), spec, cfg: { ...cfg, stops: { ...cfg.stops, rewardRisk: Math.max(cfg.stops.rewardRisk, RIDE[usedMode]), minCostMultiple: cfg.stops.minCostMultiple * Math.max(1, RIDE[usedMode] / cfg.stops.rewardRisk) } } }));
   }
   return out;
 }

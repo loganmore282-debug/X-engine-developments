@@ -45,7 +45,7 @@ let uidN = 0;
 async function world({ s = {}, broker = fakeBroker(), calendar = cal(), engine = E, acct = {}, user = {}, state = null } = {}) {
   for (const n of ['users', 'brokerAccounts', 'botTrades', 'botState', 'botActivity']) await db.collection(n).deleteMany({});
   const userId = String(new ObjectId()); await db.collection('users').insertOne({ _id: new ObjectId(userId), name: 'U' + (++uidN), subscriptionUntil: new Date(Date.UTC(2099, 0, 1)), ...user });
-  await db.collection('brokerAccounts').insertOne({ userId, status: 'connected', botRunning: true, connectorAccountId: 'acc1', login: '1', server: 'S', platform: 'mt5', info: { accountType: 'demo', ...broker.info }, mapping: { EURUSD: { status: 'mapped', broker: 'EURUSD' }, XAUUSD: { status: 'missing', broker: null } }, botSettings: null, ...acct });
+  await db.collection('brokerAccounts').insertOne({ userId, status: 'connected', botRunning: true, connectorAccountId: 'acc1', login: '1', server: 'S', platform: 'mt5', info: { accountType: 'demo', ...broker.info }, mapping: { EURUSD: { status: 'mapped', broker: 'EURUSD' }, XAUUSD: { status: 'missing', broker: null } }, ...acct, botSettings: { free: false, ...(acct.botSettings || {}) } });
   if (state) await db.collection('botState').insertOne({ userId, ...state });
   const events = []; const clock = { t: T0 };
   const link = createLink({ getDb: () => db, connector: broker, vault: createVault({ CREDENTIAL_KEY: generateKey() }), getSettings: async () => ({}), symbolNames: ['EURUSD'], now: () => clock.t, publish: () => {}, log: quiet });

@@ -38,7 +38,8 @@ const roundLots = (v, step) => { const d = Math.min(8, Math.max(0, (String(step)
  * Lots so that a stop-out loses at most riskPercent of the account. Rounded DOWN, and refused when even the smallest
  * lot loses more: taking it anyway is how small accounts get wiped out.
  * risk may be { riskPercent } (the user's choice, never above the 2 percent ceiling); other settings come from config.
- * risk.smallest (percent, at most 5) is for small accounts: the smallest lot is taken although it risks more than riskPercent, up to this much.
+ * risk.smallest (percent, at most 5; 20 with risk.free, a demo without limits) is for small accounts: the smallest lot is taken although it risks more than
+ * riskPercent, up to this much.
  */
 function sizeOrder({ decision, account, spec, risk = {}, config } = {}) {
   const reasons = []; const blockedBy = []; const out = { ok: false, lots: 0, riskAmount: 0, riskPercent: 0, marginRequired: null, blockedBy, reasons };
@@ -60,7 +61,7 @@ function sizeOrder({ decision, account, spec, risk = {}, config } = {}) {
   const perLot = lossPerLot(Math.abs(decision.entry - decision.sl), spec) + commission; const allowed = base * pct / 100;
   let steps = Math.floor(Math.min(allowed / perLot, spec.maxLot) / spec.lotStep + 1e-9); let lots = roundLots(steps * spec.lotStep, spec.lotStep);
   const least = 100 * perLot * spec.minLot / base;
-  if (lots < spec.minLot && isNum(risk.smallest) && least <= Math.min(5, risk.smallest)) { lots = spec.minLot; reasons.push('small account: the smallest lot'); }
+  if (lots < spec.minLot && isNum(risk.smallest) && least <= Math.min(risk.free === true ? 20 : 5, risk.smallest)) { lots = spec.minLot; reasons.push('small account: the smallest lot'); }
   if (lots < spec.minLot) return no('min_lot_too_risky', `the smallest lot (${spec.minLot}) would risk ${(perLot * spec.minLot).toFixed(2)}, that is ${(100 * perLot * spec.minLot / base).toFixed(1)} percent of the account; allowed is ${allowed.toFixed(2)} (${pct} percent)`);
   if (lots >= spec.maxLot) reasons.push('capped at the largest lot the broker allows');
   const m = marginPerLot(decision.entry, spec, account, cfg); let margin = m.value * lots; const most = account.freeMargin * cfg.risk.maxMarginUsePercent / 100;
@@ -102,14 +103,16 @@ function openRisk(p, specs) {
   return lossPerLot(Math.abs(p.entry - p.sl), spec) * p.lots;
 }
 
+const FREED = new Set(['daily_loss_lock', 'max_open_trades', 'max_open_risk', 'correlated_exposure', 'position_without_stop']);
 /**
  * May a new trade be opened at all? candidate = { symbol, side, riskAmount? | riskPercent? } adds the per-symbol,
  * total-risk and correlation checks. correlations = output of correlationMatrix (optional): adds measured correlations to
  * the fixed groups of the config. bypass = { correlation: true } is used only for admin signals that ask for it.
  */
-function riskGate({ account, dayStart, lockState, openPositions, candidate, specs, correlations, config, now, bypass = {} } = {}) {
+function riskGate({ account, dayStart, lockState, openPositions, candidate, specs, correlations, config, now, bypass = {}, free = false } = {}) {
   const reasons = []; const blockedBy = []; let lock = { locked: false, lossPercent: null, lockState: lockState || null }; let roomPercent = null;
-  const block = (code, why) => { blockedBy.push(code); reasons.push(why); };
+  // free = a demo account without limits: the caps on loss, number, size and similarity do not count. Unreadable figures and a second trade on the same pair still do.
+  const block = (code, why) => { if (free === true && FREED.has(code)) return; blockedBy.push(code); reasons.push(why); };
   const done = () => ({ allowed: !blockedBy.length, locked: lock.locked, lossPercent: lock.lossPercent, lockState: lock.lockState, roomPercent, blockedBy, reasons });
   if (!isNum(now) || now < 1e11) { block('bad_time', 'the time is not known'); return done(); }
   const rc = resolveConfig(config); if (!rc.ok) { block('bad_config', rc.errors[0]); return done(); }

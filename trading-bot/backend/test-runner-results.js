@@ -38,7 +38,7 @@ const settings = (o = {}) => async () => ({ runnerEnabled: true, runnerAllowReal
 async function world({ broker = fakeBroker(), engine = HOLD, acct = {}, s = {} } = {}) {
   for (const n of ['users', 'brokerAccounts', 'botTrades', 'botState', 'botActivity']) await db.collection(n).deleteMany({});
   const userId = String(new ObjectId()); await db.collection('users').insertOne({ _id: new ObjectId(userId), name: 'U', subscriptionUntil: new Date(Date.UTC(2099, 0, 1)) });
-  await db.collection('brokerAccounts').insertOne({ userId, status: 'connected', botRunning: true, connectorAccountId: 'acc1', login: '1', server: 'S', platform: 'mt5', info: { accountType: 'demo', currency: 'USD', ...broker.info }, mapping: { EURUSD: { status: 'mapped', broker: 'EURUSD' } }, botSettings: null, ...acct });
+  await db.collection('brokerAccounts').insertOne({ userId, status: 'connected', botRunning: true, connectorAccountId: 'acc1', login: '1', server: 'S', platform: 'mt5', info: { accountType: 'demo', currency: 'USD', ...broker.info }, mapping: { EURUSD: { status: 'mapped', broker: 'EURUSD' } }, botSettings: { free: false }, ...acct });
   const notes = []; const events = []; const clock = { t: T0 };
   const link = createLink({ getDb: () => db, connector: broker, vault: createVault({ CREDENTIAL_KEY: generateKey() }), getSettings: async () => ({}), symbolNames: ['EURUSD'], now: () => clock.t, publish: () => {}, log: quiet });
   const runner = createRunner({ getDb: () => db, connector: broker, engine, calendar: cal, link, getSettings: settings(s), publish: (ch, ev, d) => events.push({ ch, ev, d }), now: () => clock.t, log: quiet, entryDelayMs: 5000, notify: async (uid, p) => { notes.push({ uid, ...p }); } });

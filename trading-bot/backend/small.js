@@ -6,4 +6,6 @@ const SMALL = { below: 200, perTrade: 5, open: 5, daily: 10 };
 const LIKE_DOLLARS = new Set(['USD', 'EUR', 'GBP', 'CHF', 'AUD', 'CAD', 'NZD']);   // a cent account (USC) counts in cents and needs none of this
 const isSmall = (info) => !!info && typeof info.equity === 'number' && info.equity > 0 && info.equity < SMALL.below && LIKE_DOLLARS.has(String(info.currency || '').toUpperCase());
 const smallOn = (botSettings, info, accountType) => isSmall(info) && (typeof (botSettings || {}).small === 'boolean' ? botSettings.small : accountType === 'demo');
-module.exports = { SMALL, isSmall, smallOn };
+// "No limits" (owner's request): only ever on a demo account, and on there unless the person switches it off. Both sources must say demo.
+const freeOn = (botSettings, live, saved) => (live || saved) === 'demo' && (saved || live) === 'demo' && (botSettings || {}).free !== false;
+module.exports = { FREE_SMALL: 20, freeOn, SMALL, isSmall, smallOn };

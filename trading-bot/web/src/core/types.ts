@@ -18,6 +18,7 @@ export interface BrokerAccount {
   hasAccount: boolean; status: 'disconnected' | 'connecting' | 'connected' | 'reconnecting' | 'error'; login?: string; server?: string; platform?: string; accountType?: 'demo' | 'real' | 'contest' | null;
   account?: { balance: number; equity: number; freeMargin: number; currency: string; leverage: number; name?: string } | null;
   botRunning: boolean; botStoppedReason?: string; botNote?: string; botSettings?: BotSettings | null;
+  free?: boolean | null;   // demo without limits: on or off; null on a real account
   small?: { on: boolean; perTrade: number; daily: number } | null;   // under 200 dollars: may the bot take the smallest lot although it risks more than the setting?
   error?: { code: string; title: string; message: string; at?: string; fixBy?: string; suggestions?: string[] } | null;
   stage?: 'preparing' | 'starting' | 'signing_in' | null; startedAt?: string | null;

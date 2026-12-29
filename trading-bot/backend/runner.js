@@ -24,7 +24,7 @@ const { isActive } = require('./subscription-sweep');
 const { summarize, RETRY_WINDOW_MS } = require('./trade-results');
 const { symbolList } = require('./symbols'); const { isCrypto, engineConfigFor } = require('./instruments'); const { pairsOn, acctKey, onAccount } = require('./broker-link');
 const { engineSpec } = require('./engine-spec');
-const { rolling } = require('../engine/candles'); const { modeOf, stepOf, bellOf } = require('./modes'); const { SMALL, smallOn } = require('./small'); const { commissionBySymbol, commissionFor } = require('./trade-costs');
+const { rolling } = require('../engine/candles'); const { modeOf, stepOf, bellOf } = require('./modes'); const { SMALL, FREE_SMALL, smallOn, freeOn } = require('./small'); const { commissionBySymbol, commissionFor } = require('./trade-costs');
 const { describe, marketTf } = require('./study');
 const live = require('./live');
 
@@ -330,6 +330,7 @@ function createRunner({ getDb, connector, engine, calendar, link, getSettings, p
       const todo = pairsOn(a).filter((x) => mapping[x].status === 'mapped' && !closed.has(x));
       const mode = modeOf(bs, s); const fast = engine.profileOf ? engine.profileOf(mode) : null; const rules = fast || USUAL;
       let riskPercent = Math.min(isNum(bs.riskPercent) ? bs.riskPercent : (s.riskDefaults || {}).riskPercent || 0.5, s.riskMaxPercent == null ? 2 : s.riskMaxPercent);
+      const free = freeOn(bs, info.accountType || null, (a.info && a.info.accountType) || null);   // a demo without limits
       if (fast) riskPercent = Math.min(riskPercent, fast.maxRisk);
       const base = configFor(s.engineConfig, [...new Set([...todo, ...positions.map((p) => symbolsByBroker[p.symbol]).filter(Boolean)])]);
       const usual = fast ? engine.modeConfig(base, mode) : base;
@@ -359,8 +360,8 @@ function createRunner({ getDb, connector, engine, calendar, link, getSettings, p
         const account = { balance: info.balance, equity: info.equity, freeMargin: info.freeMargin, currency: info.currency, leverage: info.leverage, floatingPnl: positions.reduce((n, p) => n + (isNum(p.profit) ? p.profit : 0), 0), realisedToday: await realisedToday(uid, t, st.dayStart.from) };
         // Looking this often, the same move would be traded again at once: after a loss, after a refused order, or while an order's answer is still missing.
         const resting = new Set(trades.filter((x) => x.status === 'pending').map((x) => x.symbol)); let today = 0;
-        for (const x of await col('botTrades').find({ userId: uid, status: { $in: ['closed', 'failed'] }, closedAt: { $gt: t - REST } }).toArray()) if (x.status === 'failed' || x.closedAt > t - rules.cooldownMs) resting.add(x.symbol);
-        if (fast) {
+        for (const x of await col('botTrades').find({ userId: uid, status: { $in: ['closed', 'failed'] }, closedAt: { $gt: t - REST } }).toArray()) if (x.status === 'failed' || x.closedAt > t - (free ? Math.min(MIN, rules.cooldownMs) : rules.cooldownMs)) resting.add(x.symbol);
+        if (fast && !free) {
           today = (await col('botTrades').find({ userId: uid, mode, openedAt: { $gte: Date.parse(day(t)) } }).toArray()).filter((x) => x.status !== 'failed').length;
         }
         const specs = {}; const newsEvents = calendar.eventsForEngine(s.news);
@@ -385,25 +386,25 @@ function createRunner({ getDb, connector, engine, calendar, link, getSettings, p
             const trig = rolling(rules.live ? liveCandle(a, brokerSym, fine, price.bid, t) : fine, tTrig, boundary);
             const history = fine.slice(-100).map((c) => (isNum(c.spread) ? c.spread * sp.point : null)).filter((v) => v > 0);
             out.analysed += 1;
-            const raw = engine.analyzeSymbol({ symbol: sym, spec: sp.spec, candles: { [tHigh]: higher, [tSetup]: setup, [tTrig]: trig }, now: t, spread: price.ask - price.bid, spreadHistory: history, config: cfg, mode, newsEvents });
-            const d = engine.applyEvidence && s.secondLook !== false && (!learner || !learner.look || await learner.look(mode, s)) ? engine.applyEvidence(raw) : raw;
+            const raw = engine.analyzeSymbol({ symbol: sym, spec: sp.spec, candles: { [tHigh]: higher, [tSetup]: setup, [tTrig]: trig }, now: t, spread: price.ask - price.bid, spreadHistory: history, config: cfg, mode, newsEvents, free });
+            const d = !free && engine.applyEvidence && s.secondLook !== false && (!learner || !learner.look || await learner.look(mode, s)) ? engine.applyEvidence(raw) : raw;
             st.decisions[sym] = { at: t, decision: d.decision, regime: d.regime && d.regime.state, why: (d.reasons || [])[0] || '', blockedBy: d.blockedBy || [], side: d.side || null, passed: d.confluence ? d.confluence.passed : null, needed: d.confluence ? d.confluence.required : null };
             if (d.decision !== 'enter') continue;
             if (resting.has(sym)) { st.decisions[sym].decision = 'wait'; st.decisions[sym].blockedBy = ['resting']; continue; }
-            if (fast && today >= rules.maxPerDay) { st.decisions[sym].decision = 'wait'; st.decisions[sym].blockedBy = ['enough_today']; await activity(uid, 'info', 'enough_today', null, `${rules.maxPerDay} trades today. No new ones until tomorrow (UTC), because every trade also costs spread.`, { dedupeMs: 6 * 60 * MIN }); continue; }
+            if (fast && !free && today >= rules.maxPerDay) { st.decisions[sym].decision = 'wait'; st.decisions[sym].blockedBy = ['enough_today']; await activity(uid, 'info', 'enough_today', null, `${rules.maxPerDay} trades today. No new ones until tomorrow (UTC), because every trade also costs spread.`, { dedupeMs: 6 * 60 * MIN }); continue; }
 
             // Does the record of past trades speak against this one? (engine/learning.js; it can only leave a trade out)
             const seen = await secondOpinion({ a, s, sym, spec: sp.spec, d, mode, cfg, t, spread: price.ask - price.bid, candles: { [tHigh]: higher, [tSetup]: setup, [tTrig]: trig }, mapping, todo });
             st.decisions[sym].grade = seen.grade;
-            if (seen.skip) { st.decisions[sym].decision = 'wait'; st.decisions[sym].blockedBy = ['weak_setup']; await activity(uid, 'info', 'weak_setup', sym, `${sym}: a ${d.side} signal was left out, because trades like it have done worse before.`, { dedupeMs: 60 * MIN, once: true }); continue; }
+            if (seen.skip && !free) { st.decisions[sym].decision = 'wait'; st.decisions[sym].blockedBy = ['weak_setup']; await activity(uid, 'info', 'weak_setup', sym, `${sym}: a ${d.side} signal was left out, because trades like it have done worse before.`, { dedupeMs: 60 * MIN, once: true }); continue; }
 
             const strong = !d.evidence || d.evidence.strong || seen.grade === 'strong'; const risk = s.growthPlan === false || !engine.riskFor ? riskPercent : engine.riskFor(riskPercent, growth, strong);
             let size = engine.sizeOrder({ decision: d, account, spec: sp.spec, risk: { riskPercent: risk }, config: cfg });
             if (!size.ok && risk < riskPercent && size.blockedBy[0] === 'min_lot_too_risky') { const least = engine.sizeOrder({ decision: d, account, spec: { ...sp.spec, maxLot: sp.spec.minLot }, risk: { riskPercent }, config: cfg }); if (least.ok) size = least; }   // a small account: the smallest lot, if the user's own setting allows it
-            if (!size.ok && small && size.blockedBy[0] === 'min_lot_too_risky') size = engine.sizeOrder({ decision: d, account, spec: sp.spec, risk: { riskPercent, smallest: SMALL.perTrade }, config: cfg });
+            if (!size.ok && small && size.blockedBy[0] === 'min_lot_too_risky') size = engine.sizeOrder({ decision: d, account, spec: sp.spec, risk: { riskPercent, smallest: free ? FREE_SMALL : SMALL.perTrade, free }, config: cfg });
             const skipped = (codes) => { st.decisions[sym].decision = 'wait'; st.decisions[sym].blockedBy = codes; };
             if (!size.ok) { skipped(size.blockedBy); await activity(uid, 'info', 'no_size', sym, `${sym}: a ${d.side} signal was skipped. ${(size.reasons || [])[0] || size.blockedBy[0]}.`, { dedupeMs: 60 * MIN, once: true }); continue; }
-            const ask = () => engine.riskGate({ account, dayStart: st.dayStart, lockState: st.lockState, openPositions: live, candidate: { symbol: sym, side: d.side, riskAmount: size.riskAmount }, specs: { ...specs }, config: cfg, now: t });
+            const ask = () => engine.riskGate({ account, dayStart: st.dayStart, lockState: st.lockState, openPositions: live, candidate: { symbol: sym, side: d.side, riskAmount: size.riskAmount }, specs: { ...specs }, config: cfg, now: t, free });
             let gate = ask();
             // Only the total open risk is in the way: take the trade smaller, so that a high risk setting does not mean one trade at a time.
             if (!gate.allowed && gate.blockedBy.length === 1 && gate.blockedBy[0] === 'max_open_risk' && gate.roomPercent >= 0.25) {
