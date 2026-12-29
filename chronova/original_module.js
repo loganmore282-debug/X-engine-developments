@@ -506,7 +506,7 @@ onAuthStateChanged(auth, async (user) => {
   // dashboard, so it appears already populated: no "UGX 0 → real" flash and no
   // default banners flashing before the admin images. Capped so a slow network
   // can't hang the sync screen forever; anything still loading finishes in the
-  // background. Products carries a base64 image per item (100s of KB each) so
+  // background. Products used to carry a base64 image per item (100s of KB each), now short cached addresses, so
   // it's reliably the slowest of these six on a weak connection — the cap is
   // generous specifically so the loader waits for it instead of releasing
   // early and showing an empty Products tab that only fills in a few seconds
@@ -611,9 +611,19 @@ function showBlocker(title, msg, actionLabel, action) {
   if (actionLabel) document.getElementById('blockerBtn').addEventListener('click', action);
 }
 
+// Pictures: ask the server for short picture ADDRESSES (?img=url) instead of the pictures themselves as base64 text. The browser then downloads each
+// picture once and keeps it (the server marks them cacheable for a year and changes the address when the admin uploads a new one), so reopening the
+// app, and the background refresh every few seconds, no longer re-download hundreds of KB. An older server ignores ?img=url and sends base64 as
+// before; imgAbs() leaves such text alone, so both work.
+const imgAbs = u => (typeof u === 'string' && u.startsWith('/img/')) ? SERVER + u : u;
 async function loadPublicSettings() {
-  const r = await api('/settings/public');
-  if (r.status === 'success') _publicSettings = r;
+  const r = await api('/settings/public?img=url');
+  if (r.status === 'success') {
+    if (r.banners) r.banners = Object.fromEntries(Object.entries(r.banners).map(([k, v]) => [k, imgAbs(v)]));
+    r.announcementBg = imgAbs(r.announcementBg);
+    if (Array.isArray(r.slideshowImages)) r.slideshowImages = r.slideshowImages.map(imgAbs);
+    _publicSettings = r;
+  }
   return _publicSettings;
 }
 
@@ -681,8 +691,8 @@ async function loadAccount() {
 let _productsLoadFailed = false;
 async function loadProducts() {
   if (_products.length) return;
-  const r = await api('/products');
-  if (r.status === 'success') { _products = r.products || []; _productsLoadFailed = false; }
+  const r = await api('/products?img=url');
+  if (r.status === 'success') { _products = (r.products || []).map(p => ({ ...p, image: imgAbs(p.image) })); _productsLoadFailed = false; }
   else _productsLoadFailed = true;
 }
 let _teamStats = null;
