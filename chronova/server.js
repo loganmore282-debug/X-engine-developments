@@ -83,13 +83,13 @@ app.use('/admin/', adminLimiter);
   .forEach(p => app.use(p, apiLimiter));
 
 // ── BODY PARSING ── (after rate limiting, so a flood never pays parse cost)
-// Admin image uploads (product images / home banners) arrive as base64 data
-// URIs, which exceed the tight default body limit. Give only those two admin
-// routes a larger parser; everything else stays capped at 64kb. Once this
-// parses the body, the global 64kb parser below sees it as already-read and
-// skips it.
+// Admin image uploads (product images, the home banners, the announcement and other settings pictures) arrive as base64 data
+// URIs, which exceed the tight default body limit. Give only these admin routes a larger parser; everything else stays capped at
+// 64kb. Once this parses the body, the global 64kb parser below sees it as already-read and skips it. EVERY admin route that
+// takes a picture must be in this list: a route missing from it refuses any picture over 64 kB (that is what broke saving a banner,
+// /admin/banners/set, with "Something went wrong").
 const bigJson = express.json({ limit: '8mb' });
-const BIG_BODY_PATHS = new Set(['/admin/products/save', '/admin/settings/update']);
+const BIG_BODY_PATHS = new Set(['/admin/products/save', '/admin/settings/update', '/admin/banners/set']);
 app.use((req, res, next) => BIG_BODY_PATHS.has(req.path) ? bigJson(req, res, next) : next());
 app.use(express.json({ limit: '64kb' }));
 app.use(express.urlencoded({ extended: true, limit: '64kb' }));
@@ -4723,6 +4723,9 @@ app.use((req, res) => res.status(404).json({ status: 'error', message: 'Not foun
 app.use((err, _req, res, _next) => {
   console.error('Unhandled route error:', err && err.message);
   if (res.headersSent) return;
+  // A request the body parser refused is the sender's problem, not a server fault: say so in plain words (the admin panel shows this text).
+  if (err && err.type === 'entity.too.large') return res.status(413).json({ status: 'error', message: 'That is too big to send. Choose a smaller picture or shorten the text and try again.' });
+  if (err && err.type === 'entity.parse.failed') return res.status(400).json({ status: 'error', message: 'The request was cut off or damaged. Please try again.' });
   res.status(500).json({ status: 'error', message: 'Something went wrong. Please try again.' });
 });
 
