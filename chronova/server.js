@@ -91,6 +91,11 @@ app.use('/admin/', adminLimiter);
 const bigJson = express.json({ limit: '8mb' });
 const BIG_BODY_PATHS = new Set(['/admin/products/save', '/admin/settings/update']);
 app.use((req, res, next) => BIG_BODY_PATHS.has(req.path) ? bigJson(req, res, next) : next());
+// The GitHub deploy webhook is signed over the RAW request payload, so the raw buffer is kept for that one path only (a push payload is
+// larger than 64 kB when it lists many commits).
+const RAW_BODY_ROUTES = new Set(['/deploy/webhook']);
+const rawJsonParser = express.json({ limit: '1mb', verify: (req, _res, buf) => { req.rawBody = buf; } });
+app.use((req, res, next) => (RAW_BODY_ROUTES.has(req.path) ? rawJsonParser(req, res, next) : next()));
 app.use(express.json({ limit: '64kb' }));
 app.use(express.urlencoded({ extended: true, limit: '64kb' }));
 app.use(cors({ origin: '*' }));
@@ -183,7 +188,8 @@ try {
 admin.initializeApp({ credential: admin.credential.cert(serviceAccount) });
 
 // ── MONGODB ──
-const { connectMongo, db, FieldValue, pingDb } = require('./db');
+const { connectMongo, db, FieldValue, pingDb, closeDb, backupNow, usesLocalDb } = require('./db');
+const { execFile } = require('child_process'); // used by the auto-deploy webhook, see /deploy/webhook below
 
 // ── CONFIG (owner-set, locked in) ──
 const ADMIN_KEY        = process.env.ADMIN_KEY        || '';
@@ -1069,7 +1075,67 @@ async function reconcileReferrals(limit = 10000) {
 // ── HEALTH ──
 app.get('/health', async (_req, res) => {
   const dbOk = await pingDb().catch(() => false);
-  res.status(dbOk ? 200 : 503).json({ status: dbOk ? 'ok' : 'db_unreachable' });
+  res.status(dbOk ? 200 : 503).json({ status: dbOk ? 'ok' : 'db_unreachable', db: dbOk });   // db: the deploy scripts wait for "db":true
+});
+
+// ── AUTO-DEPLOY (GitHub webhook -> git pull + npm install + pm2 reload) ──
+// The VPS pulls by itself the moment something lands on the deploy branch (a Claude Code session cannot SSH out, so the only direction that
+// works is the VPS pulling). Authenticated with an HMAC-SHA256 over the RAW request body, compared in constant time. Nothing from the request is
+// ever put into a shell command: every command below is a fixed argv array run with execFile, so there is no injection surface. A leaked
+// DEPLOY_WEBHOOK_SECRET can only trigger a pull + reload of whatever is on DEPLOY_BRANCH, never run a command of the attacker's choosing.
+const DEPLOY_WEBHOOK_SECRET = process.env.DEPLOY_WEBHOOK_SECRET || '';
+const DEPLOY_BRANCH = process.env.DEPLOY_BRANCH || 'claude/chronova-build';
+// The sparse checkout root (git runs here) vs. the app directory inside it (npm and pm2 run here).
+const DEPLOY_GIT_DIR = process.env.DEPLOY_GIT_DIR || '/srv/chronova-src';
+const DEPLOY_APP_DIR = process.env.DEPLOY_APP_DIR || (DEPLOY_GIT_DIR + '/chronova');
+function verifyGithubWebhookSignature(rawBody, headerSig) {
+  if (!DEPLOY_WEBHOOK_SECRET || !rawBody) return false;
+  const sig = String(headerSig || '');
+  if (!sig.startsWith('sha256=')) return false;
+  const expected = 'sha256=' + crypto.createHmac('sha256', DEPLOY_WEBHOOK_SECRET).update(rawBody).digest('hex');
+  const a = Buffer.from(sig), b = Buffer.from(expected);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+function runDeployCmd(cmd, args, cwd) {
+  return new Promise((resolve, reject) => {
+    execFile(cmd, args, { cwd, timeout: 5 * 60 * 1000 }, (err, stdout, stderr) => {
+      if (err) { err.stdout = stdout; err.stderr = stderr; return reject(err); }
+      resolve(stdout);
+    });
+  });
+}
+// One deploy at a time. A push that arrives while one runs is NOT dropped: it is deployed right after (the first may already have pulled before it).
+let _autoDeployRunning = false, _autoDeployAgain = false;
+async function runAutoDeploy() {
+  if (_autoDeployRunning) { _autoDeployAgain = true; console.warn('Auto-deploy: already running, will run once more afterwards'); return; }
+  _autoDeployRunning = true;
+  try {
+    console.log('Auto-deploy: pulling', DEPLOY_BRANCH);
+    await runDeployCmd('git', ['pull', '--ff-only', 'origin', DEPLOY_BRANCH], DEPLOY_GIT_DIR);
+    await runDeployCmd('npm', ['install', '--omit=dev'], DEPLOY_APP_DIR);
+    // Hands the running process over to a new one running the code just pulled. The pm2 CLI only has to reach the pm2 daemon (not a child of this
+    // process), so it is safe to run from inside the process being replaced.
+    await runDeployCmd('pm2', ['reload', 'chronova-server'], DEPLOY_APP_DIR);
+    console.log('Auto-deploy: pulled + reloaded successfully');
+  } catch (e) {
+    console.error('Auto-deploy failed:', e.message, e.stderr || e.stdout || '');
+  } finally {
+    _autoDeployRunning = false;
+    if (_autoDeployAgain) { _autoDeployAgain = false; setTimeout(() => runAutoDeploy().catch(() => {}), 1000); }
+  }
+}
+app.post('/deploy/webhook', (req, res) => {
+  if (!verifyGithubWebhookSignature(req.rawBody, req.get('x-hub-signature-256')))
+    return res.status(401).json({ status: 'error', message: 'Bad signature' });
+  const event = req.get('x-github-event');
+  if (event === 'ping') return res.json({ status: 'success', message: 'pong' });
+  if (event !== 'push') return res.json({ status: 'ignored', message: `Not handling GitHub event: ${event}` });
+  const ref = (req.body && req.body.ref) || '';
+  if (ref !== `refs/heads/${DEPLOY_BRANCH}`)
+    return res.json({ status: 'ignored', message: `Push was to ${ref || '(unknown)'}, this VPS only redeploys on refs/heads/${DEPLOY_BRANCH}` });
+  // Answer first: GitHub retries a delivery that is not answered within 10 seconds, and pull + install can run longer.
+  res.json({ status: 'success', message: 'Deploy started' });
+  runAutoDeploy();
 });
 
 app.get('/settings/public', async (_req, res) => {
@@ -4731,15 +4797,36 @@ const PORT = process.env.PORT || 3000;
 const MONGODB_URI = process.env.MONGODB_URI || '';
 
 async function startServer() {
-  if (!MONGODB_URI) { console.error('MONGODB_URI env var not set'); process.exit(1); }
+  if (!MONGODB_URI && !usesLocalDb()) { console.error('MONGODB_URI env var not set (this server is still on MongoDB: run deploy/migrate-to-vps-db.sh to move it to the VPS)'); process.exit(1); }
 
   // Start listening right away so the server is always reachable even if the
   // database is momentarily unreachable at boot — /health stays up for
   // diagnosis and the app self-heals the instant the DB comes back.
-  app.listen(PORT, () => {
+  // BIND_HOST: on the VPS the whole world reaches this server through nginx (rate limits, headers), never directly on this port, so it listens
+  // on the loopback address only. Without BIND_HOST (Render, tests) it listens everywhere as before.
+  const BIND_HOST = process.env.BIND_HOST || '';
+  const onListen = () => {
     console.log(`Chronova Investment Server on port ${PORT}`);
-    console.log(`  URL: ${PUBLIC_URL || '(RENDER_EXTERNAL_URL not set yet)'}`);
-  });
+    console.log(`  URL: ${PUBLIC_URL || '(PUBLIC_URL not set yet)'}`);
+  };
+  const httpServer = BIND_HOST ? app.listen(PORT, BIND_HOST, onListen) : app.listen(PORT, onListen);
+  // nginx keeps connections to Node open (upstream keepalive); Node's own 5-second default would close them under nginx's feet.
+  httpServer.keepAliveTimeout = 65 * 1000;
+  httpServer.headersTimeout = 66 * 1000;
+  // A redeploy (pm2 reload on every push) stops taking new requests, lets the ones in flight finish (up to 10 s), closes the database cleanly so the
+  // last writes are on the disk, then exits: nobody gets a cut-off request in the middle of a purchase or withdrawal.
+  let _stopping = false;
+  const gracefulStop = sig => {
+    if (_stopping) return; _stopping = true;
+    console.log(sig + ': finishing the requests in flight, then stopping');
+    httpServer.close(() => closeDb().catch(() => {}).then(() => process.exit(0)));
+    if (httpServer.closeIdleConnections) httpServer.closeIdleConnections();
+    setTimeout(() => process.exit(0), 10000).unref();
+  };
+  process.on('SIGTERM', () => gracefulStop('SIGTERM'));
+  process.on('SIGINT', () => gracefulStop('SIGINT'));
+  // pm2 sendSignal SIGUSR2 <name> = take a dated backup of the VPS database now (deploy/backup-now.sh). Does nothing while on MongoDB.
+  process.on('SIGUSR2', () => { try { backupNow().then(r => console.log('Backup written: ' + r.file + ' (' + r.docs + ' documents)'), e => console.error('Backup failed:', e.message)); } catch (e) { console.error('Backup failed:', e.message); } });
 
   let cronsStarted = false;
   const tryConnect = async () => {

@@ -13,7 +13,10 @@
  * Everything ends up in a single index.html — no separate core.*.js file.
  * Deploy: index.html + manifest.json + sw.js + icon-192.png + icon-512.png
  *
- * Usage:  node build-core.js
+ * Usage:  node build-core.js          the EdgeOne build: index.html + dist/ (talks to the Render server)
+ *         node build-core.js --vps    the VPS build: ONLY vps/ is written (talks to the server on the same address, under /k7x2,
+ *                                     with the domain lock off because nginx already decides which hosts are served). index.html and
+ *                                     dist/ are not touched, so the existing site keeps working unchanged.
  */
 const fs = require('fs');
 const path = require('path');
@@ -26,11 +29,13 @@ const HTML  = path.join(ROOT, 'index.html');
 const SRC   = path.join(ROOT, 'original_module.js');
 const GUARD = path.join(ROOT, 'guard-src.js');
 const log = (...a) => console.log(...a);
+const VPS = process.argv.includes('--vps');
+const VPS_API = '/k7x2';   // must equal API in deploy/make-nginx.js
 
 let html = fs.readFileSync(HTML, 'utf8');
 
 // ── 1. FIRST RUN: externalize the inline app module ──────────────────────
-if (!fs.existsSync(SRC)) {
+if (!VPS && !fs.existsSync(SRC)) {
   const open = html.indexOf('<script type="module">');
   if (open === -1) { console.error('No <script type="module"> found and no original_module.js'); process.exit(1); }
   const codeStart = open + '<script type="module">'.length;
@@ -43,13 +48,24 @@ if (!fs.existsSync(SRC)) {
 }
 
 // ── 2. Read + syntax-check the module source ─────────────────────────────
-const source = fs.readFileSync(SRC, 'utf8');
+let source = fs.readFileSync(SRC, 'utf8');
+if (VPS) {
+  const re = /^const SERVER = '[^']*';/m;
+  if (!re.test(source)) { console.error('const SERVER line not found in original_module.js'); process.exit(1); }
+  source = source.replace(re, `const SERVER = '${VPS_API}';`);
+}
 fs.writeFileSync('/tmp/_nx_src.mjs', source);   // .mjs => checked as ES module
 execSync('node --check /tmp/_nx_src.mjs');
 log('module source :', source.length, 'bytes — syntax OK');
 
 // ── 3. Obfuscate the GUARD and inline it in <head> ───────────────────────
-const guardSrc = fs.readFileSync(GUARD, 'utf8');
+let guardSrc = fs.readFileSync(GUARD, 'utf8');
+if (VPS) {
+  // The domain lock bounces any host that is not on its list. On the VPS nginx only answers the owner's own hosts (and the IP preview), so the
+  // lock would only ever lock the owner out. Frame-busting and the other protections stay.
+  if (guardSrc.split('if (!hostOk()) {').length !== 2) { console.error('domain-lock line not found in guard-src.js'); process.exit(1); }
+  guardSrc = guardSrc.replace('if (!hostOk()) {', 'if (false) {');
+}
 const guardObf = JavaScriptObfuscator.obfuscate(guardSrc, {
   compact: true,
   identifierNamesGenerator: 'hexadecimal',
@@ -112,7 +128,7 @@ log('round-trip    : OK');
 
 // ── 7. Inline IIFE into index.html (no separate core.*.js file) ──────────
 // Remove any stale core.*.js files from the old approach
-for (const f of fs.readdirSync(ROOT)) {
+if (!VPS) for (const f of fs.readdirSync(ROOT)) {
   if (/^core\.[0-9a-f]{12}\.js$/.test(f)) { fs.unlinkSync(path.join(ROOT, f)); log('removed stale :', f); }
 }
 
@@ -127,6 +143,17 @@ if (/<script data-nx-core>[\s\S]*?<\/script>/.test(html)) {
   console.error('Could not find loader placeholder in index.html'); process.exit(1);
 }
 
+if (VPS) {
+  // The VPS build: only vps/ is written. The finished page is checked for the two things that must differ from the EdgeOne build.
+  const VDIR = path.join(ROOT, 'vps');
+  if (!fs.existsSync(VDIR)) fs.mkdirSync(VDIR);
+  fs.writeFileSync(path.join(VDIR, 'index.html'), html);
+  ['manifest.json', 'icon-192.png', 'icon-512.png', 'icon-maskable-192.png', 'icon-maskable-512.png', 'link-preview.jpg']
+    .forEach((f) => fs.copyFileSync(path.join(ROOT, f), path.join(VDIR, f)));
+  log('vps/index.html:', fs.statSync(path.join(VDIR, 'index.html')).size, 'bytes — API at ' + VPS_API + ', domain lock off');
+  log('\nDone (VPS build). index.html and dist/ were not touched.');
+  process.exit(0);
+}
 fs.writeFileSync(HTML, html);
 log('index.html    :', fs.statSync(HTML).size, 'bytes — IIFE inlined');
 
