@@ -119,6 +119,7 @@ const DAY = 86400000;
   ck((await call('POST', '/broker/emergency-stop', { confirm: true }, V.token)).status === 409, 'a user with no account cannot (and nothing happens)');
   await call('POST', '/broker/bot/start', {}, U.token);
   ck((await db.collection('brokerAccounts').findOne({ userId: U.id })).botRunning === true && (await call('GET', '/broker/overview', null, U.token)).json.bot.running === true, 'the bot is running');
+  { const g = (await call('GET', '/broker/overview', null, U.token)).json; const x = g.growth; ck(x && Math.abs(x.start + x.gain - g.account.balance) < 0.011 && x.best >= x.start && x.sizePercent >= 20 && x.sizePercent <= 100 && ['full', 'careful', 'guard'].includes(x.state), `overview: growth since the bot started (${JSON.stringify(x)})`); }
   const ov2 = (await call('GET', '/broker/overview', null, U.token)).json; ck(typeof ov2.bot.since === 'string' && ov2.bot.runningSeconds >= 0 && ov2.bot.runningSeconds < 30, 'bot.since and runningSeconds come from botSince');
   const closesBefore = (fake.st.trades || []).filter((x) => x.actionType === 'POSITION_CLOSE_ID').length;
   r = await call('POST', '/broker/emergency-stop', { confirm: true }, U.token);

@@ -16,7 +16,7 @@ const { buildConfluence } = require('./confluence');
 const { buildStops, specProblem } = require('./stops');
 const { checkSession, checkNews } = require('./sessions');
 const { checkSpread, sizeOrder, riskGate, dailyLock } = require('./risk');
-const { manageOpenTrade } = require('./tradeManagement'); const { manageTogether } = require('./care'); const { weigh, applyEvidence, farTarget, RIDE } = require('./evidence');
+const { manageOpenTrade } = require('./tradeManagement'); const { manageTogether } = require('./care'); const { weigh, applyEvidence, farTarget, RIDE } = require('./evidence'); const { growthOf, riskFor } = require('./growth');
 const { analyzeContext, contextBlocks } = require('./analysis/context');
 const { resample } = require('./analysis/timeframes');
 const { correlationMatrix } = require('./analysis/crossMarket');
@@ -174,7 +174,7 @@ function describeMarket(input) {
   } catch (e) { return fail(`internal error: ${e && e.message}`); }
 }
 
-module.exports = {
+module.exports = { growthOf, riskFor,
   describeMarket, resample, correlationMatrix, MODULES: configLib.MODULES, STRATEGIES: STRATEGIES.map(({ id, name }) => ({ id, name })),
   PROFILES, profileOf, modeConfig: (config, mode) => { const r = configLib.resolveConfig(config); return r.ok && profileOf(mode) ? fastConfig(r.config, mode) : config; },
   analyzeSymbol, sizeOrder, manageOpenTrade, manageTogether, applyEvidence, riskGate, dailyLock,

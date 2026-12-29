@@ -24,6 +24,7 @@ export interface Overview {
   account: { balance: number | null; equity: number | null; margin: number | null; freeMargin: number | null; marginLevel: number | null; currency: string; leverage: number | null; type: string | null; broker?: string; server?: string; login?: string } | null;
   link: { state: string; botRunning: boolean; error: { title: string; message: string } | null };
   today: { closed: number; floating: number | null; total: number | null } | null; totals: Totals;
+  growth?: { trades: number; start: number; best: number; gain: number; gainPercent: number; fallPercent: number; sizePercent: number; state: 'full' | 'careful' | 'guard' | 'fixed' } | null;
   bot: { running: boolean; since: string | null; runningSeconds: number | null; lastTrade: { symbol: string; side: string; profit: number | null; closedAt: string } | null; lastDecisionAt: string | null };
 }
 export interface Position { id: string; symbol: string; brokerSymbol: string; side: 'buy' | 'sell'; lots: number; entry: number; current: number | null; sl: number | null; tp: number | null; profit: number; swap: number; openedAt: string; source: 'bot' | 'other'; care?: { firstSl: number | null; r: number | null; riskOff: boolean; banked: number | null; extended: number } | null }
@@ -46,6 +47,25 @@ function Empty({ icon, title, text }: { icon: 'candles' | 'history' | 'chart' | 
 }
 function Card({ title, aside, children, className }: { title?: string; aside?: ReactNode; children: ReactNode; className?: string }) {
   return <section className={cx('x-card', className)}>{(title || aside) && <header className="x-card-h">{title && <h2>{title}</h2>}{aside}</header>}{children}</section>;
+}
+
+// ---------- Home: how the account has grown through the bot, and what the bot does with it (engine/growth.js) ----------
+const GROW_NOTE = { full: 'Strong setups get your full trade size, the others a little less.', careful: 'Below its best, so trades are smaller until it is won back.', guard: 'Half of a good day was given back, so trades are half size until tomorrow.', fixed: '' };
+function Growth({ g, cur, balance }: { g: NonNullable<Overview['growth']>; cur: string; balance: number }) {
+  const t = useT(); const top = Math.max(g.best, balance); const low = Math.min(g.start, balance); const at = (v: number) => `${top > low ? (100 * (v - low)) / (top - low) : 0}%`;
+  if (!g.trades) return <Card title={t('Account growth')}><p className="gr-note">{t('This starts with the first trade the bot closes.')}</p></Card>;
+  return (
+    <Card title={t('Account growth')} className="gr">
+      <p className="gr-top"><b className={tone(g.gain)}>{signed(g.gainPercent)}%</b><span>{signed(g.gain)} {cur}<small>{t('since the bot started')}</small></span></p>
+      <div className="gr-bar" aria-hidden="true"><i className={tone(g.gain)} style={{ insetInlineStart: at(Math.min(g.start, balance)), insetInlineEnd: `calc(100% - ${at(Math.max(g.start, balance))})` }} /><em style={{ insetInlineStart: at(g.start) }} /></div>
+      <dl className="gr-rows">
+        <div><dt>{t('Started with')}</dt><dd>{n2(g.start)}</dd></div>
+        <div><dt>{t('Highest')}</dt><dd>{n2(top)}</dd></div>
+        <div><dt>{t('Trade size')}</dt><dd>{g.sizePercent >= 100 ? t('Full') : `${g.sizePercent}%`}</dd></div>
+      </dl>
+      {GROW_NOTE[g.state] && <p className="gr-note">{t(GROW_NOTE[g.state])}</p>}
+    </Card>
+  );
 }
 
 // ---------- Home: the account at a glance ----------
@@ -84,6 +104,8 @@ export function HomeDash({ b, tr, user, go }: { b: ReturnType<typeof useBroker>;
         <div className="hc-actions"><button className="btn primary" onClick={() => go('bot')}>Open the bot<Icon name="arrow" size={16} /></button><button className="btn ghost" onClick={() => go('mt5')}>MT5 account</button></div>
         <span className="sr-only">Plan: {daysLeft(user.subscriptionUntil)} days left.</span>
       </section>
+
+      {ov.growth && x?.balance != null && <Growth g={ov.growth} cur={cur} balance={x.balance} />}
 
       <div className="x-tiles">
         <div className="x-tile"><span>Closed profit</span><b className={tone(t.closedProfit)}>{signed(t.closedProfit)}</b><small>{t.closed} {t.closed === 1 ? 'trade' : 'trades'}</small></div>

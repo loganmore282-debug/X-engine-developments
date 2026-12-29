@@ -84,6 +84,7 @@ const post = async (path, body, token) => { const r = await fetch(API + path, { 
   { const words = [...file.matchAll(/<([0-9a-f]+)> Tj/g)].map((m) => Buffer.from(m[1], 'hex').toString('latin1')); const rows = words.filter((x) => x === 'Buy' || x === 'Sell').length; const at = Number(/startxref\n(\d+)/.exec(file)[1]);
     if (!/\.pdf$/.test(dl.suggestedFilename()) || !file.startsWith('%PDF-') || file.slice(at, at + 4) !== 'xref' || rows !== 45 || !words.includes('+182.55')) problems.push(`the PDF should hold all 45 trades and the net profit (${rows} rows)`); }
   await noSideways(page, '390 history'); await page.click('.h-tabs button:has-text("Results")'); await page.waitForSelector('text=Profit over time'); await noSideways(page, '390 results');
+  await tapTab(page, 'Home'); await page.waitForSelector('.gr-top'); if (!/\+182\.55/.test(await page.locator('.gr').innerText()) || !/Trade size/.test(await page.locator('.gr').innerText())) problems.push('Home should show the growth since the bot started'); await noSideways(page, '390 home growth'); await page.locator('.gr').screenshot({ path: 'e2e-shots/nav/390-growth.png' });
   // charts: all pairs, a real candle chart, timeframes, and tapping a pair
   await tapTab(page, 'Charts'); await page.waitForSelector('.ck-plot[data-state=ready]', { timeout: 10000 }).catch(() => problems.push('the candle chart never loaded'));
   if ((await page.locator('.ck-t').count()) !== 12) problems.push('Charts should list all 12 pairs');

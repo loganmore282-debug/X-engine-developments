@@ -10,7 +10,7 @@ const stats = require('./trade-stats');
 const paging = require('./paging');
 const subSweep = require('./subscription-sweep');
 const { RETRY_WINDOW_MS } = require('./trade-results');
-const { classify } = require('./broker-errors'); const { equityOf } = require('./broker-link');
+const { classify } = require('./broker-errors'); const { equityOf, onAccount } = require('./broker-link'); const { growthOf } = require('../engine/growth');
 
 const DAY = 86400000;
 const LIVE_TTL_MS = 5000;          // broker figures are cached this long per user, so many tabs never hammer MetaApi
@@ -83,7 +83,7 @@ exports.mount = function mount(ctx) {
   async function userTrades(uid, filter = {}, projection) {
     return col('botTrades').find({ userId: String(uid), status: { $in: FINAL_STATES }, ...filter }, projection ? { projection } : undefined).toArray();
   }
-  const TRADE_FIELDS = { symbol: 1, side: 1, status: 1, profit: 1, closedAt: 1, openedAt: 1, createdAt: 1, positionId: 1 };
+  const TRADE_FIELDS = { symbol: 1, side: 1, status: 1, profit: 1, closedAt: 1, openedAt: 1, createdAt: 1, positionId: 1, acct: 1 };
 
   const snapshots = (uid, a, sinceMs) => equityOf(getDb(), uid, a, sinceMs);
 
@@ -105,6 +105,9 @@ exports.mount = function mount(ctx) {
     const decisionTimes = st && st.decisions ? Object.values(st.decisions).map((d) => d && d.at).filter((v) => typeof v === 'number') : [];
     const lastClosed = closed.filter((x) => stats.closedMs(x) != null).sort((x, y) => stats.closedMs(y) - stats.closedMs(x))[0];
     const running = !!(a && a.botRunning); const since = running && a.botSince ? iso(a.botSince) : null;
+    // How the linked account has grown through the bot, and what that means for the size of the next trade.
+    const plan = (await settingsLib.getSettings()).growthPlan !== false; const g = a && info && num(info.balance) !== null ? growthOf({ closed: closed.filter(onAccount(a)).map((x) => ({ profit: x.profit, closedAt: stats.closedMs(x) })), balance: info.balance, floating: floating || 0, now: t }) : null; const r2 = (v) => Math.round(v * 100) / 100;
+    const growth = g && { trades: g.trades, start: r2(g.start), best: r2(g.start + g.best), gain: r2(g.gain), gainPercent: r2(g.gainPercent), fallPercent: r2(g.fallPercent), sizePercent: plan ? Math.round(100 * g.size) : 100, state: plan ? g.state : 'fixed' };
     const margin = info ? num(info.margin) : null; const equity = info ? num(info.equity) : null;
     return {
       linked: !!a,
@@ -112,7 +115,7 @@ exports.mount = function mount(ctx) {
       link: linkSummary(a),
       floating,
       today: { closed: todayClosed, floating, total: floating === null ? null : Math.round((todayClosed + floating) * 100) / 100 },
-      totals,
+      totals, growth,
       bot: { running, since, runningSeconds: running ? (since ? Math.max(0, Math.floor((t - new Date(since).getTime()) / 1000)) : null) : 0,
         lastTrade: lastClosed ? { symbol: lastClosed.symbol, side: lastClosed.side, profit: num(lastClosed.profit), closedAt: iso(stats.closedMs(lastClosed)) } : null,
         lastDecisionAt: decisionTimes.length ? iso(Math.max(...decisionTimes)) : null },

@@ -22,7 +22,7 @@ const crypto = require('crypto');
 const { classify } = require('./broker-errors');
 const { isActive } = require('./subscription-sweep');
 const { summarize, RETRY_WINDOW_MS } = require('./trade-results');
-const { symbolList } = require('./symbols'); const { isCrypto, engineConfigFor } = require('./instruments'); const { pairsOn } = require('./broker-link');
+const { symbolList } = require('./symbols'); const { isCrypto, engineConfigFor } = require('./instruments'); const { pairsOn, acctKey, onAccount } = require('./broker-link');
 const { engineSpec } = require('./engine-spec');
 const { rolling } = require('../engine/candles'); const { modeOf, stepOf, bellOf } = require('./modes'); const { commissionBySymbol, commissionFor } = require('./trade-costs');
 const { describe, marketTf } = require('./study');
@@ -174,6 +174,18 @@ function createRunner({ getDb, connector, engine, calendar, link, getSettings, p
     return settled;
   }
   // What the bot's trades closed today (UTC) have earned in total: handed to the daily loss lock as `realisedToday` (known results only).
+  // How the account has grown through the bot, and the trade size that goes with it (engine/growth.js). Read again at most every 30 seconds.
+  const grown = new Map();
+  async function growthFor(a, uid, info, positions, t) {
+    if (!engine.growthOf) return null;
+    try {
+      const key = uid + acctKey(a); let c = grown.get(uid);
+      if (!c || c.key !== key || t - c.at >= 30000 || t < c.at) { const rows = await col('botTrades').find({ userId: uid, status: 'closed' }, { projection: { profit: 1, closedAt: 1, openedAt: 1, createdAt: 1, acct: 1 } }).toArray(); c = { key, at: t, closed: rows.filter(onAccount(a)).map((x) => ({ profit: x.profit, closedAt: new Date(x.closedAt).getTime() })) }; grown.set(uid, c); }
+      const g = engine.growthOf({ closed: c.closed, balance: info.balance, floating: positions.reduce((n, p) => n + (isNum(p.profit) ? p.profit : 0), 0), now: t });
+      if (g && g.state !== 'full') await activity(uid, 'info', 'growth_' + g.state, null, g.state === 'guard' ? 'Half of today\'s best profit was given back. Trades are half size until tomorrow (UTC), to keep the rest.' : `The bot is ${g.fallPercent.toFixed(1)} percent below its best result. Trades are smaller until that is won back.`, { dedupeMs: 12 * 60 * MIN, once: true });
+      return g;
+    } catch (e) { try { log.warn('[runner] no growth figures: ' + (e && e.message)); } catch (_) { /* ignore */ } return null; }
+  }
   async function realisedToday(uid, t) {
     const since = Date.parse(day(t));
     return (await col('botTrades').find({ userId: uid, status: 'closed', closedAt: { $gte: since } }).toArray()).reduce((n, r) => n + (isNum(r.profit) ? r.profit : 0), 0);
@@ -304,6 +316,7 @@ function createRunner({ getDb, connector, engine, calendar, link, getSettings, p
       try { await settleResults(a, uid, t); } catch (e) { try { log.warn('[runner] could not record closed-trade results: ' + (e && e.message)); } catch (_) { /* ignore */ } }
 
       // 3. new trades, as often as the mode looks
+      const growth = s.growthPlan === false ? null : await growthFor(a, uid, info, positions, t);
       const step = stepOf(mode); const boundary = Math.floor(t / step) * step; const lastClosed = boundary - step;
       const due = todo.filter((x) => !marketClosed(x, t) && (st.lastM15[x] || 0) < lastClosed);
       let waiting = false;   // true while some pair still waits for the broker to deliver the newest candle
@@ -351,13 +364,15 @@ function createRunner({ getDb, connector, engine, calendar, link, getSettings, p
             st.decisions[sym].grade = seen.grade;
             if (seen.skip) { st.decisions[sym].decision = 'wait'; st.decisions[sym].blockedBy = ['weak_setup']; await activity(uid, 'info', 'weak_setup', sym, `${sym}: a ${d.side} signal was left out, because trades like it have done worse before.`, { dedupeMs: 60 * MIN, once: true }); continue; }
 
-            let size = engine.sizeOrder({ decision: d, account, spec: sp.spec, risk: { riskPercent }, config: cfg });
+            const strong = !d.evidence || d.evidence.strong || seen.grade === 'strong'; const risk = s.growthPlan === false || !engine.riskFor ? riskPercent : engine.riskFor(riskPercent, growth, strong);
+            let size = engine.sizeOrder({ decision: d, account, spec: sp.spec, risk: { riskPercent: risk }, config: cfg });
+            if (!size.ok && risk < riskPercent && size.blockedBy[0] === 'min_lot_too_risky') { const least = engine.sizeOrder({ decision: d, account, spec: { ...sp.spec, maxLot: sp.spec.minLot }, risk: { riskPercent }, config: cfg }); if (least.ok) size = least; }   // a small account: the smallest lot, if the user's own setting allows it
             if (!size.ok) { await activity(uid, 'info', 'no_size', sym, `${sym}: a ${d.side} signal was skipped. ${(size.reasons || [])[0] || size.blockedBy[0]}.`, { dedupeMs: 60 * MIN, once: true }); continue; }
             const ask = () => engine.riskGate({ account, dayStart: st.dayStart, lockState: st.lockState, openPositions: live, candidate: { symbol: sym, side: d.side, riskAmount: size.riskAmount }, specs: { ...specs }, config: cfg, now: t });
             let gate = ask();
             // Only the total open risk is in the way: take the trade smaller, so that a high risk setting does not mean one trade at a time.
             if (!gate.allowed && gate.blockedBy.length === 1 && gate.blockedBy[0] === 'max_open_risk' && gate.roomPercent >= 0.25) {
-              const smaller = engine.sizeOrder({ decision: d, account, spec: sp.spec, risk: { riskPercent: Math.min(riskPercent, gate.roomPercent) }, config: cfg });
+              const smaller = engine.sizeOrder({ decision: d, account, spec: sp.spec, risk: { riskPercent: Math.min(risk, gate.roomPercent) }, config: cfg });
               if (smaller.ok) { size = smaller; gate = ask(); }
             }
             st.lockState = gate.lockState;
@@ -398,7 +413,7 @@ function createRunner({ getDb, connector, engine, calendar, link, getSettings, p
     try {
       if (await col('botTrades').findOne({ userId: uid, signalId: d.signalId })) return null;
       const clientId = 'pp' + crypto.createHash('sha1').update(key).digest('hex').slice(0, 22);
-      const rec = { userId: uid, signalId: d.signalId, clientId, symbol: sym, brokerSymbol: brokerSym, side: d.side, lots: size.lots, entry: d.entry, sl: d.sl, initialSl: d.sl, tp: d.tp, riskAmount: size.riskAmount, riskPercent: size.riskPercent, status: 'pending', createdAt: new Date(t), openedAt: t, strategy: d.strategy, mode: d.mode, confluence: `${d.confluence.passed} of ${d.confluence.required}`, reasons: (d.reasons || []).slice(0, 4), ...(seen.facts ? { facts: seen.facts } : {}), ...(d.ride ? { ride: true } : {}), ...(d.evidence ? { checks: Object.fromEntries(d.evidence.checks.map((c) => [c.name, c.v])) } : {}), ...(seen.grade || d.evidence ? { grade: seen.grade || (d.evidence.strong ? 'strong' : 'fair') } : {}) };
+      const rec = { userId: uid, signalId: d.signalId, clientId, symbol: sym, brokerSymbol: brokerSym, side: d.side, lots: size.lots, entry: d.entry, sl: d.sl, initialSl: d.sl, tp: d.tp, riskAmount: size.riskAmount, riskPercent: size.riskPercent, acct: acctKey(a), status: 'pending', createdAt: new Date(t), openedAt: t, strategy: d.strategy, mode: d.mode, confluence: `${d.confluence.passed} of ${d.confluence.required}`, reasons: (d.reasons || []).slice(0, 4), ...(seen.facts ? { facts: seen.facts } : {}), ...(d.ride ? { ride: true } : {}), ...(d.evidence ? { checks: Object.fromEntries(d.evidence.checks.map((c) => [c.name, c.v])) } : {}), ...(seen.grade || d.evidence ? { grade: seen.grade || (d.evidence.strong ? 'strong' : 'fair') } : {}) };
       try { const r = await col('botTrades').insertOne(rec); rec._id = r && r.insertedId; } catch (e) { if (e && e.code === 11000) return null; throw e; }
       // The user may have pressed Stop (or the plan ended) since this pass began: re-read the switch right before sending, so a stopped bot opens nothing.
       const fresh = await col('brokerAccounts').findOne({ userId: uid });

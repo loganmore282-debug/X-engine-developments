@@ -44,10 +44,10 @@ const fakeFetch = async (url, opts = {}) => {
 };
 // Made-up closed trades for the newest account (test data only): POST http://localhost:4012 { seedTrades: 45 }.
 async function seedTrades(n) {
-  const users = await db.collection('users').find({}).toArray(); const uid = String(users[users.length - 1]._id); const now = Date.now(); const pairs = [['XAUUSD', 2650, 12], ['EURUSD', 1.085, 0.004], ['GBPUSD', 1.27, 0.005], ['US30', 42100, 180]];
+  const users = await db.collection('users').find({}).toArray(); const uid = String(users[users.length - 1]._id); const now = Date.now(); const link = await db.collection('brokerAccounts').findOne({ userId: uid }); const acct = link ? require(path.join(backend, 'broker-link')).acctKey(link) : undefined; const pairs = [['XAUUSD', 2650, 12], ['EURUSD', 1.085, 0.004], ['GBPUSD', 1.27, 0.005], ['US30', 42100, 180]];
   for (let i = 0; i < n; i += 1) {
     const [symbol, p0, d] = pairs[i % 4]; const win = i % 5 !== 1 && i % 7 !== 3; const side = i % 3 ? 'buy' : 'sell'; const s = side === 'buy' ? 1 : -1; const closedAt = now - 20 * 60000 - i * 5.5 * 3600000;
-    await db.collection('botTrades').insertOne({ userId: uid, symbol, brokerSymbol: symbol, side, lots: 0.01 * (1 + (i % 3)), entry: p0, sl: p0 - s * d, tp: p0 + s * d * 2, status: 'closed', openedAt: closedAt - 95 * 60000, closedAt, createdAt: new Date(closedAt - 95 * 60000), closePrice: p0 + s * (win ? d * 2 : -d), profit: win ? 4.2 + (i % 6) * 1.35 : -(2.1 + (i % 4) * 0.8), closeReason: win ? 'take_profit' : 'stop_loss', confluence: '3 of 4', reasons: ['Uptrend on H4 and H1', 'Pullback to the 50 EMA'], grade: 'strong', checks: { big: 1, flow: 1, path: i % 2 ? 1 : 0, room: -1, candle: 1, volume: 0, others: 1 }, signalId: `seed${i}`, positionId: `seed${i}` });
+    await db.collection('botTrades').insertOne({ userId: uid, acct, symbol, brokerSymbol: symbol, side, lots: 0.01 * (1 + (i % 3)), entry: p0, sl: p0 - s * d, tp: p0 + s * d * 2, status: 'closed', openedAt: closedAt - 95 * 60000, closedAt, createdAt: new Date(closedAt - 95 * 60000), closePrice: p0 + s * (win ? d * 2 : -d), profit: win ? 4.2 + (i % 6) * 1.35 : -(2.1 + (i % 4) * 0.8), closeReason: win ? 'take_profit' : 'stop_loss', confluence: '3 of 4', reasons: ['Uptrend on H4 and H1', 'Pullback to the 50 EMA'], grade: 'strong', checks: { big: 1, flow: 1, path: i % 2 ? 1 : 0, room: -1, candle: 1, volume: 0, others: 1 }, signalId: `seed${i}`, positionId: `seed${i}` });
   }
 }
 // the test remote control lives on its own port (the real app has a catch-all 404 after its routes)

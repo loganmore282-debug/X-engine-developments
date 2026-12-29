@@ -39,6 +39,9 @@ async function equityOf(db, userId, a, sinceMs) {
   return rows.reverse().map((r) => ({ t: new Date(r.t).getTime(), equity: r.equity, acct: r.acct })).filter((r) => !key || (r.acct ? r.acct === key : r.t >= from)).map(({ t, equity }) => ({ t, equity }));
 }
 
+/** Was this trade made on the MT5 account that is linked now? Trades from before the fingerprint existed count from the moment it was linked. */
+const onAccount = (a) => { const key = acctKey(a); const from = a.createdAt ? new Date(a.createdAt).getTime() : 0; return (x) => (x.acct ? x.acct === key : new Date(x.openedAt || x.createdAt || 0).getTime() >= from); };
+
 function createLink({ getDb, connector, vault, getSettings, symbolNames, now = () => Date.now(), publish = live.publish, log = console, notify = null, graceMs = 8000 }) {
   const col = () => getDb().collection('brokerAccounts');
   // Notifications (the bell): `notify(userId, { type, title, body, data, dedupeKey })`. Optional, and never allowed to break a connection: errors are swallowed.
@@ -333,4 +336,4 @@ function createLink({ getDb, connector, vault, getSettings, symbolNames, now = (
   }
   return { connect, status, disconnect, startBot, stopBot, recordTradeError, chooseSymbol, pairs, tick, publicView, updateInfo, setBotNote, setBotSettings, setNotifier, snapshot, STATUS };
 }
-module.exports = { pairsOn, acctKey, equityOf, createLink, WAITS, SLOW_WAIT, MANY_FAILS, STATUS };
+module.exports = { pairsOn, acctKey, onAccount, equityOf, createLink, WAITS, SLOW_WAIT, MANY_FAILS, STATUS };
