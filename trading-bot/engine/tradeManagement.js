@@ -34,7 +34,10 @@ function manageOpenTrade({ position, candles, timeframe = 'M15', atr, config, no
   const first = isNum(p.initialSl) ? p.initialSl : p.sl; const R = s * (p.entry - first);
   if (!(R > 0)) return alert('unknown_risk', 'the opening stop is not known, so profit cannot be measured in R');
   // Before anything that needs candles: a trade that is only meant to last seconds must not stay open because a candle is missing.
-  if (m.maxSeconds > 0 && now - p.openedAt >= m.maxSeconds * 1000) return [{ type: 'close', code: 'max_time', reason: `closed after ${Math.round((now - p.openedAt) / 1000)} seconds` }];
+  // holdLosers: the owner's wish that a trade that is behind gets its chance. What it costs to close counts, so "behind" means behind after costs.
+  const behind = (x) => m.holdLosers && !(s * (x - p.entry) > (isNum(p.commissionPrice) && p.commissionPrice > 0 ? p.commissionPrice : 0));
+  const quote = price && isNum(price.bid) && isNum(price.ask) && price.ask >= price.bid ? (s > 0 ? price.bid : price.ask) : null;
+  if (m.maxSeconds > 0 && now - p.openedAt >= m.maxSeconds * 1000 && !(m.holdLosers && (quote === null || behind(quote)))) return [{ type: 'close', code: 'max_time', reason: `closed after ${Math.round((now - p.openedAt) / 1000)} seconds` }];
   if (m.weekendCloseMinutes > 0 && !cfg.sessions.always) { // the weekend gap can jump over a stop
     const d = new Date(now); const left = 21 * 60 - (d.getUTCHours() * 60 + d.getUTCMinutes());
     if (d.getUTCDay() === 5 && left <= m.weekendCloseMinutes) return [{ type: 'close', code: 'weekend', reason: 'closed before the weekend' }];
@@ -60,16 +63,17 @@ function manageOpenTrade({ position, candles, timeframe = 'M15', atr, config, no
     const closes = all.map((c) => c.close); const averages = [ema(closes, 9), ema(closes, 21), ema(closes, 63)]; const need = nowR > 0 ? m.lifeSigns - 1 : m.lifeSigns;   // giving up on a loser takes more proof than taking a profit
     const life = (i, gone) => deadSigns({ all, i, s, A, position: p, cfg, averages, left: Math.max(1, (m.maxCandles || 96) - gone) });
     const a = life(all.length - 1, since.length); const b = a && a.length >= need ? life(all.length - 2, since.length - 1) : null;
-    if (b && b.length >= need) return [nowR > 0 ? { type: 'close', code: 'target_unlikely', reason: `the target will probably not be reached (${a.join(', ')}), profit taken` } : { type: 'close', code: 'no_life', reason: `no life left in it after ${since.length} candles (${a.join(', ')})` }];
+    if (b && b.length >= need && !behind(nowPrice)) return [nowR > 0 ? { type: 'close', code: 'target_unlikely', reason: `the target will probably not be reached (${a.join(', ')}), profit taken` } : { type: 'close', code: 'no_life', reason: `no life left in it after ${since.length} candles (${a.join(', ')})` }];
   }
   // Going nowhere: the reason for the trade is gone, and the risk and margin are still in use.
-  if (!patient && m.timeStopCandles > 0 && since.length >= m.timeStopCandles && nowR < m.timeStopMinR) return [{ type: 'close', code: 'time_stop', reason: `${since.length} candles without reaching ${m.timeStopMinR} R` }];
+  if (!patient && m.timeStopCandles > 0 && since.length >= m.timeStopCandles && nowR < m.timeStopMinR && !behind(nowPrice)) return [{ type: 'close', code: 'time_stop', reason: `${since.length} candles without reaching ${m.timeStopMinR} R` }];
 
-  if (m.maxCandles > 0 && since.length >= m.maxCandles) return [{ type: 'close', code: 'max_time', reason: `open for ${since.length} candles, closed with what it has` }];
+  if (m.holdLosers && m.maxSeconds > 0 && now - p.openedAt >= m.maxSeconds * 1000 && !behind(nowPrice)) return [{ type: 'close', code: 'max_time', reason: `closed in profit after ${Math.round((now - p.openedAt) / 60000)} minutes` }];
+  if (m.maxCandles > 0 && since.length >= m.maxCandles && !behind(nowPrice)) return [{ type: 'close', code: 'max_time', reason: `open for ${since.length} candles, closed with what it has` }];
   // At the daily changeover the spread can be many times its usual size: what price "says" then is not a reason to do anything.
   if (m.maxSpreadR > 0 && sp > m.maxSpreadR * R) return [];
   const n = all.length - 1; const averages = m.cutLossR > 0 || m.extendMax > 0 ? [ema(all.map((c) => c.close), 9), ema(all.map((c) => c.close), 21)] : null; const has = averages && averages[1][n] !== null && averages[0][n - 3] != null;
-  if (!patient && m.cutLossR > 0 && has && since.length >= 2 && nowR <= -m.cutLossR && s * (averages[0][n] - averages[1][n]) < 0 && s * (lastClose - averages[1][n]) < 0) {
+  if (!patient && !m.holdLosers && m.cutLossR > 0 && has && since.length >= 2 && nowR <= -m.cutLossR && s * (averages[0][n] - averages[1][n]) < 0 && s * (lastClose - averages[1][n]) < 0) {
     // The last turning point between stop and entry held the trade up; a candle has closed beyond it.
     const sw = findSwings(all, cfg.patterns.bosSwing, cfg.patterns.bosSwing); const l = (s > 0 ? sw.lows : sw.highs).filter((q) => s * (p.entry - q.price) > 0 && s * (q.price - p.sl) > 0); const q = l[l.length - 1];
     if (q && s * (lastClose - q.price) < 0) return [{ type: 'close', code: 'cut_early', reason: 'the chart turned against it, closed before the full loss' }];

@@ -12,7 +12,7 @@
 // Stored in `brokerAccounts` (one per user): login, server, platform, passwordEnc (AES-256-GCM via vault.js, bound to the user id; never returned by
 // any route and never logged), connectorAccountId, status, error, account info, symbol mapping, botRunning.
 'use strict';
-const { SMALL, FREE_SMALL, isSmall, smallOn, freeOn } = require('./small');
+const { SMALL, FREE_SMALL, isSmall, smallOn, freeOn } = require('./small'); const { readOwn, lossMax } = require('./own-size');
 const { MODES, MOVED, NAMES, modesOn, nameOf } = require('./modes');
 const crypto = require('crypto');
 const { classify } = require('./broker-errors');
@@ -93,7 +93,7 @@ function createLink({ getDb, connector, vault, getSettings, symbolNames, now = (
   const publicView = (a) => !a ? { status: STATUS.DISCONNECTED, botRunning: false, hasAccount: false } : {
     hasAccount: true, status: a.status, login: a.login, server: a.server, platform: a.platform, accountType: (a.info || {}).accountType || null,
     account: a.info ? { balance: a.info.balance, equity: a.info.equity, freeMargin: a.info.freeMargin, currency: a.info.currency, leverage: a.info.leverage, name: a.info.name } : null,
-    botRunning: !!a.botRunning, botStoppedReason: a.botStoppedReason || '', botNote: a.botNote || '', botSettings: a.botSettings || null, small: isSmall(a.info) ? { on: smallOn(a.botSettings, a.info, a.info.accountType || null), perTrade: freeOn(a.botSettings, null, a.info.accountType) ? FREE_SMALL : SMALL.perTrade, daily: SMALL.daily } : null, free: (a.info || {}).accountType === 'demo' ? freeOn(a.botSettings, null, 'demo') : null,
+    botRunning: !!a.botRunning, botStoppedReason: a.botStoppedReason || '', botNote: a.botNote || '', botSettings: a.botSettings || null, small: isSmall(a.info) ? { on: smallOn(a.botSettings, a.info, a.info.accountType || null), perTrade: freeOn(a.botSettings, null, a.info.accountType) ? FREE_SMALL : SMALL.perTrade, daily: SMALL.daily } : null, free: (a.info || {}).accountType === 'demo' ? freeOn(a.botSettings, null, 'demo') : null, lossMax: lossMax(freeOn(a.botSettings, null, (a.info || {}).accountType)),
     error: a.error ? { code: a.error.code, title: a.error.title, message: a.error.message, at: a.error.at, fixBy: a.error.fixBy, suggestions: a.error.suggestions || undefined } : null,
     lastTradeError: a.lastTradeError ? { code: a.lastTradeError.code, title: a.lastTradeError.title, message: a.lastTradeError.message, symbol: a.lastTradeError.symbol || null, at: a.lastTradeError.at } : null,
     connectedAt: a.connectedAt || null, stage: a.status === STATUS.CONNECTING ? a.stage || 'preparing' : null, startedAt: a.status === STATUS.CONNECTING ? a.startedAt || null : null,
@@ -323,6 +323,7 @@ function createLink({ getDb, connector, vault, getSettings, symbolNames, now = (
     const cur = a.botSettings || {}; const next = { riskPercent: cur.riskPercent == null ? defaultRisk : cur.riskPercent, mode: MOVED[cur.mode] || cur.mode || defaultMode, symbols: cur.symbols || null, ...(typeof cur.small === 'boolean' ? { small: cur.small } : {}), ...(typeof cur.free === 'boolean' ? { free: cur.free } : {}) };
     if (input.free !== undefined) { if (typeof input.free !== 'boolean') return { ok: false, status: 400, message: 'Choose on or off for no limits.' }; next.free = input.free; }
     if (input.small !== undefined) { if (typeof input.small !== 'boolean') return { ok: false, status: 400, message: 'Choose on or off for small account trades.' }; next.small = input.small; }
+    const own = readOwn(input, cur, freeOn(next, null, (a.info || {}).accountType)); if (own.message) return { ok: false, status: 400, message: own.message }; Object.assign(next, own.set);
     if (input.riskPercent !== undefined) {
       const r = Number(input.riskPercent);
       if (!Number.isFinite(r) || r < 0.1) return { ok: false, status: 400, message: 'Risk per trade must be at least 0.1 percent.' };

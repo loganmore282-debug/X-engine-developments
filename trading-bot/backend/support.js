@@ -69,7 +69,7 @@ const DEFAULT_TROUBLESHOOTING = [
     'Demo only: real accounts may not be open yet. Link a demo account to run the bot.',
     'The market may be closed (weekends) or outside the trading hours the bot uses.',
     'Your plan may have ended, or the MT5 link may be reconnecting. Check the Plan and MT5 pages.',
-    'The risk limits may refuse a trade: with a small balance even the smallest lot can risk more than your risk setting allows. Under 200 dollars you can switch on small account trades in Bot settings. The activity feed explains each refusal in plain words.',
+    'The risk limits may refuse a trade: with a small balance even the smallest lot can risk more than your risk setting allows. Under 1,000 dollars you can switch on small account trades in Bot settings. The activity feed explains each refusal in plain words.',
     'No trade is also a normal result: the bot only trades when its rules are met.',
   ] },
   { title: 'My payment is not confirmed', steps: [

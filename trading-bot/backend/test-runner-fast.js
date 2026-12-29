@@ -36,8 +36,8 @@ async function world({ s = {}, bs = { riskPercent: 2, mode: 'day', symbols: null
   const p = w.b.positions[0]; const s = p.side === 'buy' ? 1 : -1; const R = Math.abs(p.openPrice - tr[0].initialSl); w.b.mid = p.openPrice + s * 0.9 * R - (s < 0 ? SP : 0); w.clock.t += 20000; await w.tick();
   ck(s * (w.b.positions[0].stopLoss - p.openPrice) >= 0, 'at 0.9 R the stop is at the entry price or better within one pass');
   // the admin switches the mode off while the trade is open
-  await db.collection('botTrades').updateOne({ userId: w.userId }, { $set: { openedAt: T0 - 14 * 3600000 } }); const w2 = w; w2.b.mid = p.openPrice; w2.b.positions[0].stopLoss = tr[0].initialSl;
-  w2.clock.t += 20000; await w2.tick(); ck(w2.b.closed.length === 1 && /stop|candles|closed/.test((await w2.trades())[0].closeNote), 'a trade that goes on for too long is closed');
+  await db.collection('botTrades').updateOne({ userId: w.userId }, { $set: { openedAt: T0 - 26 * 3600000 } }); const w2 = w; w2.b.mid = p.openPrice; w2.b.positions[0].stopLoss = tr[0].initialSl;
+  w2.clock.t += 20000; await w2.tick(); ck(w2.b.closed.length === 1 && /stop|candles|closed/.test((await w2.trades())[0].closeNote), 'a day trade that is still open the next day is closed');
   w = await world({ s: { scalpEnabled: false }, bs: { riskPercent: 2, mode: 'scalp', symbols: null } }); await w.tick(); ck((await w.trades())[0].mode === 'day', 'switched off by the admin: those who chose it go on as Day Trading');
   w = await world({ trades: [{ signalId: 'x', clientId: 'c', symbol: 'EURUSD', brokerSymbol: 'EURUSD', side: 'buy', lots: 0.1, entry: mid, sl: mid - 0.002, initialSl: mid - 0.002, status: 'open', positionId: 'OLD', openedAt: T0 - 8 * 3600000, mode: 'turbo' }] });
   w.b.positions.push({ id: 'OLD', symbol: 'EURUSD', side: 'buy', volume: 0.1, openPrice: mid, stopLoss: mid - 0.002, takeProfit: mid + 0.003, profit: 0 }); await w.tick(); ck(w.b.closed[0] === 'OLD', 'a trade opened in one of the old modes keeps its own exits (this one is closed after 6 hours)');

@@ -165,6 +165,7 @@ const BOOLEANS = [
   ['sessions.always', false, 'True = around the clock and at weekends (meant for a per-symbol override such as BTCUSD). The rollover block still applies.'],
   ['news.enabled', true, 'Block entries around the events the caller supplies.'],
   ['news.tightenStops', false, 'Also pull stops closer during the news window.'],
+  ['manage.holdLosers', false, 'A trade that is behind is left alone until its stop, its target, the end of the day or the weekend: no time limit and no early judgement closes it.'],
   ['manage.partialEnabled', false, 'Close a part of the position on the way.'],
 ];
 // Windows are UTC, [start, end). London and New York move by an hour with daylight saving; the defaults are wide

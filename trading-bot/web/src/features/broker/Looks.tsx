@@ -12,7 +12,7 @@ const WHY: [RegExp, string][] = [
   [/^weak_evidence$/, 'Signal found, but too many doubts'], [/^weak_setup$/, 'Weak setup, left out'], [/^resting$/, 'Resting after its last trade'], [/^enough_today$/, 'Enough trades for today'], [/^news/, 'Paused for big news'], [/^(weekend|friday_cutoff)$/, 'Market closing or closed'], [/^off_session$/, 'Quiet hours, not trading'], [/^rollover$/, 'Broker\'s daily changeover'],
   [/^(no_answer|stale_data)$/, 'Waiting for fresh prices'], [/^(missing_timeframe|not_enough_candles|bad_candles)$/, 'Loading price history'], [/^(pair_problem|bad_spec|bad_config)$/, 'Broker details incomplete'],
   [/^(spread)/, 'Spread is too wide'], [/^volatility_spike$/, 'Price is jumping too much'], [/^regime_unclear$/, 'No clear direction yet'], [/^no_volatility$/, 'Price is not moving'],
-  [/^against_higher_timeframe$/, 'Against the bigger trend'], [/^(into_opposing_zone|no_room_to_target|stop_|bad_stop|bad_target)/, 'Too little room for profit'], [/^costs_too_high$/, 'Costs too high for a small move'],
+  [/^against_higher_timeframe$/, 'Against the bigger trend'], [/^(into_opposing_zone|no_room_to_target|stop_|bad_stop|bad_target)/, 'Too little room for profit'], [/^price_moved$/, 'Price moved on before the order'], [/^side_off$/, 'You set this side to 0 trades'], [/^own_stop$/, 'Your stop-loss was reached, on again tomorrow'], [/^lots_too_large$/, 'Your lots are too large here'], [/^lots_too_small$/, 'Your lots are too small here'], [/^costs_too_high$/, 'Costs too high for a small move'],
 ];
 function why(d: Look): string {
   if (d.decision === 'enter') return 'Signal found';

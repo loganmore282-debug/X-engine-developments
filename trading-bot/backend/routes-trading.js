@@ -138,8 +138,8 @@ exports.mount = function mount(ctx) {
     const ids = new Set(mine.map((x) => String(x.positionId || '')).filter(Boolean)); const clients = new Set(mine.map((x) => x.clientId).filter(Boolean));
     // What has been done for a trade of the bot: is the risk off (stop at entry or better), was a part banked, did the target move on, and how far is it in R.
     const careOf = (p) => {
-      const tr = mine.find((x) => (x.positionId && String(x.positionId) === String(p.id)) || (x.clientId && x.clientId === p.clientId)); if (!tr) return null; const s = p.side === 'buy' ? 1 : -1; const R = Math.abs(p.openPrice - tr.initialSl);
-      return { firstSl: num(tr.initialSl), r: R > 0 && num(p.currentPrice) !== null ? Math.round(100 * s * (p.currentPrice - p.openPrice) / R) / 100 : null, riskOff: p.stopLoss > 0 && s * (p.stopLoss - p.openPrice) >= 0, banked: num(tr.bankedLots), extended: tr.extended || 0 };
+      const tr = mine.find((x) => (x.positionId && String(x.positionId) === String(p.id)) || (x.clientId && x.clientId === p.clientId)); if (!tr) return null; const s = p.side === 'buy' ? 1 : -1; const first = tr.firstSl || tr.initialSl; const R = Math.abs(p.openPrice - first);   // own lots: the stop is further away than the chart's
+      return { firstSl: num(first), r: R > 0 && num(p.currentPrice) !== null ? Math.round(100 * s * (p.currentPrice - p.openPrice) / R) / 100 : null, riskOff: p.stopLoss > 0 && s * (p.stopLoss - p.openPrice) >= 0, banked: num(tr.bankedLots), extended: tr.extended || 0 };
     };
     const positions = data.positions.map((p) => ({
       care: careOf(p), id: String(p.id), symbol: toOurSymbol(a, p.symbol), brokerSymbol: p.symbol, side: p.side, lots: num(p.volume), entry: num(p.openPrice), current: num(p.currentPrice), sl: num(p.stopLoss), tp: num(p.takeProfit),

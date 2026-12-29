@@ -74,7 +74,7 @@ function runBacktest({ symbol, spec, data, config, mode, costs = {}, account = {
         const gate = riskGate({ account: { ...acc, realisedToday: realised, floatingPnl: 0 }, dayStart, lockState, openPositions: [], candidate: { symbol, side: d.side, riskAmount: size.riskAmount }, config: cfg, now: c.time, free }); lockState = gate.lockState;
         if (!size.ok) skip(size.blockedBy); else if (!gate.allowed) skip(gate.blockedBy);
         // 1R is the price risk without commission, so commission shows up as a loss of a little more than 1R.
-        else pos = { id: d.signalId, symbol, side: d.side, entry: fill, sl: d.sl, initialSl: d.sl, tp: d.tp, lots: size.lots, startLots: size.lots, openedAt: c.time, net: 0, risk1R: money(Math.abs(fill - d.sl), size.lots), strategy: d.strategy, regime: d.regime.state, mode: d.mode, pattern: d.trigger.pattern, facts: d.facts, ride: d.ride, points: d.evidence ? d.evidence.points : null, ok: d.evidence ? d.evidence.ok : true, commissionPrice: commission / spec.tickValue * spec.tickSize };
+        else pos = { id: d.signalId, symbol, commissionPrice: spec.commissionPerLot > 0 ? spec.commissionPerLot * spec.tickSize / spec.tickValue : undefined, side: d.side, entry: fill, sl: d.sl, initialSl: d.sl, tp: d.tp, lots: size.lots, startLots: size.lots, openedAt: c.time, net: 0, risk1R: money(Math.abs(fill - d.sl), size.lots), strategy: d.strategy, regime: d.regime.state, mode: d.mode, pattern: d.trigger.pattern, facts: d.facts, ride: d.ride, points: d.evidence ? d.evidence.points : null, ok: d.evidence ? d.evidence.ok : true, commissionPrice: commission / spec.tickValue * spec.tickSize };
       }
     }
 

@@ -18,7 +18,7 @@ const COSTS = {
 const CCY = { XAUUSD: ['XAU', 'USD'], US30: ['USD'], NAS100: ['USD'] };
 /** The rate that turns profit into dollars is taken once, from the middle of the prices: results are in R, where it cancels out except for the fee. */
 function specOf(sym, price) {
-  const c = COSTS[sym]; const tickSize = Number((10 ** -c.digits).toFixed(c.digits)); const yen = c.digits === 3; const toUsd = yen ? 1 / (sym === 'USDJPY' ? price : price > 130 ? 115 : 105) : c.rate(price);
+  const c = COSTS[sym]; const tickSize = Number((10 ** -c.digits).toFixed(c.digits)); const yen = c.digits === 3; const toUsd = yen ? 1 / (sym === 'USDJPY' ? price : price > 150 ? 160 : price > 130 ? 115 : 105) : c.rate(price);
   return { digits: c.digits, tickSize, tickValue: tickSize * c.contract * toUsd, contractSize: c.contract, minLot: 0.01, maxLot: 200, lotStep: 0.01, accountCurrency: 'USD', currencies: CCY[sym] || [sym.slice(0, 3), sym.slice(3)] };
 }
 const cache = new Map();
@@ -35,7 +35,7 @@ const WARM = { M15: 90 * DAY, M1: 20 * DAY };
 /** Candles for a mode. The quick modes are looked at once per closed trigger candle (5 minutes, scalper 1 minute), so live they trade somewhat more. */
 function load(mode, sym, part = 'learn') {
   const p = profileOf(mode); const base = p && ['M1', 'M5'].includes(p.frames[2]) ? 'M1' : 'M15'; let fine = read(part, sym, base); if (!fine) return null;
-  const daily = p && p.frames[0] === 'D1'; if (daily && part !== 'learn') { const early = read('learn', sym, base); fine = [...early.filter((c) => c.time < fine[0].time), ...fine]; }   // the 200-day average needs a year of earlier prices
+  const daily = p && p.frames[0] === 'D1'; if (daily && part !== 'learn') { for (const q of part === 'exam' ? ['check', 'learn'] : ['learn']) fine = [...read(q, sym, base).filter((c) => c.time < fine[0].time), ...fine]; }   // the 200-day average needs a year of earlier prices
   const tf = p ? p.frames[2] : 'M15'; const data = { [tf]: tf === base ? fine : aggregate(fine, tf) };
   for (const k of ['M5', 'M15', 'H1', 'H4', 'D1']) if (!data[k] && !(base === 'M15' && k === 'M5')) data[k] = aggregate(fine, k);
   return { data, from: daily && part !== 'learn' ? read(part, sym, base)[0].time + WARM[base] : fine[0].time + (daily ? 320 * DAY : WARM[base]), to: fine[fine.length - 1].time, spec: specOf(sym, fine[fine.length >> 1].close) };

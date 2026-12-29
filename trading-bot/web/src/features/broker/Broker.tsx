@@ -2,7 +2,7 @@
 // Everything shown here comes from the server (GET /broker/status) and is kept fresh by the live events `broker` and `bot`.
 // The user's MT5 password is typed once, sent to our server over HTTPS, and never shown or stored in the browser.
 import { MODES, modeInfo, modeNow, type ModeId } from '../../core/modes';
-import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { api } from '../../core/api';
 import { onLive } from '../../core/live';
 import { setQueryData, useQuery } from '../../core/query';
@@ -196,44 +196,51 @@ export function useBotFeed(enabled: boolean) {
   return feed;
 }
 
+// How many trades open on one signal: a number between two buttons.
+function Count({ label, value, onChange }: { label: string; value: number; onChange: (n: number) => void }) {
+  return (
+    <div className="bs-count" role="group" aria-label={label}>
+      <span>{label}</span>
+      <button type="button" aria-label={`Fewer ${label.toLowerCase()}`} disabled={value <= 0} onClick={() => onChange(value - 1)}>−</button>
+      <output>{value}</output>
+      <button type="button" aria-label={`More ${label.toLowerCase()}`} disabled={value >= 10} onClick={() => onChange(value + 1)}>+</button>
+    </div>
+  );
+}
+
 function Settings({ a, b }: { a: BrokerAccount; b: ReturnType<typeof useBroker> }) {
-  const lim = b.data?.limits; const cur = a.botSettings;
+  const lim = b.data?.limits; const cur = a.botSettings; const cy = a.account?.currency; const eq = a.account?.equity;
   const [risk, setRisk] = useState(String(cur?.riskPercent ?? lim?.riskDefault ?? 0.5));
   const tiny = a.small; const [small, setSmall] = useState(!!tiny?.on); useEffect(() => setSmall(!!tiny?.on), [tiny?.on]);
   const demo = typeof a.free === 'boolean'; const [free, setFree] = useState(!!a.free); useEffect(() => setFree(!!a.free), [a.free]);
   const [mode, setMode] = useState<ModeId>(modeNow(a, lim)); const now = modeInfo(mode); const cap = now.risk;
+  const [own, setOwn] = useState(!!cur?.lots); const advice = Math.max(0.01, Math.floor((eq || 0) / 1000) / 100);   // 0.01 lots for every 1,000
+  const [lots, setLots] = useState(String(cur?.lots || advice)); const [loss, setLoss] = useState(String(cur?.maxLoss ?? 10));
+  const [buys, setBuys] = useState(cur?.buys ?? 1); const [sells, setSells] = useState(cur?.sells ?? 1);
+  // The page may start from a remembered copy: when the server's answer differs, the form shows the server's settings.
+  const saved = JSON.stringify([cur?.mode, cur?.riskPercent, cur?.lots, cur?.maxLoss, cur?.buys, cur?.sells]); const shown = useRef(saved);
+  useEffect(() => {
+    if (shown.current === saved) return; shown.current = saved;
+    setMode(modeNow(a, lim)); setRisk(String(cur?.riskPercent ?? lim?.riskDefault ?? 0.5)); setOwn(!!cur?.lots); if (cur?.lots) setLots(String(cur.lots)); setLoss(String(cur?.maxLoss ?? 10)); setBuys(cur?.buys ?? 1); setSells(cur?.sells ?? 1);
+  }, [saved]);
   const [busy, setBusy] = useState(false); const [msg, setMsg] = useState(''); const [err, setErr] = useState(''); const lock = useLock();
-  const max = lim?.riskMax ?? 2; const r = Number(risk); const eq = a.account?.equity;
-  const real = cap ? Math.min(r, cap) : r; const riskBad = !Number.isFinite(r) || r < 0.1 || r > max;
+  const max = lim?.riskMax ?? 2; const r = Number(risk);
+  const real = cap ? Math.min(r, cap) : r; const riskBad = !own && (!Number.isFinite(r) || r < 0.1 || r > max);
+  const lossTop = demo ? (free ? 30 : 5) : a.lossMax ?? 5; const l = Number(lots); const x = Number(loss);
+  const lotsBad = own && !(l >= 0.01 && l <= 500); const lossBad = own && !(x >= 1 && x <= lossTop); const many = mode === 'scalp'; const none = many && !buys && !sells;
+  const bad = riskBad || lotsBad || lossBad || none; const num = (set: (v: string) => void) => (e: { target: HTMLInputElement }) => set(e.target.value.replace(',', '.'));
   async function save(e: FormEvent) {
-    e.preventDefault(); if (riskBad) return;
+    e.preventDefault(); if (bad) return;
     await lock(async () => {
       setBusy(true); setErr(''); setMsg('');
-      try { const res = await api<{ account: BrokerAccount }>('/broker/bot/settings', { riskPercent: r, mode, ...(tiny ? { small } : {}), ...(demo ? { free } : {}) }); b.set(res.account); setMsg('Saved. The bot uses this from its next look at the market.'); }
+      const size = own ? { lots: l, maxLoss: x } : { lots: null, riskPercent: r };
+      try { const res = await api<{ account: BrokerAccount }>('/broker/bot/settings', { mode, ...size, ...(many ? { buys, sells } : {}), ...(tiny && !own ? { small } : {}), ...(demo ? { free } : {}) }); b.set(res.account); setMsg('Saved. The bot uses this from its next look at the market.'); }
       catch (e2) { setErr((e2 as Error).message); } finally { setBusy(false); }
     });
   }
   return (
     <form className="bset x-card" onSubmit={save} noValidate>
       <header className="x-card-h"><h2>Bot settings</h2></header>
-      <div className={cx('field', riskBad && 'has-err')}>
-        <label htmlFor="bs-risk">Risk per trade (percent of your account)</label>
-        <input id="bs-risk" inputMode="decimal" value={risk} onChange={(e) => setRisk(e.target.value.replace(',', '.'))} aria-invalid={riskBad} />
-        <p className="hint"><Icon name="info" size={15} />{tiny && eq && small ? `Your account is small, so the smallest trade counts here, not this number.` : riskBad || !eq ? `Between 0.1 and ${max}. Smaller is safer.` : `Between 0.1 and ${max}. ${cap && r > cap ? `${now.name} uses ${cap} percent at most` : `At ${r} percent`}: a losing trade costs about ${money(eq * real / 100, a.account?.currency)}.`}</p>
-        {riskBad && <p className="field-err" role="alert"><Icon name="warn" size={15} />Enter a number from 0.1 to {max}.</p>}
-      </div>
-      {demo && (
-        <div className="bs-small">
-          <button type="button" role="switch" aria-checked={free} className="x-sw" onClick={() => setFree(!free)}><span><b>No limits (demo only)</b></span><span className={cx('x-sw-t', free && 'on')} aria-hidden="true"><i /></span></button>
-          <p className="hint"><Icon name="info" size={15} />{free ? 'Many more trades. There is no stop after a bad day, so the demo balance can fall fast. Every trade still has a stop-loss.' : 'Off: the bot trades as it would on a real account.'}</p>
-        </div>
-      )}
-      {tiny && eq && (
-        <div className="bs-small">
-          <button type="button" role="switch" aria-checked={small} className="x-sw" onClick={() => setSmall(!small)}><span><b>Small account trades</b></span><span className={cx('x-sw-t', small && 'on')} aria-hidden="true"><i /></span></button>
-          <p className="hint"><Icon name="info" size={15} />{small ? `Every trade is 0.01 lots and can lose up to ${money(eq * tiny.perTrade / 100, a.account?.currency)}, ${tiny.perTrade} percent.${free ? '' : ` New trades stop for the day at a loss of ${tiny.daily} percent.`}` : 'Off: your account is too small for most trades, so the bot will skip them.'}</p>
-        </div>
-      )}
       <fieldset className="modes"><legend>Trading style</legend>
         {MODES.filter((m) => !lim?.modes || lim.modes.includes(m.id)).map((m) => (
           <label key={m.id} className={cx('mode', mode === m.id && 'on')}><input type="radio" name="bs-mode" checked={mode === m.id} onChange={() => setMode(m.id)} />
@@ -241,9 +248,55 @@ function Settings({ a, b }: { a: BrokerAccount; b: ReturnType<typeof useBroker> 
         ))}
         <p className="hint"><Icon name="info" size={15} />{now.tip}</p>
       </fieldset>
+      {many && (
+        <div className="bs-group">
+          <h3>Trades on each signal</h3>
+          <div className="bs-counts"><Count label="Buys" value={buys} onChange={setBuys} /><Count label="Sells" value={sells} onChange={setSells} /></div>
+          {none ? <p className="field-err" role="alert"><Icon name="warn" size={15} />Choose at least one buy or one sell.</p>
+            : <p className="hint"><Icon name="info" size={15} />{own ? 'Each trade uses your lot size.' : 'They share the lots of one trade, so the risk stays the same.'}{!buys ? ' The bot will only sell.' : !sells ? ' The bot will only buy.' : ''}</p>}
+        </div>
+      )}
+      <div className="bs-group">
+        <h3>Trade size</h3>
+        <div className="x-seg bs-seg" role="group" aria-label="Trade size">
+          <button type="button" className={cx(!own && 'on')} aria-pressed={!own} onClick={() => setOwn(false)}>Automatic</button>
+          <button type="button" className={cx(own && 'on')} aria-pressed={own} onClick={() => setOwn(true)}>My own lots</button>
+        </div>
+        {own ? (
+          <>
+            <div className="bs-pair">
+              <div className={cx('field', lotsBad && 'has-err')}><label htmlFor="bs-lots">Lots per trade</label><input id="bs-lots" inputMode="decimal" value={lots} onChange={num(setLots)} aria-invalid={lotsBad} /></div>
+              <div className={cx('field', lossBad && 'has-err')}><label htmlFor="bs-loss">Stop-loss (percent)</label><input id="bs-loss" inputMode="decimal" value={loss} onChange={num(setLoss)} aria-invalid={lossBad} /></div>
+            </div>
+            {lotsBad && <p className="field-err" role="alert"><Icon name="warn" size={15} />Enter a lot size from 0.01 to 500.</p>}
+            {lossBad && <p className="field-err" role="alert"><Icon name="warn" size={15} />Enter a stop-loss from 1 to {lossTop} percent.{lossTop < 30 && demo ? ' Up to 30 percent needs No limits.' : ''}</p>}
+            {!!eq && !lotsBad && l > 3 * advice && <p className="hint"><Icon name="warn" size={15} />That is a lot for this account. {advice.toFixed(2)} lots would be moderate.</p>}
+            {!!eq && !lossBad && <p className="hint bs-loss"><Icon name="info" size={15} />Trades get room to wait. If your open trades are down {money(eq * x / 100, cy)} together, the bot closes them all and rests until tomorrow. One such day can cost more than many wins.</p>}
+          </>
+        ) : (
+          <div className={cx('field', riskBad && 'has-err')}>
+            <label htmlFor="bs-risk">Risk per trade (percent of your account)</label>
+            <input id="bs-risk" inputMode="decimal" value={risk} onChange={num(setRisk)} aria-invalid={riskBad} />
+            <p className="hint"><Icon name="info" size={15} />{riskBad || !eq ? `Between 0.1 and ${max}. Smaller is safer.` : `Between 0.1 and ${max}. ${cap && r > cap ? `${now.name} uses ${cap} percent at most` : `At ${r} percent`}: a losing trade costs about ${money(eq * real / 100, cy)}.`}</p>
+            {riskBad && <p className="field-err" role="alert"><Icon name="warn" size={15} />Enter a number from 0.1 to {max}.</p>}
+          </div>
+        )}
+      </div>
+      {demo && (
+        <div className="bs-small">
+          <button type="button" role="switch" aria-checked={free} className="x-sw" onClick={() => setFree(!free)}><span><b>No limits (demo only)</b></span><span className={cx('x-sw-t', free && 'on')} aria-hidden="true"><i /></span></button>
+          <p className="hint"><Icon name="info" size={15} />{free ? (own ? 'Many more trades, so the demo balance can fall fast. Every trade still has a stop-loss.' : 'Many more trades. There is no stop after a bad day, so the demo balance can fall fast. Every trade still has a stop-loss.') : 'Off: the bot trades as it would on a real account.'}</p>
+        </div>
+      )}
+      {tiny && eq && !own && (
+        <div className="bs-small">
+          <button type="button" role="switch" aria-checked={small} className="x-sw" onClick={() => setSmall(!small)}><span><b>Small account trades</b></span><span className={cx('x-sw-t', small && 'on')} aria-hidden="true"><i /></span></button>
+          <p className="hint"><Icon name="info" size={15} />{small ? `When your risk setting is too small for a trade, the bot takes 0.01 lots. That can lose up to ${money(eq * tiny.perTrade / 100, cy)}, ${tiny.perTrade} percent.${free ? '' : ` New trades stop for the day at a loss of ${tiny.daily} percent.`}` : 'Off: your account is too small for many trades, so the bot will skip them.'}</p>
+        </div>
+      )}
       {err && <div className="note bad" role="alert"><Icon name="warn" size={16} />{err}</div>}
       {msg && <div className="note info" role="status"><Icon name="check" size={16} />{msg}</div>}
-      <Btn busy={busy} disabled={riskBad}>Save settings</Btn>
+      <Btn busy={busy} disabled={bad}>Save settings</Btn>
     </form>
   );
 }

@@ -162,4 +162,4 @@ function riskGate({ account, dayStart, lockState, openPositions, candidate, spec
   return done();
 }
 
-module.exports = { checkSpread, sizeOrder, dailyLock, riskGate, openRisk, lossPerLot };
+module.exports = { marginPerLot, roundLots, checkSpread, sizeOrder, dailyLock, riskGate, openRisk, lossPerLot };

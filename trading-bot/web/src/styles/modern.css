@@ -269,3 +269,14 @@ label, .field > label { font-size: 14px; font-weight: 600; color: var(--ink-2); 
 .gr-bar { position: relative; height: 8px; border-radius: 8px; background: var(--line); margin: 4px 0; } .gr-bar i { position: absolute; inset-block: 0; border-radius: 8px; background: var(--up); min-width: 8px; } .gr-bar i.neg { background: var(--down); } .gr-bar em { position: absolute; top: -4px; bottom: -4px; width: 3px; border-radius: 3px; background: var(--ink); }
 .gr-rows { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 10px 16px; margin: 0; } .gr-rows dt { color: var(--muted); font-size: 13.5px; } .gr-rows dd { margin: 2px 0 0; font: 700 16px var(--num); } .gr-rows > div:last-child { text-align: end; } .gr-note { margin: 0; color: var(--muted); font-size: 14.5px; } @media (max-width: 349px) { .gr-rows { grid-template-columns: repeat(2, minmax(0, 1fr)); } .gr-rows > div:last-child { text-align: start; } }
 .bs-small { display: grid; gap: 6px; } .bs-small .x-sw { border-top: 0; min-height: 52px; padding: 0; }
+/* Bot settings: trades on each signal, own lots */
+.bs-group { display: grid; gap: 12px; padding-top: 18px; border-top: 1px solid var(--line); min-width: 0; }
+.bs-group h3 { margin: 0; font-size: 15px; font-weight: 650; color: var(--ink); }
+.bs-counts, .bs-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.bs-count { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; gap: 4px 0; padding: 12px; border-radius: 14px; background: var(--card-in); }
+.bs-count > span { grid-column: 1 / -1; font-size: 14px; color: var(--ink-2); text-align: center; }
+.bs-count button { width: 44px; height: 44px; border: 0; border-radius: 12px; background: var(--card); color: var(--ink); font: 500 22px/1 var(--num); cursor: pointer; }
+.bs-count button:disabled { opacity: 0.35; cursor: default; }
+.bs-count output { text-align: center; font: 700 20px/1 var(--num); color: var(--ink); }
+.bs-seg { background: var(--card-in); } .bs-seg button { flex: 1 1 0; } .bs-seg button.on { background: var(--card); }
+@media (min-width: 640px) { .bs-counts, .bs-pair { max-width: 460px; } .bs-seg { justify-self: start; } }
