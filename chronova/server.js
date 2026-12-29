@@ -40,6 +40,10 @@ app.use(helmet({
 // shared IP. Only unauthenticated login/register falls back to per-IP.
 function rlKeyByUser(req) {
   const auth = req.headers.authorization || '';
+  if (auth.startsWith('Bearer lt_')) {   // Chronova's own session token: lt_<uid>.<random>
+    const uid = auth.slice(10).split('.')[0];
+    if (uid && uid.length <= 64) return 'u:' + uid;
+  }
   if (auth.startsWith('Bearer ')) {
     try {
       const p = JSON.parse(Buffer.from(auth.slice(7).split('.')[1], 'base64').toString('utf8'));
@@ -176,25 +180,50 @@ app.use(async (req, res, next) => {
   next();
 });
 
-// ── FIREBASE AUTH (Auth only — data lives in MongoDB) ──
-let serviceAccount;
-try {
-  serviceAccount = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT || '{}');
-  if (!serviceAccount.project_id) throw new Error('Missing project_id');
-} catch (e) {
-  console.error('FIREBASE_SERVICE_ACCOUNT invalid:', e.message);
-  process.exit(1);
-}
-admin.initializeApp({ credential: admin.credential.cert(serviceAccount) });
-
 // ── MONGODB ──
 const { connectMongo, db, FieldValue, pingDb, closeDb, backupNow, usesLocalDb } = require('./db');
 const { execFile } = require('child_process'); // used by the auto-deploy webhook, see /deploy/webhook below
 
+// ── SIGN-IN MODE ──
+// On the VPS database (ENGINE.json says "local", or AUTH_MODE=local) members sign in with Chronova's OWN accounts (localauth.js): nothing goes to
+// Google and Firebase is used for PUSH NOTIFICATIONS only. On MongoDB (Render) it stays exactly as before: Firebase Auth for sign-in.
+// AUTH_MODE=firebase forces the old way even on the VPS database.
+const LOCAL_AUTH = (() => {
+  const m = String(process.env.AUTH_MODE || '').toLowerCase();
+  if (m === 'local') return true;
+  if (m === 'firebase') return false;
+  try { return typeof usesLocalDb === 'function' && !!usesLocalDb(); } catch (_) { return false; }
+})();
+
+// ── FIREBASE (sign-in on Render; push notifications only on the VPS) ──
+let FIREBASE_READY = false;
+// No VPS database marker and no MongoDB address: say THAT first (the Firebase message would send the owner after the wrong problem).
+if (!LOCAL_AUTH && !process.env.MONGODB_URI) { console.error('MONGODB_URI env var not set (this server is still on MongoDB: run deploy/migrate-to-vps-db.sh to move it to the VPS)'); process.exit(1); }
+{
+  const raw = process.env.FIREBASE_SERVICE_ACCOUNT || '';
+  if (raw || !LOCAL_AUTH) {
+    try {
+      const serviceAccount = JSON.parse(raw || '{}');
+      if (!serviceAccount.project_id) throw new Error('Missing project_id');
+      admin.initializeApp({ credential: admin.credential.cert(serviceAccount) });
+      FIREBASE_READY = true;
+    } catch (e) {
+      console.error('FIREBASE_SERVICE_ACCOUNT invalid:', e.message);
+      process.exit(1);
+    }
+  } else {
+    console.log('Push notifications are off: no FIREBASE_SERVICE_ACCOUNT saved (sign-in does not need it on the VPS).');
+  }
+}
+
 // ── CONFIG (owner-set, locked in) ──
 const ADMIN_KEY        = process.env.ADMIN_KEY        || '';
 const FIREBASE_API_KEY = process.env.FIREBASE_API_KEY || '';
-if (!FIREBASE_API_KEY) { console.error('FIREBASE_API_KEY env var is required'); process.exit(1); }
+if (!FIREBASE_API_KEY && !LOCAL_AUTH) { console.error('FIREBASE_API_KEY env var is required'); process.exit(1); }
+// Chronova's own sign-in (VPS). FIREBASE_API_KEY is optional there: when saved, a member created under the old Firebase sign-in is checked against it
+// once, at their first sign-in on the VPS, and then lives on here (see localauth.js). FIREBASE_AUTH_BASE only exists so a test can stand in for Google.
+const localAuth = require('./localauth').create({ db, FieldValue, phoneToEmail: p => String(p).replace(/\D/g, '') + '@chronova-app.com',
+  firebaseApiKey: LOCAL_AUTH ? FIREBASE_API_KEY : '', firebaseAuthBase: process.env.FIREBASE_AUTH_BASE || 'https://identitytoolkit.googleapis.com/v1' });
 // Public base URL for payment callbacks. Render sets RENDER_EXTERNAL_URL
 // automatically; PUBLIC_URL / RAILWAY_URL are manual fallbacks for other hosts.
 const PUBLIC_URL  = (() => {
@@ -510,6 +539,7 @@ async function notifyAdmins(message) {
 // never break the money flow that triggered it.
 async function sendAdminPush(title, body, data) {
   try {
+    if (!FIREBASE_READY) return;   // VPS without a push key saved: nothing to send with
     const snap = await db.collection('adminPushTokens').get();
     const tokens = snap.docs.map(d => d.data().token).filter(Boolean);
     if (!tokens.length) return;
@@ -659,6 +689,7 @@ async function verifyAuth(req) {
   const header = req.headers.authorization || '';
   if (!header.startsWith('Bearer ')) return null;
   try {
+    if (LOCAL_AUTH) return await localAuth.verify(header.slice(7));
     const decoded = await admin.auth().verifyIdToken(header.slice(7));
     return decoded.uid;
   } catch (_) { return null; }
@@ -1352,6 +1383,13 @@ app.post('/auth/check-referral', async (req, res) => {
 app.post('/auth/register', async (req, res) => {
   const { phone, password } = req.body;
   if (!phone || !password) return res.status(400).json({ status: 'error', message: 'phone and password required' });
+  if (LOCAL_AUTH) {
+    try {
+      const r = await localAuth.register(phone, password);
+      if (r.error) return res.json({ status: 'error', message: r.message });
+      return res.json({ status: 'success', customToken: r.token, uid: r.uid });
+    } catch (e) { return res.status(500).json({ status: 'error', message: e.message }); }
+  }
   const email = phoneToEmail(phone);
   try {
     const fbRes = await fetch(
@@ -1375,6 +1413,13 @@ app.post('/auth/register', async (req, res) => {
 app.post('/auth/login', async (req, res) => {
   const { phone, password } = req.body;
   if (!phone || !password) return res.status(400).json({ status: 'error', message: 'phone and password required' });
+  if (LOCAL_AUTH) {
+    try {
+      const r = await localAuth.login(phone, password);
+      if (r.error) return res.json({ status: 'error', message: r.message });
+      return res.json({ status: 'success', customToken: r.token, uid: r.uid });
+    } catch (e) { return res.status(500).json({ status: 'error', message: e.message }); }
+  }
   const email = phoneToEmail(phone);
   try {
     const fbRes = await fetch(
@@ -1394,6 +1439,32 @@ app.post('/auth/login', async (req, res) => {
   } catch (e) {
     return res.status(500).json({ status: 'error', message: e.message });
   }
+});
+
+// ── Chronova's own sign-in: the calls the app's sign-in shim makes (VPS only; on Render these answer 404) ──
+// They sit outside /auth/ on purpose: /auth/ is limited per IP (a whole mobile-network address shares it), these are per member.
+const localOnly = (req, res, next) => (LOCAL_AUTH ? next() : res.status(404).json({ status: 'error', message: 'Not found' }));
+const bearer = req => String(req.headers.authorization || '').slice(7);
+app.post('/local/session', localOnly, async (req, res) => {          // is my stored session still good?
+  const uid = await verifyAuth(req);
+  if (!uid) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
+  return res.json({ status: 'success', uid });
+});
+app.post('/local/logout', localOnly, async (req, res) => { await localAuth.logout(bearer(req)); return res.json({ status: 'success' }); });
+app.post('/local/check-password', localOnly, async (req, res) => {
+  const uid = await verifyAuth(req);
+  if (!uid) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
+  try { return res.json({ status: 'success', ok: await localAuth.checkPassword(uid, String((req.body || {}).password || '')) }); }
+  catch (e) { return res.status(500).json({ status: 'error', message: e.message }); }
+});
+app.post('/local/change-password', localOnly, async (req, res) => {
+  const uid = await verifyAuth(req);
+  if (!uid) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
+  try {
+    const r = await localAuth.changePassword(uid, String((req.body || {}).current || ''), String((req.body || {}).password || ''), bearer(req));
+    if (r.error) return res.json({ status: 'error', code: r.error, message: r.message });
+    return res.json({ status: 'success' });
+  } catch (e) { return res.status(500).json({ status: 'error', message: e.message }); }
 });
 
 // Called immediately after createUserWithEmailAndPassword on the client.
@@ -3901,8 +3972,13 @@ app.post('/admin/user/reset-password', async (req, res) => {
   try {
     const snap = await db.collection('users').doc(userId).get();
     if (!snap.exists) return res.status(404).json({ status: 'error', message: 'User not found' });
-    // Firebase Auth update — throws if the auth account is missing.
-    await admin.auth().updateUser(userId, { password: String(newPassword) });
+    if (LOCAL_AUTH) {
+      const r = await localAuth.setPassword(userId, newPassword);
+      if (r.error) return res.status(r.error === 'weak' ? 400 : 404).json({ status: 'error', message: r.message });
+    } else {
+      // Firebase Auth update — throws if the auth account is missing.
+      await admin.auth().updateUser(userId, { password: String(newPassword) });
+    }
     return res.json({ status: 'success', message: 'Password reset',
       username: snap.data().username || '', phone: snap.data().phone || '' });
   } catch (e) {
@@ -4091,7 +4167,8 @@ app.post('/admin/user/delete', async (req, res) => {
     };
     await db.collection('users').doc(userId).delete();
     // Free the phone number for re-registration (best-effort; auth may lag).
-    try { await admin.auth().deleteUser(userId); } catch (fbErr) { console.warn('delete: firebase auth:', fbErr.message); }
+    if (LOCAL_AUTH) { try { await localAuth.deleteAccount(userId); } catch (e) { console.warn('delete: local sign-in:', e.message); } }
+    else { try { await admin.auth().deleteUser(userId); } catch (fbErr) { console.warn('delete: firebase auth:', fbErr.message); } }
     logAdminAction(req, 'user_deleted', { userId, removed });
     return res.json({ status: 'success', message: 'Account and all its data deleted', removed });
   } catch (e) { return res.status(500).json({ status: 'error', message: e.message }); }
@@ -4804,6 +4881,11 @@ async function startServer() {
   // diagnosis and the app self-heals the instant the DB comes back.
   // BIND_HOST: on the VPS the whole world reaches this server through nginx (rate limits, headers), never directly on this port, so it listens
   // on the loopback address only. Without BIND_HOST (Render, tests) it listens everywhere as before.
+  if (LOCAL_AUTH) {
+    console.log('Sign-in: Chronova\'s own accounts on this server (Firebase ' + (FIREBASE_READY ? 'is used for push only' : 'is off: no push') + ')');
+    const purge = () => localAuth.purgeExpired().catch(() => {});
+    setTimeout(purge, 60 * 1000).unref(); setInterval(purge, 6 * 3600 * 1000).unref();
+  }
   const BIND_HOST = process.env.BIND_HOST || '';
   const onListen = () => {
     console.log(`Chronova Investment Server on port ${PORT}`);

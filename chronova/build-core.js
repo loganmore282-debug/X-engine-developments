@@ -53,6 +53,16 @@ if (VPS) {
   const re = /^const SERVER = '[^']*';/m;
   if (!re.test(source)) { console.error('const SERVER line not found in original_module.js'); process.exit(1); }
   source = source.replace(re, `const SERVER = '${VPS_API}';`);
+  // Sign-in on the VPS is Chronova's own (see local-auth-shim-src.js): the Firebase SDK imports, its web config and its app object are replaced by a
+  // shim with the same names, so the rest of the app is untouched and nothing is loaded from Google.
+  const must = (what, before, after) => { if (before === after) { console.error('VPS build: could not find ' + what + ' in original_module.js'); process.exit(1); } return after; };
+  let t = source;
+  t = must('the Firebase imports', t, t.replace(/^import \{[^}]*\}\s*from 'https:\/\/www\.gstatic\.com\/firebasejs\/[^']*';\n/gm, ''));
+  if (/gstatic\.com\/firebasejs/.test(t)) { console.error('VPS build: a Firebase import is still left'); process.exit(1); }
+  t = must('the Firebase web config', t, t.replace(/\/\/ CHRONOVA — Firebase web config[\s\S]*?\n\};\n/, ''));
+  t = must('the Firebase app lines', t, t.replace("const app  = getApps().length ? getApps()[0] : initializeApp(firebaseConfig);\nconst auth = getAuth(app);", 'const auth = getAuth();'));
+  if (/initializeApp|getApps|firebaseConfig/.test(t)) { console.error('VPS build: Firebase setup is still referenced'); process.exit(1); }
+  source = fs.readFileSync(path.join(ROOT, 'local-auth-shim-src.js'), 'utf8') + '\n' + t;
 }
 fs.writeFileSync('/tmp/_nx_src.mjs', source);   // .mjs => checked as ES module
 execSync('node --check /tmp/_nx_src.mjs');

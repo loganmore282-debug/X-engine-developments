@@ -2,9 +2,9 @@
 # ONE-TIME setup of Chronova's backend on the VPS, next to the other apps. It never touches them: Chronova has its own folder (/srv/chronova-src),
 # its own secrets (/srv/chronova-secrets), its own database folder (/srv/chronova-data), its own backups (/srv/chronova-backups), its own process
 # (pm2 "chronova-server") and its own port (3031, loopback only, so nothing outside can reach it).
-# Chronova keeps its data ON THIS SERVER (its own database, no MongoDB). Members still sign in with the SAME Firebase project as before, so after this
-# the Firebase keys must be saved (set-secret.sh / copy-secret.sh, see the end of this script). This script asks only for the admin password (hidden
-# typing), then creates the empty database (or you move the old one with migrate-to-vps-db.sh), starts the server and tests /health.
+# Chronova keeps its data AND its members' sign-in ON THIS SERVER (its own database, no MongoDB, no Google sign-in). Firebase is used for push
+# notifications only. This script asks only for the admin password (hidden typing), then creates the empty database (or you move the old one with
+# migrate-to-vps-db.sh), starts the server and tests /health.
 # Run as root, from the fresh clone (see the commands in chronova/CLAUDE.md "VPS setup"):   bash /srv/chronova-src/chronova/deploy/first-setup.sh
 set -u
 say() { printf '\n==> %s\n' "$*"; }
@@ -70,12 +70,14 @@ echo "    /health -> ${H:-(no answer)}"
 if [ -n "$OK" ]; then
   echo; echo "DONE. Chronova's backend is running (port $PORT_WANTED, local only) and with its own database in $DATA_DIR."
   echo "Next, in this order (each one hides what you type; never paste a key into a chat):"
-  echo "  1. members sign in through Firebase, so save the SAME two keys the old Render server used:"
-  echo "       bash $CHRONOVA/deploy/set-secret.sh FIREBASE_API_KEY"
-  echo "       bash $CHRONOVA/deploy/set-secret.sh FIREBASE_SERVICE_ACCOUNT        (the whole JSON file, pasted as one piece)"
+  echo "  1. push notifications (the owner's phone alerts) use the shared Firebase project, so copy its service account from Tap Duel:"
+  echo "       bash $CHRONOVA/deploy/copy-secret.sh FIREBASE_SERVICE_ACCOUNT /srv/tapduel-secrets/secrets.local.js"
   echo "  2. the payment keys:  MARZPAY_KEY  OBPAY_SECRET_KEY  OBPAY_PUBLIC_KEY  OBPAY_WEBHOOK_SECRET  ZENGA_API_KEY  ZENGA_WEBHOOK_SECRET  MARZSMS_KEY  MARZSMS_SECRET"
-  echo "       (same command with each name; only the ones the old server had)"
-  echo "  3. bring the existing members and money over:   bash $CHRONOVA/deploy/migrate-to-vps-db.sh        (needs MONGODB_URI saved the same way)"
+  echo "       bash $CHRONOVA/deploy/set-secret.sh NAME        (only the ones the old server had)"
+  echo "  3. bring the existing members and money over from MongoDB (skip on a brand-new install):"
+  echo "       bash $CHRONOVA/deploy/set-secret.sh MONGODB_URI ; bash $CHRONOVA/deploy/migrate-to-vps-db.sh"
+  echo "     Members sign in with Chronova's own accounts now. So that existing members keep their old passwords, also save the old web API key once:"
+  echo "       bash $CHRONOVA/deploy/set-secret.sh FIREBASE_API_KEY      (each member is checked against it once, at their first sign-in, then it is never asked again)"
   echo "  4. preview by address:   bash $CHRONOVA/deploy/preview.sh on      then, with a domain:   bash $CHRONOVA/deploy/set-domain.sh"
   echo "Check the log any time:  pm2 logs chronova-server --lines 40 --nostream     (look for: Database: the VPS)"
 else

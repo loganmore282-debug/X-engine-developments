@@ -10,13 +10,7 @@
 const { spawn, spawnSync } = require('child_process');
 const fs = require('fs'), os = require('os'), path = require('path'), crypto = require('crypto'), http = require('http');
 
-if (process.argv[2] === 'server') {
-  const Module = require('module');
-  const faPath = require.resolve('firebase-admin'); const faMod = new Module(faPath);
-  faMod.exports = { initializeApp: () => {}, credential: { cert: () => ({}) }, auth: () => ({ verifyIdToken: async t => ({ uid: String(t).replace('uid:', '') }), updateUser: async uid => ({ uid }), createCustomToken: async uid => 'ct:' + uid }) };
-  faMod.loaded = true; require.cache[faPath] = faMod;
-  require('./server.js'); return;
-}
+if (process.argv[2] === 'server') { require('./server.js'); return; }   // the real server on the VPS database (its own sign-in; no Firebase)
 const NGINX = (spawnSync('sh', ['-c', 'command -v nginx']).stdout || '').toString().trim();
 if (!NGINX) { console.log('SKIPPED: nginx is not installed on this machine (the real VPS has it).'); process.exit(0); }
 for (const f of ['vps/index.html', 'vps-admin/index.html']) if (!fs.existsSync(path.join(__dirname, f))) { console.error('MISSING ' + f + ': run  node build-core.js --vps  and  node build-admin.js --vps'); process.exit(1); }
@@ -44,7 +38,7 @@ const stop = async () => { try { nginx && spawnSync(NGINX, ['-p', TMP, '-c', pat
   process.env.CHRONOVA_DATA_DIR = path.join(TMP, 'data'); process.env.CHRONOVA_BACKUP_DIR = path.join(TMP, 'bak');
   require('./dbengine').initFresh('chronova', {});
   server = spawn(process.execPath, [__filename, 'server'], { cwd: __dirname, stdio: 'ignore', env: Object.assign({}, process.env, {
-    ADMIN_KEY: 'test-admin-key', FIREBASE_API_KEY: 'test', FIREBASE_SERVICE_ACCOUNT: '{"project_id":"t","private_key":"k","client_email":"e"}', PORT: String(API_PORT), BIND_HOST: '127.0.0.1',
+    ADMIN_KEY: 'test-admin-key', PORT: String(API_PORT), BIND_HOST: '127.0.0.1',
     DEPLOY_WEBHOOK_SECRET: SECRET, DEPLOY_GIT_DIR: path.join(TMP, 'nogit'), DEPLOY_APP_DIR: path.join(TMP, 'nogit') }) });
   // the real nginx file, from the real generator (IPv6 lines removed only because many sandboxes have no IPv6)
   const gen = spawnSync(process.execPath, [path.join(__dirname, 'deploy/make-nginx.js'), 'dev', ADMIN_PATH], { env: Object.assign({}, process.env, { CHRONOVA_ROOT: __dirname, CHRONOVA_API_PORT: String(API_PORT), CHRONOVA_DEV_PORT: String(WEB_PORT) }) });

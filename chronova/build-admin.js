@@ -28,6 +28,19 @@ if (VPS) {
   const re = /^const SERVER = '[^']*';/m;
   if (!re.test(rawJs)) { console.error('const SERVER line not found in admin.html'); process.exit(1); }
   rawJs = rawJs.replace(re, `const SERVER = '${VPS_API}';`);
+  // PUSH on the VPS goes through the one Firebase project every app on this server shares for notifications (public web values, the same ones the
+  // other panels carry), because the service account saved on the server (copied from Tap Duel) belongs to that project: a push token made with
+  // Chronova's old project could not be sent to by it. Sign-in is not Firebase here, so only the notification service is used.
+  const cfgRe = /const FIREBASE_CONFIG = \{[\s\S]*?\n\};/, vapRe = /const VAPID_KEY = '[^']*';/;
+  if (!cfgRe.test(rawJs) || !vapRe.test(rawJs)) { console.error('FIREBASE_CONFIG / VAPID_KEY not found in admin.html'); process.exit(1); }
+  rawJs = rawJs.replace(cfgRe, `const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyCOij0DRicI7MKDEibIlFfm0n3dl_faOnM",
+  authDomain: "chnpetrol.firebaseapp.com",
+  projectId: "chnpetrol",
+  storageBucket: "chnpetrol.firebasestorage.app",
+  messagingSenderId: "969724557876",
+  appId: "1:969724557876:web:553284e329bdfd146a2861"
+};`).replace(vapRe, "const VAPID_KEY = 'BOr_34ry9C1u2db466e-6lca-wrAUBgOXYn-P4Mr5f2vt5I-mNtjbakVVrcaxCZQaNw47jRdMV4vuOimFmUZtdY';");
 }
 
 // syntax sanity before we transform

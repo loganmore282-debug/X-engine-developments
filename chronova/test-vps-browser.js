@@ -12,13 +12,7 @@
 const { spawn, spawnSync, execSync } = require('child_process');
 const fs = require('fs'), os = require('os'), path = require('path');
 
-if (process.argv[2] === 'server') {
-  const Module = require('module');
-  const faPath = require.resolve('firebase-admin'); const faMod = new Module(faPath);
-  faMod.exports = { initializeApp: () => {}, credential: { cert: () => ({}) }, auth: () => ({ verifyIdToken: async t => { if (String(t).startsWith('uid:')) return { uid: String(t).slice(4) }; throw new Error('bad token'); }, updateUser: async uid => ({ uid }), createCustomToken: async uid => 'ct:' + uid }) };
-  faMod.loaded = true; require.cache[faPath] = faMod;
-  require('./server.js'); return;
-}
+if (process.argv[2] === 'server') { require('./server.js'); return; }   // the real server on the VPS database (its own sign-in; no Firebase)
 const NGINX = (spawnSync('sh', ['-c', 'command -v nginx']).stdout || '').toString().trim();
 let chromium = null; try { chromium = require(execSync('npm root -g').toString().trim() + '/playwright').chromium; } catch (_) { try { chromium = require('playwright').chromium; } catch (_) {} }
 if (!NGINX || !chromium) { console.log('SKIPPED: nginx or Playwright is not installed on this machine.'); process.exit(0); }
@@ -35,28 +29,11 @@ function check(name, cond, extra) { if (cond) { pass++; console.log('  ✅ ' + n
 let server, nginx, browser;
 const stop = async () => { try { browser && await browser.close(); } catch (_) {} try { nginx && spawnSync(NGINX, ['-p', TMP, '-c', path.join(TMP, 'nginx.conf'), '-s', 'stop']); } catch (_) {} try { server && server.kill('SIGTERM'); } catch (_) {} await sleep(800); fs.rmSync(TMP, { recursive: true, force: true }); };
 
-// the two Google files, faked: signing in with phone@... gives a user whose ID token is "uid:<phone>", which the stubbed server accepts
-const FB_APP = `export function initializeApp(c){return {c}} export function getApps(){return []}`;
-const FB_AUTH = `const K='fake_fb_user';let cur=null;const subs=[];
-function mk(e){return {uid:e.split('@')[0],email:e,getIdToken:async()=> 'uid:'+e.split('@')[0]};}
-try{const s=localStorage.getItem(K);if(s)cur=mk(s);}catch(e){}
-const auth={get currentUser(){return cur}};
-const emit=()=>subs.forEach(f=>f(cur));
-export function getAuth(){return auth}
-export function onAuthStateChanged(a,f){subs.push(f);setTimeout(()=>f(cur),30);return ()=>{}}
-export async function signInWithEmailAndPassword(a,e,p){cur=mk(e);localStorage.setItem(K,e);emit();return {user:cur}}
-export async function createUserWithEmailAndPassword(a,e,p){cur=mk(e);localStorage.setItem(K,e);emit();return {user:cur}}
-export async function signInWithCustomToken(a,t){const e=t.replace('ct:','')+'@x';cur=mk(e);localStorage.setItem(K,e);emit();return {user:cur}}
-export async function signOut(){cur=null;localStorage.removeItem(K);emit()}
-export async function updatePassword(){} export async function reauthenticateWithCredential(){}
-export const EmailAuthProvider={credential:()=>({})};`;
-const FB_COMPAT = `window.firebase={apps:[],initializeApp(){this.apps.push(1)},messaging(){return {getToken:async()=> '',onMessage(){}}}};`;
-
 (async () => {
   process.env.CHRONOVA_DATA_DIR = path.join(TMP, 'data'); process.env.CHRONOVA_BACKUP_DIR = path.join(TMP, 'bak');
   require('./dbengine').initFresh('chronova', {});
   server = spawn(process.execPath, [__filename, 'server'], { cwd: __dirname, stdio: 'ignore', env: Object.assign({}, process.env, {
-    ADMIN_KEY: 'test-admin-key', FIREBASE_API_KEY: 'test', FIREBASE_SERVICE_ACCOUNT: '{"project_id":"t","private_key":"k","client_email":"e"}', PORT: String(API_PORT), BIND_HOST: '127.0.0.1',
+    ADMIN_KEY: 'test-admin-key', PORT: String(API_PORT), BIND_HOST: '127.0.0.1',
     DEPLOY_WEBHOOK_SECRET: 'x', DEPLOY_GIT_DIR: path.join(TMP, 'nogit'), DEPLOY_APP_DIR: path.join(TMP, 'nogit') }) });
   const gen = spawnSync(process.execPath, [path.join(__dirname, 'deploy/make-nginx.js'), 'dev', ADMIN_PATH], { env: Object.assign({}, process.env, { CHRONOVA_ROOT: __dirname, CHRONOVA_API_PORT: String(API_PORT), CHRONOVA_DEV_PORT: String(WEB_PORT) }) });
   fs.writeFileSync(path.join(TMP, 'site.conf'), gen.stdout.toString().replace(/^\s*listen \[::\][^\n]*\n/gm, ''));
@@ -64,11 +41,7 @@ const FB_COMPAT = `window.firebase={apps:[],initializeApp(){this.apps.push(1)},m
   nginx = spawn(NGINX, ['-p', TMP, '-c', path.join(TMP, 'nginx.conf'), '-g', 'daemon off;'], { stdio: 'ignore' });
   let up = false; for (let i = 0; i < 80 && !up; i++) { try { const r = await fetch(WEB + '/k7x2/health'); up = r.ok; } catch (_) {} if (!up) await sleep(250); }
   check('nginx and the server are up', up); if (!up) { await stop(); process.exit(1); }
-  // a member who already has a profile (what registration leaves behind)
-  const call = async (p, body, uid) => (await fetch(WEB + '/k7x2' + p, { method: 'POST', headers: Object.assign({ 'content-type': 'application/json' }, uid ? { authorization: 'Bearer uid:' + uid } : {}), body: JSON.stringify(body) })).json();
-  await call('/account/create-profile', { username: 'amina', phone: '0771000001' }, '771000001');
-  await call('/register', { referralCode: '' }, '771000001');
-  await call('/admin/deposit', { adminKey: 'test-admin-key', userId: '771000001', amount: 50000, note: 'seed' });
+  const adminCall = async (p, body) => (await fetch(WEB + '/k7x2' + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(Object.assign({ adminKey: 'test-admin-key' }, body)) })).json();
 
   browser = await chromium.launch({ args: ['--host-resolver-rules=MAP chronova-vps.test 127.0.0.1'] });
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
@@ -76,29 +49,57 @@ const FB_COMPAT = `window.firebase={apps:[],initializeApp(){this.apps.push(1)},m
   await ctx.route('**/*', route => {
     const u = route.request().url();
     if (u.startsWith(SITE)) return route.continue();
-    if (u.includes('firebase-app.js')) return route.fulfill({ contentType: 'text/javascript', body: FB_APP });
-    if (u.includes('firebase-auth.js')) return route.fulfill({ contentType: 'text/javascript', body: FB_AUTH });
-    if (u.includes('firebase') && u.endsWith('-compat.js')) return route.fulfill({ contentType: 'text/javascript', body: FB_COMPAT });
-    urls.push('OUTSIDE ' + u); return route.abort();
+    urls.push('OUTSIDE ' + u); return route.abort();   // nothing may be fetched from anywhere else (no Google, no Render)
   });
   const page = await ctx.newPage();
   page.on('pageerror', e => errs.push('member: ' + String(e).slice(0, 200)));
   page.on('request', r => { const u = r.url(); if (u.startsWith(SITE) && /\/k7x2\//.test(u)) urls.push(new URL(u).pathname); });
 
-  console.log('\n── The member app');
+  console.log('\n── The member app: a real sign-up, on this server\'s own sign-in');
+  const mainShown = pg => pg.waitForFunction(() => !document.getElementById('mainView').classList.contains('hidden'), { timeout: 20000 }).then(() => true, () => false);
   await page.goto(SITE + '/');
   let shown = true; try { await page.waitForSelector('#liPhone', { timeout: 20000 }); } catch (_) { shown = false; }
   check('the sign-in page appears on a foreign domain name (the VPS build has no domain lock)', shown);
-  await page.fill('#liPhone', '771000001'); await page.fill('#liPass', 'secret12'); await page.click('#liSubmit');
-  let main = true; try { await page.waitForFunction(() => !document.getElementById('mainView').classList.contains('hidden'), { timeout: 20000 }); } catch (_) { main = false; }
-  check('a member signs in and reaches the main screen', main);
+  await page.click('#toRegister'); await sleep(500);
+  await page.fill('#rgPhone', '771000001'); await page.fill('#rgPass', 'secret12'); await page.fill('#rgPass2', 'secret12'); await page.click('#rgSubmit');
+  check('a new member signs up through the form and reaches the main screen', await mainShown(page));
   await sleep(2500);
+  const sess = await page.evaluate(() => JSON.parse(localStorage.getItem('chr_session_v1') || 'null'));
+  check('the browser keeps Chronova\'s own session (a token that starts lt_)', !!sess && /^lt_/.test(sess.token || '') && !!sess.uid, sess && Object.keys(sess));
   check('the app called the API under /k7x2/ on the same address', urls.some(u => u.startsWith('/k7x2/')), urls.slice(0, 6));
-  check('the account call worked through nginx', urls.some(u => /^\/k7x2\/account/.test(u)));
-  check('no call went to the old Render server or any outside address', !urls.some(u => /^OUTSIDE https?:\/\/[^ ]*(onrender|chronova|marz|obpay)/.test(u)), urls.filter(u => u.startsWith('OUTSIDE')).slice(0, 4));
-  await page.click('.tab-btn[data-tab="account"]'); await sleep(1800);
+  check('the sign-up and the account call worked through nginx', urls.some(u => /^\/k7x2\/auth\/register/.test(u)) && urls.some(u => /^\/k7x2\/account/.test(u)), urls.slice(0, 8));
+  check('nothing was fetched from Google, the old Render server or any outside address', !urls.some(u => u.startsWith('OUTSIDE')), urls.filter(u => u.startsWith('OUTSIDE')).slice(0, 4));
+  await adminCall('/admin/deposit', { userId: sess.uid, amount: 50000, note: 'seed' });
+  await page.reload(); check('after a reload the member is still signed in (the session is kept)', await mainShown(page));
+  await sleep(1500); await page.click('.tab-btn[data-tab="account"]'); await sleep(1800);
   const bal = await page.evaluate(() => document.body.innerText);
-  check('the member\'s own balance is on the Account tab (UGX 50,000 seeded + the 5,000 welcome bonus), read through nginx and the VPS database', /UGX 55,000/.test(bal), bal.slice(0, 200));
+  check('the member\'s balance is on the Account tab (UGX 50,000 seeded + the 5,000 welcome bonus), read through nginx and the VPS database', /UGX 55,000/.test(bal), bal.slice(0, 200));
+
+  console.log('\n── Sign in again from another phone, change the password, wrong password');
+  const ctx2 = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  await ctx2.route('**/*', route => { const u = route.request().url(); if (u.startsWith(SITE)) return route.continue(); urls.push('OUTSIDE ' + u); return route.abort(); });
+  const p2 = await ctx2.newPage(); p2.on('pageerror', e => errs.push('member2: ' + String(e).slice(0, 200)));
+  await p2.goto(SITE + '/'); await p2.waitForSelector('#liPhone', { timeout: 20000 });
+  await p2.fill('#liPhone', '771000001'); await p2.fill('#liPass', 'wrong-password'); await p2.click('#liSubmit'); await sleep(2500);
+  const errTxt = await p2.evaluate(() => (document.getElementById('authErr') || {}).innerText || '');
+  check('a wrong password shows "Incorrect phone or password"', /Incorrect phone or password/i.test(errTxt), errTxt);
+  check('and the member is not let in', !(await p2.evaluate(() => !document.getElementById('mainView').classList.contains('hidden'))));
+  await p2.fill('#liPass', 'secret12'); await p2.click('#liSubmit');
+  check('the right password signs in on the second phone', await mainShown(p2));
+  await sleep(2000); await p2.click('.tab-btn[data-tab="account"]'); await sleep(1500);
+  await p2.click('#mnPassword'); await sleep(1200);
+  await p2.fill('#pwCur', 'secret12'); await p2.fill('#pwNew', 'newsecret34'); await p2.fill('#pwNew2', 'newsecret34'); await p2.click('#mSubmit'); await sleep(2500);
+  check('the member changes the password in the app', /Password updated/i.test(await p2.evaluate(() => document.body.innerText)));
+  const ctx3 = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  await ctx3.route('**/*', route => { const u = route.request().url(); if (u.startsWith(SITE)) return route.continue(); urls.push('OUTSIDE ' + u); return route.abort(); });
+  const p3 = await ctx3.newPage(); p3.on('pageerror', e => errs.push('member3: ' + String(e).slice(0, 200)));
+  await p3.goto(SITE + '/'); await p3.waitForSelector('#liPhone', { timeout: 20000 });
+  await p3.fill('#liPhone', '771000001'); await p3.fill('#liPass', 'secret12'); await p3.click('#liSubmit'); await sleep(2500);
+  check('the OLD password no longer works', !(await p3.evaluate(() => !document.getElementById('mainView').classList.contains('hidden'))));
+  await p3.fill('#liPass', 'newsecret34'); await p3.click('#liSubmit');
+  check('the NEW password works', await mainShown(p3));
+  await page.reload(); await sleep(3500);
+  check('the first phone, signed in before the change, is signed out by it', await page.evaluate(() => !document.getElementById('authView') || !document.getElementById('authView').classList.contains('hidden')));
 
   console.log('\n── The admin panel');
   const ap = await ctx.newPage();
@@ -112,7 +113,9 @@ const FB_COMPAT = `window.firebase={apps:[],initializeApp(){this.apps.push(1)},m
   check('the admin key signs in and the panel opens', shell);
   await sleep(2000);
   check('the panel\'s calls go to /k7x2/admin/ on the same address', adminUrls.some(u => /^\/k7x2\/admin\//.test(u)), adminUrls.slice(0, 5));
-  check('no script error on either page', errs.length === 0, errs);
+  const apProject = await ap.evaluate(() => typeof FIREBASE_CONFIG === 'undefined' ? 'n/a' : FIREBASE_CONFIG.projectId).catch(() => 'n/a');
+  check('the panel\'s push settings use the shared notification project (chnpetrol), not the old sign-in project', apProject === 'chnpetrol', apProject);
+  check('no script error on any page', errs.length === 0, errs);
 
   console.log('\n' + pass + ' passed, ' + fail + ' failed');
   await stop(); process.exit(fail ? 1 : 0);

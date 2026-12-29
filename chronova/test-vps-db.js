@@ -11,16 +11,7 @@ const { spawn } = require('child_process');
 const fs = require('fs'), os = require('os'), path = require('path'), crypto = require('crypto');
 
 // ── CHILD MODE: the server itself, with Firebase stubbed ──
-if (process.argv[2] === 'server') {
-  const Module = require('module');
-  const faPath = require.resolve('firebase-admin'); const faMod = new Module(faPath);
-  faMod.exports = { initializeApp: () => {}, credential: { cert: () => ({}) }, auth: () => ({
-    verifyIdToken: async t => { if (String(t).startsWith('uid:')) return { uid: t.slice(4) }; throw new Error('bad'); },
-    updateUser: async uid => ({ uid }), createCustomToken: async uid => 'ct:' + uid }) };
-  faMod.loaded = true; require.cache[faPath] = faMod;
-  require('./server.js');
-  return;
-}
+if (process.argv[2] === 'server') { require('./server.js'); return; }   // the real server: sign-in is Chronova's own on the VPS database, no Firebase involved
 
 const PORT = 3993, BASE = 'http://127.0.0.1:' + PORT;
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'chronova-vps-'));
@@ -34,11 +25,11 @@ function check(name, cond, extra) {
 }
 function baseEnv(extra) {
   const e = Object.assign({}, process.env, {
-    ADMIN_KEY: 'test-admin-key', FIREBASE_API_KEY: 'test', FIREBASE_SERVICE_ACCOUNT: '{"project_id":"t","private_key":"k","client_email":"e"}',
+    ADMIN_KEY: 'test-admin-key',
     MARZPAY_KEY: 'dGVzdDp0ZXN0', PORT: String(PORT), BIND_HOST: '127.0.0.1', DEPLOY_WEBHOOK_SECRET: SECRET, DEPLOY_BRANCH: 'claude/chronova-build',
     CHRONOVA_DATA_DIR: DATA, CHRONOVA_BACKUP_DIR: BAK, DEPLOY_GIT_DIR: path.join(TMP, 'no-such-git-dir'), DEPLOY_APP_DIR: path.join(TMP, 'no-such-git-dir'),
   }, extra || {});
-  delete e.MONGODB_URI; delete e.DB_ENGINE; delete e.CHRONOVA_DB_FRESH;
+  delete e.MONGODB_URI; delete e.DB_ENGINE; delete e.CHRONOVA_DB_FRESH; delete e.FIREBASE_API_KEY; delete e.FIREBASE_SERVICE_ACCOUNT; delete e.AUTH_MODE;
   return Object.assign(e, extra || {});
 }
 let child = null, logs = '';
@@ -51,8 +42,14 @@ function start(extraEnv) {
 // waits for the child to exit; a child that is still running after `ms` is reported as 'still running' (a server that was meant to refuse but kept going)
 const exited = (c, ms = 15000) => new Promise(r => { if (c.exitCode !== null) return r(c.exitCode); const t = setTimeout(() => { try { c.kill('SIGKILL'); } catch (_) {} r('still running'); }, ms); c.once('exit', (code, sig) => { clearTimeout(t); r(code === null ? 'signal:' + sig : code); }); });
 async function up() { for (let i = 0; i < 80; i++) { try { const r = await fetch(BASE + '/health'); if (r.ok) return true; } catch (_) {} await sleep(250); } return false; }
+// members: label -> { phone, uid, token }  (created through the real /auth/register; the session survives restarts because it is in the VPS database)
+const members = {};
+async function join(label, phone) {
+  const r = await (await fetch(BASE + '/auth/register', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone, password: 'secret12' }) })).json();
+  members[label] = { phone, uid: r.uid, token: r.customToken }; return r;
+}
 async function call(method, p, { uid, body, headers } = {}) {
-  const h = Object.assign({ 'Content-Type': 'application/json' }, headers || {}); if (uid) h.Authorization = 'Bearer uid:' + uid;
+  const h = Object.assign({ 'Content-Type': 'application/json' }, headers || {}); if (uid) h.Authorization = 'Bearer ' + (members[uid] ? members[uid].token : 'no-such-member');
   const r = await fetch(BASE + p, { method, headers: h, body: body === undefined ? undefined : (typeof body === 'string' ? body : JSON.stringify(body)) });
   let j = null; try { j = await r.json(); } catch (_) {}
   return { code: r.status, body: j || {} };
@@ -82,6 +79,8 @@ const user = async uid => (await call('GET', '/account', { uid })).body;
 
   await call('POST', '/admin/settings/update', { body: { ...AD, welcomeBonus: 5000 } });
   await call('POST', '/admin/products/save', { body: { ...AD, label: 'Casio', key: 'casio', price: 25000, expectedReturn: 750000, cycle: 120 } });
+  const j1 = await join('u1', '771000001'), j2 = await join('u2', '771000002');
+  check('two members sign up with Chronova\'s own sign-in (no Firebase on this server)', j1.status === 'success' && j2.status === 'success' && /^lt_/.test(j1.customToken || ''), [j1, j2]);
   let r = await call('POST', '/account/create-profile', { uid: 'u1', body: { username: 'alice', phone: '0771000001' } });
   check('a profile can be created', r.body.status === 'success', r.body);
   r = await call('POST', '/register', { uid: 'u1', body: { referralCode: '' } });
@@ -89,8 +88,8 @@ const user = async uid => (await call('GET', '/account', { uid })).body;
   await call('POST', '/account/create-profile', { uid: 'u2', body: { username: 'bob', phone: '0771000002' } });
   const acc1 = (await user('u1')).account || {};
   r = await call('POST', '/register', { uid: 'u2', body: { referralCode: acc1.referralCode } });
-  check('a referral links bob under alice', r.body.referrerId === 'u1', r.body);
-  await call('POST', '/admin/deposit', { body: { ...AD, userId: 'u2', amount: 100000, note: 'seed' } });
+  check('a referral links bob under alice', r.body.referrerId === members.u1.uid, r.body);
+  await call('POST', '/admin/deposit', { body: { ...AD, userId: members.u2.uid, amount: 100000, note: 'seed' } });
   r = await call('POST', '/invest/create', { uid: 'u2', body: { tierKey: 'casio' } });
   check('bob buys a watch', r.body.status === 'success', r.body);
   await sleep(600);
@@ -132,7 +131,7 @@ const user = async uid => (await call('GET', '/account', { uid })).body;
   check('today\'s check-in is still remembered', again.body.alreadyDone === true, again.body);
 
   console.log('\n── 7. kill -9 right after a write: the journal brings it back');
-  await call('POST', '/admin/deposit', { body: { ...AD, userId: 'u2', amount: 7000, note: 'before the crash' } });
+  await call('POST', '/admin/deposit', { body: { ...AD, userId: members.u2.uid, amount: 7000, note: 'before the crash' } });
   c.kill('SIGKILL'); await exited(c);
   c = start({});
   check('it starts again after a hard kill', await up(), logs.slice(-300));

@@ -89,6 +89,10 @@ async function ensureIndexes() {
     ['redemptionCodes', { codeKey: 1 }],
     ['adminPushTokens', { token: 1 }],
     ['adminSessions',   { username: 1 }],
+    ['authAccounts',    { phone: 1 }],
+    ['authSessions',    { uid: 1 }],
+    ['authSessions',    { expiresAt: 1 }],
+    ['users',           { phone: 1 }],
     ['captchas',        { expires: 1 }],
     ['products',        { key: 1 }],
   ];
