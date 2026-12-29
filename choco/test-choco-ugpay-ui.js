@@ -50,7 +50,20 @@ async function run(rk) {
     await p.fill('#depAmount', '5000'); await p.click('#depSubmitBtn'); await p.waitForTimeout(400);
     ok(await p.locator('#ugp').count() === 0, 'an amount under the minimum does not open it');
     // ── the form ──
-    await p.fill('#depAmount', '10000'); await p.click('#depSubmitBtn'); await p.waitForSelector('#ugpMain', { timeout: 8000 }); await p.waitForTimeout(700);
+    const reqs = []; p.on('request', q => { if (/ugpay/.test(q.url())) reqs.push(q.method() + ' ' + q.url().replace(/^.*\/deposit/, '/deposit')); });
+    await p.fill('#depAmount', '10000'); await p.click('#depSubmitBtn'); await p.waitForSelector('#ugpMain', { timeout: 8000 });
+    // The owner's screenshot: tapping Continue shows the loader first (blurred page, ring, logo, "UGANDA PAY", "Loading"), and only then the form.
+    const ld = await p.evaluate(() => { const sp = document.querySelector('#ugp .ugp-splash'); if (!sp) return null; const r = sp.getBoundingClientRect(), lg = sp.querySelector('.ugp-lg img'), card = document.querySelector('#ugpMain .ugp-spin'); return { t: sp.innerText.replace(/\s+/g, ' ').trim(), full: r.width >= innerWidth - 1 && r.height >= innerHeight - 1, img: !!lg, card: !!card, cardT: card ? card.innerText.trim() : '', form: !!document.querySelector('#ugp #ugpPhone') }; });
+    ok(ld && /UGANDA PAY/.test(ld.t) && /Loading/.test(ld.t) && ld.full && ld.img, 'tapping Continue shows the Uganda Pay loader over the whole screen: logo, "UGANDA PAY", "Loading"', ld);
+    ok(ld.card && /Loading/.test(ld.cardT) && !ld.form, 'with the page behind it still showing its own "Loading..." card and no form yet', ld);
+    const og = await p.evaluate(() => { const c = document.querySelector('#ugpMain'), r = c.getBoundingClientRect(), sp = c.querySelector('.ugp-spin span').getBoundingClientRect(), em = c.querySelector('.ugp-spin em').getBoundingClientRect(); return { amt: !!document.querySelector('#ugp .ugp-amt'), h: r.height, ring: sp.top + sp.height / 2 - r.top, rw: sp.width, txt: em.top + em.height / 2 - r.top, op: getComputedStyle(document.querySelector('#ugp .ugp-wrap')).opacity, flag: getComputedStyle(document.querySelector('#ugp .ugp-flag')).visibility }; });
+    // measured on the owner's loader screenshot: the page behind it is the header and ONE card (no amount card), 206 high, ring 81 down, "Loading..." 117 down, half faded, header picture not loaded yet
+    ok(og.amt === false, 'behind the loader there is no amount card, only the header and one card', og);
+    ok(Math.abs(og.h - 207) <= 3 && Math.abs(og.ring - 81) <= 2 && Math.abs(og.txt - 117) <= 3, 'the card is 206 high with the ring 81 and "Loading..." 117 px down, as on the screenshot', og);
+    ok(og.op === '0.5' && og.flag === 'hidden', 'the page behind is half faded and its header picture is not shown yet', og);
+    ok(reqs.length === 0, 'the loader asks the server nothing when there is no earlier order', reqs);
+    await p.waitForSelector('#ugp .ugp-splash', { state: 'detached', timeout: 8000 }); await p.waitForTimeout(200);
+    const fc = [await p.locator('#ugp #ugpPhone').count(), await p.locator('#ugpMain .ugp-spin').count()]; ok(fc[0] === 1 && fc[1] === 0, 'then the loader goes and the form is there', fc);
     ok(await p.evaluate(() => document.body.classList.contains('ugp-open')), 'the page is open over the Deposit page');
     const vw = await p.evaluate(() => innerWidth); const box = async q => p.evaluate(q => { const e = document.querySelector(q); if (!e) return null; const r = e.getBoundingClientRect(), sc = document.getElementById('ugp').scrollTop; return { x: r.left, y: r.top + sc, w: r.width, h: r.height }; }, q);
     const near = (a, b, t) => Math.abs(a - b) <= (t || 1);

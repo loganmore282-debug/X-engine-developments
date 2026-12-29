@@ -32,6 +32,7 @@ const UGP_I18N = {
   // UGP-SW-END
 };
 const UGP_OPS = { mtn: { name: 'MTN', img: '/art/ugp-mtn.png', ck: '/art/ugp-ck-y.png' }, airtel: { name: 'Airtel', img: '/art/ugp-airtel.png', ck: '/art/ugp-ck-r.png' } };
+var UGP_OPEN_MS = 700;
 var _ugp = { on: false, stage: '', lang: 'en', amount: 0, kind: '', payer: '', order: null, claimed: false, busy: false, langOpen: false, howOpen: false, banner: false, confirm: false, loading: false,
   msg: '', cool: 0, dialAt: 0, pushed: false, copied: false, toastT: 0, tickT: 0, pollT: 0, coolT: 0 };
 function ugpT(k, v){
@@ -58,7 +59,7 @@ function ugpSavedOrder(){
 const UGP_CHEV = '<svg class="ugp-chev" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.4 4.4 6 8l3.6-3.6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 function ugpHeaderHtml(){
   const timer = _ugp.stage === 'transfer' && _ugp.order ? '<span class="ugp-timer" id="ugpTimer">' + ugpClock() + '</span>' : '';
-  return '<header class="ugp-hd"><img class="ugp-flag" src="/art/ugp-flag.png" alt=""><b class="ugp-ttl">UGANDA PAY</b><span class="ugp-hr">'
+  return '<header class="ugp-hd' + (_ugp.opening ? ' op' : '') + '"><img class="ugp-flag" src="/art/ugp-flag.png" alt=""><b class="ugp-ttl">UGANDA PAY</b><span class="ugp-hr">'
     + '<button type="button" class="ugp-lang' + (_ugp.langOpen ? ' open' : '') + '" onclick="ugpLangToggle(event)"><img src="/art/ugp-globe.png" alt=""><b>' + (_ugp.lang === 'sw' ? 'SW' : 'EN') + '</b>' + UGP_CHEV + '</button>' + timer + '</span></header>'
     + (_ugp.langOpen ? '<div class="ugp-menu"><button type="button" class="' + (_ugp.lang === 'en' ? 'on' : '') + '" onclick="ugpSetLang(\'en\')"><b>EN</b><span>' + ugpT('english') + '</span>' + (_ugp.lang === 'en' ? '<i>\u2713</i>' : '') + '</button>'
     + '<button type="button" class="' + (_ugp.lang === 'sw' ? 'on' : '') + '" onclick="ugpSetLang(\'sw\')"><b>SW</b><span>' + ugpT('swahili') + '</span>' + (_ugp.lang === 'sw' ? '<i>\u2713</i>' : '') + '</button></div>' : '');
@@ -68,8 +69,8 @@ function ugpOpTile(kind, sel){
   return '<button type="button" class="ugp-op ' + kind + (sel ? ' sel' : '') + (on ? '' : ' off') + '" onclick="ugpPick(\'' + kind + '\')"' + (on ? '' : ' disabled') + '><img class="ugp-opimg" src="' + o.img + '" alt=""><b>' + o.name + '</b>' + (sel ? '<img class="ugp-ck" src="' + o.ck + '" alt="">' : '') + '</button>';
 }
 function ugpFormHtml(){
-  return '<section class="ugp-amt"><small>' + ugpT('amount') + '</small><div><i>UGX</i><b>' + esc(ugpNum(_ugp.amount)) + '</b></div></section>'
-    + '<section class="ugp-card" id="ugpMain">' + (_ugp.loading ? '<div class="ugp-spin"><span></span><em>' + ugpT('loadingDots') + '</em></div>' : (
+  return (_ugp.opening ? '' : '<section class="ugp-amt"><small>' + ugpT('amount') + '</small><div><i>UGX</i><b>' + esc(ugpNum(_ugp.amount)) + '</b></div></section>')
+    + '<section class="ugp-card" id="ugpMain">' + (_ugp.loading ? '<div class="ugp-spin' + (_ugp.opening ? ' op' : '') + '"><span></span><em>' + ugpT('loadingDots') + '</em></div>' : (
       '<div class="ugp-step"><u>1</u><b>' + ugpT('selectOp') + '</b></div><div class="ugp-seg">' + ugpOpTile('mtn', _ugp.kind === 'mtn') + ugpOpTile('airtel', _ugp.kind === 'airtel') + '</div>'
       + '<div class="ugp-step two"><u>2</u><b>' + ugpT('enterPhone') + '</b></div>'
       + '<label class="ugp-phone"><img class="ugp-fs" src="/art/ugp-flag-s.png" alt=""><b>+256</b><s></s><input id="ugpPhone" type="tel" inputmode="numeric" autocomplete="off" maxlength="14" placeholder="' + esc(ugpT('phPh')) + '" value="' + esc(_ugp.payer) + '" oninput="ugpPhoneIn(this)"></label>'
@@ -107,7 +108,7 @@ function ugpSplashHtml(){
 }
 function ugpRender(keepScroll){
   const el = ugpRoot(), top = keepScroll ? el.scrollTop : 0;
-  el.innerHTML = '<div class="ugp-wrap">' + ugpHeaderHtml() + (_ugp.banner && _ugp.stage === 'transfer' ? '<div class="ugp-back"><span>' + ugpT('backAlready') + '</span><button type="button" onclick="ugpBannerX()" aria-label="Close">\u00D7</button></div>' : '')
+  el.innerHTML = '<div class="ugp-wrap' + (_ugp.opening ? ' op' : '') + '">' + ugpHeaderHtml() + (_ugp.banner && _ugp.stage === 'transfer' ? '<div class="ugp-back"><span>' + ugpT('backAlready') + '</span><button type="button" onclick="ugpBannerX()" aria-label="Close">\u00D7</button></div>' : '')
     + (_ugp.stage === 'transfer' && _ugp.order ? ugpTransferHtml() : ugpFormHtml()) + '</div>'
     + (_ugp.confirm ? ugpConfirmHtml() : '') + (_ugp.loading ? ugpSplashHtml() : '') + '<button type="button" class="ugp-x" onclick="ugpCloseTap()" aria-label="Close"><span></span></button><div class="ugp-toast" id="ugpToast"></div>';
   if (keepScroll) el.scrollTop = top;
@@ -134,22 +135,26 @@ async function ugpStart(amount){
   Object.assign(_ugp, { on: true, stage: 'form', amount, kind: kinds[0] || 'mtn', payer: '', order: null, claimed: false, busy: false, langOpen: false, howOpen: false, banner: false, confirm: false, loading: false, msg: '', cool: 0, dialAt: 0, copied: false });
   history.pushState({ ugp: 1 }, '', ''); _ugp.pushed = true;
   document.body.classList.add('ugp-open');
-  ugpRender();
+  // The owner's screenshot: tapping Continue shows the Uganda Pay loader (blurred page, spinning ring, logo, "Loading") and only then the form. It stays at least UGP_OPEN_MS so it never flashes.
+  _ugp.opening = true; _ugp.loading = true; ugpRender();
+  const t0 = Date.now();
   // The same payment again: an order this member already made for this amount (still open, or filed and waiting for the owner) carries on where it was.
   const sv = ugpSavedOrder();
+  let r = null;
+  if (sv && Number(sv.amount) === Number(amount)) r = await post('/deposit/ugpay/check', { depositId: sv.id });
+  const wait = UGP_OPEN_MS - (Date.now() - t0); if (wait > 0) await new Promise(res => setTimeout(res, wait));
+  _ugp.loading = false; _ugp.opening = false;
+  if (!_ugp.on) return;
   if (sv && Number(sv.amount) === Number(amount)) {
-    _ugp.loading = true; ugpRender();
-    const r = await post('/deposit/ugpay/check', { depositId: sv.id });
-    _ugp.loading = false;
-    if (!_ugp.on) return;
     if (r && r.status === 'success' && r.state === 'credited') return ugpCredited();
     if (r && r.status === 'success' && (r.state === 'open' || r.state === 'waiting') && r.order) { _ugp.order = r.order; _ugp.claimed = r.state === 'waiting'; _ugp.stage = 'transfer'; ugpArm(); ugpRender(); return; }
-    ugpForget(); ugpRender();
+    ugpForget();
   }
+  ugpRender();
 }
 function ugpTeardown(){
   clearInterval(_ugp.tickT); clearInterval(_ugp.pollT); clearInterval(_ugp.coolT); clearTimeout(_ugp.toastT);
-  _ugp.on = false; _ugp.pushed = false; _ugp.stage = ''; _ugp.order = null; _ugp.confirm = false; _ugp.loading = false; _ugp.langOpen = false;
+  _ugp.on = false; _ugp.pushed = false; _ugp.stage = ''; _ugp.order = null; _ugp.confirm = false; _ugp.loading = false; _ugp.opening = false; _ugp.langOpen = false;
   document.body.classList.remove('ugp-open');
   const el = document.getElementById('ugp'); if (el) { el.remove(); }
 }
