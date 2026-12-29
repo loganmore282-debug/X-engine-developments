@@ -26,7 +26,7 @@ let bad = 0; const ck = (ok, l) => { if (!ok) bad++; console.log((ok ? 'PASS  ' 
   await call('POST', '/admin/settings/save', { riskMaxPercent: 1 }, A); lib.invalidate(); ck((await get()).riskMaxPercent === 1, 'a limit of 1 percent chosen now stays 1');
   await call('POST', '/admin/settings/save', { riskMaxPercent: 0.4 }, A);
   // strategies on and off
-  st = await get(); ck(st.strategies.length === 10 && st.strategies.every((x) => x.on && x.name), 'all ten strategies are on by default');
+  st = await get(); ck(st.strategies.length === 13 && st.strategies.every((x) => x.on && x.name), 'all thirteen strategies are on by default');
   ck((await call('POST', '/admin/settings/save', { strategies: { sweep: false } }, A)).status === 200 && (await get()).strategies.filter((x) => !x.on).map((x) => x.id).join() === 'sweep' && (await get()).engineConfig.strategies.sweep === false, 'one strategy can be switched off, the others stay on');
   ck((await call('POST', '/admin/settings/save', { strategies: { magic: true } }, A)).status === 400 && (await call('POST', '/admin/settings/save', { strategies: { trend: 'no' } }, A)).status === 400 && (await call('POST', '/admin/settings/save', { strategies: Object.fromEntries(st.strategies.map((x) => [x.id, false])) }, A)).status === 400, 'unknown names, wrong values and "all off" are refused');
 
@@ -37,7 +37,7 @@ let bad = 0; const ck = (ok, l) => { if (!ok) bad++; console.log((ok ? 'PASS  ' 
   const reg = await call('POST', '/auth/register', { name: 'Run Tester', phone: '0704000222', password: 'secret1', acceptRisk: true }); const U = reg.json.token;
   await db.collection('users').updateOne({ name: 'Run Tester' }, { $set: { subscriptionUntil: new Date(Date.now() + 86400000) } });
   ck((await call('POST', '/broker/bot/settings', { riskPercent: 0.3 }, U)).status === 409, 'bot settings need a linked account first');
-  const bs0 = await call('GET', '/broker/status', null, U); ck(bs0.json.limits.riskMax === 0.4 && bs0.json.limits.engineOn === true && bs0.json.limits.realAllowed === false && bs0.json.limits.strategies.length === 9 && bs0.json.limits.modes.join() === 'scalp,day,swing,reversion,follow' && !bs0.json.limits.strategies.includes('sweep'), 'users are told the risk cap and whether the engine is on');
+  const bs0 = await call('GET', '/broker/status', null, U); ck(bs0.json.limits.riskMax === 0.4 && bs0.json.limits.engineOn === true && bs0.json.limits.realAllowed === false && bs0.json.limits.strategies.length === 12 && bs0.json.limits.modes.join() === 'scalp,day,swing,reversion,follow' && !bs0.json.limits.strategies.includes('sweep'), 'users are told the risk cap and whether the engine is on');
   await call('POST', '/broker/connect', { login: '12345678', password: 'RealPw#1', server: 'Pretend-Server' }, U);
   let r = await call('POST', '/broker/bot/settings', { riskPercent: 0.3, mode: 'scalp', symbols: ['EURUSD', 'XAUUSD'] }, U);
   ck(r.status === 200 && r.json.account.botSettings.riskPercent === 0.3 && r.json.account.botSettings.mode === 'scalp' && r.json.account.botSettings.symbols.length === 2, 'a user saves risk, mode and pairs');

@@ -125,7 +125,8 @@ function analyse({ symbol, spec, candles, now, spread, spreadHistory, config, mo
   };
   const main = judge(regimeIdea(ctx)); const events = eventIdeas(ctx).map(judge); const ready = [main, ...events].filter((r) => r.ready);
   // Most signals first, then the better reward; the regime's own idea wins a tie. With nothing ready, show the one that came closest.
-  const better = (r, p) => r.conf.passed > p.conf.passed || (r.conf.passed === p.conf.passed && p !== main && r.stops.rr > p.stops.rr);
+  const first = (r) => (style && style.first && style.first.includes(r.idea.strategy) ? 1 : 0);
+  const better = (r, p) => first(r) !== first(p) ? first(r) > first(p) : r.conf.passed > p.conf.passed || (r.conf.passed === p.conf.passed && p !== main && r.stops.rr > p.stops.rr);
   const pick = ready.length ? ready.reduce((p, r) => (better(r, p) ? r : p)) : events.filter((r) => r.conf.signals[1].ok).reduce((p, r) => (r.conf.passed > p.conf.passed ? r : p), main);
   const { idea, conf } = pick; const mine = patterns.filter((q) => q.side === idea.side);
   out.strategy = idea.strategy; out.side = idea.side; out.confluence = conf; out.strategies = [...new Set([main, ...events].filter((r) => r.idea.strategy).map((r) => r.idea.strategy))]; out.agree = ready.filter((r) => r !== pick && r.idea.side === idea.side).map((r) => r.idea.strategy);

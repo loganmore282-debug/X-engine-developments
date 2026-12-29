@@ -160,7 +160,7 @@ const CHOICES = [
   ...MODULES.map((m) => [`analysis.modules.${m}`, 'report', ['off', 'report', 'filter'], `Context module ${m}.`]),
   ['manage.trailMode', 'atr', ['atr', 'structure', 'off'], 'Chandelier (ATR) or behind the last confirmed swing.'],
 ];
-const STRATEGY_IDS = ['trend', 'range', 'breakout', 'session', 'pattern', 'sweep', 'zone', 'divergence', 'quick', 'burst'];
+const STRATEGY_IDS = ['trend', 'range', 'breakout', 'session', 'pattern', 'sweep', 'zone', 'divergence', 'quick', 'burst', 'trend_scalp', 'liquidity_scalp', 'momentum_scalp'];
 const BOOLEANS = [
   // All on: the owner wants every strategy to work. None has proven itself on real prices yet; results are kept per strategy so that a losing one can be switched off.
   ...STRATEGY_IDS.map((id) => [`strategies.${id}`, true, `Let the ${id} strategy open trades.`]),

@@ -7,7 +7,7 @@
 const { profileOf } = require('./fast');
 const MANDATORY = ['setup', 'price_action'];
 // Strategies that need the higher timeframe behind them; the others react at a level and only must not fight it.
-const FOLLOW = new Set(['trend', 'breakout', 'session', 'pattern', 'zone']);
+const FOLLOW = new Set(['trend', 'breakout', 'session', 'pattern', 'zone', 'trend_scalp', 'momentum_scalp']);
 
 /**
  * conservative: always 4. aggressive: always 3. the styles and quick modes: the number in fast.js.

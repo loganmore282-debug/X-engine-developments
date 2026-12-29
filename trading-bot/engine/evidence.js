@@ -10,7 +10,7 @@
  * It can only leave a trade out or move the target further away. It never causes a trade, never touches the stop or the risk.
  */
 const { TF_MS } = require('./candles');
-const TURN = new Set(['range', 'sweep', 'divergence']);   // these trade the end of a move, all others join one
+const TURN = new Set(['range', 'sweep', 'divergence', 'liquidity_scalp']);   // these trade the end of a move, all others join one
 const NEED = { scalp: 0, day: 1, swing: 1, reversion: 1, follow: 1, conservative: 2, auto: 2, aggressive: 1, turbo: 1, rapid: 1, scalper: 0 }; const STRONG = 3;
 const RIDE = { day: 2, swing: 3, auto: 3, aggressive: 3, turbo: 2.5, rapid: 2.5 };   // the further target, as a multiple of the risk
 const PATH = 20; const DAY = 86400000;

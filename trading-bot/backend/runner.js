@@ -638,7 +638,7 @@ function createRunner({ getDb, connector, engine, calendar, link, getSettings, p
     const v = await view({ a, brokerSym, rules, step, boundary: Math.floor(t / step) * step, sp, price, t });
     const d = engine.analyzeSymbol({ symbol: sym, spec: sp.spec, candles: { [v.tHigh]: v.higher, [v.tSetup]: v.setup, [v.tTrig]: v.trig }, now: t, spread: price.ask - price.bid, spreadHistory: v.history, config: engine.modeConfig(configFor(s.engineConfig, pairs), 'scalp'), mode: 'scalp', newsEvents: calendar.eventsForEngine(s.news), free: true, enterFrom: from });
     await new Promise((r) => setImmediate(r)); const move = R1.minuteMove(v.trig); const go = d.decision === 'enter' && d.strength >= from;
-    return { side: go ? d.side : null, percent: d.strength || 0, move, why: go ? '' : d.decision === 'enter' ? 'below_percent' : d.blockedBy[0] || 'no_signal' };
+    return { side: go ? d.side : null, by: go ? d.strategy : null, percent: d.strength || 0, move, why: go ? '' : d.decision === 'enter' ? 'below_percent' : d.blockedBy[0] || 'no_signal' };
   }
   const rapid = createRapid({ lean: rapidLean || scalpLean, col, connector, rapid: engine.rapid || require('../engine/rapid'), calendar, getSettings, now, specFor, marketClosed, publish, activity, tradeFailure, locks, wanted, cycle, log, active: async (uid, t) => { let u = null; try { u = await col('users').findOne({ _id: new (ObjectId())(uid) }); } catch (_) { /* no such user */ } return !!u && isActive(u, t); } });
   return { rapid, tick, cycle, visit, signals, start, stop, status: () => ({ ...status }), activityOf: recent_, tradesOf, decisionsOf, setNotifier, logActivity: activity, settleResults, reconcileIdle, _cache: cache, _specCache: specCache };

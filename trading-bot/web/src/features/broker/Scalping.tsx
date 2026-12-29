@@ -3,6 +3,7 @@ import { useT } from '../../core/i18n';
 import type { Scalps } from '../../core/types';
 import { PairIcon, pairName } from '../../components/PairIcon';
 import { Icon } from '../../components/Icon';
+import { strategyName } from '../../core/strategies';
 import { words } from './Looks';
 
 export function Scalping({ s, pairs }: { s: Scalps | null; pairs: string[] }) {
@@ -15,7 +16,7 @@ export function Scalping({ s, pairs }: { s: Scalps | null; pairs: string[] }) {
       <ul>{rows.map((p) => { const x = of(p); return (
         <li key={p}>
           <PairIcon symbol={p} size={36} />
-          <span className="lk-n"><b>{pairName(p)}</b><small>{x.signal ? t(x.signal.side === 'buy' ? 'Buy signal {n}%' : 'Sell signal {n}%', { n: x.signal.percent }) : null}{x.signal && x.why ? ' · ' : null}{x.why ? t(words([x.why])) : x.signal ? null : t('Reading the chart')}</small></span>
+          <span className="lk-n"><b>{pairName(p)}</b>{x.signal && strategyName(x.signal.by) ? <small className="sc-by">{t(strategyName(x.signal.by))}</small> : null}<small>{x.signal ? t(x.signal.side === 'buy' ? 'Buy signal {n}%' : 'Sell signal {n}%', { n: x.signal.percent }) : null}{x.signal && x.why ? ' · ' : null}{x.why ? t(words([x.why])) : x.signal ? null : t('Reading the chart')}</small></span>
           <span className="sc-n up"><b>{x.buys}</b><small>{t('Buys')}</small></span><span className="sc-n down"><b>{x.sells}</b><small>{t('Sells')}</small></span>
         </li>
       ); })}</ul>

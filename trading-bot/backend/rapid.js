@@ -172,7 +172,7 @@ function createRapid({ col, connector, rapid: R, calendar, getSettings, now, spe
   function view(uid) {
     const m = mem.get(uid); if (!m || !m.trades) return null; const pairs = {}; for (const [k, v] of Object.entries(m.why)) pairs[k] = { buys: 0, sells: 0, why: v };
     for (const tr of m.trades) { const x = pairs[tr.symbol] || (pairs[tr.symbol] = { buys: 0, sells: 0, why: '' }); x[tr.side === 'buy' ? 'buys' : 'sells'] += 1; }
-    for (const [k, x] of m.lean) if (x.side && now() - x.at <= RULES.leanOld) (pairs[k] || (pairs[k] = { buys: 0, sells: 0, why: '' })).signal = { side: x.side, percent: x.percent };
+    for (const [k, x] of m.lean) if (x.side && now() - x.at <= RULES.leanOld) (pairs[k] || (pairs[k] = { buys: 0, sells: 0, why: '' })).signal = { side: x.side, percent: x.percent, by: x.by || null };
     return { open: m.trades.length, slow: now() - (m.lookAt || m.since || now()) > 8000, minute: m.opens.filter((x) => now() - x < 60000).length, pairs };
   }
   return { on, thought: async (uid) => { const m = mem.get(uid); if (m && m.thinking) await m.thinking; }, tell: (uid) => tell(uid), fold, flush, look, loop, users, view, running: (uid) => !!(mem.get(uid) || {}).running, stop: () => { stopped = true; }, start: () => { stopped = false; }, _mem: mem };

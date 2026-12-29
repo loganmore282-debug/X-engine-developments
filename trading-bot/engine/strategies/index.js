@@ -5,14 +5,17 @@
  * four signals, the same stop and target rules and the same filters.
  */
 const { evaluateTrend } = require('./trend'); const { evaluateRange } = require('./meanReversion');
-const { evaluateBreakout, evaluateSession, evaluatePattern } = require('./breakouts'); const { evaluateSweep, evaluateZone, evaluateDivergence } = require('./reactions'); const { evaluateQuick } = require('./quick'); const { evaluateBurst } = require('./burst');
+const { evaluateBreakout, evaluateSession, evaluatePattern } = require('./breakouts'); const { evaluateSweep, evaluateZone, evaluateDivergence } = require('./reactions'); const { evaluateQuick } = require('./quick'); const { evaluateBurst } = require('./burst'); const { evaluateTrendScalp, evaluateLiquidityScalp, evaluateMomentumScalp } = require('./scalps');
 
+/** The three scalping patterns count only when they are complete. */
+const whole = (f) => (ctx) => { const i = f(ctx); return i && i.setup.ok ? i : null; };
 const STRATEGIES = [
   { id: 'trend', name: 'Trend pullback' }, { id: 'range', name: 'Range edges' },
   { id: 'breakout', name: 'Breakout', run: evaluateBreakout }, { id: 'session', name: 'London breakout', run: evaluateSession },
   { id: 'pattern', name: 'Chart patterns', run: evaluatePattern }, { id: 'sweep', name: 'Liquidity sweep', run: evaluateSweep },
   { id: 'zone', name: 'Supply and demand', run: evaluateZone }, { id: 'divergence', name: 'Divergence', run: evaluateDivergence },
   { id: 'quick', name: 'Quick moves', run: evaluateQuick, modes: ['scalp', 'day', 'turbo', 'rapid', 'scalper'] }, { id: 'burst', name: 'Momentum bursts', run: evaluateBurst, modes: ['scalp', 'day', 'rapid', 'scalper'] },
+  { id: 'trend_scalp', name: 'Trend scalping', run: whole(evaluateTrendScalp), modes: ['scalp'] }, { id: 'liquidity_scalp', name: 'Liquidity scalping', run: whole(evaluateLiquidityScalp), modes: ['scalp'] }, { id: 'momentum_scalp', name: 'Momentum scalping', run: whole(evaluateMomentumScalp), modes: ['scalp'] },
 ];
 const aside = (why) => { const d = { ok: false, detail: why }; return { strategy: null, side: null, extreme: null, target: null, setup: d, momentum: { ...d } }; };
 
