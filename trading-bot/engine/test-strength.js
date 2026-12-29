@@ -20,6 +20,13 @@ let seen = 0; for (let i = 0; i < 40; i++) { const d = ask('swing', rnd() * 0.4,
 ck(ask('day', 0.25, { enterFrom: 1, free: false }).early === undefined, 'an account that keeps its limits never enters early');
 const late = ask('day', 0.25, { enterFrom: 1, now: Date.UTC(2026, 5, 10, 21, 30) }); const news = ask('day', 0.25, { enterFrom: 1, newsEvents: [{ time: now + 10 * MIN, currency: 'USD', impact: 'high', title: 'x' }] }); const wide = ask('day', 0.25, { enterFrom: 1, spread: 0.05 }); const none = E.analyzeSymbol({ symbol: 'EURUSD', spec, candles: {}, now, spread: 0, config: cfg, mode: 'day', free: true, enterFrom: 1 });
 ck([late, news, wide, none].every((d) => d.decision === 'wait' && d.strength === 0), `not in the rollover hour, around news, with a wide spread or without prices (${[late, news, wide, none].map((d) => d.blockedBy[0])})`);
+{ // Scalping asks for the 5-minute, 15-minute and 1-hour charts to agree
+  const { trendSide } = require('./strength'); const { makeFrame, aggregate } = require('./candles'); const T = Date.UTC(2026, 0, 5); const n = 160 * 12; const path = (f) => Array.from({ length: n }, (_, i) => { const o = f(i); const c = f(i + 1); return { time: T + i * 5 * MIN, open: o, close: c, high: Math.max(o, c) + 0.0002, low: Math.min(o, c) - 0.0002 }; });
+  const tell = (f) => { const c = path(f); return trendSide({ setup: makeFrame('M5', c.slice(-400), cfg), higher: makeFrame('M15', aggregate(c, 'M15').slice(-400), cfg) }, T + n * 5 * MIN, cfg); };
+  const up = (i) => 1.1 + i * 0.00005; const dip = (i) => up(Math.min(i, n - 12)) - Math.max(0, i - n + 12) * 0.0003;
+  ck(tell(up) === 'buy' && tell((i) => 2.2 - up(i)) === 'sell', 'all three charts point one way: that is the trend'); ck(tell(dip) === null, 'the small chart falls inside a rise: no agreement'); ck(tell(() => 1.1) === null, 'a flat market has no trend');
+  const c = path(up); ck(trendSide({ setup: makeFrame('M5', c.slice(-400), cfg), higher: makeFrame('M15', aggregate(c, 'M15').slice(-60), cfg) }, T + n * 5 * MIN, cfg) === null, 'too few candles for the 1-hour chart: unknown, so no trade');
+}
 ck(strengthOf({ decision: 'enter', confluence: { passed: 4 }, side: 'buy' }, null, 'day').percent === 100, 'all four signals: 100 percent');
 const dear = earlyEntry({ out: { symbol: 'X', strength: 40, reasons: [], trigger: { time: 1 } }, side: 'buy', close: 1.1, spread: 0.0003, atr: 0.0001, spec, cfg: freeConfig(cfg, 'scalp') }); ck(dear.entry - dear.sl > 0.0011 && dear.entry - dear.sl < 0.00125, 'dear to trade: the stop goes as far as the style allows, no further');
 // time

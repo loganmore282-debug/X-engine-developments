@@ -21,7 +21,7 @@ function createRapid({ col, connector, rapid: R, calendar, getSettings, now, spe
   const wishes = (a) => { const x = ownOf(a.botSettings, 'scalp', true); const st = (((a.botSettings || {}).styles || {}).scalp) || {}; const set = (v) => (st.rapid && Number.isInteger(v) ? v : RULES.each); return { lots: x.lots, buy: set(st.buys), sell: set(st.sells), from: x.from, holdMs: (st.rapid && x.seconds ? x.seconds : RULES.holdMs / 1000) * 1000 }; };
   const tell = (uid, m = memory(uid), t = now()) => { if (t - m.toldAt < TELL_EVERY) return; m.toldAt = t; try { publish('user:' + uid, 'trade', { rapid: true }); } catch (_) { /* ignore */ } };
   const gone = async (m, tr, set) => { m.lastGone = now(); m.trades = m.trades.filter((x) => x !== tr); await col('botTrades').updateOne({ _id: tr._id, status: { $in: ['open', 'pending'] } }, { $set: set }); };
-  const WORDS = { scalp_win: 'profit taken', scalp_cut: 'it was losing', scalp_time: 'its time was up', scalp_stop: 'the bot was stopped' };
+  const WORDS = { scalp_win: 'profit taken', scalp_cut: 'it was losing', scalp_time: 'its time was up', scalp_turn: 'the trend turned round', scalp_stop: 'the bot was stopped' };
 
   // The signal of each pair, read beside the loop: charts can take a while, and closing trades must never wait for them.
   function think(a, s, pairs, m) {
@@ -78,7 +78,9 @@ function createRapid({ col, connector, rapid: R, calendar, getSettings, now, spe
     for (const tr of m.trades) {
       if (tr.status !== 'open' || (tr.retryAt || 0) > t) continue; if (!run) { due.push([tr, { code: 'scalp_stop', net: 0 }]); continue; }
       const f = (await facts(tr.symbol)) || (isNum(tr.fee) && R.readPrices(m.prices.get(tr.symbol) || [], t, RULES) ? { q: R.readPrices(m.prices.get(tr.symbol), t, RULES), commission: tr.fee } : null); if (!f || !isNum(tr.entry)) { if (t - tr.openedAt > want.holdMs) due.push([tr, { code: 'scalp_time', net: 0 }]); continue; }
-      const j = R.judge({ side: tr.side, entry: tr.entry, openedAt: tr.openedAt, holdMs: want.holdMs, peak: tr.peak }, f.q, f.commission, t, RULES); tr.peak = j.top; if (j.code) due.push([tr, j]);
+      const j = R.judge({ side: tr.side, entry: tr.entry, openedAt: tr.openedAt, holdMs: want.holdMs, peak: tr.peak }, f.q, f.commission, t, RULES); tr.peak = j.top;
+      { const g = m.lean.get(tr.symbol); if (!j.code && g && g.side && g.side !== tr.side && t - g.at <= RULES.leanOld) j.code = j.net > 0 ? 'scalp_win' : 'scalp_turn'; }   // the signal points the other way now: no buys and sells of one pair side by side
+      if (j.code) due.push([tr, j]);
     }
     due.sort((x, y) => y[1].net - x[1].net);
     for (const [tr, j] of due.slice(0, run ? PER_STEP.close : 40)) {
@@ -97,7 +99,7 @@ function createRapid({ col, connector, rapid: R, calendar, getSettings, now, spe
         if ((m.rest[sym] || 0) > t) { m.why[sym] = 'order_refused'; continue; } if (marketClosed(sym, t)) { m.why[sym] = 'weekend'; continue; } if (calendar.check(sym, t, newsCfg).blocked) { m.why[sym] = 'news_pause'; continue; }
         const f = await facts(sym); if (!f) { m.why[sym] = 'pair_problem'; continue; }
         const sig = m.lean.get(sym); if (!sig || t - sig.at > RULES.leanOld) { m.why[sym] = 'thinking'; continue; } if (!sig.side) { m.why[sym] = sig.why || 'no_signal'; continue; }
-        { const side = sig.side;   // one side only. The other side is open next to it only for the moment after the signal has turned round.
+        { const side = sig.side;   // one side only. When the signal turns round, the trades of the other side are closed first (see above).
           const open = m.trades.filter((x) => x.symbol === sym && x.side === side).length; const r = R.mayOpen({ side, open, max: want[side], lastAt: m.last[sym + side], move: isNum(sig.move) ? sig.move : null }, f.q, f.commission, t, RULES);
           if (r.ok) places.push({ sym, side, open, f, score: r.score }); else if (r.why !== 'full' && !m.why[sym]) m.why[sym] = r.why;
         }

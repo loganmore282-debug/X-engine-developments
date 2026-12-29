@@ -10,7 +10,7 @@ export const MODES: Mode[] = [
   { id: 'follow', name: 'Trend Following', every: 900, risk: 1, hold: 'Days to months', pace: 'Few trades', text: 'Joins strong trends and stays for the big part.', tip: 'TP3 can take days or weeks to reach.' },
 ];
 // On a demo without limits Scalping trades without stop-loss and take-profit, many trades at once (backend/rapid.js).
-export const RAPID = { each: 3, seconds: 60, tip: 'No stop-loss and no take-profit: the bot closes every trade itself. Every trade pays the costs, so the balance can fall fast.' };
+export const RAPID = { each: 3, seconds: 180, tip: 'No stop-loss and no take-profit: the bot closes every trade itself. Every trade pays the costs, so the balance can fall fast.' };
 const MOVED: Record<string, ModeId> = { auto: 'day', conservative: 'day', aggressive: 'day', turbo: 'day', rapid: 'day', scalper: 'scalp' };   // the modes from before the styles
 export const modeInfo = (id: string) => MODES.find((m) => m.id === (MOVED[id] || id)) || MODES[1];
 // What the bot really runs: a style the admin switched off falls back to Day Trading.

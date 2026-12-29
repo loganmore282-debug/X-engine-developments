@@ -6,17 +6,20 @@
  *
  * Everything is measured in the COST of one trade (spread plus commission), because that is what a trade must earn back first: right after opening it stands at
  * minus one cost. The direction comes from the signal of the Scalping style (backend/runner.js scalpLean): one side per pair. On real past prices that signal was
- * right about the next minute half of the time, so it does not beat the costs either. What costs least is to trade only where price moves far for its cost (`dear`).
+ * right about the next minute half of the time, so it does not beat the costs either. What costs least, measured on both parts of the prices (gold, US30, NAS100):
+ * trade only where price moves far for its cost (`dear`), only with the bigger trend (strength.js trendSide), and let winners run: closing every small profit at
+ * once lost 1.4 costs a trade, these rules 0.7 to 0.9. `cut` 4 to 8, `holdMs` 1 to 3 minutes and `arm` 1 or 2 all gave about the same.
  */
 const RAPID = {
-  take: 0.2,          // ahead by this many costs, everything paid: a profit worth taking
-  ride: 1.2,          // while price still runs its way a winner may grow up to here
-  cut: 3,             // behind by this many costs: closed
+  arm: 1,             // ahead by this many costs, everything paid: from here on the profit is guarded
+  give: 0.5,          // a guarded winner is closed when it has given back this part of its best profit
+  winTimes: 5,        // a trade in profit may live this many times longer than holdMs
+  cut: 6,             // behind by this many costs: closed
   quiet: 1.5,         // price must have moved at least this many costs within the last minute: below that no trade can earn its cost back in time
   dear: 2,            // a usual minute must move price at least this many costs, or the pair is too expensive to scalp
   leanMs: 5000, leanOld: 30000,   // how often the signal is read again, and how old it may be
   run: 0.5,           // price moved this many costs in the last 3 seconds = it is running
-  holdMs: 60000,      // everything else is closed after this time (the person can choose another one)
+  holdMs: 180000,     // a trade that is not in profit is closed after this time (the person can choose another one)
   gapMs: 1000,        // two trades on the same side of a pair are at least this far apart, so they do not all start at one price
   spreadMax: 2.5,     // no new trade while the spread is this many times its usual size (news, the broker's changeover)
   asleepMs: 30000,    // a price that has not moved for this long is not a market
@@ -43,10 +46,10 @@ const netOf = (side, entry, q, commission) => (side === 'buy' ? q.bid - entry : 
 /** Should this trade be closed now? '' = keep it. */
 function judge({ side, entry, openedAt, holdMs, peak = -Infinity }, q, commission, now, rules = RAPID) {
   const cost = costOf(q, commission);
-  const s = side === 'buy' ? 1 : -1; const net = netOf(side, entry, q, commission) / cost; const top = Math.max(peak, net);
-  if (net >= rules.ride || (net >= rules.take && s * q.move1 <= 0) || (net > 0 && top >= rules.take && s * q.move1 < 0)) return { code: 'scalp_win', net, top };
+  const net = netOf(side, entry, q, commission) / cost; const top = Math.max(peak, net);
+  if (net > 0 && top >= rules.arm && net <= top * (1 - rules.give)) return { code: 'scalp_win', net, top };
   if (net <= -rules.cut) return { code: 'scalp_cut', net, top };
-  if (now - openedAt >= (holdMs || rules.holdMs)) return { code: net > 0 ? 'scalp_win' : 'scalp_time', net, top };
+  const age = now - openedAt; const hold = holdMs || rules.holdMs; if (net > 0 ? age >= rules.winTimes * hold : age >= hold) return { code: net > 0 ? 'scalp_win' : 'scalp_time', net, top };
   return { code: '', net, top };
 }
 /** May a trade be opened on this side of the pair? Returns { ok, score } (score: how much price is going its way) or { ok: false, why }. */

@@ -282,7 +282,7 @@ function Settings({ a, b, signals }: { a: BrokerAccount; b: ReturnType<typeof us
         <h3>{rapid ? 'Most trades at once on each pair' : 'Trades on each signal'}</h3>
         <div className="bs-counts"><Count label="Buys" value={buys} onChange={(n) => put({ buys: n })} /><Count label="Sells" value={sells} onChange={(n) => put({ sells: n })} /></div>
         {none ? <Wrong>Choose at least one buy or one sell.</Wrong>
-          : <p className="hint"><Icon name="info" size={15} />{rapid ? 'The signal decides: a pair buys or sells, not both. Both are open only for a moment when the signal turns.' : own ? 'Each trade uses your lot size.' : 'They share the lots of one trade, so the risk stays the same.'}{!buys ? ' The bot will only sell.' : !sells ? ' The bot will only buy.' : ''}</p>}
+          : <p className="hint"><Icon name="info" size={15} />{rapid ? 'The signal decides: a pair buys or sells, not both. When the signal turns, the old trades close first.' : own ? 'Each trade uses your lot size.' : 'They share the lots of one trade, so the risk stays the same.'}{!buys ? ' The bot will only sell.' : !sells ? ' The bot will only buy.' : ''}</p>}
       </div>
       <div className="bs-group">
         <h3>Trade size</h3>
@@ -306,10 +306,10 @@ function Settings({ a, b, signals }: { a: BrokerAccount; b: ReturnType<typeof us
         )}
       </div>
       <div className="bs-group">
-        <h3><label htmlFor="bs-time">{rapid ? 'Longest time for one trade' : 'Close a winning trade after'}</label></h3>
+        <h3><label htmlFor="bs-time">{rapid ? 'Close a losing trade after' : 'Close a winning trade after'}</label></h3>
         <div className="bs-time"><input id="bs-time" inputMode="decimal" placeholder={rapid ? String(RAPID.seconds) : 'Auto'} value={f.time} onChange={num((v) => put({ time: v }))} aria-invalid={timeBad} />
           <div className="x-seg bs-seg" role="group" aria-label="Unit of time">{(Object.keys(UNITS) as Unit[]).map((u) => <button key={u} type="button" className={cx(f.unit === u && 'on')} aria-pressed={f.unit === u} onClick={() => put({ unit: u })}>{u === 'seconds' ? 'Seconds' : u === 'minutes' ? 'Minutes' : 'Hours'}</button>)}</div></div>
-        {timeBad ? <Wrong>Enter a time from {rapid ? '1 second' : '5 seconds'} to 30 days.</Wrong> : <p className="hint"><Icon name="info" size={15} />{rapid ? 'A trade closes sooner when it is in profit, or when it loses too much.' : secs === null ? (mode === 'scalp' ? 'Empty means up to 30 minutes. A short time closes trades before TP3.' : `Empty means ${now.name} decides by itself.`) : 'It can close sooner, at its target or stop-loss.'}</p>}
+        {timeBad ? <Wrong>Enter a time from {rapid ? '1 second' : '5 seconds'} to 30 days.</Wrong> : <p className="hint"><Icon name="info" size={15} />{rapid ? 'A winning trade may stay open longer, while its profit grows.' : secs === null ? (mode === 'scalp' ? 'Empty means up to 30 minutes. A short time closes trades before TP3.' : `Empty means ${now.name} decides by itself.`) : 'It can close sooner, at its target or stop-loss.'}</p>}
         {!rapid && <Switch on={f.wait} set={(v) => put({ wait: v })} title="Losing trades wait">{f.wait ? 'They stay open until they are back in profit or hit the stop-loss. More trades win, but a loss is bigger.' : secs === null && mode !== 'scalp' ? 'The bot may close a losing trade early.' : 'Every trade closes when the time is up, also at a loss.'}</Switch>}
       </div>
       <div className="bs-group">

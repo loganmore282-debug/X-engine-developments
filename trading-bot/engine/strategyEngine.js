@@ -22,7 +22,7 @@ const { resample } = require('./analysis/timeframes');
 const { correlationMatrix } = require('./analysis/crossMarket');
 
 const { PROFILES, profileOf, fastConfig, freeConfig } = require('./fast');
-const { FULL, LEAN, strengthOf, earlyEntry, promising } = require('./strength');
+const { FULL, LEAN, strengthOf, earlyEntry, promising, trendSide } = require('./strength');
 
 const SIGNALS = ['higher_timeframe', 'setup', 'momentum', 'price_action'];
 const empty = (symbol, mode) => ({
@@ -139,6 +139,8 @@ function analyse({ symbol, spec, candles, now, spread, spreadHistory, config, mo
 
   const ses = checkSession(now, cfg); if (!ses.ok) block(ses.code, ses.detail);
   if (!sprd.ok) block(sprd.code, sprd.detail);
+  const trend = style && style.trend ? trendSide(frames, now, cfg) : undefined;   // undefined = this style does not ask
+  if (trend !== undefined && idea.side && trend !== idea.side) block('trend_not_agreed', trend ? `the bigger charts point the other way (${trend})` : 'the 5-minute, 15-minute and 1-hour charts do not point the same way');
   const news = checkNews(symbol, spec, newsEvents, now, cfg); if (!news.ok) block('news_blackout', news.detail);
   if (news.invalid) out.reasons.push(`warning: ${news.invalid} news entries have no valid time and were ignored`);
   out.filters = { session: ses, spread: sprd, news };
@@ -161,7 +163,7 @@ function analyse({ symbol, spec, candles, now, spread, spreadHistory, config, mo
   const how = strengthOf(out, frames, usedMode); out.strength = how.percent; out.lean = how.side; out.promising = !!how.side && how.percent > 0 && promising(frames, how.side, usedMode);
   // Only on a demo without limits: enter before the whole signal is there, from the percentage the person chose. In the yellow the chart must also look promising.
   if (out.decision !== 'enter' && free === true && enterFrom >= LEAN && how.side && how.percent >= enterFrom && !out.promising) out.blockedBy.unshift('not_promising');
-  if (out.decision !== 'enter' && free === true && enterFrom < FULL && how.side && how.percent > 0 && how.percent >= enterFrom && (out.promising || enterFrom < LEAN)) return earlyEntry({ out, side: how.side, close, spread: sprd.atrFraction === null ? 0 : spread, atr, spec, cfg }) || out;
+  if (out.decision !== 'enter' && free === true && enterFrom < FULL && how.side && how.percent > 0 && how.percent >= enterFrom && (trend === undefined || trend === how.side) && (out.promising || enterFrom < LEAN)) return earlyEntry({ out, side: how.side, close, spread: sprd.atrFraction === null ? 0 : spread, atr, spec, cfg }) || out;
   return out;
 }
 
