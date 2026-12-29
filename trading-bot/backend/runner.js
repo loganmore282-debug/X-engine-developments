@@ -488,7 +488,7 @@ function createRunner({ getDb, connector, engine, calendar, link, getSettings, p
   // How strong the signal is on every pair in every style, for the style cards. Read-only: nothing is opened, nothing is saved. Remembered for 15 seconds.
   const strengths = new Map();
   function signals(uid) {
-    const id = String(uid); const t = now(); const c = strengths.get(id); if (c && t - c.at < 15000) return c.p;
+    const id = String(uid); const t = now(); const c = strengths.get(id); if (c && t - c.at < (rapid.running(id) ? 90000 : 15000)) return c.p;   // while somebody scalps, the terminal is needed for that
     if (strengths.size > 2000) strengths.clear(); const p = readSignals(id, t).catch((e) => { strengths.delete(id); throw e; }); strengths.set(id, { at: t, p }); return p;
   }
   async function readSignals(uid, t) {

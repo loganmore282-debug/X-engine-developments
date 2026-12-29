@@ -2,6 +2,7 @@
 import { useT } from '../../core/i18n';
 import type { Scalps } from '../../core/types';
 import { PairIcon, pairName } from '../../components/PairIcon';
+import { Icon } from '../../components/Icon';
 import { words } from './Looks';
 
 export function Scalping({ s, pairs }: { s: Scalps | null; pairs: string[] }) {
@@ -10,6 +11,7 @@ export function Scalping({ s, pairs }: { s: Scalps | null; pairs: string[] }) {
   return (
     <section className="x-card lk" aria-label={t('Open scalps')}>
       <header className="x-card-h"><h2>{t('Open scalps')}</h2><span className="lk-t">{t('{n} open', { n: s?.open || 0 })} · {t('{n} new in the last minute', { n: s?.minute || 0 })}</span></header>
+      {s?.slow ? <div className="note warn" role="status"><Icon name="warn" size={16} />{t('MT5 is answering slowly. Open scalps close as soon as it answers.')}</div> : null}
       <ul>{rows.map((p) => { const x = of(p); return (
         <li key={p}>
           <PairIcon symbol={p} size={36} />

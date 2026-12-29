@@ -20,6 +20,8 @@ export MT5_SOCKET="$(grep -m1 '^MT5_SOCKET=' /etc/trading-bot/.env | cut -d= -f2
 NODE_PATH="$here/node_modules:$live/node_modules" timeout 90 node "$here/doctor.js"
 echo "== 4. Last messages from the broker service =="
 journalctl -u trading-bot --since "6 hours ago" --no-pager -o cat 2>/dev/null | grep -E '^\[(broker|metaapi)\]' | tail -n 8 | sed -E 's/user [0-9a-f]{24}/user/; s/\b[0-9]{3,}([0-9]{3})\b/***\1/g' | cut -c1-330
+echo "== Trading, last messages =="
+journalctl -u trading-bot --since "3 hours ago" --no-pager -o short-iso 2>/dev/null | grep -E '\[(rapid|runner)\]' | tail -n 15 | sed -E 's/user [0-9a-f]{24}/user/; s/ [^ ]+ [a-z]+\[[0-9]+\]://; s/\b[0-9]{3,}([0-9]{3})\b/***\1/g' | cut -c1-260
 if [ -n "$MT5_SOCKET" ]; then
   echo "== 5. MT5 on this server =="; echo "service: $(systemctl is-active pip-mt5)"
   journalctl -u pip-mt5 --since "6 hours ago" --no-pager -o cat 2>/dev/null | grep -E '^\[mt5\]' | grep -v 'Compile' | tail -n 60 | sed -E 's/\b[0-9]{3,}([0-9]{3})\b/***\1/g' | cut -c1-300

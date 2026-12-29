@@ -47,6 +47,7 @@ def symbol_info_tick(n): s = SY.get(n); return s and N(bid=s.p, ask=round(s.p + 
 def bars(tf, end, n): k = SEC[tf]; e = end // k * k; return [dict(time=e - i * k, open=1.0, high=2.0, low=0.5, close=1.5, tick_volume=10, spread=2, real_volume=0) for i in range(n - 1, -1, -1)]
 def copy_rates_from_pos(s, tf, start, n):
     st['histcalls'] += 1
+    if s == 'USTECm': return bars(tf, now(), 3)       # a history that never finishes loading
     if st['histcalls'] == 1: return fail(-10005, 'IPC timeout') if False else bars(tf, now(), 3)      # history still downloading
     return bars(tf, now(), n)
 def copy_rates_from(s, tf, when, n): return bars(tf, int(when), n)

@@ -66,22 +66,39 @@ function send(a, cmd, args, ms) {
     a.pending.set(i, { ok, no, t }); a.child.stdin.write(ascii({ i, cmd, a: args }) + '\n');
   });
 }
+// The terminal answers one question at a time, and a chart can take seconds. So the questions stand in line here and trading goes first: a close never waits
+// behind ten charts. A question whose time is up while it still stands in line is never asked (an old order must not be sent late).
+const RANK = { close: 0, modify: 0, pulse: 1, order: 1, info: 2, positions: 2, price: 2, spec: 2, deals: 3, candles: 4 };
+function ask(a, cmd, args, ms) {
+  return new Promise((ok, no) => {
+    if (!a.child) return no(err('connection_lost', 'the terminal is not running'));
+    const job = { cmd, args, ok, no, end: Date.now() + ms }; job.t = setTimeout(() => { a.line = a.line.filter((x) => x !== job); no(err('timeout', `${cmd}: the terminal is too busy`)); }, ms);
+    a.line.push(job); next(a);
+  });
+}
+function next(a) {
+  if (a.flying || !a.child || !a.line.length) return;
+  const job = a.line.reduce((x, y) => (RANK[y.cmd] < RANK[x.cmd] ? y : x)); a.line = a.line.filter((x) => x !== job); clearTimeout(job.t);
+  a.flying = a.seq + 1; send(a, job.cmd, job.args, Math.max(1000, job.end - Date.now())).then(job.ok, job.no);   // the next one goes when the worker has really answered, also after a timeout
+}
+const clearLine = (a, e) => { for (const x of a.line || []) { clearTimeout(x.t); x.no(e); } a.line = []; a.flying = 0; };
 function startWorker(a) {
   const child = spawn(WORKER[0], [...WORKER.slice(1), env.MT5_WINROOT === '' ? dirOf(a.id) : `${WIN}\\a\\${a.id}`], { stdio: ['pipe', 'pipe', 'pipe'], cwd: dirOf(a.id) }); let last = '';
   child.stderr.on('data', (d) => { last = (last + d).slice(-400); });
-  a.child = child; a.pending = new Map(); a.seq = 0; child.stdin.on('error', () => {});
+  a.child = child; a.pending = new Map(); a.seq = 0; a.line = []; a.flying = 0; child.stdin.on('error', () => {});
   readline.createInterface({ input: child.stdout }).on('line', (l) => {
     let m; try { m = JSON.parse(l); } catch (_) { return; }
     if (m.note) { log(tail(a.login), mask(String(m.note))); return; }
     if (m.stage) { if (a.child === child) a.stage = m.stage; return; }
-    const p = a.pending.get(m.i); if (!p) return; a.pending.delete(m.i); clearTimeout(p.t);
-    if (m.ok) p.ok(m.r); else p.no(err((m.e && m.e.code) || undefined, (m.e && m.e.message) || 'failed', (m.e && m.e.retcode) || undefined));
+    const p = a.pending.get(m.i); a.pending.delete(m.i);
+    if (p) { clearTimeout(p.t); if (m.ok) p.ok(m.r); else p.no(err((m.e && m.e.code) || undefined, (m.e && m.e.message) || 'failed', (m.e && m.e.retcode) || undefined)); }
+    if (a.child === child && m.i === a.flying) { a.flying = 0; next(a); }
   });
-  const gone = () => { if (a.child !== child) return; a.child = null; for (const p of a.pending.values()) { clearTimeout(p.t); p.no(err('connection_lost', 'the terminal stopped')); } a.pending.clear(); if (last.trim()) log(tail(a.login), 'last words:', last.replace(/\s+/g, ' ')); if (a.state === 'connected' || a.state === 'lost') { a.state = 'lost'; log(tail(a.login), 'the terminal stopped'); } };
+  const gone = () => { if (a.child !== child) return; a.child = null; for (const p of a.pending.values()) { clearTimeout(p.t); p.no(err('connection_lost', 'the terminal stopped')); } a.pending.clear(); clearLine(a, err('connection_lost', 'the terminal stopped')); if (last.trim()) log(tail(a.login), 'last words:', last.replace(/\s+/g, ' ')); if (a.state === 'connected' || a.state === 'lost') { a.state = 'lost'; log(tail(a.login), 'the terminal stopped'); } };
   child.on('exit', gone); child.on('error', gone);
 }
 async function stop(a) {
-  const c = a.child; a.child = null;
+  const c = a.child; a.child = null; clearLine(a, err('connection_lost', 'stopped'));
   if (c) { for (const p of a.pending.values()) { clearTimeout(p.t); p.no(err('connection_lost', 'stopped')); } a.pending.clear(); try { c.stdin.end(JSON.stringify({ cmd: 'stop' }) + '\n'); } catch (_) { /* gone */ } }
   for (let k = 0; k < (c ? 12 : 0) && pidsOf(a.id).length; k += 1) await wait(500);
   for (const p of pidsOf(a.id)) { try { process.kill(p, 'SIGKILL'); } catch (_) { /* gone */ } }
@@ -143,7 +160,8 @@ async function call({ id, cmd, a: args }) {
   const a = accounts.get(id); if (!a || a.state === 'starting' || !a.child) throw err('connection_lost', 'this account is not connected right now');
   if (cmd === 'ready') return a.ready;
   if (!['info', 'positions', 'pulse', 'spec', 'price', 'candles', 'deals', 'order', 'modify', 'close'].includes(cmd)) throw err('unknown', 'unknown command');
-  return send(a, cmd, args || {}, SLOW[cmd] || 30000);
+  if (cmd === 'pulse') a.pulseAt = Date.now();
+  return ask(a, cmd, cmd === 'candles' && Date.now() - (a.pulseAt || 0) < 15000 ? { ...args, hurry: true } : args || {}, SLOW[cmd] || 30000);   // while somebody scalps, a chart whose history is not there yet is not waited for
 }
 const list = () => Object.fromEntries([...accounts.values()].map((a) => [a.id, { state: a.state, stage: a.stage, error: a.error }]));
 const health = () => ({ ok: true, max: MAX, freeMb: freeMb(), uptimeS: Math.round(process.uptime()), accounts: [...accounts.values()].map((a) => ({ id: a.id, login: tail(a.login), server: a.server, state: a.state, stage: a.stage, error: a.error, memoryMb: a.child ? memoryMb(a.id) : 0, terminal: a.terminal || (a.ready && a.ready.terminal) || null })) });

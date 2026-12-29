@@ -290,10 +290,11 @@ def price(a):
 
 def candles(a):
     s = symbol(a['symbol']); tf = getattr(mt5, TF[a['tf']]); n = max(1, min(int(a.get('limit', 500)), 1000)); before = a.get('before'); r = None
-    for _ in range(16):                                   # the first request makes the terminal download the history: it answers with nothing, or with too little, until that is done
+    for _ in range(3 if a.get('hurry') else 16):                                   # the first request makes the terminal download the history: it answers with nothing, or with too little, until that is done
         r = mt5.copy_rates_from(s.name, tf, int(before / 1000) + offset, n) if before else mt5.copy_rates_from_pos(s.name, tf, 0, n)
         if r is not None and len(r) >= min(n, 60): break
         time.sleep(0.5)
+    if a.get('hurry') and (r is None or len(r) < min(n, 60)): raise Fail('the history of %s is still loading' % s.name, 'timeout')   # the terminal goes on loading by itself
     if r is None: lost('read candles')
     return [{'time': utc(int(c['time'])), 'open': float(c['open']), 'high': float(c['high']), 'low': float(c['low']), 'close': float(c['close']), 'volume': int(c['tick_volume']), 'spread': int(c['spread'])} for c in r]
 

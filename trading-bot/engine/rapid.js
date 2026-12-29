@@ -31,12 +31,13 @@ function readPrices(list, now, rules = RAPID) {
   const mids = list.map(mid);
   return { range: Math.max(...mids) - Math.min(...mids), bid: q.bid, ask: q.ask, spread: q.ask - q.bid, usual: spreads[Math.floor(spreads.length / 2)], move1: mid(q) - mid(back(1000)), move3: mid(q) - mid(back(3000)), asleep: now - list[i].t > rules.asleepMs, age: now - list[0].t };
 }
-const costOf = (q, commission) => Math.max(q.spread, q.usual) + (commission > 0 ? commission : 0);
+// Never zero: some accounts have no spread at all for hours, and a trade measured in nothing would never be closed.
+const costOf = (q, commission) => Math.max(q.spread, q.usual, (q.bid + q.ask) / 2 * 1e-5) + (commission > 0 ? commission : 0);
 /** What a trade earns per unit of price if it is closed now, commission taken off. */
 const netOf = (side, entry, q, commission) => (side === 'buy' ? q.bid - entry : entry - q.ask) - (commission > 0 ? commission : 0);
 /** Should this trade be closed now? '' = keep it. */
 function judge({ side, entry, openedAt, holdMs, peak = -Infinity }, q, commission, now, rules = RAPID) {
-  const cost = costOf(q, commission); if (!(cost > 0)) return { code: '', net: 0 };
+  const cost = costOf(q, commission);
   const s = side === 'buy' ? 1 : -1; const net = netOf(side, entry, q, commission) / cost; const top = Math.max(peak, net);
   if (net >= rules.ride || (net >= rules.take && s * q.move1 <= 0) || (net > 0 && top >= rules.take && s * q.move1 < 0)) return { code: 'scalp_win', net, top };
   if (net <= -rules.cut) return { code: 'scalp_cut', net, top };
