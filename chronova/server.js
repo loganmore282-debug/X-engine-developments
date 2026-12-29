@@ -2211,7 +2211,10 @@ app.post('/checkin', async (req, res) => {
       return res.status(400).json({ status: 'error', message: 'Already checked in today', alreadyDone: true });
     const newStreak = user.lastCheckinDate === yesterdayKey ? (user.checkinStreak || 0) + 1 : 1;
     const { date, time } = nowStr();
-    await db.runTransaction(async t => {
+    // One check-in at a time per member. runTransaction() gives no isolation on M0 (see withLock above), so
+    // without this, parallel taps all passed the "already checked in today" test before the first one wrote
+    // lastCheckinDate, and each was paid the bonus (verified: 8 of 10 parallel requests paid, 4,000 for 500).
+    await withLock('checkin:' + userId, () => db.runTransaction(async t => {
       const fresh = await t.get(uRef);
       if (fresh.data().lastCheckinDate === todayKey) throw new Error('ALREADY_DONE');
       t.update(uRef, {
@@ -2225,7 +2228,7 @@ app.post('/checkin', async (req, res) => {
         userId, type: 'checkin', description: `Daily bonus, day ${newStreak}`,
         amount: bonus, status: 'success', date, time, createdAt: FieldValue.serverTimestamp()
       });
-    });
+    }));
     return res.json({ status: 'success', bonus, streak: newStreak, message: `${fmtUGX(bonus)} credited` });
   } catch (e) {
     if (e.message === 'ALREADY_DONE')

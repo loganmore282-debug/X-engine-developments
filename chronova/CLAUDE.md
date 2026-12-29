@@ -300,3 +300,9 @@ sections. Don't add one back in.
   behavior is confirmed when it wasn't.
 - PIL (`python3 -c "from PIL import Image"`) is available for icon resizing;
   ImageMagick/ffmpeg/sharp are not.
+
+## Check-in race (fixed) and test status
+
+- **Bug fixed:** `/checkin` had no lock. `runTransaction()` in `db.js` gives no isolation on M0 (reads first, queued writes land later), so parallel taps all passed the "already checked in today" test and each was paid the bonus (verified: 8 of 10 parallel requests paid, UGX 4,000 for 500). It now runs inside `withLock('checkin:' + userId, ...)` like invest and the milestone claim. Every other wallet credit in server.js was checked and is already behind a lock or an in-process Set.
+- **Tests:** `test-checkin-race.js` (13 checks, gives the mock database the real `db.js` transaction behaviour first, because the stock mock applies writes instantly and cannot show this race) and `verify-checkin-race-discriminates.py` (control must pass, all 8 mutations must be caught).
+- **Known stale test:** `test-liveness.js` fails on the current code and stops at section 5. It still expects an older catalogue and rates: a seeded "Quartz" product (the catalogue is admin-driven now), a 35% level-1 commission (now 30%), the old team-deposit milestones (60k/100k, now 100,000 and up) and a daily payout of 6,500. The server is right and the test is out of date; update its fixtures before trusting it. All other `test-*.js` pass.
