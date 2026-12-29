@@ -588,6 +588,22 @@ function cleanPhone(raw) {
   if (s.length === 12 && s.startsWith('256')) return '+' + s;
   return '+256' + s;
 }
+// A Ugandan mobile-money number, STRICT: +256 then 9 digits starting 7. Typed as 0771000099, 771000099, 256771000099 or +256 771 000 099 (spaces, dashes,
+// dots and brackets are fine; letters or other text are not). Returns '+256771000099', or '' when it is not one. cleanPhone() above is lenient on purpose
+// (it prefixes whatever it gets) and must not be used to decide whether a payout number is real.
+function ugMobile(raw) {
+  if (typeof raw !== 'string' && typeof raw !== 'number') return '';   // an array or object would otherwise be read as its own text
+  const t = String(raw).trim();
+  if (!t || !/^[+\d\s().-]+$/.test(t)) return '';
+  const d = t.replace(/\D/g, '');
+  const local = d.length === 12 && d.startsWith('256') ? d.slice(3) : d.length === 10 && d.startsWith('0') ? d.slice(1) : d.length === 9 ? d : '';
+  return /^7\d{8}$/.test(local) ? '+256' + local : '';
+}
+// The most one deposit may be, a typo guard (an extra zero must not become a request for billions at the payment company). Admin can change it
+// with settings.maxDeposit.
+const MAX_DEPOSIT = 50000000;
+// The most the owner can credit or debit by hand in one go (a typo guard, not a business rule).
+const ADMIN_MAX_AMOUNT = 1000000000;
 // Crypto-secure character picker (no I/L/O/0/1 ambiguity)
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 function randChars(n) {
@@ -1525,8 +1541,9 @@ function detectNetwork(phone) {
 app.post('/account/add-bank', async (req, res) => {
   const uid = await verifyAuth(req);
   if (!uid) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
-  const digits = String(req.body.phone || '').replace(/\D/g, '').slice(-9);
-  if (digits.length < 9) return res.status(400).json({ status: 'error', message: 'Enter a valid phone number' });
+  const fullBank = ugMobile(req.body.phone);
+  if (!fullBank) return res.status(400).json({ status: 'error', message: 'Enter a valid phone number' });
+  const digits = fullBank.slice(4);
   // Full name of the mobile-money account holder (required, not a bank/label).
   const holderName = String(req.body.holderName || '').replace(/[<>]/g, '').trim().slice(0, 40);
   if (holderName.length < 2 || !/[a-zA-Z]/.test(holderName))
@@ -2519,6 +2536,7 @@ app.post('/deposit/marzpay', async (req, res) => {
     if (user.status === 'banned') return res.status(403).json({ status: 'error', message: 'Account access paused' });
     const minDep = sett.minDeposit ?? MIN_DEPOSIT;
     if (amt < minDep) return res.status(400).json({ status: 'error', message: `Minimum deposit is ${fmtUGX(minDep)}` });
+    if (amt > (sett.maxDeposit ?? MAX_DEPOSIT)) return res.status(400).json({ status: 'error', message: `Maximum deposit is ${fmtUGX(sett.maxDeposit ?? MAX_DEPOSIT)}` });
 
     const phone = cleanPhone(rawPhone || user.phone || '');
     if (!phone || phone.length < 10)
@@ -2623,6 +2641,7 @@ app.post('/deposit/obpay', async (req, res) => {
     if (user.status === 'banned') return res.status(403).json({ status: 'error', message: 'Account access paused' });
     const minDep = sett.minDeposit ?? MIN_DEPOSIT;
     if (amt < minDep) return res.status(400).json({ status: 'error', message: `Minimum deposit is ${fmtUGX(minDep)}` });
+    if (amt > (sett.maxDeposit ?? MAX_DEPOSIT)) return res.status(400).json({ status: 'error', message: `Maximum deposit is ${fmtUGX(sett.maxDeposit ?? MAX_DEPOSIT)}` });
     const phone = cleanPhone(rawPhone || user.phone || '');
     if (!phone || phone.length < 10)
       return res.status(400).json({ status: 'error', message: 'Enter a valid mobile-money phone number.' });
@@ -2721,6 +2740,7 @@ app.post('/deposit/zengapay', async (req, res) => {
     if (user.status === 'banned') return res.status(403).json({ status: 'error', message: 'Account access paused' });
     const minDep = sett.minDeposit ?? MIN_DEPOSIT;
     if (amt < minDep) return res.status(400).json({ status: 'error', message: `Minimum deposit is ${fmtUGX(minDep)}` });
+    if (amt > (sett.maxDeposit ?? MAX_DEPOSIT)) return res.status(400).json({ status: 'error', message: `Maximum deposit is ${fmtUGX(sett.maxDeposit ?? MAX_DEPOSIT)}` });
     const phone = cleanPhone(rawPhone || user.phone || '');
     if (!phone || phone.length < 10)
       return res.status(400).json({ status: 'error', message: 'Enter a valid mobile-money phone number.' });
@@ -2895,6 +2915,7 @@ app.post('/deposit/manual/create', async (req, res) => {
     if (user.status === 'banned') return res.status(403).json({ status: 'error', message: 'Account access paused' });
     const minDep = sett.minDeposit ?? MIN_DEPOSIT;
     if (amt < minDep) return res.status(400).json({ status: 'error', message: `Minimum deposit is ${fmtUGX(minDep)}` });
+    if (amt > (sett.maxDeposit ?? MAX_DEPOSIT)) return res.status(400).json({ status: 'error', message: `Maximum deposit is ${fmtUGX(sett.maxDeposit ?? MAX_DEPOSIT)}` });
 
     // One live order per user (idempotent) — return the existing one instead of flooding.
     const mine = await db.collection('pendingDeposits')
@@ -3192,9 +3213,15 @@ app.post('/withdraw/request', async (req, res) => {
   const userId = await verifyAuth(req);
   if (!userId) return res.status(401).json({ status: 'error', message: 'Please sign in again' });
   const { amount, phone } = req.body;
-  const amt = parseFloat(amount);
-  if (!isFinite(amt) || amt <= 0) return res.status(400).json({ status: 'error', message: 'Invalid amount' });
-  const fullPhone = cleanPhone(phone);
+  // The amount is a whole number of shillings, written as digits only: "20000" or 20000. "20000abc", "1e3", 20000.7 and the like are refused (they
+  // used to be read as 20000 / 1000 / 20000.7, leaving fractions of a shilling in the wallet).
+  const amtText = typeof amount === 'number' ? String(amount) : (typeof amount === 'string' ? amount.trim() : '');
+  if (!/^\d{1,12}$/.test(amtText) || !(Number(amtText) > 0)) return res.status(400).json({ status: 'error', message: 'Enter the amount as a whole number of shillings' });
+  const amt = Number(amtText);
+  // The payout number must be a real Ugandan mobile-money number. Before, "", "abc" or "12" was accepted: the money left the wallet and the payout
+  // could only fail later, for the owner to refund by hand.
+  const fullPhone = ugMobile(phone);
+  if (!fullPhone) return res.status(400).json({ status: 'error', message: 'Enter a valid mobile-money number (07XXXXXXXX)' });
   try {
     const [uSnap, sett] = await Promise.all([db.collection('users').doc(userId).get(), getSettings()]);
     const feeRate = sett.liquidityFee ?? LIQUIDITY_FEE;
@@ -3754,6 +3781,9 @@ app.post('/admin/deposit', async (req, res) => {
   const { userId, amount, note, noCommission } = req.body;
   const amt = parseFloat(amount || 0);
   if (!userId || !amt) return res.status(400).json({ status: 'error', message: 'userId and amount required' });
+  // Only a positive, sensible amount: a negative one used to be accepted, taking money off the member AND paying their upline a negative commission.
+  if (amt <= 0) return res.status(400).json({ status: 'error', message: 'The amount must be more than zero' });
+  if (amt > ADMIN_MAX_AMOUNT) return res.status(400).json({ status: 'error', message: `That is more than ${fmtUGX(ADMIN_MAX_AMOUNT)}. Check the zeros.` });
   // A manual credit is, in practice, almost always staff reconciling money the
   // user genuinely paid (a MarzPay deposit that never got recorded, a lost
   // reference, etc.) — so by default it pays the L1/L2/L3 upline exactly like
@@ -3790,6 +3820,7 @@ app.post('/admin/debit', async (req, res) => {
   const { userId, amount, note } = req.body;
   const amt = Math.abs(parseFloat(amount || 0));
   if (!userId || !amt) return res.status(400).json({ status: 'error', message: 'userId and amount required' });
+  if (amt > ADMIN_MAX_AMOUNT) return res.status(400).json({ status: 'error', message: `That is more than ${fmtUGX(ADMIN_MAX_AMOUNT)}. Check the zeros.` });
   try {
     const { date, time } = nowStr();
     let newBal = 0;
