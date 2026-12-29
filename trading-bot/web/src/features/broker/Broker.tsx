@@ -199,6 +199,7 @@ export function useBotFeed(enabled: boolean) {
 function Settings({ a, b }: { a: BrokerAccount; b: ReturnType<typeof useBroker> }) {
   const lim = b.data?.limits; const cur = a.botSettings;
   const [risk, setRisk] = useState(String(cur?.riskPercent ?? lim?.riskDefault ?? 0.5));
+  const tiny = a.small; const [small, setSmall] = useState(!!tiny?.on); useEffect(() => setSmall(!!tiny?.on), [tiny?.on]);
   const [mode, setMode] = useState<ModeId>(modeNow(a, lim)); const now = modeInfo(mode); const cap = now.risk;
   const [busy, setBusy] = useState(false); const [msg, setMsg] = useState(''); const [err, setErr] = useState(''); const lock = useLock();
   const max = lim?.riskMax ?? 2; const r = Number(risk); const eq = a.account?.equity;
@@ -207,7 +208,7 @@ function Settings({ a, b }: { a: BrokerAccount; b: ReturnType<typeof useBroker> 
     e.preventDefault(); if (riskBad) return;
     await lock(async () => {
       setBusy(true); setErr(''); setMsg('');
-      try { const res = await api<{ account: BrokerAccount }>('/broker/bot/settings', { riskPercent: r, mode }); b.set(res.account); setMsg('Saved. The bot uses this from its next look at the market.'); }
+      try { const res = await api<{ account: BrokerAccount }>('/broker/bot/settings', { riskPercent: r, mode, ...(tiny ? { small } : {}) }); b.set(res.account); setMsg('Saved. The bot uses this from its next look at the market.'); }
       catch (e2) { setErr((e2 as Error).message); } finally { setBusy(false); }
     });
   }
@@ -217,9 +218,15 @@ function Settings({ a, b }: { a: BrokerAccount; b: ReturnType<typeof useBroker> 
       <div className={cx('field', riskBad && 'has-err')}>
         <label htmlFor="bs-risk">Risk per trade (percent of your account)</label>
         <input id="bs-risk" inputMode="decimal" value={risk} onChange={(e) => setRisk(e.target.value.replace(',', '.'))} aria-invalid={riskBad} />
-        <p className="hint"><Icon name="info" size={15} />{riskBad || !eq ? `Between 0.1 and ${max}. Smaller is safer.` : `Between 0.1 and ${max}. ${cap && r > cap ? `${now.name} makes many trades, so it uses ${cap} percent at most` : `At ${r} percent`}: a losing trade costs about ${money(eq * real / 100, a.account?.currency)}.`}</p>
+        <p className="hint"><Icon name="info" size={15} />{tiny && eq && small ? `Your account is small, so the smallest trade counts here, not this number.` : riskBad || !eq ? `Between 0.1 and ${max}. Smaller is safer.` : `Between 0.1 and ${max}. ${cap && r > cap ? `${now.name} makes many trades, so it uses ${cap} percent at most` : `At ${r} percent`}: a losing trade costs about ${money(eq * real / 100, a.account?.currency)}.`}</p>
         {riskBad && <p className="field-err" role="alert"><Icon name="warn" size={15} />Enter a number from 0.1 to {max}.</p>}
       </div>
+      {tiny && eq && (
+        <div className="bs-small">
+          <button type="button" role="switch" aria-checked={small} className="x-sw" onClick={() => setSmall(!small)}><span><b>Small account trades</b></span><span className={cx('x-sw-t', small && 'on')} aria-hidden="true"><i /></span></button>
+          <p className="hint"><Icon name="info" size={15} />{small ? `Every trade is 0.01 lots and can lose up to ${money(eq * tiny.perTrade / 100, a.account?.currency)}, ${tiny.perTrade} percent. New trades stop for the day at a loss of ${tiny.daily} percent.` : 'Off: your account is too small for most trades, so the bot will skip them.'}</p>
+        </div>
+      )}
       <fieldset className="modes"><legend>Mode</legend>
         {MODES.filter((m) => !lim?.modes || lim.modes.includes(m.id)).map((m) => (
           <label key={m.id} className={cx('mode', mode === m.id && 'on')}><input type="radio" name="bs-mode" checked={mode === m.id} onChange={() => setMode(m.id)} />

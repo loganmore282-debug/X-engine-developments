@@ -68,8 +68,8 @@ const forget = (w) => db.collection('botState').deleteMany({ userId: w.userId })
   ck(w.events.some((e) => e.ev === 'trade' && e.ch === 'user:' + w.userId) && w.events.some((e) => e.ev === 'activity'), 'live "trade" and "activity" events reach the user');
   ck(tr[0].reasons.length > 0 && /of/.test(tr[0].confluence), 'the reasons and the confluence count are kept with the trade');
   await w.run(); ck(w.broker.orders.length === 1, 'running again on the same candle sends nothing');
-  await forget(w); await w.run(); ck(w.broker.orders.length === 1 && (await w.trades()).length === 1, 'even if the candle is looked at again, the same signal is never sent twice');
   const st = (await w.runner.decisionsOf(w.userId)); ck(st.decisions.EURUSD && st.decisions.EURUSD.decision === 'enter' && st.dayStart && st.dayStart.balance === 10000, 'the last decision and the start-of-day figures are stored');
+  await forget(w); await w.run(); ck(w.broker.orders.length === 1 && (await w.trades()).length === 1, 'even if the candle is looked at again, the same signal is never sent twice');
   ck(st.decisions.EURUSD.passed >= 3 && st.decisions.EURUSD.needed >= 3 && st.decisions.EURUSD.side, 'and how many of the four signals agreed, for the dashboard');
 
   console.log('— things that must stop it —');
@@ -91,7 +91,7 @@ const forget = (w) => db.collection('botState').deleteMany({ userId: w.userId })
   console.log('— unknown means no —');
   w = await world({ broker: Object.assign(fakeBroker(), { tickValue: 0 }) }); await w.run(); ck(w.broker.orders.length === 0 && (await w.acts()).some((x) => /tick value/.test(x.message)), 'no tick value from the broker: no trade, and it says why');
   w = await world({ broker: Object.assign(fakeBroker(), { tradeMode: 'SYMBOL_TRADE_MODE_CLOSEONLY' }) }); await w.run(); ck(w.broker.orders.length === 0 && (await w.acts()).some((x) => /closeonly/.test(x.message)), 'a pair the broker only lets you close: skipped');
-  w = await world({ broker: Object.assign(fakeBroker(), { info: { balance: 100, equity: 100, margin: 0, freeMargin: 100, currency: 'USD', leverage: 500 } }) }); await w.run(); ck(w.broker.orders.length === 0 && (await w.acts()).some((x) => x.code === 'no_size'), 'a $100 account: the smallest lot risks too much, so the signal is refused with the reason (not forced)');
+  w = await world({ broker: Object.assign(fakeBroker(), { info: { balance: 100, equity: 100, margin: 0, freeMargin: 100, currency: 'USD', leverage: 500 } }), acct: { botSettings: { small: false } } }); await w.run(); ck(w.broker.orders.length === 0 && (await w.acts()).some((x) => x.code === 'no_size'), 'a $100 account with small account trades off: the smallest lot risks too much, so the signal is refused with the reason (not forced)');
   w = await world({ broker: Object.assign(fakeBroker(), { positions: [{ id: '9', symbol: 'GBPUSD', side: 'buy', volume: 0.01, openPrice: 1.3, stopLoss: null, takeProfit: null, profit: 0 }] }) }); await w.run(); ck(w.broker.orders.length === 0 && (await w.acts()).some((x) => x.code === 'gate_position_without_stop'), 'an open trade without a stop-loss on the account holds the bot back');
   const sat = Date.UTC(2024, 0, 6, 12); ck(marketClosed('EURUSD', sat) && marketClosed('XAUUSD', Date.UTC(2024, 0, 5, 23)) && !marketClosed('BTCUSD', sat) && !marketClosed('EURUSD', Date.UTC(2024, 0, 3, 12)) && !marketClosed('EURUSD', Date.UTC(2024, 0, 7, 22)), 'weekend closing hours (crypto never closes)');
 

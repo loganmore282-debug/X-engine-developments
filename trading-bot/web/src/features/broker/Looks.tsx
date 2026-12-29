@@ -8,6 +8,7 @@ import { PairIcon, pairName } from '../../components/PairIcon';
 type Look = BotFeed['decisions'][string];
 // The first match wins: outside reasons (news, hours) come before what the chart itself says.
 const WHY: [RegExp, string][] = [
+  [/^min_lot_too_risky$/, 'The smallest lot risks too much here'], [/^insufficient_margin$/, 'Not enough free margin'], [/^daily_loss_lock$/, 'Daily loss limit reached'], [/^(max_open|symbol_already|correlated)/, 'Enough trades are open'],
   [/^weak_evidence$/, 'Signal found, but too many doubts'], [/^weak_setup$/, 'Weak setup, left out'], [/^resting$/, 'Resting after its last trade'], [/^enough_today$/, 'Enough trades for today'], [/^news/, 'Paused for big news'], [/^(weekend|friday_cutoff)$/, 'Market closing or closed'], [/^off_session$/, 'Quiet hours, not trading'], [/^rollover$/, 'Broker\'s daily changeover'],
   [/^(no_answer|stale_data)$/, 'Waiting for fresh prices'], [/^(missing_timeframe|not_enough_candles|bad_candles)$/, 'Loading price history'], [/^(pair_problem|bad_spec|bad_config)$/, 'Broker details incomplete'],
   [/^(spread)/, 'Spread is too wide'], [/^volatility_spike$/, 'Price is jumping too much'], [/^regime_unclear$/, 'No clear direction yet'], [/^no_volatility$/, 'Price is not moving'],

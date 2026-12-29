@@ -12,6 +12,7 @@
 // Stored in `brokerAccounts` (one per user): login, server, platform, passwordEnc (AES-256-GCM via vault.js, bound to the user id; never returned by
 // any route and never logged), connectorAccountId, status, error, account info, symbol mapping, botRunning.
 'use strict';
+const { SMALL, isSmall, smallOn } = require('./small');
 const { MODES, NAMES, modesOn, nameOf } = require('./modes');
 const crypto = require('crypto');
 const { classify } = require('./broker-errors');
@@ -34,9 +35,11 @@ const acctKey = (a) => crypto.createHash('sha256').update([a.userId, a.login, a.
 // Equity rows of the account that is linked now, oldest first. Someone who changes from one MT5 account to another must not see both joined into one line
 // (a huge false drop or jump). Rows from before the fingerprint existed count from the moment this account was linked.
 async function equityOf(db, userId, a, sinceMs) {
+  // After a large deposit or withdrawal the line starts afresh: the jump is not a result (runner.js noticeFunds).
+  const st = a ? await db.collection('botState').findOne({ userId: String(userId) }) : null; const fresh = (st && st.fund && st.fund.key === acctKey(a) && st.fund.at) || 0;
   const rows = await db.collection('equitySnapshots').find({ userId: String(userId), ...(sinceMs ? { t: { $gte: new Date(sinceMs) } } : {}) }, { projection: { t: 1, equity: 1, acct: 1 } }).sort({ t: -1 }).limit(20000).toArray();
   const key = a ? acctKey(a) : null; const from = a && a.createdAt ? new Date(a.createdAt).getTime() : 0;
-  return rows.reverse().map((r) => ({ t: new Date(r.t).getTime(), equity: r.equity, acct: r.acct })).filter((r) => !key || (r.acct ? r.acct === key : r.t >= from)).map(({ t, equity }) => ({ t, equity }));
+  return rows.reverse().map((r) => ({ t: new Date(r.t).getTime(), equity: r.equity, acct: r.acct })).filter((r) => !key || (r.acct ? r.acct === key : r.t >= from)).filter((r) => r.t >= fresh).map(({ t, equity }) => ({ t, equity }));
 }
 
 /** Was this trade made on the MT5 account that is linked now? Trades from before the fingerprint existed count from the moment it was linked. */
@@ -90,7 +93,7 @@ function createLink({ getDb, connector, vault, getSettings, symbolNames, now = (
   const publicView = (a) => !a ? { status: STATUS.DISCONNECTED, botRunning: false, hasAccount: false } : {
     hasAccount: true, status: a.status, login: a.login, server: a.server, platform: a.platform, accountType: (a.info || {}).accountType || null,
     account: a.info ? { balance: a.info.balance, equity: a.info.equity, freeMargin: a.info.freeMargin, currency: a.info.currency, leverage: a.info.leverage, name: a.info.name } : null,
-    botRunning: !!a.botRunning, botStoppedReason: a.botStoppedReason || '', botNote: a.botNote || '', botSettings: a.botSettings || null,
+    botRunning: !!a.botRunning, botStoppedReason: a.botStoppedReason || '', botNote: a.botNote || '', botSettings: a.botSettings || null, small: isSmall(a.info) ? { on: smallOn(a.botSettings, a.info, a.info.accountType || null), perTrade: SMALL.perTrade, daily: SMALL.daily } : null,
     error: a.error ? { code: a.error.code, title: a.error.title, message: a.error.message, at: a.error.at, fixBy: a.error.fixBy, suggestions: a.error.suggestions || undefined } : null,
     lastTradeError: a.lastTradeError ? { code: a.lastTradeError.code, title: a.lastTradeError.title, message: a.lastTradeError.message, symbol: a.lastTradeError.symbol || null, at: a.lastTradeError.at } : null,
     connectedAt: a.connectedAt || null, stage: a.status === STATUS.CONNECTING ? a.stage || 'preparing' : null, startedAt: a.status === STATUS.CONNECTING ? a.startedAt || null : null,
@@ -317,7 +320,8 @@ function createLink({ getDb, connector, vault, getSettings, symbolNames, now = (
   async function setBotSettings(userId, input, { maxRisk = 1, defaultRisk = 0.5, defaultMode = 'auto', enabled = [], modes = modesOn({}) } = {}) {
     const uid = String(userId); const a = await col().findOne({ userId: uid });
     if (!a) return { ok: false, status: 409, message: 'Connect your MT5 account first.' };
-    const cur = a.botSettings || {}; const next = { riskPercent: cur.riskPercent == null ? defaultRisk : cur.riskPercent, mode: cur.mode || defaultMode, symbols: cur.symbols || null };
+    const cur = a.botSettings || {}; const next = { riskPercent: cur.riskPercent == null ? defaultRisk : cur.riskPercent, mode: cur.mode || defaultMode, symbols: cur.symbols || null, ...(typeof cur.small === 'boolean' ? { small: cur.small } : {}) };
+    if (input.small !== undefined) { if (typeof input.small !== 'boolean') return { ok: false, status: 400, message: 'Choose on or off for small account trades.' }; next.small = input.small; }
     if (input.riskPercent !== undefined) {
       const r = Number(input.riskPercent);
       if (!Number.isFinite(r) || r < 0.1) return { ok: false, status: 400, message: 'Risk per trade must be at least 0.1 percent.' };

@@ -10,7 +10,7 @@ const stats = require('./trade-stats');
 const paging = require('./paging');
 const subSweep = require('./subscription-sweep');
 const { RETRY_WINDOW_MS } = require('./trade-results');
-const { classify } = require('./broker-errors'); const { equityOf, onAccount } = require('./broker-link'); const { growthOf } = require('../engine/growth');
+const { classify } = require('./broker-errors'); const { smallOn } = require('./small'); const { equityOf, onAccount, acctKey } = require('./broker-link'); const { growthOf } = require('../engine/growth');
 
 const DAY = 86400000;
 const LIVE_TTL_MS = 5000;          // broker figures are cached this long per user, so many tabs never hammer MetaApi
@@ -106,8 +106,8 @@ exports.mount = function mount(ctx) {
     const lastClosed = closed.filter((x) => stats.closedMs(x) != null).sort((x, y) => stats.closedMs(y) - stats.closedMs(x))[0];
     const running = !!(a && a.botRunning); const since = running && a.botSince ? iso(a.botSince) : null;
     // How the linked account has grown through the bot, and what that means for the size of the next trade.
-    const plan = (await settingsLib.getSettings()).growthPlan !== false; const g = a && info && num(info.balance) !== null ? growthOf({ closed: closed.filter(onAccount(a)).map((x) => ({ profit: x.profit, closedAt: stats.closedMs(x) })), balance: info.balance, floating: floating || 0, now: t }) : null; const r2 = (v) => Math.round(v * 100) / 100;
-    const growth = g && { trades: g.trades, start: r2(g.start), best: r2(g.start + g.best), gain: r2(g.gain), gainPercent: r2(g.gainPercent), fallPercent: r2(g.fallPercent), sizePercent: plan ? Math.round(100 * g.size) : 100, state: plan ? g.state : 'fixed' };
+    const plan = (await settingsLib.getSettings()).growthPlan !== false; const fresh = (st && st.fund && a && st.fund.key === acctKey(a) && st.fund.at) || 0; const g = a && info && num(info.balance) !== null ? growthOf({ closed: closed.filter(onAccount(a)).filter((x) => stats.closedMs(x) >= fresh).map((x) => ({ profit: x.profit, closedAt: stats.closedMs(x) })), balance: info.balance, floating: floating || 0, now: t }) : null; const r2 = (v) => Math.round(v * 100) / 100;
+    const growth = g && { trades: g.trades, start: r2(g.start), best: r2(g.start + g.best), gain: r2(g.gain), gainPercent: r2(g.gainPercent), fallPercent: r2(g.fallPercent), ...(smallOn(a.botSettings, info, info.accountType || (a.info || {}).accountType || null) ? { sizePercent: 100, state: 'small' } : { sizePercent: plan ? Math.round(100 * g.size) : 100, state: plan ? g.state : 'fixed' }) };
     const margin = info ? num(info.margin) : null; const equity = info ? num(info.equity) : null;
     return {
       linked: !!a,

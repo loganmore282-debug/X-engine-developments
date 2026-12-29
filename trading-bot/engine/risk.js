@@ -38,6 +38,7 @@ const roundLots = (v, step) => { const d = Math.min(8, Math.max(0, (String(step)
  * Lots so that a stop-out loses at most riskPercent of the account. Rounded DOWN, and refused when even the smallest
  * lot loses more: taking it anyway is how small accounts get wiped out.
  * risk may be { riskPercent } (the user's choice, never above the 2 percent ceiling); other settings come from config.
+ * risk.smallest (percent, at most 5) is for small accounts: the smallest lot is taken although it risks more than riskPercent, up to this much.
  */
 function sizeOrder({ decision, account, spec, risk = {}, config } = {}) {
   const reasons = []; const blockedBy = []; const out = { ok: false, lots: 0, riskAmount: 0, riskPercent: 0, marginRequired: null, blockedBy, reasons };
@@ -58,6 +59,8 @@ function sizeOrder({ decision, account, spec, risk = {}, config } = {}) {
   const commission = isNum(spec.commissionPerLot) && spec.commissionPerLot > 0 ? spec.commissionPerLot : 0; // round turn, account currency
   const perLot = lossPerLot(Math.abs(decision.entry - decision.sl), spec) + commission; const allowed = base * pct / 100;
   let steps = Math.floor(Math.min(allowed / perLot, spec.maxLot) / spec.lotStep + 1e-9); let lots = roundLots(steps * spec.lotStep, spec.lotStep);
+  const least = 100 * perLot * spec.minLot / base;
+  if (lots < spec.minLot && isNum(risk.smallest) && least <= Math.min(5, risk.smallest)) { lots = spec.minLot; reasons.push('small account: the smallest lot'); }
   if (lots < spec.minLot) return no('min_lot_too_risky', `the smallest lot (${spec.minLot}) would risk ${(perLot * spec.minLot).toFixed(2)}, that is ${(100 * perLot * spec.minLot / base).toFixed(1)} percent of the account; allowed is ${allowed.toFixed(2)} (${pct} percent)`);
   if (lots >= spec.maxLot) reasons.push('capped at the largest lot the broker allows');
   const m = marginPerLot(decision.entry, spec, account, cfg); let margin = m.value * lots; const most = account.freeMargin * cfg.risk.maxMarginUsePercent / 100;

@@ -24,7 +24,7 @@ export interface Overview {
   account: { balance: number | null; equity: number | null; margin: number | null; freeMargin: number | null; marginLevel: number | null; currency: string; leverage: number | null; type: string | null; broker?: string; server?: string; login?: string } | null;
   link: { state: string; botRunning: boolean; error: { title: string; message: string } | null };
   today: { closed: number; floating: number | null; total: number | null } | null; totals: Totals;
-  growth?: { trades: number; start: number; best: number; gain: number; gainPercent: number; fallPercent: number; sizePercent: number; state: 'full' | 'careful' | 'guard' | 'fixed' } | null;
+  growth?: { trades: number; start: number; best: number; gain: number; gainPercent: number; fallPercent: number; sizePercent: number; state: 'full' | 'careful' | 'guard' | 'fixed' | 'small' } | null;
   bot: { running: boolean; since: string | null; runningSeconds: number | null; lastTrade: { symbol: string; side: string; profit: number | null; closedAt: string } | null; lastDecisionAt: string | null };
 }
 export interface Position { id: string; symbol: string; brokerSymbol: string; side: 'buy' | 'sell'; lots: number; entry: number; current: number | null; sl: number | null; tp: number | null; profit: number; swap: number; openedAt: string; source: 'bot' | 'other'; care?: { firstSl: number | null; r: number | null; riskOff: boolean; banked: number | null; extended: number } | null }
@@ -50,7 +50,7 @@ function Card({ title, aside, children, className }: { title?: string; aside?: R
 }
 
 // ---------- Home: how the account has grown through the bot, and what the bot does with it (engine/growth.js) ----------
-const GROW_NOTE = { full: 'Strong setups get your full trade size, the others a little less.', careful: 'Below its best, so trades are smaller until it is won back.', guard: 'Half of a good day was given back, so trades are half size until tomorrow.', fixed: '' };
+const GROW_NOTE = { full: 'Strong setups get your full trade size, the others a little less.', careful: 'Below its best, so trades are smaller until it is won back.', guard: 'Half of a good day was given back, so trades are half size until tomorrow.', fixed: '', small: 'On a small account every trade is the smallest lot, 0.01.' };
 function Growth({ g, cur, balance }: { g: NonNullable<Overview['growth']>; cur: string; balance: number }) {
   const t = useT(); const top = Math.max(g.best, balance); const low = Math.min(g.start, balance); const at = (v: number) => `${top > low ? (100 * (v - low)) / (top - low) : 0}%`;
   if (!g.trades) return <Card title={t('Account growth')}><p className="gr-note">{t('This starts with the first trade the bot closes.')}</p></Card>;
@@ -61,7 +61,7 @@ function Growth({ g, cur, balance }: { g: NonNullable<Overview['growth']>; cur: 
       <dl className="gr-rows">
         <div><dt>{t('Started with')}</dt><dd>{n2(g.start)}</dd></div>
         <div><dt>{t('Highest')}</dt><dd>{n2(top)}</dd></div>
-        <div><dt>{t('Trade size')}</dt><dd>{g.sizePercent >= 100 ? t('Full') : `${g.sizePercent}%`}</dd></div>
+        <div><dt>{t('Trade size')}</dt><dd>{g.state === 'small' ? t('Smallest') : g.sizePercent >= 100 ? t('Full') : `${g.sizePercent}%`}</dd></div>
       </dl>
       {GROW_NOTE[g.state] && <p className="gr-note">{t(GROW_NOTE[g.state])}</p>}
     </Card>
