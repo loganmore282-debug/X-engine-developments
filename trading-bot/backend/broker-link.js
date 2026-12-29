@@ -16,7 +16,7 @@ const { SMALL, FREE_SMALL, isSmall, smallOn, freeOn } = require('./small'); cons
 const { MODES, MOVED, NAMES, modesOn, nameOf } = require('./modes');
 const crypto = require('crypto');
 const { classify } = require('./broker-errors');
-const { mapSymbols, mapOne } = require('./symbol-mapper'); const { identify, byRank } = require('./instruments'); const { MAX_ON } = require('./symbols');
+const { mapSymbols } = require('./symbol-mapper'); const { identify, byRank } = require('./instruments'); const { MAX_ON } = require('./symbols');
 const live = require('./live');
 
 const WAITS = [2, 5, 15, 30, 60, 120, 300].map((s) => s * 1000);   // reconnect back-off
@@ -77,14 +77,11 @@ function createLink({ getDb, connector, vault, getSettings, symbolNames, now = (
   // The admin's list: strings, or { name, enabled, label, kind }. On it and enabled = on for a new bot; on it and switched off = closed to everyone.
   const adminList = async () => ((typeof symbolNames === 'function' ? await symbolNames() : symbolNames) || []).map((x) => (typeof x === 'string' ? { name: x, enabled: true } : x));
   const namesNow = async () => (await adminList()).filter((x) => x.enabled !== false).map((x) => x.name);
-  // Our name -> the broker's name, for every instrument on the broker's list that we recognise. `def` marks the pairs that are on for a new bot.
-  const keyOf = (list) => 'v2:' + list.map((x) => x.name + (x.enabled === false ? '-' : '')).join();
+  // Our name -> the broker's name, for the pairs on the owner's list. `def` marks them as on for a new bot.
+  const keyOf = (list) => 'v3:' + list.map((x) => x.name + (x.enabled === false ? '-' : '')).join();
   async function mapFor(symbols, choices) {
     const list = await adminList(); const names = list.filter((x) => x.enabled !== false).map((x) => x.name); const mapping = mapSymbols(names, symbols, choices);
     for (const x of list) if (mapping[x.name]) { const i = identify(x.name) || {}; Object.assign(mapping[x.name], { label: x.label || i.label || '', kind: x.kind || i.kind || 'other', def: true }); }
-    const listed = new Set(list.flatMap((x) => [x.name, (identify(x.name) || {}).name])); const groups = {};
-    for (const s of symbols) { const i = identify(typeof s === 'string' ? s : s.symbol); if (i && !listed.has(i.name)) (groups[i.name] = groups[i.name] || []).push(s); }
-    for (const n of Object.keys(groups).sort(byRank)) { const m = mapOne(n, groups[n], choices && choices[n]); if (m.status !== 'missing') { const i = identify(n); mapping[n] = { ...m, label: i.label, kind: i.kind }; } }
     return { mapping, mapKey: keyOf(list) };
   }
   const clean = (v, n = 80) => String(v == null ? '' : v).trim().slice(0, n);
@@ -253,7 +250,7 @@ function createLink({ getDb, connector, vault, getSettings, symbolNames, now = (
     const choices = { ...(a.symbolChoices || {}), [canonical]: brokerName };
     return { ok: true, status: 200, account: publicView(await save(uid, { symbolChoices: choices, ...(await mapFor(a.symbols || [], choices)) })) };
   }
-  // Every pair this broker offers, for the Pairs screen: the ones that are on first, then the best known.
+  // The pairs for the Pairs screen: the ones that are on first, then the best known.
   async function pairs(userId) {
     const a = await col().findOne({ userId: String(userId) }); if (!a) return { pairs: [], max: MAX_ON };
     const on = new Set(pairsOn(a)); const row = ([name, m]) => ({ name, label: m.label || '', kind: m.kind || 'other', status: m.status, broker: m.broker, candidates: m.status === 'ambiguous' ? m.candidates : undefined, on: on.has(name), def: !!m.def });

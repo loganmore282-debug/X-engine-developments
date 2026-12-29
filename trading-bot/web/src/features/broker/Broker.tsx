@@ -254,7 +254,7 @@ function Settings({ a, b, signals }: { a: BrokerAccount; b: ReturnType<typeof us
     e.preventDefault(); if (bad) return;
     await lock(async () => {
       setBusy(true); setErr(''); setMsg(''); sent.current = form.current;
-      const body = { mode, ...(own ? { lots: l } : { lots: null, ...(rapid ? {} : { riskPercent: r }) }), buys, sells, seconds: secs, ...(rapid ? { rapid: true } : { wait: f.wait, ...(mode === 'scalp' ? { rapid: false } : {}), ...(demo && free ? { from: f.from } : {}) }), maxLoss: loss.trim() ? x : null, maxProfit: gain.trim() ? g : null, ...(tiny && !own && !rapid ? { small } : {}), ...(demo ? { free } : {}) };
+      const body = { mode, ...(own ? { lots: l } : { lots: null, ...(rapid ? {} : { riskPercent: r }) }), buys, sells, seconds: secs, ...(rapid ? { rapid: true } : { wait: f.wait, ...(mode === 'scalp' ? { rapid: false } : {}) }), ...(demo && free ? { from: f.from } : {}), maxLoss: loss.trim() ? x : null, maxProfit: gain.trim() ? g : null, ...(tiny && !own && !rapid ? { small } : {}), ...(demo ? { free } : {}) };
       try { const res = await api<{ account: BrokerAccount }>('/broker/bot/settings', body); b.set(res.account); setMsg(res.account.botRunning ? 'Saved. The bot is looking at all your pairs right now.' : 'Saved. The bot uses this when you start it.'); }
       catch (e2) { setErr((e2 as Error).message); } finally { setBusy(false); }
     });
@@ -271,7 +271,7 @@ function Settings({ a, b, signals }: { a: BrokerAccount; b: ReturnType<typeof us
         ); })}
         <p className="hint"><Icon name="info" size={15} />{rapid ? RAPID.tip : now.tip}</p>
       </fieldset>
-      {demo && free && !rapid && (
+      {demo && free && (
         <div className="bs-group">
           <div className="bs-line"><h3><label htmlFor="bs-from">Trade when the signal reaches</label></h3><output className={cx('bs-from', zone(f.from))} htmlFor="bs-from">{f.from}%</output></div>
           <input id="bs-from" className="bs-range" type="range" min={5} max={100} step={5} value={f.from} onChange={(e) => put({ from: Number(e.target.value) })} />
@@ -279,10 +279,10 @@ function Settings({ a, b, signals }: { a: BrokerAccount; b: ReturnType<typeof us
         </div>
       )}
       <div className="bs-group">
-        <h3>{rapid ? 'Open at the same time on each pair' : 'Trades on each signal'}</h3>
+        <h3>{rapid ? 'Most trades at once on each pair' : 'Trades on each signal'}</h3>
         <div className="bs-counts"><Count label="Buys" value={buys} onChange={(n) => put({ buys: n })} /><Count label="Sells" value={sells} onChange={(n) => put({ sells: n })} /></div>
         {none ? <Wrong>Choose at least one buy or one sell.</Wrong>
-          : <p className="hint"><Icon name="info" size={15} />{rapid ? 'All your pairs trade at once. When a trade closes, the next one opens.' : own ? 'Each trade uses your lot size.' : 'They share the lots of one trade, so the risk stays the same.'}{!buys ? ' The bot will only sell.' : !sells ? ' The bot will only buy.' : ''}</p>}
+          : <p className="hint"><Icon name="info" size={15} />{rapid ? 'The signal decides: a pair buys or sells, not both. Both are open only for a moment when the signal turns.' : own ? 'Each trade uses your lot size.' : 'They share the lots of one trade, so the risk stays the same.'}{!buys ? ' The bot will only sell.' : !sells ? ' The bot will only buy.' : ''}</p>}
       </div>
       <div className="bs-group">
         <h3>Trade size</h3>

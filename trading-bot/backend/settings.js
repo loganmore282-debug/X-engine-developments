@@ -4,7 +4,7 @@
 const { MODES, NAMES, modeOf } = require('./modes');
 const { getDb } = require('./db');
 const { cleanPlans } = require('./billing');
-const { cleanSymbols } = require('./symbols');
+const { cleanSymbols, LIST } = require('./symbols');
 const crypto = require('./crypto-pay');
 
 const DEFAULTS = {
@@ -122,7 +122,7 @@ async function saveSettings(input) {
   if (input.symbols !== undefined) {
     const r = cleanSymbols(input.symbols);
     if (!r.ok) return r;
-    next.symbols = r.symbols; next.symbolsSet = true;
+    next.symbols = r.symbols; next.symbolsSet = LIST;
   }
   if (input.riskDefaults && typeof input.riskDefaults === 'object') {
     const d = cur.riskDefaults || DEFAULTS.riskDefaults;

@@ -103,7 +103,7 @@ const textScale = (z) => { const sc = (css) => { const px = (t) => t.replace(/([
     await page.click('.tabs .tab:has-text("Charts")'); await page.waitForSelector('.ck-plot[data-state=ready]', { timeout: 10000 }); await page.waitForTimeout(900); await check('charts');
     await page.click('.tabs .tab:has-text("History")'); await page.waitForSelector('.h-row'); await check('history');
     await page.click('.h-row >> nth=1'); await page.waitForSelector('.h-sheet[open]'); await page.waitForTimeout(350); await check('trade-sheet'); await page.keyboard.press('Escape'); await page.waitForSelector('.h-sheet', { state: 'detached' });
-    await page.click('.h-chip:text-is("BTCUSD")'); await page.waitForSelector('text=No trades match'); await check('history-empty');
+    await page.click('.h-chip:text-is("NZDUSD")'); await page.waitForSelector('text=No trades match'); await check('history-empty');
     await page.click('.h-tabs button:has-text("Results")'); await page.waitForSelector('text=Profit over time'); await check('results');
     await page.click('.tabs .tab:has-text("Account")'); await page.waitForSelector('.me-card'); await check('account'); await page.click('.x-lr:has-text("Plan and payments")'); await page.waitForSelector('.plan-c, .coin-btn'); await check('plan'); await page.click('.tabs .tab:has-text("Bot")'); await page.waitForSelector('.x-seg-top'); await page.click('.x-seg-top button:has-text("Pairs")'); await page.waitForSelector('.pr'); await check('pairs'); await page.click('.x-seg-top button:has-text("Control")');
     // states the real server only produces rarely, shown by editing the answers

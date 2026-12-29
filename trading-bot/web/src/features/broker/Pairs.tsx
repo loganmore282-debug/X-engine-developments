@@ -1,4 +1,4 @@
-// The Pairs section of the Bot tab, the only place for pairs: every pair the user's broker offers, with a switch to let the bot trade it or not.
+// The Pairs section of the Bot tab, the only place for pairs: the pairs on the owner's list, with a switch to let the bot trade it or not.
 // Before an MT5 account is linked it is a plain list of the pairs a new bot starts with.
 import { useMemo, useState } from 'react';
 import { api } from '../../core/api';
@@ -24,7 +24,7 @@ function Starters({ symbols }: { symbols: Sym[] }) {
     <section className="x-card pairs-c" aria-labelledby="pairs-h">
       <header className="x-card-h"><h2 id="pairs-h">{t('Pairs the bot starts with')}</h2></header>
       <ul className="pr-list">{symbols.map((x) => <li key={x.name} className="pr"><PairIcon symbol={x.name} size={38} /><span className="x-lt"><b>{pairName(x.name)}</b><small>{x.label}</small></span></li>)}</ul>
-      <p className="muted small pr-more">{t('Connect MT5 to see every other pair your broker offers and switch on the ones you want.')}</p>
+      <p className="muted small pr-more">{t('Connect MT5 to choose which of them the bot trades.')}</p>
     </section>
   );
 }
@@ -54,10 +54,10 @@ function Mine({ b, a, symbols }: { b: ReturnType<typeof useBroker>; a: BrokerAcc
   return (
     <section className="x-card pairs-c" aria-labelledby="pairs-h">
       <header className="x-card-h"><h2 id="pairs-h">{t('Pairs')}</h2><span className="x-count">{t('{n} of {all} on', { n: on.length, all: rows.filter(offered).length })}</span></header>
-      <div className="pr-find"><Icon name="search" size={18} /><input type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder={t('Find a pair')} aria-label={t('Find a pair')} autoComplete="off" spellCheck={false} /></div>
+      {rows.length > 12 && <><div className="pr-find"><Icon name="search" size={18} /><input type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder={t('Find a pair')} aria-label={t('Find a pair')} autoComplete="off" spellCheck={false} /></div>
       <div className="h-chips pr-tabs" role="group" aria-label={t('Kind of pair')} data-noswipe>
         {tabs.map(([k, l, n]) => <button key={k} type="button" aria-pressed={group === k} className={cx('h-chip', group === k && 'on')} onClick={() => setGroup(k)}>{l} <small>{n}</small></button>)}
-      </div>
+      </div></>}
       {err && <div className="note bad" role="alert"><Icon name="warn" size={16} />{err}</div>}
       <ul className="pr-list">
         {shown.map((x) => (

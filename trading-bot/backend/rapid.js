@@ -1,5 +1,5 @@
 // The fast loop for Scalping on a demo without limits (rules: engine/rapid.js). One loop per user, several looks a second: read all prices and open trades in
-// one question, close what is due, open what is allowed. Many trades at once, on many pairs, buys and sells mixed.
+// one question, close what is due, open what is allowed. Many trades at once, on many pairs, each pair in the direction of its Scalping signal.
 // These trades have NO stop-loss and NO take-profit at the broker (the owner's wish). So this loop is the only thing that closes them, and it closes every
 // one of them itself when the bot is stopped, another style is chosen, the plan ends or the engine is switched off, also after a restart of the server.
 // Needs our own MT5 (connector.pulse) and an account that can hold buys and sells of one pair together; otherwise the usual Scalping runs.
@@ -9,19 +9,25 @@ const { classify, saidNo } = require('./broker-errors'); const { modeOf } = requ
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 const PAUSE = 200; const PER_STEP = { close: 4, open: 2 }; const SPEC_EVERY = 60000; const LOST_AFTER = 120000; const GONE_AFTER = 3000; const TELL_EVERY = 3000; const KEEP = 2000; const SUM_EVERY = 5 * 60000; const HOUSE = 3000;
 
-function createRapid({ col, connector, rapid: R, calendar, getSettings, now, specFor, marketClosed, publish, activity, tradeFailure, locks, wanted, cycle, active, log }) {
+function createRapid({ col, connector, rapid: R, calendar, getSettings, now, specFor, marketClosed, publish, activity, tradeFailure, locks, wanted, cycle, active, lean, log }) {
   const RULES = R.RAPID; const mem = new Map(); const without = new Map();   // without: accounts where the fast loop cannot work, and since when
   let stopped = false; const sleep = (ms) => new Promise((r) => { const h = setTimeout(r, ms); if (h.unref) h.unref(); });
-  const memory = (uid) => { let m = mem.get(uid); if (!m) { m = { trades: null, prices: new Map(), specs: new Map(), last: {}, rest: {}, opens: [], why: {}, toldAt: 0, since: now(), sumAt: 0, seq: 0, running: false }; mem.set(uid, m); } return m; };
+  const memory = (uid) => { let m = mem.get(uid); if (!m) { m = { trades: null, prices: new Map(), specs: new Map(), last: {}, rest: {}, opens: [], why: {}, lean: new Map(), thinking: null, toldAt: 0, since: now(), sumAt: 0, seq: 0, running: false }; mem.set(uid, m); } return m; };
   /** Does this account scalp the fast way? */
   function on(a, s) {
     if (!a || !isRapid(a) || modeOf(a.botSettings, s) !== 'scalp') return false;
     const w = without.get(a.connectorAccountId); return !(w && now() - w < 30000);
   }
-  const wishes = (a) => { const x = ownOf(a.botSettings, 'scalp', true); const st = (((a.botSettings || {}).styles || {}).scalp) || {}; const set = (v) => (st.rapid && Number.isInteger(v) ? v : RULES.each); return { lots: x.lots, buy: set(st.buys), sell: set(st.sells), holdMs: (st.rapid && x.seconds ? x.seconds : RULES.holdMs / 1000) * 1000 }; };
+  const wishes = (a) => { const x = ownOf(a.botSettings, 'scalp', true); const st = (((a.botSettings || {}).styles || {}).scalp) || {}; const set = (v) => (st.rapid && Number.isInteger(v) ? v : RULES.each); return { lots: x.lots, buy: set(st.buys), sell: set(st.sells), from: x.from, holdMs: (st.rapid && x.seconds ? x.seconds : RULES.holdMs / 1000) * 1000 }; };
   const tell = (uid, m = memory(uid), t = now()) => { if (t - m.toldAt < TELL_EVERY) return; m.toldAt = t; try { publish('user:' + uid, 'trade', { rapid: true }); } catch (_) { /* ignore */ } };
   const gone = async (m, tr, set) => { m.lastGone = now(); m.trades = m.trades.filter((x) => x !== tr); await col('botTrades').updateOne({ _id: tr._id, status: { $in: ['open', 'pending'] } }, { $set: set }); };
   const WORDS = { scalp_win: 'profit taken', scalp_cut: 'it was losing', scalp_time: 'its time was up', scalp_stop: 'the bot was stopped' };
+
+  // The signal of each pair, read beside the loop: charts can take a while, and closing trades must never wait for them.
+  function think(a, s, pairs, m) {
+    if (m.thinking) return; const old = pairs.filter((k) => !marketClosed(k, now()) && now() - ((m.lean.get(k) || {}).at || 0) >= RULES.leanMs); if (!old.length) return; const from = wishes(a).from;
+    m.thinking = (async () => { for (const k of old) { let r; try { r = await lean({ a, s, sym: k, brokerSym: a.mapping[k].broker, from, pairs }); } catch (_) { r = { side: null, percent: 0, why: 'no_answer' }; } m.lean.set(k, { ...r, at: now() }); } })().catch(() => {}).finally(() => { m.thinking = null; });
+  }
 
   async function step(uid) {
     const s = await getSettings(); const a = await col('brokerAccounts').findOne({ userId: uid }); const m = memory(uid); let t = now();
@@ -86,13 +92,14 @@ function createRapid({ col, connector, rapid: R, calendar, getSettings, now, spe
 
     // 3. open: the pair and side that price favours most come first, then the ones with the fewest trades
     if (run && !wanted.has(uid)) {
-      m.opens = m.opens.filter((x) => t - x < 60000); const places = []; const newsCfg = s.news; m.why = {}; t = now();
+      m.opens = m.opens.filter((x) => t - x < 60000); const places = []; const newsCfg = s.news; m.why = {}; t = now(); think(a, s, pairs, m);
       for (const sym of pairs) {
         if ((m.rest[sym] || 0) > t) { m.why[sym] = 'order_refused'; continue; } if (marketClosed(sym, t)) { m.why[sym] = 'weekend'; continue; } if (calendar.check(sym, t, newsCfg).blocked) { m.why[sym] = 'news_pause'; continue; }
         const f = await facts(sym); if (!f) { m.why[sym] = 'pair_problem'; continue; }
-        for (const side of ['buy', 'sell']) {
-          const open = m.trades.filter((x) => x.symbol === sym && x.side === side).length; const r = R.mayOpen({ side, open, max: want[side], lastAt: m.last[sym + side] }, f.q, f.commission, t, RULES);
-          if (r.ok) places.push({ sym, side, open, f, score: r.score }); else if (r.why !== 'full' && r.why !== 'side_off' && !m.why[sym]) m.why[sym] = r.why;
+        const sig = m.lean.get(sym); if (!sig || t - sig.at > RULES.leanOld) { m.why[sym] = 'thinking'; continue; } if (!sig.side) { m.why[sym] = sig.why || 'no_signal'; continue; }
+        { const side = sig.side;   // one side only. The other side is open next to it only for the moment after the signal has turned round.
+          const open = m.trades.filter((x) => x.symbol === sym && x.side === side).length; const r = R.mayOpen({ side, open, max: want[side], lastAt: m.last[sym + side], move: isNum(sig.move) ? sig.move : null }, f.q, f.commission, t, RULES);
+          if (r.ok) places.push({ sym, side, open, f, score: r.score }); else if (r.why !== 'full' && !m.why[sym]) m.why[sym] = r.why;
         }
       }
       places.sort((x, y) => (y.score - y.open * 0.5) - (x.score - x.open * 0.5)); let free = p.info.freeMargin - p.info.equity * (1 - RULES.marginPercent / 100);
@@ -163,8 +170,9 @@ function createRapid({ col, connector, rapid: R, calendar, getSettings, now, spe
   function view(uid) {
     const m = mem.get(uid); if (!m || !m.trades) return null; const pairs = {}; for (const [k, v] of Object.entries(m.why)) pairs[k] = { buys: 0, sells: 0, why: v };
     for (const tr of m.trades) { const x = pairs[tr.symbol] || (pairs[tr.symbol] = { buys: 0, sells: 0, why: '' }); x[tr.side === 'buy' ? 'buys' : 'sells'] += 1; }
+    for (const [k, x] of m.lean) if (x.side && now() - x.at <= RULES.leanOld) (pairs[k] || (pairs[k] = { buys: 0, sells: 0, why: '' })).signal = { side: x.side, percent: x.percent };
     return { open: m.trades.length, slow: now() - (m.lookAt || m.since || now()) > 8000, minute: m.opens.filter((x) => now() - x < 60000).length, pairs };
   }
-  return { on, tell: (uid) => tell(uid), fold, flush, look, loop, users, view, running: (uid) => !!(mem.get(uid) || {}).running, stop: () => { stopped = true; }, start: () => { stopped = false; }, _mem: mem };
+  return { on, thought: async (uid) => { const m = mem.get(uid); if (m && m.thinking) await m.thinking; }, tell: (uid) => tell(uid), fold, flush, look, loop, users, view, running: (uid) => !!(mem.get(uid) || {}).running, stop: () => { stopped = true; }, start: () => { stopped = false; }, _mem: mem };
 }
 module.exports = { createRapid };

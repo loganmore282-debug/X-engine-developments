@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/** Every pair a broker offers: recognised by name, off until the user switches it on, a dozen on from the start, and the engine told what each one is. */
+/** Pairs: recognised by the broker's name, only the ones on the owner's list are offered, and the engine is told what each one is. */
 'use strict';
 process.env.MONGODB_URI = 'mongodb://unused/unused';
 const { makeDb, stubDb } = require('./fake-mongo.testlib'); const db = makeDb(); stubDb(db);
@@ -30,20 +30,20 @@ const is = (n, name, kind) => { const i = identify(n); return !!i && i.name === 
   let admin = DEFAULT_SYMBOLS; let clock = now; const quiet = { info() {}, warn() {}, error() {} };
   const link = createLink({ getDb: () => db, connector, vault: createVault({ CREDENTIAL_KEY: generateKey() }), getSettings: async () => ({}), symbolNames: async () => admin, now: () => clock, publish() {}, log: quiet });
   const U = 'u1'; const c = await link.connect(U, { login: '12345678', password: 'x', server: 'S' }); const p = await link.pairs(U); const get = (n) => p.pairs.find((x) => x.name === n);
-  const on = p.pairs.filter((x) => x.on).map((x) => x.name); ck(on.length === 12 && on.every((n) => DEFAULT_SYMBOLS.some((d) => d.name === n)), 'twelve pairs are on from the start');
-  ck(get('NZDUSD') && !get('NZDUSD').on && get('ADAUSD').label === 'Cardano / US Dollar' && get('ADAUSD').broker === 'ADAUSDm' && get('LTCUSD').status === 'ambiguous' && !get('SOLUSD') && !p.pairs.some((x) => /AAPL|USDT/.test(x.name)), `all others are listed and off (${p.pairs.length} pairs), without shares and closed ones`);
-  ck(p.pairs.slice(0, 12).every((x) => x.on) && p.max === MAX_ON, 'the ones that are on come first');
-  ck(Object.keys(c.account.mapping).length === 12 && c.account.mapping.XAUUSD.on === true && c.account.mapping.XAUUSD.label === 'Gold', 'the live account view stays small: only the pairs that matter');
-  const set = (symbols) => link.setBotSettings(U, { symbols }, { enabled: admin.map((x) => x.name) });
-  let r = await set([...on, 'ADAUSD']); ck(r.ok && r.account.mapping.ADAUSD.on && pairsOn(await db.collection('brokerAccounts').findOne({ userId: U })).length === 13, 'a user switches another pair on');
-  r = await set(['ADAUSD', 'NZDUSD']); ck(r.ok && r.account.mapping.EURUSD.on === false && r.account.mapping.NZDUSD.on === true, 'and chooses only their own');
-  ck((await set(['AAPL'])).status === 400 && (await set(p.pairs.map((x) => x.name))).status === 400, `unknown pairs and more than ${MAX_ON} at once are refused`);
-  ck((await link.chooseSymbol(U, 'LTCUSD', 'LTCUSDm')).ok && (await link.pairs(U)).pairs.find((x) => x.name === 'LTCUSD').broker === 'LTCUSDm', 'when the broker has two of one, the choice is saved for these pairs too');
-  await set([]); ck((await link.pairs(U)).pairs.filter((x) => x.on).length === 12, 'back to the starting set');
+  const on = p.pairs.filter((x) => x.on).map((x) => x.name); ck(on.length === 10 && DEFAULT_SYMBOLS.every((d) => on.includes(d.name)), 'the seven majors, gold and two indices are on from the start');
+  ck(p.pairs.length === 10 && !['ADAUSD', 'BTCUSD', 'EURJPY', 'XAGUSD', 'AAPL'].some(get) && p.max === MAX_ON, 'nothing else the broker sells is offered');
+  ck(Object.keys(c.account.mapping).length === 10 && c.account.mapping.XAUUSD.on === true && c.account.mapping.XAUUSD.label === 'Gold', 'the account view carries the same ten');
+  const set = (symbols) => link.setBotSettings(U, { symbols }, { enabled: admin.map((x) => x.name) }); const row = () => db.collection('brokerAccounts').findOne({ userId: U });
+  let r = await set(on.filter((x) => x !== 'USDCHF')); ck(r.ok && !r.account.mapping.USDCHF.on && pairsOn(await row()).length === 9, 'a user switches one off');
+  r = await set(['NZDUSD', 'XAUUSD']); ck(r.ok && r.account.mapping.EURUSD.on === false && r.account.mapping.NZDUSD.on === true, 'and chooses only their own');
+  ck((await set(['AAPL'])).status === 400 && (await set(['EURUSD', 'EURJPY'])).status === 400, 'a pair that is not on the list is refused');
+  await set([]); ck((await link.pairs(U)).pairs.filter((x) => x.on).length === 10, 'back to the starting set');
   await link.tick(); ck(asked === 0, 'nothing is read again while the list is the same');
-  admin = DEFAULT_SYMBOLS.map((x) => (x.name === 'ADAUSD' || x.name === 'BTCUSD' ? { ...x, enabled: false } : x)).concat([{ name: 'NZDUSD', label: 'Kiwi', kind: 'forex', enabled: true }]); clock += 1000; await link.tick();
-  const q = await link.pairs(U); ck(asked === 1 && !q.pairs.some((x) => x.name === 'BTCUSD') && q.pairs.find((x) => x.name === 'NZDUSD').on, 'a change by the admin reaches connected accounts by itself: closed pairs vanish, new ones are on');
-  await db.collection('brokerAccounts').updateOne({ userId: U }, { $set: { mapKey: null, mapping: { EURUSD: { status: 'mapped', broker: 'EURUSDm' } } } }); clock += 61000; await link.tick(); ck((await link.pairs(U)).pairs.length > 30, 'an account from before this version gets the full list without connecting again');
+  admin = DEFAULT_SYMBOLS.map((x) => (x.name === 'NAS100' ? { ...x, enabled: false } : x)).concat(['ADAUSD', 'LTCUSD'].map((name) => ({ name, label: '', kind: 'crypto', enabled: true }))); clock += 1000; await link.tick();
+  const q = await link.pairs(U); const one = (n) => q.pairs.find((x) => x.name === n); ck(asked === 1 && !one('NAS100') && one('ADAUSD').on && one('ADAUSD').label === 'Cardano / US Dollar' && one('LTCUSD').status === 'ambiguous', 'a change by the admin reaches connected accounts by itself: closed pairs vanish, new ones are on');
+  ck((await link.chooseSymbol(U, 'LTCUSD', 'LTCUSDm')).ok && (await link.pairs(U)).pairs.find((x) => x.name === 'LTCUSD').broker === 'LTCUSDm', 'when the broker has two of one, the user chooses');
+  { const x0 = await row(); const m = x0.mapping; await db.collection('brokerAccounts').updateOne({ userId: U }, { $set: { mapKey: 'v2:old', mapping: { ...m, EURJPY: { status: 'mapped', broker: 'EURJPYm' }, AUDCAD: { status: 'mapped', broker: 'AUDCADm' } }, botSettings: { ...x0.botSettings, symbols: ['EURJPY', 'EURUSD', 'AUDCAD', 'XAUUSD'] } } }); ck(pairsOn(await row()).length === 4, 'an account from before this change trades four pairs');
+    clock += 61000; await link.tick(); ck(pairsOn(await row()).join() === 'EURUSD,XAUUSD' && !(await link.pairs(U)).pairs.some((x) => /EURJPY|AUDCAD/.test(x.name)), 'then only the two that stayed, without connecting again'); }
   await set(['XAUUSD']); await db.collection('brokerAccounts').updateOne({ userId: U }, { $set: { mapping: { EURUSD: { status: 'mapped', broker: 'EURUSDm' } } } }); ck((await link.startBot(U, { subscribed: true })).status === 409, 'a bot whose chosen pairs are all gone does not start on others by itself'); clock += 61000; await db.collection('brokerAccounts').updateOne({ userId: U }, { $set: { mapKey: null } }); await link.tick();
 
   console.log('— charts —');

@@ -80,7 +80,7 @@ export default function Charts() {
             )}
         </section>
         <section className="ck-all" aria-labelledby="ck-all-h">
-          <header className="ck-all-t"><h2 id="ck-all-h">{t('Your pairs')}</h2>{linkedOk && <button type="button" className="btn sm" onClick={() => { memorize('bot.view', 'pairs'); goTab('bot'); }}><Icon name="plus" size={16} />{t('Add pairs')}</button>}</header>
+          <header className="ck-all-t"><h2 id="ck-all-h">{t('Your pairs')}</h2>{linkedOk && <button type="button" className="btn sm" onClick={() => { memorize('bot.view', 'pairs'); goTab('bot'); }}><Icon name="plus" size={16} />{t('Choose pairs')}</button>}</header>
           <ul>
             {sorted.map((x) => { const o = openOf(x.symbol); return (
               <li key={x.symbol}>

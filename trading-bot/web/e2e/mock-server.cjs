@@ -18,6 +18,9 @@ const asOwn = (c) => {
   const real = (id) => (typeof id === 'string' ? id.replace(/^own-/, '') : id); const o = Object.fromEntries(Object.entries(c).map(([k, f]) => [k, typeof f === 'function' ? (id, ...a) => f(real(id), ...a) : f]));
   o.connect = async (x) => { const r = await c.connect(x); return OWN ? { ...r, accountId: 'own-' + r.accountId } : r; };
   const base = { XAUUSD: 2650, GBPJPY: 198.4, EURUSD: 1.1, BTCUSD: 95000 }; const walk = {}; const seen = {}; const q = (n) => { const b0 = base[n.replace(/m$/, '')] || 1.3; const sp = b0 * 0.00008; walk[n] = (walk[n] || b0) + jitter() * sp * 0.12; return [walk[n], walk[n] + sp]; };   // each pair wanders by itself
+  const price = o.getPrice; o.getPrice = async (id, n) => { const p = await price(id, n); if (!OWN) return p; const [bid, ask] = q(n); return { ...p, bid, ask, spread: ask - bid }; };
+  // a steadily rising chart, so that the Scalping signal is there at any time of the day
+  const bars = o.getCandles; o.getCandles = async (id, n, tf, x) => { const l = await bars(id, n, tf, x); if (!OWN || !l.length) return l; const e = q(n)[0]; const now = Date.now(); const at = (t) => e * (1 - (now - t) / 36e5 * 0.004) + Math.sin(t / 4e5) * e * 1e-4; const ms = l.length > 1 ? l[1].time - l[0].time : 6e4; const h = e * 1.2e-4 * Math.sqrt(ms / 6e4); return l.map((c) => { const a = at(c.time); const b = at(Math.min(now, c.time + ms)); return { ...c, open: a, close: b, high: Math.max(a, b) + h, low: Math.min(a, b) - h }; }); };
   const list = o.getPositions; o.getPositions = async (id) => (await list(id)).map((p) => { if (!OWN || !p.clientId) return p; const [bid, ask] = q(p.symbol); const e = seen[p.id] || (seen[p.id] = p.side === 'buy' ? ask : bid); const c = p.side === 'buy' ? bid : ask; return { ...p, openPrice: e, currentPrice: c, profit: Math.round((p.side === 'buy' ? c - e : e - c) / e * 1e5) / 100, stopLoss: null, takeProfit: null }; });
   o.pulse = async (id, names) => ({ info: { ...(await o.getAccountInfo(id)), hedging: true }, positions: await o.getPositions(id), prices: Object.fromEntries(names.map((n) => [n, q(n)])) });
   return o;
@@ -61,7 +64,7 @@ async function seedTrades(n) {
   }
 }
 // the test remote control lives on its own port (the real app has a catch-all 404 after its routes)
-require('http').createServer((req, res) => { let b = ''; req.on('data', (c) => { b += c; }); req.on('end', async () => { try { const q = JSON.parse(b || '{}'); if (q.own !== undefined) { OWN = !!q.own; if (OWN) { fakeMeta.st.autoPositions = true; runner.start(); } else runner.stop(); res.end('{}'); return; } if (q.allPairs && fakeMeta) { const S = fakeMeta.st.symbols; for (const [k, d] of [['GBPUSD', 5], ['USDJPY', 3], ['US30', 2], ['NAS100', 2], ['BTCUSD', 2], ['AUDUSDm', 5], ['USDCADm', 5], ['EURJPYm', 3], ['NZDUSDm', 5], ['EURCHFm', 5], ['USDZARm', 5], ['USDUGXm', 2], ['XAGUSDm', 3], ['XPTUSDm', 2], ['XAUEURm', 2], ['ETHUSDm', 2], ['ADAUSDm', 5], ['SOLUSDm', 2], ['XRPUSDm', 5], ['TONUSDm', 4], ['BTCJPYm', 0], ['BATUSDm', 5], ['DE30m', 1], ['JP225m', 0], ['USOILm', 3], ['XNGUSDm', 3]]) S[k] = { ...S.EURUSD, digits: d }; delete S.EURUSDm; res.end('{}'); return; }   // a broker that offers every pair
+require('http').createServer((req, res) => { let b = ''; req.on('data', (c) => { b += c; }); req.on('end', async () => { try { const q = JSON.parse(b || '{}'); if (q.own !== undefined) { OWN = !!q.own; if (OWN) { fakeMeta.st.autoPositions = true; runner.start(); } else runner.stop(); res.end('{}'); return; } if (q.allPairs && fakeMeta) { const S = fakeMeta.st.symbols; for (const [k, d] of [['GBPUSD', 5], ['USDJPY', 3], ['US30', 2], ['NAS100', 2], ['BTCUSD', 2], ['AUDUSDm', 5], ['USDCHFm', 5], ['USDCADm', 5], ['EURJPYm', 3], ['NZDUSDm', 5], ['EURCHFm', 5], ['USDZARm', 5], ['USDUGXm', 2], ['XAGUSDm', 3], ['XPTUSDm', 2], ['XAUEURm', 2], ['ETHUSDm', 2], ['ADAUSDm', 5], ['SOLUSDm', 2], ['XRPUSDm', 5], ['TONUSDm', 4], ['BTCJPYm', 0], ['BATUSDm', 5], ['DE30m', 1], ['JP225m', 0], ['USOILm', 3], ['XNGUSDm', 3]]) S[k] = { ...S.EURUSD, digits: d }; delete S.EURUSDm; res.end('{}'); return; }   // a broker that offers every pair
     if (q.seedTrades) { await seedTrades(Number(q.seedTrades)); res.end('{}'); return; } } catch (e) { console.error(e); } try { CONF = Number(JSON.parse(b || '{}').n) || 3; } catch (_) { /* keep */ } res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify({ ok: true, CONF })); }); }).listen(4012);
 setReadersForTests(crypto.makeReaders({ fetchImpl: fakeFetch }));
 
@@ -72,6 +75,7 @@ setReadersForTests(crypto.makeReaders({ fetchImpl: fakeFetch }));
     cryptoEnabled: true, wallets: OUR, plans: [{ id: 'act', name: 'Annual activation', price: 0, usd: 120, days: 365 }] });
   if (process.env.MOCK_METAAPI === '1') {
     fakeMeta = await require(path.join(backend, 'metaapi-fake.testlib')).startFake({ connectAfterPolls: 3 });
+    fakeMeta.st.symbols.GBPUSD = { ...fakeMeta.st.symbols.EURUSD };
     fakeMeta.st.candleGen = true;   // made-up candles, for the charts (test data only)
     await settings.saveSettings({ metaApiToken: fakeMeta.token, metaApiRegion: 'new-york' });
   }

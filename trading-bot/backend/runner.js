@@ -27,7 +27,7 @@ const { engineSpec } = require('./engine-spec');
 const { rolling } = require('../engine/candles'); const { modeOf, modesOn, stepOf, bellOf } = require('./modes'); const { SMALL, FREE_SMALL, smallOn, freeOn } = require('./small'); const { ownOf } = require('./own-size'); const { commissionBySymbol, commissionFor } = require('./trade-costs');
 const { describe, marketTf } = require('./study');
 const live = require('./live');
-const { createRapid } = require('./rapid');
+const { createRapid } = require('./rapid'); const R1 = require('../engine/rapid');
 
 const MIN = 60000; const M15 = 15 * MIN; const M5 = 5 * MIN;
 const TF_MS = { M1: MIN, M5, M15, H1: 60 * MIN, H4: 240 * MIN, D1: 1440 * MIN };
@@ -55,7 +55,7 @@ const LOOK_EVERY = 15 * 1000;         // the dashboard is told about new looks a
 const floorStep = (v, step) => Math.floor(v / step + 1e-9) * step;
 const fmt = (v, digits) => (isNum(v) ? Number(v).toFixed(Math.min(Math.max(digits == null ? 5 : digits, 0), 8)) : '?');
 
-function createRunner({ getDb, connector, engine, calendar, link, getSettings, publish = live.publish, now = () => Date.now(), log = console, tickMs = 5000, watchMs = 20000, concurrency = 4, entryDelayMs = 5000, notify = null, learner = null }) {
+function createRunner({ getDb, connector, engine, calendar, link, getSettings, publish = live.publish, now = () => Date.now(), log = console, tickMs = 5000, watchMs = 20000, concurrency = 4, entryDelayMs = 5000, notify = null, learner = null, rapidLean = null }) {
   const col = (n) => getDb().collection(n);
   const locks = new Set();          // one cycle at a time per user
   const inflight = new Set();       // signals being sent right now
@@ -632,7 +632,15 @@ function createRunner({ getDb, connector, engine, calendar, link, getSettings, p
   async function tradesOf(userId, n = 30) { return (await col('botTrades').find({ userId: String(userId), folded: { $exists: false } }).sort({ createdAt: -1 }).limit(n).toArray()).filter((x) => x.status !== 'failed').map(publicTrade); }
   async function decisionsOf(userId) { const st = await col('botState').findOne({ userId: String(userId) }); return st ? { decisions: st.decisions || {}, lock: st.lockState || null, dayStart: st.dayStart || null, session: st.session ? { at: st.session.at, change: st.session.change || 0, percent: st.session.percent || 0 } : null, rapid: rapid.view(String(userId)) } : { decisions: {}, lock: null, dayStart: null, session: null, rapid: rapid.view(String(userId)) }; }
 
-  const rapid = createRapid({ col, connector, rapid: engine.rapid || require('../engine/rapid'), calendar, getSettings, now, specFor, marketClosed, publish, activity, tradeFailure, locks, wanted, cycle, log, active: async (uid, t) => { let u = null; try { u = await col('users').findOne({ _id: new (ObjectId())(uid) }); } catch (_) { /* no such user */ } return !!u && isActive(u, t); } });
+  // Which way the Scalping style would trade this pair right now, for the fast loop: its strategies, the admin's switches and the person's percentage all count.
+  async function scalpLean({ a, s, sym, brokerSym, from, pairs }) {
+    const t = now(); const rules = engine.profileOf('scalp'); const step = stepOf('scalp'); const price = await connector.getPrice(a.connectorAccountId, brokerSym); const sp = await specFor(a, a.info || {}, sym, brokerSym, price, t); if (sp.problem) return { side: null, why: 'pair_problem' };
+    const v = await view({ a, brokerSym, rules, step, boundary: Math.floor(t / step) * step, sp, price, t });
+    const d = engine.analyzeSymbol({ symbol: sym, spec: sp.spec, candles: { [v.tHigh]: v.higher, [v.tSetup]: v.setup, [v.tTrig]: v.trig }, now: t, spread: price.ask - price.bid, spreadHistory: v.history, config: engine.modeConfig(configFor(s.engineConfig, pairs), 'scalp'), mode: 'scalp', newsEvents: calendar.eventsForEngine(s.news), free: true, enterFrom: from });
+    await new Promise((r) => setImmediate(r)); const move = R1.minuteMove(v.trig); const go = d.decision === 'enter' && d.strength >= from;
+    return { side: go ? d.side : null, percent: d.strength || 0, move, why: go ? '' : d.decision === 'enter' ? 'below_percent' : d.blockedBy[0] || 'no_signal' };
+  }
+  const rapid = createRapid({ lean: rapidLean || scalpLean, col, connector, rapid: engine.rapid || require('../engine/rapid'), calendar, getSettings, now, specFor, marketClosed, publish, activity, tradeFailure, locks, wanted, cycle, log, active: async (uid, t) => { let u = null; try { u = await col('users').findOne({ _id: new (ObjectId())(uid) }); } catch (_) { /* no such user */ } return !!u && isActive(u, t); } });
   return { rapid, tick, cycle, visit, signals, start, stop, status: () => ({ ...status }), activityOf: recent_, tradesOf, decisionsOf, setNotifier, logActivity: activity, settleResults, reconcileIdle, _cache: cache, _specCache: specCache };
 }
 module.exports = { createRunner, marketClosed };

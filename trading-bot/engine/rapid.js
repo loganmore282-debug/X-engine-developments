@@ -5,13 +5,16 @@
  * back, and in between when its time is up. A new trade takes the free place at once. Pure functions, no memory: backend/rapid.js keeps the prices.
  *
  * Everything is measured in the COST of one trade (spread plus commission), because that is what a trade must earn back first: right after opening it stands at
- * minus one cost. Nothing here predicts anything. The rules only decide how quickly a result is taken, so on average a trade loses about its cost.
+ * minus one cost. The direction comes from the signal of the Scalping style (backend/runner.js scalpLean): one side per pair. On real past prices that signal was
+ * right about the next minute half of the time, so it does not beat the costs either. What costs least is to trade only where price moves far for its cost (`dear`).
  */
 const RAPID = {
   take: 0.2,          // ahead by this many costs, everything paid: a profit worth taking
   ride: 1.2,          // while price still runs its way a winner may grow up to here
   cut: 3,             // behind by this many costs: closed
   quiet: 1.5,         // price must have moved at least this many costs within the last minute: below that no trade can earn its cost back in time
+  dear: 2,            // a usual minute must move price at least this many costs, or the pair is too expensive to scalp
+  leanMs: 5000, leanOld: 30000,   // how often the signal is read again, and how old it may be
   run: 0.5,           // price moved this many costs in the last 3 seconds = it is running
   holdMs: 60000,      // everything else is closed after this time (the person can choose another one)
   gapMs: 1000,        // two trades on the same side of a pair are at least this far apart, so they do not all start at one price
@@ -33,6 +36,8 @@ function readPrices(list, now, rules = RAPID) {
 }
 // Never zero: some accounts have no spread at all for hours, and a trade measured in nothing would never be closed.
 const costOf = (q, commission) => Math.max(q.spread, q.usual, (q.bid + q.ask) / 2 * 1e-5) + (commission > 0 ? commission : 0);
+/** How far price moves in a usual minute: the average of the last hour. */
+function minuteMove(candles) { const l = (candles || []).slice(-60); return l.length >= 20 ? l.reduce((n, c) => n + c.high - c.low, 0) / l.length : null; }
 /** What a trade earns per unit of price if it is closed now, commission taken off. */
 const netOf = (side, entry, q, commission) => (side === 'buy' ? q.bid - entry : entry - q.ask) - (commission > 0 ? commission : 0);
 /** Should this trade be closed now? '' = keep it. */
@@ -45,11 +50,11 @@ function judge({ side, entry, openedAt, holdMs, peak = -Infinity }, q, commissio
   return { code: '', net, top };
 }
 /** May a trade be opened on this side of the pair? Returns { ok, score } (score: how much price is going its way) or { ok: false, why }. */
-function mayOpen({ side, open, max, lastAt }, q, commission, now, rules = RAPID) {
+function mayOpen({ side, open, max, lastAt, move = null }, q, commission, now, rules = RAPID) {
   if (!(max > 0)) return { ok: false, why: 'side_off' }; if (open >= max) return { ok: false, why: 'full' };
   if (q.asleep) return { ok: false, why: 'no_answer' }; if (q.spread > rules.spreadMax * q.usual) return { ok: false, why: 'spread' };
   if (lastAt && now - lastAt < rules.gapMs) return { ok: false, why: 'full' };
-  const cost = costOf(q, commission); if (q.age >= 20000 && q.range < rules.quiet * cost) return { ok: false, why: 'no_volatility' };
+  const cost = costOf(q, commission); if (move !== null && move < rules.dear * cost) return { ok: false, why: 'costs_too_high' }; if (q.age >= 20000 && q.range < rules.quiet * cost) return { ok: false, why: 'no_volatility' };
   const score = cost > 0 ? (side === 'buy' ? 1 : -1) * q.move3 / cost : 0;
   return score <= -rules.run ? { ok: false, why: 'running_away' } : { ok: true, score };
 }
@@ -58,4 +63,4 @@ function rapidLots({ equity, spec, cost, rules = RAPID }) {
   const step = spec.lotStep || 0.01; const perLot = rules.cut * cost / spec.tickSize * spec.tickValue; const want = perLot > 0 ? equity * rules.lossPercent / 100 / perLot : 0;
   return Number(Math.min(spec.maxLot || 100, Math.max(spec.minLot, Math.floor(want / step + 1e-9) * step)).toFixed(8));
 }
-module.exports = { RAPID, readPrices, costOf, netOf, judge, mayOpen, rapidLots };
+module.exports = { RAPID, readPrices, minuteMove, costOf, netOf, judge, mayOpen, rapidLots };

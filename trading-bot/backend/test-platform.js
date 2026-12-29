@@ -47,9 +47,9 @@ function fakeMarz() {
   ck(!billing.cleanPlans([{ id: 'a', name: 'x', price: 1000, days: 30 }, { id: 'a', name: 'y', price: 1000, days: 30 }]).ok, 'two plans with the same code are refused');
   ck(billing.mobileMoneyPhone('0772 123 456').intl === '+256772123456', 'a local MTN number becomes +256…');
   ck(!billing.mobileMoneyPhone('0112345678').ok, 'a landline is refused');
-  ck(symbols.DEFAULT_SYMBOLS.map((s) => s.name).join() === 'XAUUSD,EURUSD,GBPUSD,USDJPY,GBPJPY,AUDUSD,USDCAD,EURJPY,US30,NAS100,BTCUSD,ETHUSD', 'a new bot starts with twelve pairs');
+  ck(symbols.DEFAULT_SYMBOLS.map((s) => s.name).join() === 'XAUUSD,EURUSD,GBPUSD,USDJPY,USDCHF,AUDUSD,USDCAD,NZDUSD,US30,NAS100', 'ten pairs: the seven majors, gold and two indices');
   { const eight = 'XAUUSD,EURUSD,GBPUSD,USDJPY,GBPJPY,US30,NAS100,BTCUSD'.split(',').map((name) => ({ name, enabled: true })); const n = (s) => symbols.symbolList(s).length;
-    ck(n({ symbols: eight }) === 12 && n({ symbols: eight, symbolsSet: true }) === 8 && n({ symbols: eight.slice(1) }) === 7, 'the old eight saved along with other settings become the new list, a list the owner chose stays'); }
+    ck(n({ symbols: eight }) === 10 && n({ symbols: eight, symbolsSet: true }) === 10 && n({ symbols: eight, symbolsSet: symbols.LIST }) === 8, 'a list saved before the change to major pairs gives way to it, one saved since then stays'); }
   ck(!symbols.cleanSymbols([{ name: 'EUR USD' }]).ok, 'a symbol name with a space is refused');
   ck(!symbols.cleanSymbols([{ name: 'EURUSD' }, { name: 'eurusd' }]).ok, 'the same symbol twice is refused');
   ck(!symbols.cleanSymbols([{ name: 'EURUSD', enabled: false }]).ok, 'every symbol switched off is refused');
@@ -192,12 +192,12 @@ function fakeMarz() {
 
   console.log('— symbols —');
   const sym = await j(await get('/symbols'));
-  ck(sym.symbols.length === 12 && sym.symbols[0].name === 'XAUUSD', 'users see the enabled symbols');
-  const newList = symbols.symbolList(await settingsLib.getSettings()).map((s) => (s.name === 'BTCUSD' ? { ...s, enabled: false } : s)).concat([{ name: 'NZDUSD', label: 'Kiwi', kind: 'forex' }]);
+  ck(sym.symbols.length === 10 && sym.symbols[0].name === 'XAUUSD', 'users see the enabled symbols');
+  const newList = symbols.symbolList(await settingsLib.getSettings()).map((s) => (s.name === 'US30' ? { ...s, enabled: false } : s)).concat([{ name: 'EURGBP', label: 'Euro / Pound', kind: 'forex' }]);
   ck((await apost('/admin/settings/save', { symbols: newList })).status === 200, 'the admin edits the symbol list');
   settingsLib.invalidate();
   const sym2 = await j(await get('/symbols'));
-  ck(sym2.symbols.length === 12 && !sym2.symbols.some((s) => s.name === 'BTCUSD') && sym2.symbols.some((s) => s.name === 'NZDUSD'), 'a disabled symbol disappears for users and a new one appears');
+  ck(sym2.symbols.length === 10 && !sym2.symbols.some((s) => s.name === 'US30') && sym2.symbols.some((s) => s.name === 'EURGBP'), 'a disabled symbol disappears for users and a new one appears');
   await apost('/admin/settings/save', { legal: { operator: 'Pilot Ltd', country: 'Uganda', about: 'We trade too.\r\n<b>So</b> we built this.' } });
   ck((await settingsLib.getSettings()).legal.about === 'We trade too.\n b So /b  we built this.', 'the About us story keeps its line breaks and loses its tags');
   await apost('/admin/settings/save', { legal: { country: 'Kenya' } }); { const l = (await settingsLib.getSettings()).legal; ck(l.about.startsWith('We trade') && l.operator === 'Pilot Ltd' && l.country === 'Kenya', 'saving one legal field keeps the others'); }

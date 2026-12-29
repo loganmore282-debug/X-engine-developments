@@ -1,5 +1,5 @@
-// The pairs that are ON for a new bot. The owner edits this list in the admin panel. A pair switched off there is closed to everyone. Every other pair a
-// user's broker offers (instruments.js recognises them) is there too, but off until the user switches it on. Brokers add endings (EURUSDm, XAUUSD.r...), so a
+// The pairs people can trade: the major currency pairs, gold and the two large US indices (the owner's choice, 2026-12-29). The owner edits this list in the
+// admin panel; a pair that is not on it, or is switched off there, does not exist for anybody. Brokers add endings (EURUSDm, XAUUSD.r...), so a
 // name is mapped to the broker's own symbol when an account connects.
 'use strict';
 
@@ -8,23 +8,19 @@ const DEFAULT_SYMBOLS = [
   { name: 'EURUSD', label: 'Euro / US Dollar', kind: 'forex', enabled: true },
   { name: 'GBPUSD', label: 'British Pound / US Dollar', kind: 'forex', enabled: true },
   { name: 'USDJPY', label: 'US Dollar / Japanese Yen', kind: 'forex', enabled: true },
-  { name: 'GBPJPY', label: 'British Pound / Japanese Yen', kind: 'forex', enabled: true },
+  { name: 'USDCHF', label: 'US Dollar / Swiss Franc', kind: 'forex', enabled: true },
   { name: 'AUDUSD', label: 'Australian Dollar / US Dollar', kind: 'forex', enabled: true },
   { name: 'USDCAD', label: 'US Dollar / Canadian Dollar', kind: 'forex', enabled: true },
-  { name: 'EURJPY', label: 'Euro / Japanese Yen', kind: 'forex', enabled: true },
+  { name: 'NZDUSD', label: 'New Zealand Dollar / US Dollar', kind: 'forex', enabled: true },
   { name: 'US30', label: 'Dow Jones 30', kind: 'index', enabled: true },
   { name: 'NAS100', label: 'Nasdaq 100', kind: 'index', enabled: true },
-  { name: 'BTCUSD', label: 'Bitcoin / US Dollar', kind: 'crypto', enabled: true },
-  { name: 'ETHUSD', label: 'Ethereum / US Dollar', kind: 'crypto', enabled: true },
 ];
 const KINDS = ['forex', 'metal', 'index', 'crypto', 'energy', 'other'];
-const FIRST_EIGHT = 'XAUUSD,EURUSD,GBPUSD,USDJPY,GBPJPY,US30,NAS100,BTCUSD';   // the list until 2026-12-28
+const LIST = 2;      // settings.symbolsSet: a list saved before the change to major pairs does not count any more
 const MAX_ON = 30;   // pairs one bot may watch at once: each one costs memory and time in the user's MT5
 
 function symbolList(settings) {
-  const l = settings.symbols; if (!Array.isArray(l) || !l.length) return DEFAULT_SYMBOLS;
-  // The old eight, untouched and saved along with other settings, were never a choice: they grow to the new list. A list saved since then (symbolsSet) stays.
-  return !settings.symbolsSet && l.every((x) => x.enabled !== false) && l.map((x) => x.name).join() === FIRST_EIGHT ? DEFAULT_SYMBOLS : l;
+  const l = settings.symbols; return settings.symbolsSet === LIST && Array.isArray(l) && l.length ? l : DEFAULT_SYMBOLS;
 }
 const enabledSymbols = (settings) => symbolList(settings).filter((s) => s.enabled !== false);
 
@@ -44,4 +40,4 @@ function cleanSymbols(input) {
   if (!out.some((s) => s.enabled)) return { ok: false, message: 'Keep at least one symbol switched on' };
   return { ok: true, symbols: out };
 }
-module.exports = { MAX_ON, DEFAULT_SYMBOLS, KINDS, symbolList, enabledSymbols, cleanSymbols };
+module.exports = { LIST, MAX_ON, DEFAULT_SYMBOLS, KINDS, symbolList, enabledSymbols, cleanSymbols };
