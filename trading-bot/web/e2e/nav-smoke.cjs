@@ -69,7 +69,7 @@ const post = async (path, body, token) => { const r = await fetch(API + path, { 
   if (linked.status !== 200) problems.push('could not link the pretend account: ' + linked.status + ' ' + JSON.stringify(linked.json).slice(0, 120));
   await page.goto(BASE + '/#/home'); await page.reload(); await page.waitForSelector('.hero-card', { timeout: 15000 }).catch(() => problems.push('Home should show the overview once an account is linked'));
   await page.waitForTimeout(900); await page.screenshot({ path: 'e2e-shots/nav/390-home-overview.png' });
-  await page.click('.hero-card >> text=Open the bot'); await page.waitForSelector('text=Start the bot'); if ((await page.locator('.tabs .tab.now .tab-l').innerText()).trim() !== 'Bot') problems.push('Open the bot should select the Bot tab');
+  await page.click('.hero-card >> text=Open the bot'); await page.waitForSelector('button:has-text("Start the bot")'); if ((await page.locator('.tabs .tab.now .tab-l').innerText()).trim() !== 'Bot') problems.push('Open the bot should select the Bot tab');
   await page.waitForTimeout(900); await page.screenshot({ path: 'e2e-shots/nav/390-bot.png' });
   // the trade history: day groups, totals, filters, a trade's details, paging, the PDF, the results
   await fetch('http://localhost:4012', { method: 'POST', body: JSON.stringify({ seedTrades: 45 }) });

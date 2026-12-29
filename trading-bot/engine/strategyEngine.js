@@ -22,13 +22,14 @@ const { resample } = require('./analysis/timeframes');
 const { correlationMatrix } = require('./analysis/crossMarket');
 
 const { PROFILES, profileOf, fastConfig, freeConfig } = require('./fast');
+const { FULL, strengthOf, earlyEntry } = require('./strength');
 
 const SIGNALS = ['higher_timeframe', 'setup', 'momentum', 'price_action'];
 const empty = (symbol, mode) => ({
   decision: 'wait', source: 'engine', symbol: symbol === undefined ? null : symbol, signalId: null, mode, strategy: null, strategies: [], agree: [], side: null, entry: null, sl: null, tp: null, rr: null, reasons: [], blockedBy: [],
   confluence: { passed: 0, required: 4, requiredWhy: 'nothing analysed', mandatory: ['setup', 'price_action'], ok: false, missingMandatory: ['setup', 'price_action'], signals: SIGNALS.map((name) => ({ name, ok: false, detail: 'not analysed' })) },
   regime: { state: 'unknown' }, htf: { timeframe: null, bias: 'neutral', zones: [] }, trigger: { timeframe: null, time: null, pattern: null, patterns: [] },
-  filters: { session: null, spread: null, news: null }, atr: null, context: null,
+  filters: { session: null, spread: null, news: null }, atr: null, context: null, strength: 0, lean: null,
 });
 
 /** Pick H4/H1/M15, with the fallbacks H1 for direction and M5 for the trigger. */
@@ -72,7 +73,7 @@ function staleProblem({ higher, setup, trigger }, now, cfg) {
   return null;
 }
 
-function analyse({ symbol, spec, candles, now, spread, spreadHistory, config, mode, newsEvents, market, free }) {
+function analyse({ symbol, spec, candles, now, spread, spreadHistory, config, mode, newsEvents, market, free, enterFrom = FULL }) {
   const rc = configLib.resolveConfig(config, symbol); const usedMode = configLib.resolveMode(mode, rc.config); const style = profileOf(usedMode); const fast = style && style.loose ? style : null; const cfg = !rc.ok ? rc.config : free === true ? freeConfig(rc.config, usedMode) : fastConfig(rc.config, usedMode);
   const out = empty(symbol, usedMode); const block = (code, why) => { out.blockedBy.push(code); out.reasons.push(why); return out; };
   if (!rc.ok) return block('bad_config', rc.errors[0]);
@@ -157,6 +158,9 @@ function analyse({ symbol, spec, candles, now, spread, spreadHistory, config, mo
     out.evidence = weigh({ idea, side: idea.side, bias, setup, trigger, mode: usedMode, same: out.agree.length > 0, opposite: ready.some((r) => r.idea.side !== idea.side) });
     if (out.evidence.ride) out.tpFar = farTarget(out, buildStops({ side: idea.side, close, spread: sprd.atrFraction === null ? 0 : spread, atr, extreme: idea.extreme, zones: inWay(idea), spec, cfg: { ...cfg, stops: { ...cfg.stops, rewardRisk: Math.max(cfg.stops.rewardRisk, RIDE[usedMode]), minCostMultiple: cfg.stops.minCostMultiple * Math.max(1, RIDE[usedMode] / cfg.stops.rewardRisk) } } }));
   }
+  const how = strengthOf(out, frames, usedMode); out.strength = how.percent; out.lean = how.side;
+  // Only on a demo without limits: enter before the whole signal is there, from the percentage the person chose.
+  if (out.decision !== 'enter' && free === true && enterFrom < FULL && how.side && how.percent > 0 && how.percent >= enterFrom) return earlyEntry({ out, side: how.side, close, spread: sprd.atrFraction === null ? 0 : spread, atr, spec, cfg }) || out;
   return out;
 }
 
@@ -179,7 +183,7 @@ function describeMarket(input) {
 module.exports = { ...require('./ownsize'), growthOf, riskFor,
   describeMarket, resample, correlationMatrix, MODULES: configLib.MODULES, STRATEGIES: STRATEGIES.map(({ id, name }) => ({ id, name })),
   PROFILES, profileOf, modeConfig: (config, mode) => { const r = configLib.resolveConfig(config); return r.ok && profileOf(mode) ? fastConfig(r.config, mode) : config; },
-  analyzeSymbol, sizeOrder, manageOpenTrade, manageTogether, applyEvidence, riskGate, dailyLock,
+  FULL_SIGNAL: FULL, analyzeSymbol, sizeOrder, manageOpenTrade, manageTogether, applyEvidence, riskGate, dailyLock,
   evaluateManualSignal: (input) => require('./manualSignals').evaluateManualSignal(input, analyzeSymbol),
   defaultConfig: configLib.defaultConfig, validateConfig: configLib.validateConfig, configSchema: configLib.configSchema, resolveMode: configLib.resolveMode, MODES: configLib.MODES,
 };

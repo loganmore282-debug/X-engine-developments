@@ -225,7 +225,7 @@ function createLink({ getDb, connector, vault, getSettings, symbolNames, now = (
     const next = await save(uid, { botRunning: false, botStoppedReason: reason, ...(was ? { botStoppedAt: new Date(now()) } : {}) });
     if (was) {
       await snapshot(uid, next, { force: true });
-      const T = { user: ['Bot stopped', 'You stopped the bot. Trades you already have keep their stop-loss and take-profit.'], emergency_stop: ['Emergency stop', 'The bot was stopped at once. No new trades will open.'], subscription_expired: ['Bot stopped: your plan ended', 'Your activation has expired, so the bot stopped. Trades you already have keep their stop-loss and take-profit.'] }[reason] || ['Bot stopped', 'The bot stopped opening new trades. Trades you already have keep their stop-loss and take-profit.'];
+      const T = { user: ['Bot stopped', 'You stopped the bot. Trades you already have keep their stop-loss and take-profit.'], loss_limit: ['Your loss limit was reached', 'The bot closed its trades and stopped. Start it again when you are ready.'], profit_limit: ['Your profit limit was reached', 'The bot closed its trades and stopped, to keep the profit. Start it again when you are ready.'], emergency_stop: ['Emergency stop', 'The bot was stopped at once. No new trades will open.'], subscription_expired: ['Bot stopped: your plan ended', 'Your activation has expired, so the bot stopped. Trades you already have keep their stop-loss and take-profit.'] }[reason] || ['Bot stopped', 'The bot stopped opening new trades. Trades you already have keep their stop-loss and take-profit.'];
       if (reason !== 'emergency_stop') await tell(uid, { type: 'bot', title: T[0], body: T[1], data: { running: false, reason } });
     }
     return { ok: true, status: 200, account: publicView(next) };
@@ -323,7 +323,7 @@ function createLink({ getDb, connector, vault, getSettings, symbolNames, now = (
     const cur = a.botSettings || {}; const next = { riskPercent: cur.riskPercent == null ? defaultRisk : cur.riskPercent, mode: MOVED[cur.mode] || cur.mode || defaultMode, symbols: cur.symbols || null, ...(typeof cur.small === 'boolean' ? { small: cur.small } : {}), ...(typeof cur.free === 'boolean' ? { free: cur.free } : {}) };
     if (input.free !== undefined) { if (typeof input.free !== 'boolean') return { ok: false, status: 400, message: 'Choose on or off for no limits.' }; next.free = input.free; }
     if (input.small !== undefined) { if (typeof input.small !== 'boolean') return { ok: false, status: 400, message: 'Choose on or off for small account trades.' }; next.small = input.small; }
-    const own = readOwn(input, cur, freeOn(next, null, (a.info || {}).accountType)); if (own.message) return { ok: false, status: 400, message: own.message }; Object.assign(next, own.set);
+    const own = readOwn(input, cur, freeOn(next, null, (a.info || {}).accountType), MODES.some((m) => m.id === input.mode) ? input.mode : next.mode, now()); if (own.message) return { ok: false, status: 400, message: own.message }; Object.assign(next, own.set);
     if (input.riskPercent !== undefined) {
       const r = Number(input.riskPercent);
       if (!Number.isFinite(r) || r < 0.1) return { ok: false, status: 400, message: 'Risk per trade must be at least 0.1 percent.' };

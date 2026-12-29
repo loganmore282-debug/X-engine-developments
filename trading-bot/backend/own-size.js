@@ -1,24 +1,40 @@
-// The person's own trade size (Bot settings): lots per trade, the most the account may lose, and for Scalping how many buys or sells open on one signal.
-// The arithmetic is in engine/ownsize.js. A demo without limits may lose up to 30 percent; every other account 5 percent at most.
+// What the person sets for the bot's trades (Bot settings), remembered for each trading style: lots, how many buys and sells open on one signal, how long
+// a trade lasts, whether a losing trade may wait, and from which signal strength a trade is taken. For the whole account: the loss and the profit at which
+// the bot closes its trades and stops. The arithmetic of own lots is in engine/ownsize.js, signal strength in engine/strength.js.
+// A demo without limits may lose up to 30 percent and enter early; every other account 5 percent at most and full signals only.
 'use strict';
-const { OWN } = require('../engine/ownsize');
+const { OWN } = require('../engine/ownsize'); const { FULL, LEAN } = require('../engine/strength');
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
+const SECONDS = { min: 5, max: 30 * 86400 }; const PROFIT = { min: 1, max: 1000 };
 const lossMax = (free) => (free ? OWN.loss : OWN.lossLimited);
+const FIELDS = ['lots', 'buys', 'sells', 'seconds', 'wait', 'from'];
+/** One style's settings as saved. Before 2026-12-29 lots counted for every style, buys and sells for Scalping only. */
+function saved(b, mode) { const x = ((b || {}).styles || {})[mode] || {}; const old = b || {}; return { ...(old.lots !== undefined ? { lots: old.lots } : {}), ...(mode === 'scalp' ? Object.fromEntries(['buys', 'sells'].filter((k) => old[k] !== undefined).map((k) => [k, old[k]])) : {}), ...x }; }
 function ownOf(botSettings, mode, free) {
-  const b = botSettings || {}; const n = (v) => (Number.isInteger(v) && v >= 0 && v <= OWN.entries ? v : 1); const many = mode === 'scalp';
-  return { lots: isNum(b.lots) && b.lots > 0 ? b.lots : null, loss: Math.min(isNum(b.maxLoss) ? b.maxLoss : OWN.lossDefault, lossMax(free)), buy: many ? n(b.buys) : 1, sell: many ? n(b.sells) : 1 };
+  const all = botSettings || {}; const b = saved(all, mode); const n = (v) => (Number.isInteger(v) && v >= 0 && v <= OWN.entries ? v : 1); const lots = isNum(b.lots) && b.lots > 0 ? b.lots : null; const top = lossMax(free);
+  return {
+    lots, loss: Math.min(isNum(all.maxLoss) ? all.maxLoss : OWN.lossDefault, top), buy: n(b.buys), sell: n(b.sells), seconds: isNum(b.seconds) && b.seconds >= SECONDS.min ? b.seconds : null, wait: b.wait !== false,
+    from: free ? (isNum(b.from) ? b.from : LEAN) : Math.max(FULL, isNum(b.from) ? b.from : 0),
+    lossLimit: isNum(all.maxLoss) ? Math.min(all.maxLoss, top) : lots ? Math.min(OWN.lossDefault, top) : null, profitLimit: isNum(all.maxProfit) ? all.maxProfit : null,
+  };
 }
 // Checks what was typed. Returns { set } with the clean values, or { message }.
-function readOwn(input, cur, free) {
-  const set = {}; const had = cur || {};
-  for (const k of ['lots', 'buys', 'sells', 'maxLoss']) if (had[k] !== undefined) set[k] = had[k];
+function readOwn(input, cur, free, mode, now = Date.now()) {
+  const had = cur || {}; const set = {}; for (const k of ['lots', 'buys', 'sells', 'maxLoss', 'maxProfit', 'limitsAt', 'styles']) if (had[k] !== undefined) set[k] = had[k];
+  const x = { ...saved(had, mode) }; const no = (message) => ({ message });
   if (input.lots !== undefined) {
-    if (input.lots === null) set.lots = null;
-    else { const v = Number(input.lots); if (!Number.isFinite(v) || v < 0.01 || v > 500) return { message: 'The lot size must be between 0.01 and 500.' }; set.lots = Math.round(v * 1000) / 1000; }
+    if (input.lots === null) x.lots = null;
+    else { const v = Number(input.lots); if (!Number.isFinite(v) || v < 0.01 || v > 500) return no('The lot size must be between 0.01 and 500.'); x.lots = Math.round(v * 1000) / 1000; }
   }
-  for (const [k, word] of [['buys', 'buys'], ['sells', 'sells']]) if (input[k] !== undefined) { if (!Number.isInteger(input[k]) || input[k] < 0 || input[k] > OWN.entries) return { message: `Choose from 0 to ${OWN.entries} ${word}.` }; set[k] = input[k]; }
-  if (set.buys === 0 && set.sells === 0) return { message: 'Buys and sells cannot both be 0, or the bot would never trade.' };
-  if (input.maxLoss !== undefined) { const v = Number(input.maxLoss); const top = lossMax(free); if (!Number.isFinite(v) || v < 1 || v > top) return { message: `The stop-loss must be between 1 and ${top} percent of your account.` }; set.maxLoss = Math.round(v * 10) / 10; }
+  for (const k of ['buys', 'sells']) if (input[k] !== undefined) { if (!Number.isInteger(input[k]) || input[k] < 0 || input[k] > OWN.entries) return no(`Choose from 0 to ${OWN.entries} ${k}.`); x[k] = input[k]; }
+  if (x.buys === 0 && x.sells === 0) return no('Buys and sells cannot both be 0, or the bot would never trade.');
+  if (input.seconds !== undefined) { if (input.seconds === null) x.seconds = null; else { const v = Number(input.seconds); if (!Number.isInteger(v) || v < SECONDS.min || v > SECONDS.max) return no('The time must be between 5 seconds and 30 days.'); x.seconds = v; } }
+  if (input.wait !== undefined) { if (typeof input.wait !== 'boolean') return no('Choose on or off for waiting.'); x.wait = input.wait; }
+  if (input.from !== undefined) { const v = Number(input.from); if (!Number.isInteger(v) || v < 5 || v > 100) return no('The signal must be between 5 and 100 percent.'); x.from = v; }
+  if (FIELDS.some((k) => input[k] !== undefined)) set.styles = { ...(had.styles || {}), [mode]: x };
+  if (input.maxLoss !== undefined) { if (input.maxLoss === null) set.maxLoss = null; else { const v = Number(input.maxLoss); const top = lossMax(free); if (!Number.isFinite(v) || v < 1 || v > top) return no(`The loss limit must be between 1 and ${top} percent of your account.`); set.maxLoss = Math.round(v * 10) / 10; } }
+  if (input.maxProfit !== undefined) { if (input.maxProfit === null) set.maxProfit = null; else { const v = Number(input.maxProfit); if (!Number.isFinite(v) || v < PROFIT.min || v > PROFIT.max) return no(`The profit limit must be between ${PROFIT.min} and ${PROFIT.max} percent of your account.`); set.maxProfit = Math.round(v * 10) / 10; } }
+  if ((set.maxLoss ?? null) !== (had.maxLoss ?? null) || (set.maxProfit ?? null) !== (had.maxProfit ?? null)) set.limitsAt = now;   // a new limit counts from the moment it is set
   return { set };
 }
-module.exports = { ownOf, readOwn, lossMax };
+module.exports = { ownOf, readOwn, lossMax, saved };

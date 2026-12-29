@@ -30,14 +30,15 @@ const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
  * smart: look after trades with the professional care of care.js. memo: a Map shared by two runs that differ only in that, so that signals are worked out once.
  * deep: the second look (evidence.js) decides about every signal and lets strong ones ride.
  * free: "No limits" of the demo accounts, as the runner applies it (fast.js freeConfig, riskGate, a minute of rest).
+ * enterFrom: with `free`, the signal strength from which a trade is taken (strength.js).
  * from/to: only OPEN trades in this time window; earlier candles serve as warm-up.
  */
-function runBacktest({ symbol, spec, data, config, mode, costs = {}, account = {}, risk = {}, newsEvents, market, describe, smart = false, deep = false, free = false, memo, from = -Infinity, to = Infinity, historyBars }) {
+function runBacktest({ symbol, spec, data, config, mode, costs = {}, account = {}, risk = {}, newsEvents, market, describe, smart = false, deep = false, free = false, enterFrom, memo, from = -Infinity, to = Infinity, historyBars }) {
   const rc = resolveConfig(config, symbol); if (!rc.ok) throw new Error('config: ' + rc.errors.join('; '));
   // The written report changes no decision, so it is switched off here; so are modules that could not block anything.
   const A = rc.config.analysis; const filtering = A.minScore > -100 || Object.values(A.modules).includes('filter');
   const used = resolveMode(mode, rc.config); const fast = profileOf(used); const lean = validateConfig({ ...rc.config, analysis: { ...A, report: false, modules: Object.fromEntries(Object.entries(A.modules).map(([k, v]) => [k, v === 'report' && A.minScore === -100 ? 'off' : v])) } }).config;
-  const cfg = free ? freeConfig(lean, used) : fastConfig(lean, used); const rest = fast ? (free ? 60000 : fast.cooldownMs) : 0; const tf = fast && data[fast.frames[2]] ? fast.frames[2] : data.M15 ? 'M15' : 'M5'; const bars = data[tf]; if (!Array.isArray(bars) || !bars.length) throw new Error('M15 or M5 candles are needed');
+  const cfg = free ? freeConfig(lean, used) : fastConfig(lean, used); const rest = fast ? (free ? fast.restMs || 60000 : fast.cooldownMs) : 0; const tf = fast && data[fast.frames[2]] ? fast.frames[2] : data.M15 ? 'M15' : 'M5'; const bars = data[tf]; if (!Array.isArray(bars) || !bars.length) throw new Error('M15 or M5 candles are needed');
   const ms = TF_MS[tf]; const keep = Math.min(historyBars || cfg.data.maxCandles, cfg.data.maxCandles);
   const series = { H1: data.H1 || aggregate(bars, 'H1'), H4: data.H4 || aggregate(bars, 'H4') }; if (fast) for (const k of fast.frames) if (k !== tf && TF_MS[k] > ms && !series[k]) series[k] = data[k] || aggregate(bars, k);
   if (filtering) for (const k of ['D1', 'W1']) series[k] = data[k] || resample(bars, tf, k, { sessionOpenUtc: A.dayOpenUtcHour }).filter((c) => !c.partial);
@@ -55,7 +56,7 @@ function runBacktest({ symbol, spec, data, config, mode, costs = {}, account = {
     const s = pos.side === 'buy' ? 1 : -1; const nights = Math.floor((time + 7200000) / 86400000) - Math.floor((pos.openedAt + 7200000) / 86400000); const net = money(s * (price - pos.entry) - pos.entry * (costs.swapPerYear || 0) / 365 * nights, lots) - commission * lots;
     balance += net; realised += net; pos.net += net; pos.lots = Number((pos.lots - lots).toFixed(8));
     if (pos.lots > 1e-9) return;
-    trades.push({ id: pos.id, symbol, side: pos.side, strategy: pos.strategy, regime: pos.regime, mode: pos.mode, pattern: pos.pattern, openedAt: pos.openedAt, closedAt: time, entry: pos.entry, exit: price, sl: pos.initialSl, tp: pos.tp, lots: pos.startLots, ...(pos.facts ? { facts: pos.facts } : {}), points: pos.points, ok: pos.ok, ride: !!pos.ride, r: pos.net / pos.risk1R, net: pos.net, exitReason: why });
+    trades.push({ id: pos.id, symbol, side: pos.side, strategy: pos.strategy, regime: pos.regime, mode: pos.mode, pattern: pos.pattern, openedAt: pos.openedAt, closedAt: time, entry: pos.entry, exit: price, sl: pos.initialSl, tp: pos.tp, lots: pos.startLots, ...(pos.facts ? { facts: pos.facts } : {}), points: pos.points, strength: pos.strength, ok: pos.ok, ride: !!pos.ride, r: pos.net / pos.risk1R, net: pos.net, exitReason: why });
     pos = null; closedAt = time;
   };
 
@@ -74,7 +75,7 @@ function runBacktest({ symbol, spec, data, config, mode, costs = {}, account = {
         const gate = riskGate({ account: { ...acc, realisedToday: realised, floatingPnl: 0 }, dayStart, lockState, openPositions: [], candidate: { symbol, side: d.side, riskAmount: size.riskAmount }, config: cfg, now: c.time, free }); lockState = gate.lockState;
         if (!size.ok) skip(size.blockedBy); else if (!gate.allowed) skip(gate.blockedBy);
         // 1R is the price risk without commission, so commission shows up as a loss of a little more than 1R.
-        else pos = { id: d.signalId, symbol, commissionPrice: spec.commissionPerLot > 0 ? spec.commissionPerLot * spec.tickSize / spec.tickValue : undefined, side: d.side, entry: fill, sl: d.sl, initialSl: d.sl, tp: d.tp, lots: size.lots, startLots: size.lots, openedAt: c.time, net: 0, risk1R: money(Math.abs(fill - d.sl), size.lots), strategy: d.strategy, regime: d.regime.state, mode: d.mode, pattern: d.trigger.pattern, facts: d.facts, ride: d.ride, points: d.evidence ? d.evidence.points : null, ok: d.evidence ? d.evidence.ok : true, commissionPrice: commission / spec.tickValue * spec.tickSize };
+        else pos = { id: d.signalId, symbol, commissionPrice: spec.commissionPerLot > 0 ? spec.commissionPerLot * spec.tickSize / spec.tickValue : undefined, side: d.side, entry: fill, sl: d.sl, initialSl: d.sl, tp: d.tp, lots: size.lots, startLots: size.lots, openedAt: c.time, net: 0, risk1R: money(Math.abs(fill - d.sl), size.lots), strategy: d.strategy, regime: d.regime.state, mode: d.mode, pattern: d.trigger.pattern, strength: d.strength, facts: d.facts, ride: d.ride, points: d.evidence ? d.evidence.points : null, ok: d.evidence ? d.evidence.ok : true, commissionPrice: commission / spec.tickValue * spec.tickSize };
       }
     }
 
@@ -105,7 +106,7 @@ function runBacktest({ symbol, spec, data, config, mode, costs = {}, account = {
     const known = memo && memo.get(closeAt); const take = (d) => { const x = deep ? applyEvidence(d) : d; if (x.decision === 'enter') pending = x; else skip(x.blockedBy); }; if (known) { take(known); continue; }
     const mk = others.length ? { timeframe: mTf, candles: Object.fromEntries(others.map((k) => [k, slice(market.candles[k], mPtr[k], 300)])) } : undefined;
     const candles = { [tf]: slice(bars, i + 1), ...Object.fromEntries(Object.keys(series).map((k) => [k, slice(series[k], ptr[k])])) };
-    const d = analyzeSymbol({ symbol, spec, candles, now: closeAt, spread: sp, spreadHistory: spreads, config: free ? lean : cfg, mode, free, newsEvents, market: mk });
+    const d = analyzeSymbol({ symbol, spec, candles, now: closeAt, spread: sp, spreadHistory: spreads, config: free ? lean : cfg, mode, free, enterFrom, newsEvents, market: mk });
     if (d.decision === 'enter' && describe) d.facts = describe({ decision: d, candles, now: closeAt, spread: sp }); take(d);
     if (memo) memo.set(closeAt, d.decision === 'enter' ? d : { decision: 'wait', blockedBy: d.blockedBy });
   }

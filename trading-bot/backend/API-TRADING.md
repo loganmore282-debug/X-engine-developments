@@ -323,3 +323,7 @@ Everything above ran only against a pretend broker. Specifically NOT verified ag
 - `GET /charts/list` → `{ source: 'own'|'feed'|'none', items: [{ symbol, label, kind, digits, price, change, base, points: [[quarter hour of the day 0-95, close]], at, missing?, failed? }] }`. With `none` there are no prices.
 - `GET /charts/candles?symbol=XAUUSD&tf=H1&before=<ms>` → `{ source, symbol, tf, digits, candles: [[time ms, open, high, low, close]] }`, up to 300, oldest first. 409 when no account is linked.
 - `GET /charts/price?symbol=XAUUSD` → `{ symbol, bid, ask, time }`.
+
+## Signals and one-tap trades
+- `GET /broker/signals` (signed in): `{ status, at, styles: { scalp|day|swing|reversion|follow: [{ symbol, side: 'buy'|'sell'|null, percent: 0..100, why }] } }`, strongest first; `why` is a block code or ''. Empty `styles` while no account is linked.
+- `POST /broker/trade-now` `{ symbol }`: `{ status, opened: <orders sent>, why }`. 402 no plan, 409 bot stopped, engine off or real accounts not open.

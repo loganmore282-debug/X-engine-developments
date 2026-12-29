@@ -17,11 +17,13 @@ const { roundPrice, isNum } = require('./stops');
  * position = { id, symbol, side, entry, sl, tp?, initialSl, lots, openedAt, partialDone?, extended?, commissionPrice?, mode? }
  *   ride: a strong setup that may run (evidence.js): it gets more room.
  *   extended: how often the target has already moved on.
+ *   seconds, wait: the person's own time for this trade and whether it may stay open while it is behind (both optional, they replace the style's).
  *   mode: the mode that opened it; the quick modes have their own exits (fast.js).
  *   initialSl: the stop at opening; 1R is measured from it, so it must be stored and never changed.
  *   commissionPrice: round-turn commission expressed as a price distance (optional).
  * candles = trigger-timeframe candles. timeframe defaults to M15. price = { bid, ask } live quote (optional).
  */
+const lasted = (ms) => (ms < 120000 ? `${Math.round(ms / 1000)} seconds` : ms < 7200000 ? `${Math.round(ms / 60000)} minutes` : `${Math.round(ms / 3600000)} hours`);
 function manageOpenTrade({ position, candles, timeframe = 'M15', atr, config, now, spread = 0, price, spec, newsEvents, smart = false } = {}) {
   const alert = (code, reason) => [{ type: 'alert', code, reason }];
   const p = position;
@@ -30,14 +32,16 @@ function manageOpenTrade({ position, candles, timeframe = 'M15', atr, config, no
   if (!isNum(p.sl) || !(p.sl > 0)) return alert('missing_stop', 'the position has no stop loss');
   if (!isNum(now) || now < 1e11) return alert('bad_time', 'the time is not known');
   const rc = resolveConfig(config, p.symbol); if (!rc.ok) return alert('bad_config', rc.errors[0]);
-  const own = fastConfig(rc.config, p.mode); const cfg = smart ? careConfig(own, p.mode, !!p.ride) : own; const m = cfg.manage;
+  const own = fastConfig(rc.config, p.mode); const cfg = smart ? careConfig(own, p.mode, !!p.ride) : own; const m = { ...cfg.manage };
+  if (typeof p.wait === 'boolean') m.holdLosers = p.wait;
+  if (p.seconds > 0) { m.maxSeconds = p.seconds; m.maxCandles = 0; m.timeStopCandles = 0; m.patienceCandles = 0; if (p.seconds >= 6 * 3600) m.flatAtMinute = 0; }
   const first = isNum(p.initialSl) ? p.initialSl : p.sl; const R = s * (p.entry - first);
   if (!(R > 0)) return alert('unknown_risk', 'the opening stop is not known, so profit cannot be measured in R');
   // Before anything that needs candles: a trade that is only meant to last seconds must not stay open because a candle is missing.
   // holdLosers: the owner's wish that a trade that is behind gets its chance. What it costs to close counts, so "behind" means behind after costs.
   const behind = (x) => m.holdLosers && !(s * (x - p.entry) > (isNum(p.commissionPrice) && p.commissionPrice > 0 ? p.commissionPrice : 0));
   const quote = price && isNum(price.bid) && isNum(price.ask) && price.ask >= price.bid ? (s > 0 ? price.bid : price.ask) : null;
-  if (m.maxSeconds > 0 && now - p.openedAt >= m.maxSeconds * 1000 && !(m.holdLosers && (quote === null || behind(quote)))) return [{ type: 'close', code: 'max_time', reason: `closed after ${Math.round((now - p.openedAt) / 1000)} seconds` }];
+  if (m.maxSeconds > 0 && now - p.openedAt >= m.maxSeconds * 1000 && !(m.holdLosers && (quote === null || behind(quote)))) return [{ type: 'close', code: 'max_time', reason: `closed after ${lasted(now - p.openedAt)}` }];
   if (m.weekendCloseMinutes > 0 && !cfg.sessions.always) { // the weekend gap can jump over a stop
     const d = new Date(now); const left = 21 * 60 - (d.getUTCHours() * 60 + d.getUTCMinutes());
     if (d.getUTCDay() === 5 && left <= m.weekendCloseMinutes) return [{ type: 'close', code: 'weekend', reason: 'closed before the weekend' }];
@@ -68,7 +72,7 @@ function manageOpenTrade({ position, candles, timeframe = 'M15', atr, config, no
   // Going nowhere: the reason for the trade is gone, and the risk and margin are still in use.
   if (!patient && m.timeStopCandles > 0 && since.length >= m.timeStopCandles && nowR < m.timeStopMinR && !behind(nowPrice)) return [{ type: 'close', code: 'time_stop', reason: `${since.length} candles without reaching ${m.timeStopMinR} R` }];
 
-  if (m.holdLosers && m.maxSeconds > 0 && now - p.openedAt >= m.maxSeconds * 1000 && !behind(nowPrice)) return [{ type: 'close', code: 'max_time', reason: `closed in profit after ${Math.round((now - p.openedAt) / 60000)} minutes` }];
+  if (m.holdLosers && m.maxSeconds > 0 && now - p.openedAt >= m.maxSeconds * 1000 && !behind(nowPrice)) return [{ type: 'close', code: 'max_time', reason: `closed in profit after ${lasted(now - p.openedAt)}` }];
   if (m.maxCandles > 0 && since.length >= m.maxCandles && !behind(nowPrice)) return [{ type: 'close', code: 'max_time', reason: `open for ${since.length} candles, closed with what it has` }];
   // At the daily changeover the spread can be many times its usual size: what price "says" then is not a reason to do anything.
   if (m.maxSpreadR > 0 && sp > m.maxSpreadR * R) return [];

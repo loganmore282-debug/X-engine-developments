@@ -10,6 +10,7 @@
  *  maxRisk  percent per trade, whatever the user chose: many trades at 2 percent would hit the daily limit after two losses
  *  ideas    the strategies that belong to the style; missing = all
  *  hours    when it opens trades; missing = all day except the rollover hour, the weekend and Friday evening
+ *  restMs   on a demo without limits: how long a pair rests after a closed trade (missing = a minute)
  *  together false = its winners are not closed when the open profit of all trades falls back (care.js manageTogether)
  *  open     true = levels in the way do not limit the target (a trend is meant to break them)
  */
@@ -18,14 +19,16 @@ const MIN = 60000;
 const BUSY = [{ name: 'London and New York', start: '07:00', end: '19:00' }];
 const PROFILES = {
   scalp: {
-    frames: ['M15', 'M5', 'M1'], from: 'M1', everyMs: 5000, live: true, loose: true, maxRisk: 0.2, cooldownMs: MIN, maxPerDay: 200, signals: 1, must: [], hours: BUSY, together: false,
+    frames: ['M15', 'M5', 'M1'], from: 'M1', everyMs: 5000, live: true, loose: true, maxRisk: 0.2, cooldownMs: MIN, restMs: 5000, maxPerDay: 200, signals: 1, must: [], hours: BUSY, together: false,
     over: {
-      // Measured on real one-minute prices (research/): costs are the whole loss, so the stop is wide against them and the target half of it. In one
+      // In and out within a minute (owner's request), one after the other. On real one-minute prices about 90 percent of these trades won on gold and
+      // NAS100 when losers may wait (41 percent when everything was closed after 45 seconds), and the average was still a little below zero.
+      // Costs are the whole loss, so the stop is wide against them and the target half of it. In one
       // minute a currency pair moves less than it costs to trade it, so maxCostAtr leaves the dear pairs out, also on a demo without limits.
       stops: { slAtr: 6, maxSlAtr: 12, rewardRisk: 0.5, minRewardRisk: 0.2, minCostMultiple: 20, maxCostAtr: 0.35 }, spread: { maxAtrFraction: 0.35, hardAtrFraction: 0.5 },
       regime: { spikeAtrRatio: 3, spikeCandleAtr: 5 }, zones: { minTouches: 3, minDistanceAtr: 0.3 }, data: { maxStaleCandles: 5 },
       risk: { maxOpenTrades: 8, maxCorrelated: 2, maxOpenRiskPercent: 3 },
-      manage: { holdLosers: true, breakEvenR: 0.8, trailStartR: 1, trailAtr: 3, trailMode: 'atr', timeStopCandles: 0, maxSeconds: 900, flatAtMinute: 1230, lockFraction: 0, turnExitR: 0 },
+      manage: { holdLosers: true, breakEvenR: 0.8, trailStartR: 1, trailAtr: 3, trailMode: 'atr', timeStopCandles: 0, maxSeconds: 60, flatAtMinute: 1230, lockFraction: 0, turnExitR: 0 },
     },
   },
   day: {
@@ -109,9 +112,9 @@ const freed = new WeakMap();
  */
 function freeConfig(cfg, mode) {
   const base = fastConfig(cfg, mode); if (!freed.has(base)) freed.set(base, {}); const seen = freed.get(base); if (seen[mode]) return seen[mode];
-  const c = JSON.parse(JSON.stringify(base)); const p = profileOf(mode); const scalper = mode === 'scalper'; const own = mode === 'scalp' || mode === 'day';   // these two were measured with their own cost rules: they are part of the style
-  Object.assign(c.stops, { maxCostAtr: own ? base.stops.maxCostAtr : 0, minCostMultiple: own ? base.stops.minCostMultiple : scalper ? 3 : 4, maxSlAtr: 12, minRewardRisk: Math.min(base.stops.minRewardRisk, scalper ? 0.2 : 0.5) }); Object.assign(c.spread, { maxAtrFraction: 1, hardAtrFraction: 2 });
-  c.zones.minDistanceAtr = p && p.loose ? 0.1 : 0.25; c.sessions.windows = (p && p.hours) || DAY; c.sessions.fridayCutoff = '20:30';   // the hours of a style are part of it, not a limit
+  const c = JSON.parse(JSON.stringify(base)); const p = profileOf(mode); const scalper = mode === 'scalper'; const own = mode === 'scalp' || mode === 'day';   // measured with a target far above the costs: worth keeping
+  Object.assign(c.stops, { maxCostAtr: 0, capCosts: true, minCostMultiple: own ? base.stops.minCostMultiple : scalper ? 3 : 4, maxSlAtr: 12, minRewardRisk: Math.min(base.stops.minRewardRisk, scalper ? 0.2 : 0.5) }); Object.assign(c.spread, { maxAtrFraction: 1, hardAtrFraction: 2 });
+  c.zones.minDistanceAtr = p && p.loose ? 0.1 : 0.25; c.sessions.windows = DAY; c.sessions.fridayCutoff = '20:30';   // all day: the owner is tired of a bot that waits
   return (seen[mode] = validateConfig(c).config);
 }
 module.exports = { PROFILES, profileOf, fastConfig, freeConfig };

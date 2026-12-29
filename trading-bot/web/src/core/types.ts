@@ -26,12 +26,16 @@ export interface BrokerAccount {
   lastTradeError?: { code: string; title: string; message: string; symbol?: string | null; at?: string } | null;
   connectedAt?: string | null; nextRetryAt?: string | null; attempts?: number; mapping?: Record<string, MapEntry> | null;
 }
-export interface BotSettings { riskPercent: number; mode: 'scalp' | 'day' | 'swing' | 'reversion' | 'follow'; symbols: string[] | null; lots?: number | null; buys?: number; sells?: number; maxLoss?: number }
+export interface BotSettings { riskPercent: number; mode: 'scalp' | 'day' | 'swing' | 'reversion' | 'follow'; symbols: string[] | null; lots?: number | null; buys?: number; sells?: number; maxLoss?: number | null; maxProfit?: number | null; styles?: Partial<Record<'scalp' | 'day' | 'swing' | 'reversion' | 'follow', StyleSettings>> }
+export interface StyleSettings { lots?: number | null; buys?: number; sells?: number; seconds?: number | null; wait?: boolean; from?: number }
+/** How strong the signal is right now, per style, the strongest pair first. */
+export interface Signal { symbol: string; side: 'buy' | 'sell' | null; percent: number; why: string }
+export interface Signals { at: number; styles: Partial<Record<BotSettings['mode'], Signal[]>> }
 export interface BrokerLimits { modes?: string[]; riskMax: number; riskDefault: number; mode: string; engineOn: boolean; realAllowed: boolean; strategies?: string[] }
 export interface BrokerStatus { account: BrokerAccount; linkAvailable: boolean; subscribed: boolean; limits?: BrokerLimits }
 export interface ActivityItem { at: string; level: 'info' | 'warn' | 'trade' | 'error'; code: string; symbol: string | null; message: string }
 export interface BotTrade { id: string; symbol: string; side: 'buy' | 'sell'; lots: number; entry: number; sl: number; tp: number; status: 'pending' | 'open' | 'closed' | 'failed'; openedAt: number | null; closedAt: number | null; closeNote: string; reasons: string[]; strategy: string; confluence: string }
-export interface BotFeed { activity: ActivityItem[]; trades: BotTrade[]; decisions: Record<string, { at: number; decision: string; regime?: string; why: string; blockedBy: string[]; side?: 'buy' | 'sell' | null; passed?: number | null; needed?: number | null }>; lock: { day: string; locked: boolean } | null; learning?: Learned | null }
+export interface BotFeed { activity: ActivityItem[]; trades: BotTrade[]; decisions: Record<string, { at: number; decision: string; regime?: string; why: string; blockedBy: string[]; side?: 'buy' | 'sell' | null; passed?: number | null; needed?: number | null; percent?: number | null; lean?: 'buy' | 'sell' | null }>; lock: { day: string; locked: boolean } | null; session?: { at: number; change: number; percent: number } | null; learning?: Learned | null }
 export interface LearnedSide { trades: number; average: number | null; won: number | null }
 /** What the bot learned from past trades in the mode in use; null = switched off by the admin. */
 export interface Learned { state: 'on' | 'watching' | 'studying'; mode: string; at?: number; days?: number; trades?: number; own?: number; picked?: LearnedSide | null; skipped?: LearnedSide | null; strategies?: { good: string[]; weak: string[] }; pairs?: { good: string[]; weak: string[] } }

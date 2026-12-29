@@ -245,7 +245,8 @@ const link = createLink({ getDb, connector: connectorProxy, vault, getSettings: 
 // The runner trades for every user whose bot is ON. It is OFF until the owner switches it on in admin > Settings, and it trades demo accounts only until real ones are allowed too.
 // What past trades teach (study.js, once a night). The study reads long price histories, which only our own MT5 can give.
 const learner = require('./learner').createLearner({ getDb, getSettings: settingsLib.getSettings, canStudy: () => !!ownMt5 && !brokerConnector });
-const runner = createRunner({ getDb, connector: connectorProxy, engine: engineLib, calendar, link, getSettings: settingsLib.getSettings, learner });
+const runner = createRunner({ getDb, connector: connectorProxy, engine: engineLib, calendar, link, getSettings: settingsLib.getSettings, learner, tickMs: 2000 });
+const lookNow = (userId) => runner.visit(userId, { again: true }).catch((e) => console.error('look after a change failed:', e && e.message));   // nobody has to wait for the next round
 // Wrong logins can lock a broker account, so connecting is slow on purpose: 6 attempts per 10 minutes per user.
 const brokerLimiter = [rateLimit({ windowMs: 10 * 60 * 1000, max: Number(process.env.BROKER_RATE_MAX) || 6, standardHeaders: true, legacyHeaders: false, keyGenerator: (req) => 'b:' + (req.userId || req.ip) })];
 const subscribed = async (userId) => billing.hasSubscription(await getDb().collection('users').findOne({ _id: toId(userId) }));
@@ -258,13 +259,25 @@ app.post('/broker/connect', requireAuth, brokerLimiter, ah(async (req, res) => {
   r.ok ? res.json({ status: 'success', account: r.account }) : res.status(r.status).json({ status: 'error', message: r.message, account: r.account });
 }));
 app.post('/broker/disconnect', requireAuth, ah(async (req, res) => { await link.disconnect(req.userId); res.json({ status: 'success' }); }));
-app.post('/broker/bot/start', requireAuth, brokerLimiter, ah(async (req, res) => { const r = await link.startBot(req.userId, { subscribed: await subscribed(req.userId) }); r.ok ? res.json({ status: 'success', account: r.account }) : fail(res, r.status, r.message); }));
+app.post('/broker/bot/start', requireAuth, brokerLimiter, ah(async (req, res) => { const r = await link.startBot(req.userId, { subscribed: await subscribed(req.userId) }); if (r.ok) lookNow(req.userId); r.ok ? res.json({ status: 'success', account: r.account }) : fail(res, r.status, r.message); }));
 app.post('/broker/bot/stop', requireAuth, ah(async (req, res) => { const r = await link.stopBot(req.userId, 'user'); res.json({ status: 'success', account: r.account }); }));
 // What the user chose for their bot: risk per trade, strategy mode and which pairs.
 app.post('/broker/bot/settings', requireAuth, ah(async (req, res) => {
   const st = await settingsLib.getSettings();
   const r = await link.setBotSettings(req.userId, req.body || {}, { maxRisk: st.riskMaxPercent == null ? 2 : st.riskMaxPercent, defaultRisk: (st.riskDefaults || {}).riskPercent || 0.5, defaultMode: modeOf(null, st), modes: modesOn(st), enabled: enabledSymbols(st).map((x) => x.name) });
+  if (r.ok) lookNow(req.userId);
   r.ok ? res.json({ status: 'success', account: r.account }) : fail(res, r.status, r.message);
+}));
+// How strong the signal is right now, for every style and pair (0 to 100), and one tap to trade a pair at once.
+app.get('/broker/signals', requireAuth, ah(async (req, res) => res.json({ status: 'success', ...(await runner.signals(req.userId)) })));
+const tradeLimiter = rateLimit({ windowMs: 60 * 1000, max: 20, standardHeaders: true, legacyHeaders: false, keyGenerator: (req) => 't:' + (req.userId || req.ip) });
+app.post('/broker/trade-now', requireAuth, tradeLimiter, ah(async (req, res) => {
+  const symbol = String((req.body || {}).symbol || '').toUpperCase(); if (!symbol) return fail(res, 400, 'Choose a pair first.');
+  if (!(await subscribed(req.userId))) return fail(res, 402, 'Your activation has expired. Renew it to trade.');
+  const r = await runner.visit(req.userId, { force: symbol });
+  if (r.why === 'stopped') return fail(res, 409, 'Start the bot first.'); if (r.why === 'engine_off') return fail(res, 409, 'The trading engine is switched off at the moment.');
+  if (r.skipped === 'real_off') return fail(res, 409, 'Trading on real accounts is not open yet.'); if (r.skipped === 'plan') return fail(res, 402, 'Your activation has expired. Renew it to trade.');
+  res.json({ status: 'success', opened: r.orders, why: r.orders ? '' : r.why || 'no_answer' });
 }));
 const learningOf = async (userId) => { const s = await settingsLib.getSettings(); const a = await getDb().collection('brokerAccounts').findOne({ userId: String(userId) }); return learner.summary(modeOf(a && a.botSettings, s), s); };
 // What the bot did and why (plain words), its trades, and its last decision per pair. Read-only.
