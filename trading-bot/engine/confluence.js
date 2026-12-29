@@ -10,7 +10,7 @@ const MANDATORY = ['setup', 'price_action'];
 const FOLLOW = new Set(['trend', 'breakout', 'session', 'pattern', 'zone']);
 
 /**
- * conservative: always 4. aggressive: always 3. turbo and rapid: 2, the two mandatory ones. scalper: 1, the candle.
+ * conservative: always 4. aggressive: always 3. turbo and rapid: 2, the two mandatory ones. scalper: any 2.
  * auto: 3 while conditions are clean (clear regime, normal volatility, cheap spread), otherwise 4.
  */
 function requiredSignals({ mode, regime, atrFraction, cfg }) {
@@ -47,7 +47,8 @@ function priceActionSignal(side, patterns) {
   return { ok: mine.length > 0, detail: mine.length ? mine.map((p) => p.name).join(' and ') : 'no confirmation candle' };
 }
 
-const mandatoryFor = (mode) => (mode === 'scalper' ? ['price_action'] : MANDATORY);
+/** What a mode cannot do without. A quick mode may name its own list (`must`). */
+const mandatoryFor = (mode) => (profileOf(mode) || {}).must || MANDATORY;
 function buildConfluence({ idea, bias, zones, patterns, regime, mode, atrFraction, cfg }) {
   const signals = [
     { name: 'higher_timeframe', ...higherTimeframeSignal({ idea, bias, zones, regime, cfg }) },
