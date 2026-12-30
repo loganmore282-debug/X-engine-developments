@@ -3,7 +3,7 @@
 // the bot closes its trades and stops. The arithmetic of own lots is in engine/ownsize.js, signal strength in engine/strength.js.
 // A demo without limits may lose up to 30 percent and enter early; every other account 5 percent at most and full signals only.
 'use strict';
-const { OWN } = require('../engine/ownsize'); const { FULL, LEAN } = require('../engine/strength');
+const { OWN } = require('../engine/ownsize'); const { FULL, LEAN } = require('../engine/strength'); const { RAPID } = require('../engine/rapid');
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 const SECONDS = { min: 5, max: 30 * 86400 }; const PROFIT = { min: 1, max: 1000 };
 // Protecting the profit: once the bot is `from` percent ahead, at most a part of its best result may be lost again; then it closes everything. Scalping
@@ -39,7 +39,7 @@ function readOwn(input, cur, free, mode, now = Date.now()) {
   }
   for (const k of ['buys', 'sells']) if (input[k] !== undefined) { if (!Number.isInteger(input[k]) || input[k] < 0 || input[k] > OWN.entries) return no(`Choose from 0 to ${OWN.entries} ${k}.`); x[k] = input[k]; }
   if (x.buys === 0 && x.sells === 0) return no('Buys and sells cannot both be 0, or the bot would never trade.');
-  if (input.seconds !== undefined) { if (input.seconds === null) x.seconds = null; else { const v = Number(input.seconds); if (!Number.isInteger(v) || v < (input.rapid ? 1 : SECONDS.min) || v > SECONDS.max) return no(`The time must be between ${input.rapid ? '1 second' : '5 seconds'} and 30 days.`); x.seconds = v; } }
+  if (input.seconds !== undefined) { if (input.seconds === null) x.seconds = null; else { const v = Number(input.seconds); if (!Number.isInteger(v) || v < (input.rapid ? 1 : SECONDS.min) || v > (input.rapid ? RAPID.holdMs / 1000 : SECONDS.max)) return no(input.rapid ? `The time must be between 1 and ${RAPID.holdMs / 1000} seconds.` : 'The time must be between 5 seconds and 30 days.'); x.seconds = v; } }
   if (input.wait !== undefined) { if (typeof input.wait !== 'boolean') return no('Choose on or off for waiting.'); x.wait = input.wait; }
   if (input.from !== undefined) { const v = Number(input.from); if (!Number.isInteger(v) || v < 5 || v > 100) return no('The signal must be between 5 and 100 percent.'); x.from = v; }
   if (input.rapid !== undefined) x.rapid = input.rapid === true;   // buys, sells and time were chosen for rapid scalping (rapid.js), where they mean something else

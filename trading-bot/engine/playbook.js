@@ -29,7 +29,7 @@ function conditionOf({ frames, regime, now, cfg, calm }) {
   // A squeeze that opens: the bands were among their narrowest a moment ago and are getting wider now.
   const bw = s.bb().bandwidth; const old = bw.slice(Math.max(0, i - 120), i + 1).filter((v) => v !== null).sort((a, b) => a - b); const low = old[Math.floor(old.length * C.squeeze / 100)];
   if (old.length >= 60 && bw[i] > bw[i - 1] && bw[i] > low && bw.slice(i - C.since, i).some((v) => v !== null && v <= low)) return { name: 'breakout', side, why: 'the bands were narrow and are opening' };
-  if (side && (adx >= C.adx || big >= C.adx)) return { name: 'trend', side, why: `all charts point ${side === 'buy' ? 'up' : 'down'}, ADX ${Math.max(adx, big).toFixed(0)}` };
+  if (side && (adx >= C.adx || big >= C.adx)) return { name: 'trend', side, adx: Math.max(adx, big), why: `all charts point ${side === 'buy' ? 'up' : 'down'}, ADX ${Math.max(adx, big).toFixed(0)}` };
   if (!side && adx !== null && adx < C.flat && big !== null && big < C.flat) return { name: 'range', side: null, why: `no direction, ADX ${adx.toFixed(0)}` };
   if (side) return { name: 'weak', side, why: 'the charts agree on a direction, but the trend is weak' };
   return { name: 'mixed', side, why: 'the charts do not agree on what this is' };

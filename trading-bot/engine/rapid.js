@@ -6,22 +6,23 @@
  *
  * Everything is measured in the COST of one trade (spread plus commission), because that is what a trade must earn back first: right after opening it stands at
  * minus one cost. The direction comes from the signal of the Scalping style (backend/runner.js scalpLean): one side per pair. On real past prices that signal was
- * right about the next minute half of the time, so it does not beat the costs either. What costs least: trade only where price moves far for its cost (`dear`) and
- * only with the bigger trend (playbook.js). HOW a trade is closed makes no difference to the average: 17 rules were tried on real past prices in steps of two
- * seconds, with a random market as the control, and every one cost about one cost per trade. So the owner's wish decides: a profit is taken at once. That wins 64
- * percent instead of 50, and 9 percent instead of 23 are ahead at some point and still closed behind. (An older note said that taking every small profit lost more:
- * that came from assuming the worst order of prices inside each minute.) Quick exits must not mean more trades, because each one pays the costs: `restMs`.
+ * right about the next minute half of the time, so it does not beat the costs either. HOW a trade is closed hardly changes the average (about one cost lost per trade),
+ * but it decides the size of wins and losses. Taking every small profit and cutting only at six costs won 64 percent with an average win of 1.5 and an average loss
+ * of 6 costs: the owner saw exactly that. So now: at most 10 seconds, out as soon as price goes the wrong way by one more cost, and a winner runs until it gives back
+ * a third. Past prices (paths inside a minute are drawn, there are no ticks): 29 to 31 percent won, average win 2.5 to 2.9, average loss 2.2 to 2.3.
+ * In 10 seconds only a pair that moves far for its cost can earn anything (`dear`), and only strong trends are joined (`strong`).
  */
 const RAPID = {
-  arm: 0.5,           // ahead by this many costs, everything paid: the profit is taken
-  give: 0,            // how much of its best profit a winner may give back first (0 = nothing, it is closed at once)
-  winTimes: 1,        // a trade in profit may live this many times longer than holdMs
-  cut: 6,             // behind by this many costs: closed
+  arm: 1,             // ahead by this many costs, everything paid: from here on the profit is guarded
+  give: 0.3,          // a guarded winner is closed when it has given back this part of its best profit
+  cut: 2,             // behind by this many costs: closed (a trade starts one cost behind, so price went one more the wrong way)
   quiet: 1.5,         // price must have moved at least this many costs within the last minute: below that no trade can earn its cost back in time
-  dear: 2,            // a usual minute must move price at least this many costs, or the pair is too expensive to scalp
+  dear: 5,            // a usual minute must move price at least this many costs, or the pair is too expensive to scalp
   leanMs: 5000, leanOld: 30000,   // how often the signal is read again, and how old it may be
   run: 0.5,           // price moved this many costs in the last 3 seconds = it is running
-  holdMs: 180000,     // a trade that is not in profit is closed after this time (the person can choose another one)
+  adx: 25,            // a trend is strong from this ADX on (5 or 15 minutes)
+  holdMs: 10000,      // no trade lives longer, ahead or behind (the person can choose less)
+  leadMs: 700,        // closing starts this much earlier, because the order needs a moment
   gapMs: 1000,        // two trades on the same side of a pair are at least this far apart, so they do not all start at one price
   restMs: 30000,      // a closed trade keeps its place for this long, so quick exits do not turn into twice as many trades and costs
   spreadMax: 2.5,     // no new trade while the spread is this many times its usual size (news, the broker's changeover)
@@ -30,7 +31,7 @@ const RAPID = {
   alike: 2,           // pairs that move alike (the same currency, or two share indices) open the same way at once
   each: 3,            // buys and sells that may be open on one pair, unless the person chose
   open: 60, per10s: 20,   // for the whole account; counted over 10 seconds, so it never uses up a minute and then sits still
-  lossPercent: 0.005, // automatic lots: a trade that is cut costs about this much of the account
+  lossPercent: 0.0017, // automatic lots: a trade that is cut costs about this much of the account
   marginPercent: 50,  // at most this much of the equity is tied up as margin
 };
 /** What the last prices say. `list`: { t, bid, ask } oldest first, the newest is now. */
@@ -53,9 +54,11 @@ function judge({ side, entry, openedAt, holdMs, peak = -Infinity }, q, commissio
   const net = netOf(side, entry, q, commission) / cost; const top = Math.max(peak, net);
   if (net > 0 && top >= rules.arm && net <= top * (1 - rules.give)) return { code: 'scalp_win', net, top };
   if (net <= -rules.cut) return { code: 'scalp_cut', net, top };
-  const age = now - openedAt; const hold = holdMs || rules.holdMs; if (net > 0 ? age >= rules.winTimes * hold : age >= hold) return { code: net > 0 ? 'scalp_win' : 'scalp_time', net, top };
+  const hold = Math.min(holdMs || rules.holdMs, rules.holdMs); if (now - openedAt >= Math.max(hold - rules.leadMs, hold * 0.8)) return { code: net > 0 ? 'scalp_win' : 'scalp_time', net, top };
   return { code: '', net, top };
 }
+/** Only a strong trend is joined. condition: what playbook.js says about the market. */
+const strong = (condition, rules = RAPID) => !!condition && condition.name === 'trend' && condition.adx >= rules.adx;
 /** May a trade be opened on this side of the pair? Returns { ok, score } (score: how much price is going its way) or { ok: false, why }. */
 function mayOpen({ side, open, max, lastAt, move = null }, q, commission, now, rules = RAPID) {
   if (!(max > 0)) return { ok: false, why: 'side_off' }; if (open >= max) return { ok: false, why: 'full' };
@@ -70,4 +73,4 @@ function rapidLots({ equity, spec, cost, rules = RAPID }) {
   const step = spec.lotStep || 0.01; const perLot = rules.cut * cost / spec.tickSize * spec.tickValue; const want = perLot > 0 ? equity * rules.lossPercent / 100 / perLot : 0;
   return Number(Math.min(spec.maxLot || 100, Math.max(spec.minLot, Math.floor(want / step + 1e-9) * step)).toFixed(8));
 }
-module.exports = { RAPID, readPrices, minuteMove, costOf, netOf, judge, mayOpen, rapidLots };
+module.exports = { RAPID, strong, readPrices, minuteMove, costOf, netOf, judge, mayOpen, rapidLots };

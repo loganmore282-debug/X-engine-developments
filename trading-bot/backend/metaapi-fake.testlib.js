@@ -10,9 +10,9 @@ const START = Date.now(); const GEN = { rise: false };   // rise: a steady risin
 function genCandles(symbol, tf, q) {
   const ms = GEN_MS[tf]; const n = Math.min(Number(q.get('limit')) || 300, 1000); const seed = [...symbol].reduce((a, c) => a + c.charCodeAt(0), 0);
   const base = /XAU/.test(symbol) ? 2650 : /BTC/.test(symbol) ? 64000 : /JPY/.test(symbol) ? 156 : /US30|DJ/.test(symbol) ? 42100 : /NAS|USTEC/.test(symbol) ? 19800 : 1.17;
-  const at = (t) => { if (GEN.rise) { const m = (t - START) / 60000; return base * Math.exp(0.0002 * m) * (1 + 0.00004 * Math.sin(m / 5)); } const x = t / 3600e3 + seed * 7; return base * (1 + 0.012 * Math.sin(x / 37) + 0.006 * Math.sin(x / 9.3 + seed) + 0.0022 * Math.sin(x * 1.7) + 0.0011 * Math.sin(x * 5.1 + seed)); };
+  const at = (t) => { if (GEN.rise) { const m = (t - START) / 60000; return base * Math.exp(0.0004 * m) * (1 + 0.00004 * Math.sin(m / 5)); } const x = t / 3600e3 + seed * 7; return base * (1 + 0.012 * Math.sin(x / 37) + 0.006 * Math.sin(x / 9.3 + seed) + 0.0022 * Math.sin(x * 1.7) + 0.0011 * Math.sin(x * 5.1 + seed)); };
   const end = Math.floor((q.get('startTime') ? Date.parse(q.get('startTime')) : Date.now()) / ms) * ms; const out = [];
-  for (let k = n - 1; k >= 0; k -= 1) { const t = end - k * ms; const o = at(t); const c = at(t + ms); const w = (GEN.rise ? 0.2 : 1) * base * 0.0009 * Math.sqrt(ms / 3600e3) * (1 + Math.sin(t / ms * 2.3 + seed)); out.push({ symbol, timeframe: tf, time: new Date(t).toISOString(), open: o, high: Math.max(o, c) + w, low: Math.min(o, c) - w * 0.8, close: c, tickVolume: 100, spread: 10 }); }
+  for (let k = n - 1; k >= 0; k -= 1) { const t = end - k * ms; const o = at(t); const c = at(GEN.rise ? Math.min(t + ms, Date.now()) : t + ms); const w = (GEN.rise ? 0.2 : 1) * base * 0.0009 * Math.sqrt(ms / 3600e3) * (1 + Math.sin(t / ms * 2.3 + seed)); out.push({ symbol, timeframe: tf, time: new Date(t).toISOString(), open: o, high: Math.max(o, c) + w, low: Math.min(o, c) - w * 0.8, close: c, tickVolume: 100, spread: 10 }); }
   return out;
 }
 
@@ -65,7 +65,7 @@ function startFake(opts = {}) {
       if (sub === 'positions') return json(res, 200, st.positions);
       if (sub === 'symbols') return json(res, 200, Object.keys(st.symbols));
       let mm = sub.match(/^symbols\/([^/]+)\/specification$/); if (mm) { const s = st.symbols[decodeURIComponent(mm[1])]; return s ? json(res, 200, { symbol: decodeURIComponent(mm[1]), ...s }) : json(res, 404, { message: 'symbol not found' }); }
-      mm = sub.match(/^symbols\/([^/]+)\/current-price$/); if (mm) { if (st.candleGen) { const g = genCandles(decodeURIComponent(mm[1]), '1m', new URLSearchParams('limit=1'))[0]; st.price = { bid: g.close, ask: g.close * 1.00008 }; } return json(res, 200, { symbol: decodeURIComponent(mm[1]), bid: st.price.bid, ask: st.price.ask, profitTickValue: st.tickValue, lossTickValue: st.tickValue, time: new Date().toISOString() }); }
+      mm = sub.match(/^symbols\/([^/]+)\/current-price$/); if (mm) { if (st.candleGen) { const g = genCandles(decodeURIComponent(mm[1]), '1m', new URLSearchParams('limit=1'))[0]; st.price = { bid: g.close, ask: g.close * (GEN.rise ? 1.00002 : 1.00008) }; } return json(res, 200, { symbol: decodeURIComponent(mm[1]), bid: st.price.bid, ask: st.price.ask, profitTickValue: st.tickValue, lossTickValue: st.tickValue, time: new Date().toISOString() }); }
       mm = sub.match(/^history-deals\/time\/([^/]+)\/([^/]+)$/); if (mm) {
         const from = Date.parse(decodeURIComponent(mm[1])); const to = Date.parse(decodeURIComponent(mm[2])); st.lastDealsReq = { from: decodeURIComponent(mm[1]), to: decodeURIComponent(mm[2]), query: Object.fromEntries(url.searchParams) };
         const off = Number(url.searchParams.get('offset')) || 0; const lim = Number(url.searchParams.get('limit')) || 1000;

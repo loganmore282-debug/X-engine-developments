@@ -232,7 +232,7 @@ function Settings({ a, b, signals }: { a: BrokerAccount; b: ReturnType<typeof us
   const advice = Math.max(0.01, Math.floor((eq || 0) / 1000) / 100);   // 0.01 lots for every 1,000
   // Each style remembers its own lots, buys, sells and time; the two limits belong to the account.
   const fastFor = (m: ModeId, noLimits: boolean) => m === 'scalp' && !!a.rapidCan && noLimits; const rapid = fastFor(mode, free); const days = mode === 'swing' || mode === 'follow';
-  const load = (m: ModeId, noLimits = free) => { const saved_ = styleSaved(cur, m); const fast = fastFor(m, noLimits); const x = fast === !!saved_.rapid ? saved_ : { ...saved_, buys: undefined, sells: undefined, seconds: undefined }; const each = fast ? RAPID.each : 1; const time = splitTime(x.seconds); return { own: !!x.lots, lots: String(x.lots || advice), buys: x.buys ?? each, sells: x.sells ?? each, time: time.n, unit: x.seconds ? time.unit : (m === 'scalp' ? 'seconds' : m === 'day' ? 'minutes' : 'hours') as Unit, wait: x.wait !== false, from: x.from ?? 35 }; };
+  const load = (m: ModeId, noLimits = free) => { const saved_ = styleSaved(cur, m); const fast = fastFor(m, noLimits); const x = fast === !!saved_.rapid ? saved_ : { ...saved_, buys: undefined, sells: undefined, seconds: undefined }; const each = fast ? RAPID.each : 1; const time = splitTime(fast && x.seconds ? Math.min(x.seconds, RAPID.seconds) : x.seconds); return { own: !!x.lots, lots: String(x.lots || advice), buys: x.buys ?? each, sells: x.sells ?? each, time: time.n, unit: x.seconds ? time.unit : (m === 'scalp' ? 'seconds' : m === 'day' ? 'minutes' : 'hours') as Unit, wait: x.wait !== false, from: x.from ?? 35 }; };
   const [f, setF] = useState(() => load(mode)); const put = (x: Partial<typeof f>) => setF((o) => ({ ...o, ...x })); const { own, buys, sells } = f;
   const shownLoss = () => (cur?.maxLoss != null ? String(cur.maxLoss) : fastFor(modeNow(a, lim), !!a.free) && !styleSaved(cur, 'scalp').rapid ? '30' : styleSaved(cur, mode).lots ? '10' : ''); const [loss, setLoss] = useState(shownLoss); const [gain, setGain] = useState(cur?.maxProfit != null ? String(cur.maxProfit) : '');
   const [keep, setKeep] = useState(cur?.keepProfit ?? 70);
@@ -250,7 +250,7 @@ function Settings({ a, b, signals }: { a: BrokerAccount; b: ReturnType<typeof us
   const max = lim?.riskMax ?? 2; const r = Number(risk);
   const real = cap ? Math.min(r, cap) : r; const riskBad = !own && !rapid && (!Number.isFinite(r) || r < 0.1 || r > max);
   const lossTop = demo ? (free ? 30 : 5) : a.lossMax ?? 5; const l = Number(f.lots); const x = Number(loss); const g = Number(gain); const secs = f.time.trim() ? Math.round(Number(f.time) * UNITS[f.unit]) : null;
-  const lotsBad = own && !(l >= 0.01 && l <= 500); const lossBad = loss.trim() ? !(x >= 1 && x <= lossTop) : own; const gainBad = !!gain.trim() && !(g >= 1 && g <= 1000); const none = !buys && !sells; const timeBad = secs !== null && !(secs >= (rapid ? 1 : 5) && secs <= 30 * 86400);
+  const lotsBad = own && !(l >= 0.01 && l <= 500); const lossBad = loss.trim() ? !(x >= 1 && x <= lossTop) : own; const gainBad = !!gain.trim() && !(g >= 1 && g <= 1000); const none = !buys && !sells; const timeBad = secs !== null && !(secs >= (rapid ? 1 : 5) && secs <= (rapid ? RAPID.seconds : 30 * 86400));
   const bad = riskBad || lotsBad || lossBad || gainBad || none || timeBad; const num = (set: (v: string) => void) => (e: { target: HTMLInputElement }) => set(e.target.value.replace(',', '.'));
   async function save(e: FormEvent) {
     e.preventDefault(); if (bad) return;
@@ -268,7 +268,7 @@ function Settings({ a, b, signals }: { a: BrokerAccount; b: ReturnType<typeof us
       <fieldset className="modes"><legend>Trading style</legend>
         {MODES.filter((m) => !lim?.modes || lim.modes.includes(m.id)).map((m) => { const top = fastFor(m.id, free) ? undefined : best(m.id); return (
           <label key={m.id} className={cx('mode', mode === m.id && 'on', top && 'has-sg')}><input type="radio" name="bs-mode" checked={mode === m.id} onChange={() => choose(m.id)} />
-            <b>{m.name}</b><span>{m.text}</span><em>{m.hold}<i aria-hidden="true" />{m.pace}</em>
+            <b>{m.name}</b><span>{m.text}</span><em>{fastFor(m.id, free) ? `${RAPID.seconds} seconds at most` : m.hold}<i aria-hidden="true" />{m.pace}</em>
             {top && <Strength percent={top.percent} label={top.side ? `${pairName(top.symbol)} ${top.side}` : 'No signal'} />}</label>
         ); })}
         <p className="hint"><Icon name="info" size={15} />{rapid ? RAPID.tip : now.tip}</p>
@@ -308,10 +308,10 @@ function Settings({ a, b, signals }: { a: BrokerAccount; b: ReturnType<typeof us
         )}
       </div>
       <div className="bs-group">
-        <h3><label htmlFor="bs-time">{rapid ? 'Close a losing trade after' : 'Close a winning trade after'}</label></h3>
+        <h3><label htmlFor="bs-time">{rapid ? 'Close every trade within' : 'Close a winning trade after'}</label></h3>
         <div className="bs-time"><input id="bs-time" inputMode="decimal" placeholder={rapid ? String(RAPID.seconds) : 'Auto'} value={f.time} onChange={num((v) => put({ time: v }))} aria-invalid={timeBad} />
-          <div className="x-seg bs-seg" role="group" aria-label="Unit of time">{(Object.keys(UNITS) as Unit[]).map((u) => <button key={u} type="button" className={cx(f.unit === u && 'on')} aria-pressed={f.unit === u} onClick={() => put({ unit: u })}>{u === 'seconds' ? 'Seconds' : u === 'minutes' ? 'Minutes' : 'Hours'}</button>)}</div></div>
-        {timeBad ? <Wrong>Enter a time from {rapid ? '1 second' : '5 seconds'} to 30 days.</Wrong> : <p className="hint"><Icon name="info" size={15} />{rapid ? 'A winning trade closes as soon as its profit covers the costs.' : secs === null ? (mode === 'scalp' ? 'Empty means up to 30 minutes. A short time closes trades before TP3.' : `Empty means ${now.name} decides by itself.`) : 'It can close sooner, at its target or stop-loss.'}</p>}
+          {rapid ? <span className="bs-unit">seconds</span> : <div className="x-seg bs-seg" role="group" aria-label="Unit of time">{(Object.keys(UNITS) as Unit[]).map((u) => <button key={u} type="button" className={cx(f.unit === u && 'on')} aria-pressed={f.unit === u} onClick={() => put({ unit: u })}>{u === 'seconds' ? 'Seconds' : u === 'minutes' ? 'Minutes' : 'Hours'}</button>)}</div>}</div>
+        {timeBad ? <Wrong>{rapid ? `Enter a time from 1 to ${RAPID.seconds} seconds.` : 'Enter a time from 5 seconds to 30 days.'}</Wrong> : <p className="hint"><Icon name="info" size={15} />{rapid ? 'It closes sooner when price turns against it, or when a winner starts to fall back.' : secs === null ? (mode === 'scalp' ? 'Empty means up to 30 minutes. A short time closes trades before TP3.' : `Empty means ${now.name} decides by itself.`) : 'It can close sooner, at its target or stop-loss.'}</p>}
         {!rapid && <Switch on={f.wait} set={(v) => put({ wait: v })} title="Losing trades wait">{f.wait ? (mode === 'day' ? 'They also wait over the night, until they are back in profit or hit the stop-loss. On Friday evening all are closed.' : 'They stay open until they are back in profit or hit the stop-loss. More trades win, but a loss is bigger.') : secs === null && mode !== 'scalp' ? 'The bot may close a losing trade early.' : 'Every trade closes when the time is up, also at a loss.'}</Switch>}
       </div>
       <div className="bs-group">

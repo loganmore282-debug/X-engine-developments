@@ -18,10 +18,10 @@ function createRapid({ col, connector, rapid: R, calendar, getSettings, now, spe
     if (!a || !isRapid(a) || modeOf(a.botSettings, s) !== 'scalp') return false;
     const w = without.get(a.connectorAccountId); return !(w && now() - w < 30000);
   }
-  const wishes = (a) => { const x = ownOf(a.botSettings, 'scalp', true); const st = (((a.botSettings || {}).styles || {}).scalp) || {}; const set = (v) => (st.rapid && Number.isInteger(v) ? v : RULES.each); return { lots: x.lots, buy: set(st.buys), sell: set(st.sells), from: x.from, holdMs: (st.rapid && x.seconds ? x.seconds : RULES.holdMs / 1000) * 1000 }; };
+  const wishes = (a) => { const x = ownOf(a.botSettings, 'scalp', true); const st = (((a.botSettings || {}).styles || {}).scalp) || {}; const set = (v) => (st.rapid && Number.isInteger(v) ? v : RULES.each); return { lots: x.lots, buy: set(st.buys), sell: set(st.sells), from: x.from, holdMs: Math.min(st.rapid && x.seconds ? x.seconds * 1000 : RULES.holdMs, RULES.holdMs) }; };
   const tell = (uid, m = memory(uid), t = now()) => { if (t - m.toldAt < TELL_EVERY) return; m.toldAt = t; try { publish('user:' + uid, 'trade', { rapid: true }); } catch (_) { /* ignore */ } };
   const gone = async (m, tr, set) => { m.lastGone = now(); if (set.status === 'closed') m.shut.push({ k: tr.symbol + tr.side, t: m.lastGone }); m.trades = m.trades.filter((x) => x !== tr); await col('botTrades').updateOne({ _id: tr._id, status: { $in: ['open', 'pending'] } }, { $set: set }); };
-  const WORDS = { scalp_win: 'profit taken', scalp_cut: 'it was losing', scalp_time: 'its time was up', scalp_turn: 'the trend turned round', scalp_stop: 'the bot was stopped' };
+  const WORDS = { scalp_win: 'profit taken', scalp_cut: 'price went the wrong way', scalp_time: 'its time was up', scalp_turn: 'the trend turned round', scalp_stop: 'the bot was stopped' };
 
   // The signal of each pair, read beside the loop: charts can take a while, and closing trades must never wait for them.
   function think(a, s, pairs, m) {
