@@ -165,7 +165,9 @@ function analyse({ symbol, spec, candles, now, spread, spreadHistory, config, mo
   const how = strengthOf(out, frames, usedMode); out.strength = how.percent; out.lean = how.side; out.promising = !!how.side && how.percent > 0 && promising(frames, how.side, usedMode);
   // Only on a demo without limits: enter before the whole signal is there, from the percentage the person chose. In the yellow the chart must also look promising.
   if (out.decision !== 'enter' && free === true && enterFrom >= LEAN && how.side && how.percent >= enterFrom && !out.promising) out.blockedBy.unshift('not_promising');
-  if (out.decision !== 'enter' && free === true && enterFrom < FULL && how.side && how.percent > 0 && how.percent >= enterFrom && (trend === undefined || trend === how.side) && !calm && (out.promising || enterFrom < LEAN)) return earlyEntry({ out, side: how.side, close, spread: sprd.atrFraction === null ? 0 : spread, atr, spec, cfg }) || out;
+  if (out.decision !== 'enter' && free === true && enterFrom < FULL && how.side && how.percent > 0 && how.percent >= enterFrom && (trend === undefined || trend === how.side) && !calm && (out.promising || enterFrom < LEAN)) {
+    const early = earlyEntry({ out, side: how.side, close, spread: sprd.atrFraction === null ? 0 : spread, atr, spec, cfg }); if (early) return early; out.blockedBy.unshift('costs_too_high');
+  }
   return out;
 }
 

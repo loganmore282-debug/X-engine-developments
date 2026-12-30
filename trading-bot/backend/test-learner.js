@@ -7,7 +7,7 @@ const { study, ownTrades, marketTf } = require('./study'); const { createLearner
 let bad = 0; const ck = (ok, l) => { if (!ok) bad++; console.log((ok ? 'PASS  ' : 'FAIL  ') + l); }; const quiet = { info() {}, warn() {}, error() {} };
 (async () => {
   const names = ['EURUSD', 'GBPUSD', 'USDCHF']; const set = {}; names.forEach((n, i) => { const m5 = sim.walk5({ n: 3600, seed: 3 + i }); set[n + 'm'] = { M5: m5, M15: aggregate(m5, 'M15'), H1: aggregate(m5, 'H1'), H4: aggregate(m5, 'H4') }; });
-  const last = set.EURUSDm.M5[3599].time; const now = last + 300000; const calls = new Set(); let commission = -3;
+  const last = set.EURUSDm.M5[3599].time; const now = last + 300000; const calls = new Set(); let commission = -0.5;
   const raw = { getAccountInfo: async () => ({ currency: 'USD', leverage: 200, login: 12345678 }), getPrice: async () => ({ bid: 1.1, ask: 1.10002, lossTickValue: 1 }), getSymbolSpec: async () => ({ digits: 5, point: 0.00001, tickSize: 0.00001, contractSize: 100000, minVolume: 0.01, maxVolume: 100, volumeStep: 0.01 }),
     getDeals: async () => (commission ? [{ positionId: 'a', symbol: 'EURUSDm', volume: 1, entryType: 'DEAL_ENTRY_IN', commission }, { positionId: 'a', symbol: 'EURUSDm', volume: 1, entryType: 'DEAL_ENTRY_OUT', commission }] : []),
     getCandles: async (id, n, tf, { limit, before }) => { if (n === 'BADm') throw new Error('no prices for 12345678'); return set[n][tf].filter((c) => !before || c.time <= before).slice(-Math.min(limit, 1000)).map((c) => ({ ...c, spread: 2, forming: c.time + TF_MS[tf] > now })); } };

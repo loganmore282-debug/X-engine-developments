@@ -8,6 +8,7 @@ import { onLive } from '../../core/live';
 import { setQueryData, useQuery } from '../../core/query';
 import { Icon } from '../../components/Icon';
 import { cx, supportOf, useLock } from '../../core/util';
+import { signed } from '../../core/fmt';
 import type { ActivityItem, BotFeed, BotSettings, BrokerAccount, BrokerStatus, Config, Signals } from '../../core/types';
 import { Flight } from '../../components/Loader';
 import { Btn } from '../../components/Btn';
@@ -316,7 +317,7 @@ function Settings({ a, b, signals }: { a: BrokerAccount; b: ReturnType<typeof us
       <div className="bs-group">
         <h3>Protect my profit</h3>
         <div className="x-seg bs-seg" role="group" aria-label="Protect my profit">{[0, 50, 70, 80].map((k) => <button key={k} type="button" className={cx(keep === k && 'on')} aria-pressed={keep === k} onClick={() => setKeep(k)}>{k ? `${k}%` : 'Off'}</button>)}</div>
-        <p className="hint"><Icon name="info" size={15} />{keep ? `Starts when the bot is ${eq && eq < 1000 ? 3 : 1} percent ahead. If the profit then falls back, the bot closes all and stops, to keep about ${keep} percent of the best. Early on it keeps less.` : 'Off: the bot can lose again what it has won.'}</p>
+        <p className="hint"><Icon name="info" size={15} />{keep ? `Starts when the bot is ${eq && eq < 1000 ? 1.5 : 1} percent ahead. If the profit then falls back, the bot closes all and stops, to keep about ${keep} percent of the best. Early on it keeps less.` : 'Off: the bot can lose again what it has won.'}</p>
       </div>
       <div className="bs-group">
         <h3>Close all and stop the bot when</h3>
@@ -384,13 +385,13 @@ export function Run({ b, subscribed, onManage, onPairs, stop }: { b: ReturnType<
       {onManage && <button type="button" className="bot-acct" onClick={onManage}><i className={cx('dot', live ? 'live ok' : 'wait')} aria-hidden="true" /><span>MT5{a.accountType ? ` · ${a.accountType === 'demo' ? 'Demo' : a.accountType === 'real' ? 'Real' : 'Contest'}` : ''} <small>#{a.login}</small></span><em>{live ? 'Connected' : 'Reconnecting'}</em><Icon name="arrow" size={16} /></button>}
       {a.error && <ErrorCard a={a} />}
       {stoppedMsg && !a.botRunning && <div className="note warn" role="status"><Icon name="info" size={16} />{stoppedMsg}</div>}
-      {a.lastTradeError && (
+      {a.lastTradeError && Date.now() - new Date(a.lastTradeError.at || 0).getTime() < 3600000 && (
         <div className="note warn" role="status"><Icon name="warn" size={16} /><div><b>{a.lastTradeError.title}</b>{a.lastTradeError.symbol ? ` (${a.lastTradeError.symbol})` : ''}<div>{a.lastTradeError.message}</div><small className="muted">{when(a.lastTradeError.at)} · the bot skipped that trade and carries on.</small></div></div>
       )}
       {b.data.limits && !b.data.limits.engineOn && <div className="note info" role="status"><Icon name="info" size={16} />The trading engine is not switched on yet. You can set everything up and start your bot, and it will begin when we switch the engine on.</div>}
       {a.botNote && <div className="note info" role="status"><Icon name="info" size={16} />{a.botNote}</div>}
       {feed?.lock?.locked && !a.free && <div className="note warn" role="status"><Icon name="warn" size={16} />Daily loss limit reached. No new trades until tomorrow (UTC). Trades already open keep their stop-loss and take-profit.</div>}
-      {ses && <div className="bot-ses"><span>Since you started it</span><b className={ses.change > 0 ? 'up' : ses.change < 0 ? 'down' : ''}>{ses.change > 0 ? '+' : ''}{money(ses.change, a.account?.currency)} <small>{ses.percent > 0 ? '+' : ''}{ses.percent.toFixed(2)}%</small></b>{!!ses.best && ses.best > 0 && <p><span>Best <b className="up">+{money(ses.best, a.account?.currency)}</b></span>{ses.floor != null && <span>Protected <b className="up">+{money(ses.floor, a.account?.currency)}</b></span>}</p>}</div>}
+      {ses && <div className="bot-ses"><span>Since you started it</span><b className={ses.change > 0 ? 'up' : ses.change < 0 ? 'down' : ''}>{ses.change > 0 ? '+' : ses.change < 0 ? '−' : ''}{money(Math.abs(ses.change), a.account?.currency)} <small>{signed(ses.percent)}%</small></b>{!!ses.best && ses.best > 0 && <p><span>Best <b className="up">+{money(ses.best, a.account?.currency)}</b></span>{ses.floor != null && <span>Protected <b className="up">+{money(ses.floor, a.account?.currency)}</b></span>}</p>}</div>}
       <div className="control">
         <div>
           <b>{a.botRunning ? 'The bot is running' : 'The bot is stopped'}</b>

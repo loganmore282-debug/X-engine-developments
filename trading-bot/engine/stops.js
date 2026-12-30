@@ -57,6 +57,8 @@ function buildStops({ side, close, spread, atr, extreme, zones, cfg, spec }) {
   if (risk > st.maxSlAtr * atr + spread + spec.tickSize) return no('stop_too_wide', `the structure needs a stop of ${(risk / atr).toFixed(1)} ATR, limit ${st.maxSlAtr}`);
   if (isNum(spec.minStopDistance) && risk < spec.minStopDistance) return no('stop_too_close_for_broker', 'the broker does not allow a stop this close');
 
+  if (st.maxCostPart > 0 && costs > st.maxCostPart * risk) return no('costs_too_high', `spread and commission are ${(100 * costs / risk).toFixed(1)} percent of the risk, at most ${(100 * st.maxCostPart).toFixed(0)} makes sense here`);
+
   // Never buy into resistance or sell into support.
   const opp = zones.filter((z) => z.role === 'both' || z.role === (side === 'buy' ? 'resistance' : 'support')).map((z) => ({ z, dist: z.inside ? 0 : s * (edge(z) - entry) })).sort((a, b) => a.dist - b.dist)[0];
   let tp = entry + s * st.rewardRisk * risk;

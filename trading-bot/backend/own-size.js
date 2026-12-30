@@ -7,9 +7,9 @@ const { OWN } = require('../engine/ownsize'); const { FULL, LEAN } = require('..
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 const SECONDS = { min: 5, max: 30 * 86400 }; const PROFIT = { min: 1, max: 1000 };
 // Protecting the profit: once the bot is `from` percent ahead, at most a part of its best result may be lost again; then it closes everything and stops.
-// `room` is the least it may fall back, so that one ordinary loss does not end a run. Small accounts move more with every trade. On real past prices of
+// `room` is the least it may fall back, so that one ordinary loss does not end a run. Small accounts move more with every trade, so they get more room. On real past prices of
 // Scalping, 45 days were at least 1 percent ahead at some point: 22 of them ended ahead without this, all 45 with it.
-const KEEP = { parts: [0, 50, 70, 80], usual: 70, from: 1, room: 0.5, small: { from: 3, room: 1.5 } };
+const KEEP = { parts: [0, 50, 70, 80], usual: 70, from: 1, room: 0.5, small: { from: 1.5, room: 1 } };
 /** The result (percent) at which the bot stops to keep its profit, or null while there is not enough yet. */
 const floorOf = (best, keep, small) => { const k = small ? KEEP.small : KEEP; return keep > 0 && best >= k.from ? best - Math.max(k.room, best * (1 - keep / 100)) : null; };
 const lossMax = (free) => (free ? OWN.loss : OWN.lossLimited);

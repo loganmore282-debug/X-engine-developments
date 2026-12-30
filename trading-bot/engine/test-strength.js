@@ -10,7 +10,8 @@ function walk(tf, drift, at = now, n = 500) { const ms = TF[tf]; const size = 0.
 const ask = (mode, drift, o = {}) => { const at = o.now || now; const f = E.profileOf(mode).frames; return E.analyzeSymbol({ symbol: 'EURUSD', spec, candles: Object.fromEntries(f.map((k) => [k, walk(k, drift, at)])), now: at, spread: 0.00001, config: cfg, mode, free: true, ...o }); };
 const styles = ['scalp', 'day', 'swing', 'reversion', 'follow'];
 for (const m of styles) {
-  const up = ask(m, 0.25, { enterFrom: 1 }); const down = ask(m, -0.25, { enterFrom: 1 }); const s = (d) => (d.side === 'buy' ? 1 : -1);
+  const fee = m === 'day' ? { spread: 0, spec: { ...spec, commissionPerLot: 1 } } : {};   // this pretend market moves little: at the usual commission day trading leaves it alone
+  const up = ask(m, 0.25, { enterFrom: 1, ...fee }); const down = ask(m, -0.25, { enterFrom: 1, ...fee }); const s = (d) => (d.side === 'buy' ? 1 : -1);
   ck([up, down].every((d) => d.decision === 'enter' && d.strength > 0 && s(d) * (d.entry - d.sl) > 0 && s(d) * (d.tp - d.entry) > 0 && d.signalId), `${m}: from 1 percent on there is always an entry with a stop-loss and a target (${up.strength}, ${down.strength})`);
   if (m !== 'reversion' && up.early && down.early) ck(up.side === 'buy' && down.side === 'sell', `${m}: it goes the way the price leans`);
 }
@@ -18,6 +19,7 @@ let same = true; let waits = 0; for (let i = 0; i < 30; i++) for (const m of sty
 let seen = 0; for (let i = 0; i < 40; i++) { const d = ask('swing', rnd() * 0.4, { enterFrom: 40 }); if (d.early) { seen++; if (d.strength < 40 || d.strength >= 70 || d.blockedBy.length || d.evidence.strong) same = false; } } ck(same && seen > 0, `an early entry has at least the chosen percentage (${seen})`);
 { let yes = 0; let no = 0; let good = true; for (let i = 0; i < 60; i++) { const d = ask('swing', rnd() * 0.4, { enterFrom: 35 }); if (d.strength >= 35 && d.strength < 70) { if (d.promising) { yes++; good = good && d.decision === 'enter'; } else { no++; good = good && d.decision === 'wait' && d.blockedBy.includes('not_promising'); } } } ck(good && yes > 0 && no > 0, `in the yellow only a promising chart is traded (${yes} yes, ${no} no)`); }
 ck(ask('day', 0.25, { enterFrom: 1, free: false }).early === undefined, 'an account that keeps its limits never enters early');
+{ const d = ask('day', 0.25, { enterFrom: 1 }); ck(d.decision === 'wait' && d.blockedBy[0] === 'costs_too_high', 'day: an early entry that is too dear is refused, and says so'); }
 const late = ask('day', 0.25, { enterFrom: 1, now: Date.UTC(2026, 5, 10, 21, 30) }); const news = ask('day', 0.25, { enterFrom: 1, newsEvents: [{ time: now + 10 * MIN, currency: 'USD', impact: 'high', title: 'x' }] }); const wide = ask('day', 0.25, { enterFrom: 1, spread: 0.05 }); const none = E.analyzeSymbol({ symbol: 'EURUSD', spec, candles: {}, now, spread: 0, config: cfg, mode: 'day', free: true, enterFrom: 1 });
 ck([late, news, wide, none].every((d) => d.decision === 'wait' && d.strength === 0), `not in the rollover hour, around news, with a wide spread or without prices (${[late, news, wide, none].map((d) => d.blockedBy[0])})`);
 { // Scalping asks for the 5-minute, 15-minute and 1-hour charts to agree

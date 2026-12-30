@@ -337,3 +337,11 @@ The owner: "Its working but cant protect accumulated profit", with a table of 14
 - **Correlation filter also without limits**: `correlated_exposure` is no longer in `risk.js FREED` (there several trades of one pair count as one); rapid scalps use the same groups, at most `alike` 2 pairs.
 - **Learning from the latest results** (`backend/form.js`): a strategy that clearly loses on a pair (rapid 40 trades, others 15, t of -2) is left out there for 1 hour or 6 hours; the engine uses its others. Rapid trades keep their strategy in `by`.
 - The other ten were there already: regime, several timeframes, the 0 to 100 score, choice of strategy, sweeps, news, spread, confirmed breakouts, lots and stop, trade care.
+
+## Day Trading on a 500 dollar demo: costs, and protection earlier (2026-12-30)
+The owner: "Its just declining the account": 499 to 471, 37 trades, 51 percent won, average win 2.31, average loss 4.00; best was +2 percent, below the 3 percent at which small accounts were protected.
+- `stops.maxCostPart` (0.04 for `day`): no trade when spread plus commission are more than 4 percent of the risk, full or early, also without limits (`costs_too_high`). Measured on 8 pairs: dear ones -0.14 R (t -4.5) / 0.00, all others about 0.00 / +0.04. Day Trading as a whole -0.050 to -0.001 (learn), +0.042 to +0.037 (check), 28 to 19 trades a day.
+- Small accounts are protected from 1.5 percent (`KEEP.small`, room 1). In a replay of a 500 dollar account this did not raise the total, it only keeps what is there.
+- Measured and NOT changed: other ways out (break-even later, one target, trailing, none) made no difference; early (yellow) entries -0.05 / -0.16 R (the owner's choice, told to set 70); a cap on total open risk helped on one part only.
+- With 500 dollars the smallest gold or index lot risks about 2 percent, four times the plan: falls of 30 to 60 percent in the replay. Advice: a demo of 2,000 dollars or more.
+- The page hides a refused-order warning after an hour.

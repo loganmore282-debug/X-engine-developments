@@ -62,6 +62,7 @@ function strengthOf(out, frames, mode) {
 function earlyEntry({ out, side, close, spread, atr, spec, cfg }) {
   const st = cfg.stops; const s = side === 'buy' ? 1 : -1; const sp = isNum(spread) && spread > 0 ? spread : 0; const entry = roundPrice(side === 'buy' ? close + sp : close, spec);
   const costs = sp + (spec.commissionPerLot > 0 ? spec.commissionPerLot * spec.tickSize / spec.tickValue : 0); const risk = Math.max(st.slAtr * atr, Math.min(st.minCostMultiple * costs / st.rewardRisk, st.maxSlAtr * atr), isNum(spec.minStopDistance) ? 1.5 * spec.minStopDistance : 0);
+  if (st.maxCostPart > 0 && costs > st.maxCostPart * risk) return null;   // dear for a move this small: the same rule as for full signals
   const sl = roundPrice(entry - s * risk, spec, -s); const tp = roundPrice(entry + s * st.rewardRisk * risk, spec); if (!(sl > 0) || !(tp > 0) || s * (entry - sl) <= 0 || s * (tp - entry) <= 0) return null;
   return { ...out, decision: 'enter', early: true, strategy: 'early', side, entry, sl, tp, rr: Number((Math.abs(tp - entry) / Math.abs(entry - sl)).toFixed(4)), blockedBy: [], reasons: [`${out.strength} percent: price leans ${side === 'buy' ? 'up' : 'down'}, taken early as you chose`, ...out.reasons], signalId: `${out.symbol}:${side}:${out.trigger.time}`, evidence: { points: 0, strong: false, ride: false, checks: [] } };
 }

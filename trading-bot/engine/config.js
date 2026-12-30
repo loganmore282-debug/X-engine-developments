@@ -83,6 +83,7 @@ const NUMBERS = [
   ['stops.rewardRisk', 2, 0.3, 10, 'Target distance as a multiple of risk, when no zone is in the way.'],
   ['stops.minRewardRisk', 1.5, 0.1, 10, 'Least free room (in R) to the next opposing zone.'],
   ['stops.maxCostAtr', 0, 0, 10, 'No trade when spread plus commission are more than this many trigger ATR: the usual move could not even pay for them. 0 = off.'],
+  ['stops.maxCostPart', 0, 0, 1, 'No trade when spread plus commission are more than this part of the risk (the distance to the stop). 0 = off.'],
   ['stops.minCostMultiple', 4, 0, 100, 'The full target must be at least this many times the spread plus commission. Stop and target are widened (and the lots get smaller) until it is. 0 = off.'],
 
   ['spread.maxAtrFraction', 0.15, 0.01, 1, 'Spread above this fraction of ATR is expensive.'],
