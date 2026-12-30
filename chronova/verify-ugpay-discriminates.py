@@ -56,6 +56,9 @@ SERVER = [
  ('admin: any dial code is saved', swap("if (ussd && !ugpayDialOk(ussd)) return", "if (false) return")),
  ('members: a switched-off network is still offered', swap(".filter(c => c.active !== false && /^\\d{3,12}$/", ".filter(c => /^\\d{3,12}$/")),
  ('members: Uganda Pay always shows as available', swap("ugandaPay: ugpayKinds.length > 0", "ugandaPay: true")),
+ ('badge: the admin never gets the waiting-deposit count', swap("return res.json({ status: 'success', pendingWithdrawals: snap.size, pendingDeposits });", "return res.json({ status: 'success', pendingWithdrawals: snap.size });")),
+ ('badge: it counts orders nobody has paid yet', swap("filter(d => d.data().status === 'claimed').length;", "filter(d => d.data().status !== 'nothing').length;")),
+ ('alert: a new order sends the owner nothing', swap("sendAdminPush('New Uganda Pay order',", "(() => {})('New Uganda Pay order',")),
  ('old routes: MarzPay recharge is open again', nth(GW, "  if (false) return res.status(400).json({ status: 'error', code: 'UGPAY_ONLY'", 1)),
  ('old routes: ObPay recharge is open again', nth(GW, "  if (false) return res.status(400).json({ status: 'error', code: 'UGPAY_ONLY'", 2)),
  ('old routes: ZengaPay recharge is open again', nth(GW, "  if (false) return res.status(400).json({ status: 'error', code: 'UGPAY_ONLY'", 3)),
@@ -78,6 +81,9 @@ UI = [
  ('page: Airtel never shows the USSD steps', M, swap("function ugpMenuMode(o) { return String(o.dial || '').indexOf(String(o.merchantCode)) < 0; }", "function ugpMenuMode(o) { return false; }")),
  ('page: it never notices the approval by itself', M, swap("if (!_ugp.on || !_ugp.order || !_ugp.claimed) return;\n    const r = await api('/deposit/ugpay/check'", "if (true) return;\n    const r = await api('/deposit/ugpay/check'")),
  ('page: the Recharge sheet still has the old phone box', M, swap("<label class=\"fld-l\">Payment method</label>\n      <div class=\"pm-row\">\n        <span class=\"pm-ic\">${_svg('<rect x=\"6\" y=\"2\" width=\"12\" height=\"20\" rx=\"2.5\"/><path d=\"M11 18h2\"/>')}</span>\n        <span class=\"pm-label\">Uganda Pay</span>", "<div class=\"fld\"><input id=\"rcPhone\"></div><label class=\"fld-l\">Payment method</label>\n      <div class=\"pm-row\">\n        <span class=\"pm-ic\">${_svg('<rect x=\"6\" y=\"2\" width=\"12\" height=\"20\" rx=\"2.5\"/><path d=\"M11 18h2\"/>')}</span>\n        <span class=\"pm-label\">Uganda Pay</span>")),
+ ('page: success card title is wrong', M, swap("arrived: 'Your payment has arrived.'", "arrived: 'Done.'")),
+ ('page: success card shows no amount', M, swap("Number(_ugp.doneAmt || 0).toLocaleString('en-US')", "''")),
+ ('page: the page still closes by itself when credited', M, swap("  Object.assign(_ugp, { stage: 'done', doneAmt: amt,", "  ugpExit(ugpDoneClose); return; Object.assign(_ugp, { stage: 'done', doneAmt: amt,")),
  ('page: it is a short card, not a full page', IX, swap(".ugp{position:fixed;inset:0;z-index:600;", ".ugp{position:fixed;inset:auto 0 0 0;height:60%;z-index:600;")),
 ]
 def run(test, timeout=290):

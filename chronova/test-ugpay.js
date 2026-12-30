@@ -18,7 +18,7 @@ const Module = require('module');
 const mockdb = require('./test-mockdb.js');
 const dbPath = require.resolve('./db.js'); const dbMod = new Module(dbPath); dbMod.exports = mockdb; dbMod.loaded = true; require.cache[dbPath] = dbMod;
 const faPath = require.resolve('firebase-admin'); const faMod = new Module(faPath);
-faMod.exports = { initializeApp: () => {}, credential: { cert: () => ({}) }, auth: () => ({ verifyIdToken: async t => { if (String(t).startsWith('uid:')) return { uid: t.slice(4) }; throw new Error('bad'); }, updateUser: async () => ({}), createCustomToken: async () => 'x' }), messaging: () => ({ send: async () => ({}), sendEachForMulticast: async () => ({}) }) };
+faMod.exports = { initializeApp: () => {}, credential: { cert: () => ({}) }, auth: () => ({ verifyIdToken: async t => { if (String(t).startsWith('uid:')) return { uid: t.slice(4) }; throw new Error('bad'); }, updateUser: async () => ({}), createCustomToken: async () => 'x' }), messaging: () => ({ send: async () => ({}), sendEachForMulticast: async m => { (global.__pushes = global.__pushes || []).push(m); return { successCount: 1, failureCount: 0, responses: [] }; } }) };
 faMod.loaded = true; require.cache[faPath] = faMod;
 const realFetch = global.fetch;
 let marzCalls = 0;
@@ -88,6 +88,14 @@ const plain = r => r.body.status === 'error' && !/something went wrong/i.test(r.
   check('an order for a network the owner switched off is refused in words', r.code === 400 && plain(r) && /not available/i.test(r.body.message), r.body);
   await call('/admin/ugpay/save', { token: owner, body: { kind: 'airtel', merchantCode: '7329749', accountName: 'FRED MINDREA', active: true } });
 
+  { const st = mockdb.__store; if (!st.has('adminPushTokens')) st.set('adminPushTokens', new Map()); st.get('adminPushTokens').set('t1', { token: 'tok-owner-1' }); }
+  global.__pushes = [];
+  r = await call('/deposit/ugpay/order', { token: U, body: { amount: 33000, kind: 'airtel', payer: '0731234567' } });
+  await sleep(300);
+  const orderPush = (global.__pushes || []).map(m => JSON.stringify(m)).find(x => /New Uganda Pay order/.test(x));
+  check('a new order sends the owner a push alert naming the amount and the network', r.code === 200 && !!orderPush && /33,000/.test(orderPush) && /Airtel/.test(orderPush), [r.code, (global.__pushes || []).length]);
+  await sleep(3200);   // the 3 second slow-down between orders
+
   console.log('\n── 2. The number must belong to the chosen network, and be a whole Ugandan number');
   const order = (token, body) => call('/deposit/ugpay/order', { token, body });
   const b0 = bal();
@@ -114,7 +122,7 @@ const plain = r => r.body.status === 'error' && !/something went wrong/i.test(r.
   check('an unknown network is refused', r.code === 400 && plain(r), r.body);
   r = await order(U, { amount: 30000, kind: 'airtel', payer: '0731234567' }).then(async x => { await sleep(3100); return x; });
   check('Airtel with 073 is accepted', r.body.status === 'success', r.body);
-  check('none of the refusals made an order, moved money or called a payment company', deps().length === 1 && bal() === b0 && marzCalls === 0, [deps().length, bal() - b0, marzCalls]);
+  check('none of the refusals made an order (only the push-test order and the accepted Airtel one exist), moved money or called a payment company', deps().length === 2 && bal() === b0 && marzCalls === 0, [deps().length, bal() - b0, marzCalls]);
   r = await call('/deposit/ugpay/order', { body: { amount: 30000, kind: 'mtn', payer: '0771234567' } });
   check('no sign-in: refused', r.code === 401, r.code);
 
@@ -149,17 +157,27 @@ const plain = r => r.body.status === 'error' && !/something went wrong/i.test(r.
   check('looking at the order (no claim) says it is still open and changes nothing', r.body.state === 'open' && mockdb.__store.get('pendingDeposits').get(id).status === 'awaiting_payment', r.body);
   r = await call('/deposit/ugpay/check', { token: V, body: { depositId: id, claim: true } });
   check('somebody else cannot look at or claim this order', r.code === 404 && mockdb.__store.get('pendingDeposits').get(id).status === 'awaiting_payment', [r.code, r.body]);
+  r = await call('/admin/badges', { token: staff, body: {} });
+  const nUnpaid = r.body.pendingDeposits;
   r = await call('/deposit/ugpay/check', { token: U, body: { depositId: id, claim: true } });
   check('"I have paid" says waiting and the wallet is untouched', r.body.state === 'waiting' && /not received/i.test(r.body.message) && bal() === b0, r.body);
   check('the order is now "claimed" in the admin list', mockdb.__store.get('pendingDeposits').get(id).status === 'claimed' && mockdb.__store.get('pendingDeposits').get(id).manualPending === true);
   r = await call('/deposit/ugpay/check', { token: U, body: { depositId: id, claim: true } });
   check('pressing it again straight away is slowed', r.body.state === 'wait', r.body);
+  r = await call('/admin/badges', { token: staff, body: {} });
+  check('the admin badge counts the order that is waiting for approval (the Deposits tab shows the number)', r.code === 200 && r.body.pendingDeposits >= 1, r.body);
+  const nBefore = r.body.pendingDeposits;
+  check('an order nobody has paid yet is NOT counted; the claimed one is (+1)', nBefore === nUnpaid + 1, [nUnpaid, nBefore]);
   r = await call('/admin/deposits/list', { token: staff, body: {} });
   const row = (r.body.deposits || []).find(d => d.id === id || d.ref === mockdb.__store.get('pendingDeposits').get(id).ref);
   check('the admin Deposits list shows it as a Uganda Pay order waiting for a decision', !!row && row.ugpay === true && row.status === 'claimed', row);
   r = await call('/admin/deposit/approve', { token: staff, body: { orderId: id } });
   check('a staff login may approve it', r.body.status === 'success', r.body);
   check('the wallet went up by exactly the order\'s UGX 45,000', bal() === b0 + 45000, bal() - b0);
+  { const html = require('fs').readFileSync('./admin.html', 'utf8');
+    check('the Deposits tab carries a badge that refreshBadges fills from pendingDeposits', /data-tab="deposits">Deposits <span class="badge-n hidden" id="dBadge">/.test(html) && /s\.pendingDeposits>0\)\{ \$\('dBadge'\)\.textContent=s\.pendingDeposits/.test(html)); }
+  r = await call('/admin/badges', { token: staff, body: {} });
+  check('after approval the badge number goes down by one', r.body.pendingDeposits === nBefore - 1, [nBefore, r.body]);
   r = await call('/admin/deposit/approve', { token: owner, body: { orderId: id } });
   check('approving again changes nothing', bal() === b0 + 45000, bal() - b0);
   await sleep(4100);

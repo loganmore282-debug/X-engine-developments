@@ -180,7 +180,7 @@ window.addEventListener('appinstalled', function(){ window._adminInstallPrompt =
         <button class="tab active" data-tab="dashboard">Dashboard</button>
         <button class="tab" data-tab="analytics">Analytics</button>
         <button class="tab" data-tab="users">Users</button>
-        <button class="tab" data-tab="deposits">Deposits</button>
+        <button class="tab" data-tab="deposits">Deposits <span class="badge-n hidden" id="dBadge"></span></button>
         <button class="tab" data-tab="withdrawals">Withdrawals <span class="badge-n hidden" id="wBadge"></span></button>
         <button class="tab" data-tab="products" id="productsTab">Products</button>
         <button class="tab" data-tab="banners" id="bannersTab">Banners</button>
@@ -444,6 +444,8 @@ async function refreshBadges(){
   const s = await api('/admin/badges');
   if(s.status==='success' && s.pendingWithdrawals>0){ $('wBadge').textContent=s.pendingWithdrawals; $('wBadge').classList.remove('hidden'); }
   else $('wBadge').classList.add('hidden');
+  if(s.status==='success' && s.pendingDeposits>0){ $('dBadge').textContent=s.pendingDeposits; $('dBadge').classList.remove('hidden'); }
+  else $('dBadge').classList.add('hidden');
 }
 
 // ── LIVE AUTO-REFRESH ── re-pulls the active data tab every 12s so new joins,

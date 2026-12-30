@@ -167,10 +167,14 @@ const stop = async () => { try { browser && await browser.close(); } catch (_) {
   await shot('6-claimed');
   const ap = await adm('/admin/deposit/approve', { orderId: row.id });
   check('the owner approves it', ap.status === 'success', ap);
-  await page.waitForFunction(() => !document.getElementById('ugp'), { timeout: 20000 }).then(() => check('within a few seconds the page notices and closes by itself', true), () => check('within a few seconds the page notices and closes by itself', false));
-  await sleep(1500);
-  const after = await page.evaluate(() => ({ ugp: !!document.getElementById('ugp'), sheet: !document.getElementById('modalRoot').classList.contains('hidden'), toast: (document.getElementById('toastRoot') || {}).innerText }));
-  check('the Recharge sheet closes with it and "Deposit successfully" is shown', !after.ugp && !after.sheet && /Deposit successfully/.test(after.toast || ''), after);
+  await page.waitForSelector('#ugp .ugp-done', { timeout: 20000 }).then(() => check('within a few seconds the page notices and turns to the success card by itself', true), () => check('within a few seconds the page notices and turns to the success card by itself', false));
+  await sleep(600);
+  const ok = await page.evaluate(() => ({ ugp: !!document.getElementById('ugp'), title: (document.querySelector('#ugp .ugp-done h2') || {}).innerText, amt: (document.querySelector('#ugp .ugp-da') || {}).innerText, head: !!document.querySelector('#ugp .ugp-hd'), tick: !!document.querySelector('#ugp .ugp-dc svg'), pay: !!document.getElementById('ugpPaidBtn') }));
+  check('the card says "Your payment has arrived." and "Amount received: 30,000 UGX", under the Uganda Pay header, with a green tick and no Pay buttons', ok.ugp && ok.title === 'Your payment has arrived.' && ok.amt === 'Amount received: 30,000 UGX' && ok.head && ok.tick && !ok.pay, ok);
+  await shot('8-success');
+  await page.click('.ugp-x'); await sleep(1200);
+  const after = await page.evaluate(() => ({ ugp: !!document.getElementById('ugp'), sheet: !document.getElementById('modalRoot').classList.contains('hidden') }));
+  check('leaving the success page closes it and the Recharge sheet under it', !after.ugp && !after.sheet, after);
   check('the wallet went up by exactly UGX 30,000, once', (await walletNow()) === w0 + 30000, [w0, await walletNow()]);
   await page.evaluate(() => { try { localStorage.removeItem('chronova_ugp_order'); } catch (_) {} });
 

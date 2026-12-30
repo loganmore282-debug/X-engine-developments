@@ -1138,6 +1138,7 @@ const UGP_I18N = {
     paid: 'I have paid', notRecv: 'Payment not received yet. Please try again later.', backAlready: 'Back already? If you have paid, tap \u201CI have paid\u201D.',
     badPhone: 'Enter a valid phone number, for example {eg}.', wrongNet: 'This is not a valid {op} Uganda number.', looks: 'This number looks like {op}', switchTo: 'Switch to {op}',
     noOp: 'This payment option is not available right now.', expired: 'This payment order has closed. Please start again.',
+    arrived: 'Your payment has arrived.', received: 'Amount received',
     closed: 'Your payment could not be confirmed. Please contact customer service.', failed: 'Could not start the payment. Please try again.', credited: 'Deposit successfully \u2714\uFE0F', english: 'English', swahili: 'Kiswahili',
   },
   // UGP-SW-START (Kiswahili)
@@ -1156,6 +1157,7 @@ const UGP_I18N = {
     paid: 'Nimelipa', notRecv: 'Malipo hayajapokelewa bado. Tafadhali jaribu tena baadaye.', backAlready: 'Umerudi tayari? Kama umelipa, gusa \u201CNimelipa\u201D.',
     badPhone: 'Weka namba sahihi ya simu, kwa mfano {eg}.', wrongNet: 'Hii si namba sahihi ya {op} Uganda.', looks: 'Namba hii inaonekana ni ya {op}', switchTo: 'Badili kwenda {op}',
     noOp: 'Chaguo hili la malipo halipatikani sasa hivi.', expired: 'Agizo hili la malipo limefungwa. Tafadhali anza tena.',
+    arrived: 'Malipo yako yamefika.', received: 'Kiasi kilichopokelewa',
     closed: 'Malipo yako hayakuweza kuthibitishwa. Tafadhali wasiliana na huduma kwa wateja.', failed: 'Haikuweza kuanza malipo. Tafadhali jaribu tena.', credited: 'Amana imefanikiwa \u2714\uFE0F', english: 'English', swahili: 'Kiswahili',
   },
   // UGP-SW-END
@@ -1285,7 +1287,7 @@ function ugpSplashHtml() {
 function ugpRender(keepScroll) {
   const el = ugpRoot(), top = keepScroll ? el.scrollTop : 0;
   el.innerHTML = '<div class="ugp-wrap' + (_ugp.opening ? ' op' : '') + '">' + ugpHeaderHtml() + (_ugp.banner && _ugp.stage === 'transfer' ? '<div class="ugp-back"><span>' + ugpT('backAlready') + '</span><button type="button" onclick="ugpBannerX()" aria-label="Close">\u00D7</button></div>' : '')
-    + (_ugp.stage === 'transfer' && _ugp.order ? ugpTransferHtml() : ugpFormHtml()) + '</div>'
+    + (_ugp.stage === 'done' ? ugpDoneHtml() : (_ugp.stage === 'transfer' && _ugp.order ? ugpTransferHtml() : ugpFormHtml())) + '</div>'
     + (_ugp.confirm ? ugpConfirmHtml() : '') + (_ugp.loading ? ugpSplashHtml() : '') + '<button type="button" class="ugp-x" onclick="ugpCloseTap()" aria-label="Close"><span></span></button><div class="ugp-toast" id="ugpToast"></div>';
   if (keepScroll) el.scrollTop = top;
 }
@@ -1321,7 +1323,7 @@ async function ugpStart(amount) {
   _ugp.loading = false; _ugp.opening = false;
   if (!_ugp.on) return;
   if (sv && Number(sv.amount) === Number(amount)) {
-    if (r && r.status === 'success' && r.state === 'credited') return ugpCredited();
+    if (r && r.status === 'success' && r.state === 'credited') return ugpCredited(r);
     if (r && r.status === 'success' && (r.state === 'open' || r.state === 'waiting') && r.order) { _ugp.order = r.order; _ugp.claimed = r.state === 'waiting'; _ugp.stage = 'transfer'; _ugp.howOpen = ugpMenuMode(r.order); ugpArm(); ugpRender(); return; }
     ugpForget();
   }
@@ -1341,10 +1343,10 @@ function ugpExit(next) {
 }
 window.ugpHandlePop = function () {
   if (!_ugp.on) return false;
-  const n = _ugp.next; _ugp.next = null; ugpTeardown(); if (n) setTimeout(n, 0);
+  const n = _ugp.next || (_ugp.stage === 'done' ? ugpDoneClose : null); _ugp.next = null; ugpTeardown(); if (n) setTimeout(n, 0);
   return true;
 };
-window.ugpCloseTap = function () { ugpExit(null); };
+window.ugpCloseTap = function () { ugpExit(_ugp.stage === 'done' ? ugpDoneClose : null); };
 // ── the form ──
 window.ugpPick = function (k) { if (ugpKinds().indexOf(k) < 0) return; _ugp.kind = k; _ugp.forceErr = false; ugpRender(true); };
 window.ugpSwitch = function (k) { if (ugpKinds().indexOf(k) < 0) return; _ugp.kind = k; _ugp.forceErr = false; ugpRender(true); };
@@ -1395,7 +1397,7 @@ function ugpArm() {
     if (!_ugp.on || !_ugp.order || !_ugp.claimed) return;
     const r = await api('/deposit/ugpay/check', { method: 'POST', body: { depositId: _ugp.order.depositId } });
     if (!_ugp.on || !r || r.status !== 'success') return;
-    if (r.state === 'credited') ugpCredited();
+    if (r.state === 'credited') ugpCredited(r);
     else if (r.state === 'closed' || r.state === 'expired') ugpClosedOrder(r);
   }, 12000);
 }
@@ -1437,7 +1439,7 @@ window.ugpPaidTap = async function () {
   _ugp.busy = false;
   if (!_ugp.on) return;
   if (!r || r.status !== 'success') { if (b) b.disabled = false; return ugpToast((r && r.message) || ugpT('failed')); }
-  if (r.state === 'credited') return ugpCredited();
+  if (r.state === 'credited') return ugpCredited(r);
   if (r.state === 'closed' || r.state === 'expired') return ugpClosedOrder(r);
   if (r.state === 'wait') return ugpToast(r.message || ugpT('notRecv'));
   _ugp.claimed = true; _ugp.msg = ugpT('notRecv');
@@ -1449,14 +1451,22 @@ function ugpClosedOrder(r) {
   ugpToast(expired ? ugpT('expired') : ugpT('closed'));
 }
 // The order is credited: the page and the Recharge sheet under it close, the wallet is refreshed and the member is told.
-function ugpCredited() {
+// The owner's screenshot: the Uganda Pay page turns to a success card (green tick, "Your payment has arrived.", "Amount received: 1,000 UGX") and stays until the member leaves it.
+async function ugpDoneClose() {
+  closeModal();
+  try { await Promise.all([loadAccount(), loadTxns()]); renderHome(); renderAccount(); } catch (_) {}
+}
+function ugpCredited(r) {
   ugpForget();
-  const done = async () => {
-    closeModal();
-    try { await Promise.all([loadAccount(), loadTxns()]); renderHome(); renderAccount(); } catch (_) {}
-    toast(ugpT('credited'), true);
-  };
-  ugpExit(done);
+  clearInterval(_ugp.tickT); clearInterval(_ugp.pollT);
+  const amt = Number(r && r.amount) || Number(_ugp.order && _ugp.order.amount) || Number(_ugp.amount) || 0;
+  Object.assign(_ugp, { stage: 'done', doneAmt: amt, order: null, claimed: false, busy: false, confirm: false, loading: false, opening: false, banner: false, langOpen: false });
+  ugpRender();
+  Promise.all([loadAccount(), loadTxns()]).then(() => { renderHome(); renderAccount(); }).catch(() => {});
+}
+function ugpDoneHtml() {
+  return '<div class="ugp-done"><div class="ugp-dc"><svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="#2f8a57" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.6 4.6L19 7.4"/></svg></div>'
+    + '<h2>' + ugpT('arrived') + '</h2><span class="ugp-da">' + ugpT('received') + ': ' + Number(_ugp.doneAmt || 0).toLocaleString('en-US') + ' UGX</span></div>';
 }
 
 // ══════════════════════════════════════════════

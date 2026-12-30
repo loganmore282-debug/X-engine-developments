@@ -3396,6 +3396,8 @@ app.post('/deposit/ugpay/order', async (req, res) => {
       date, time, createdAt: FieldValue.serverTimestamp(),
     });
     res.json({ status: 'success', order: ugpayOrderPublic((await depRef.get()).data(), depRef.id) });
+    // A new order is a heads-up for the owner (push only; the SMS goes out when the member says they have paid).
+    sendAdminPush('New Uganda Pay order', `${user.name || 'A member'} started a ${fmtUGX(amt)} ${UGPAY_NAME[ch.kind]} recharge. You will be alerted again when they say they have paid.`, { type: 'deposit', id: depRef.id }).catch(() => {});
   } catch (e) { console.error('ugpay order:', e.message); res.status(500).json({ status: 'error', message: 'Could not start the payment. Please try again.' }); }
 });
 // "I have paid" (claim: true) and a quiet look at the order (claim: false, used when the page is opened again). The first claim puts the payment in the admin Deposits tab;
@@ -4492,7 +4494,10 @@ app.post('/admin/badges', async (req, res) => {
   if (!verifyAdmin(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
   try {
     const snap = await db.collection('withdrawals').where('status', '==', 'pending').select('status').get();
-    return res.json({ status: 'success', pendingWithdrawals: snap.size });
+    // Recharges waiting for the admin: the member said "I have paid" and the money has not been approved yet.
+    const dsnap = await db.collection('pendingDeposits').where('manualPending', '==', true).get();
+    const pendingDeposits = dsnap.docs.filter(d => d.data().status === 'claimed').length;
+    return res.json({ status: 'success', pendingWithdrawals: snap.size, pendingDeposits });
   } catch (e) { return res.status(500).json({ status: 'error', message: e.message }); }
 });
 app.post('/admin/stats', async (req, res) => {
