@@ -353,3 +353,6 @@ The owner: "Its just declining the account": 499 to 471, 37 trades, 51 percent w
 - `billing.sweepMobile` asks MarzPay about open requests every 15 s (then every 10 minutes for a day), so an approval counts without the webhook and with the page closed. A double tap carries on only for the SAME number; crypto and mobile requests no longer mix.
 - A request without an answer from MarzPay (timeout) is written down as failed and has no id to ask about: check those by hand in MarzPay.
 - Tests: `web/e2e/momo-smoke.cjs` (mock with MOCK_MOMO=1), `backend/test-platform.js`. NOT tested: the real MarzPay, a real phone prompt.
+
+## Research result, 30 December 2026
+Trend Following / Swing win about 65 percent on real past prices and end slightly below zero after costs; two new filters and a machine-learning model failed. Nothing was changed in the engine. Read `research/FINDINGS.md` before testing another entry idea.
