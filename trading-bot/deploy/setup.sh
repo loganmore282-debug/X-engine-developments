@@ -100,6 +100,9 @@ echo "==> Automatic updates (checks GitHub every minute, builds and tests, then 
 echo "* * * * * root /opt/trading-bot/update.sh >> /var/lib/tradingbot-deploy/deploy.log 2>&1" > /etc/cron.d/trading-bot-update
 chmod 644 /etc/cron.d/trading-bot-update
 
+# Your own domain (deploy/domain.sh): this script writes the free addresses, so put the domain back afterwards.
+if [ -f /etc/trading-bot/domain ]; then bash "$HERE/domain.sh" "$(cat /etc/trading-bot/domain)" || echo "Your domain was not put back: run  bash $HERE/domain.sh $(cat /etc/trading-bot/domain)"; fi
+
 echo
 echo "DONE."
 echo "  Website : https://$WEB"
