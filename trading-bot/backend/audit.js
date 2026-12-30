@@ -8,7 +8,7 @@ const READ_ONLY = /\/(list|get|stats|check-key|detail|export|activity)/;
 
 const LABELS = {
   '/admin/users/give-days': 'Gave subscription days', '/admin/users/remove-sub': 'Removed a subscription', '/admin/users/status': 'Changed a user\'s status',
-  '/admin/users/reset-password': 'Reset a password', '/admin/users/delete': 'Deleted a user', '/admin/settings/save': 'Changed settings',
+  '/admin/users/reset-password': 'Reset a password', '/admin/users/delete': 'Deleted a user', '/admin/settings/save': 'Changed settings', '/admin/preview/save': 'Changed the link preview',
   '/admin/symbols/save': 'Changed the symbol list', '/admin/payments/recheck': 'Checked a payment again',
   '/admin/payments/approve': 'Approved a payment by hand', '/admin/payments/reject': 'Rejected a payment',
 };

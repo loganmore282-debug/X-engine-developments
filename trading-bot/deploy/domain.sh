@@ -148,6 +148,7 @@ for u in "https://$D/" "https://$ADMIN/" "https://$API/health"; do
   curl -fsS --max-time 15 -o /dev/null "$u" || die "$u does not answer."
   echo "    $u  ok"
 done
+curl -fsS --max-time 15 -A "WhatsApp/2.0" "https://$D/" | grep -q 'pilot-share' && echo "    link preview from the admin panel  ok" || echo "    NOTE: the link preview is not answering yet (the server may still be updating): run this command again in 10 minutes."
 echo "$D" > "$ETC/domain"
 DONE=1
 echo

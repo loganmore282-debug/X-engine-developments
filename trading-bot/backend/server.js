@@ -27,6 +27,7 @@ const { createRunner } = require('./runner'); const { modeOf, modesOn } = requir
 const engineLib = require('../engine/strategyEngine');
 const subSweep = require('./subscription-sweep');
 const settingsLib = require('./settings');
+const { createPreview } = require('./link-preview');
 const { enabledSymbols, symbolList } = require('./symbols');
 
 const PORT = process.env.PORT || 4100;
@@ -38,7 +39,9 @@ if (TRUST_PROXY > 0) app.set('trust proxy', TRUST_PROXY);
 app.use(helmet());
 app.use(compression({ threshold: 1024, filter: (req, res) => !/\/live$/.test(req.path) && compression.filter(req, res) }));
 app.use(cors({ origin: (process.env.ALLOWED_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean) }));
-app.use(express.json({ limit: '128kb' }));
+// The link preview's picture is larger than anything else sent here: that one route reads its own body, after the admin check.
+const smallBody = express.json({ limit: '128kb' });
+app.use((req, res, next) => (req.path === '/admin/preview/save' ? next() : smallBody(req, res, next)));
 app.use(mongoSanitize());
 // An open chart asks for a price every second, and phones on one mobile network share an address: charts have their own, roomier limit (plus one per user in charts.js).
 const isChart = (req) => req.path.startsWith('/charts/');
@@ -297,6 +300,19 @@ app.get('/live', requireAuth, (req, res) => {
   live.subscribe(req, res, keys, {});
 });
 
+// ── LINK PREVIEW (what WhatsApp, Telegram and others show for a shared link) ──
+const linkPreview = createPreview({ getDb });
+const publicApi = (req) => (process.env.PUBLIC_URL || `${req.protocol}://${req.get('host')}`).replace(/\/+$/, '');
+app.get('/share', ah(async (req, res) => {
+  // nginx passes on the website's host name; anything that does not look like one is not written into the page
+  const host = String(req.get('host') || ''); const site = /^[a-z0-9.-]+(:\d+)?$/i.test(host) ? `${req.protocol}://${host}` : publicApi(req);
+  res.set('Cache-Control', 'no-cache').type('html').send(await linkPreview.page({ site, api: publicApi(req) }));
+}));
+app.get('/share/image', ah(async (req, res) => {
+  const img = await linkPreview.image(); if (!img) return fail(res, 404, 'No picture');
+  res.set('Cross-Origin-Resource-Policy', 'cross-origin').set('Cache-Control', 'public, max-age=86400').type(img.mime).send(img.data);
+}));
+
 // ── ADMIN ───────────────────────────────────────────────────────────────────
 const adminKeyLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 20, standardHeaders: true, legacyHeaders: false });
 app.use('/admin', (req, res, next) => {
@@ -409,8 +425,9 @@ app.post('/admin/payments/recheck', ah(async (req, res) => {
 
 app.post('/admin/settings/get', ah(async (req, res) => {
   const s = await settingsLib.getSettings();
-  res.json({ status: 'success', settings: { ...settingsLib.adminView({ ...s, plans: billing.planList(s), symbols: symbolList(s) }), strategies: settingsLib.strategyList(s) } });
+  res.json({ status: 'success', settings: { ...settingsLib.adminView({ ...s, plans: billing.planList(s), symbols: symbolList(s) }), strategies: settingsLib.strategyList(s), preview: await linkPreview.view() } });
 }));
+app.post('/admin/preview/save', express.json({ limit: '700kb' }), ah(async (req, res) => { const r = await linkPreview.save(req.body || {}); r.ok ? res.json({ status: 'success' }) : fail(res, 400, r.message); }));
 app.post('/admin/settings/save', ah(async (req, res) => { const r = await settingsLib.saveSettings(req.body || {}); r.ok ? res.json({ status: 'success' }) : fail(res, 400, r.message); }));
 // High-impact news calendar: what is coming, whether the feed is healthy, and a manual refresh.
 app.post('/admin/news', ah(async (req, res) => {

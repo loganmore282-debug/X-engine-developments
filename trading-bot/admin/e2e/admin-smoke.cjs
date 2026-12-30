@@ -76,6 +76,18 @@ async function goTab(pg, t) { const b = pg.locator(`.side .tab[data-tab=${t}]`);
   if ((await page.locator('#plans .edrow').count()) < 1 || (await page.locator('#syms .edrow').count()) !== 10) problems.push('settings should show the plan and the ten pairs');
   const spill = await page.locator('.edrow .rm').evaluateAll((l) => l.filter((b) => b.scrollWidth > b.clientWidth + 1 || b.clientHeight < 44 || b.clientWidth < 44).length); if (spill) problems.push(spill + ' Remove buttons do not hold their text');
   await page.locator('#syms .edrow').first().scrollIntoViewIfNeeded(); await shot('04c-remove');
+  { // the link preview: a title, a text and a picture (a square one is placed on the wide shape), saved and still there afterwards
+    await page.fill('#lpTitle', 'Pip Pilot on MT5'); await page.fill('#lpDesc', 'Set it up in minutes. Trading carries a high risk of loss.');
+    await page.setInputFiles('#lpFile', path.join(__dirname, '../../web/public/apple-touch-icon.png'));
+    await page.waitForFunction(() => /^data:image\/jpeg/.test(document.querySelector('#lpImg').src) && document.querySelector('#lpImg').naturalWidth === 1200);
+    if ((await page.locator('#lpT').innerText()) !== 'Pip Pilot on MT5') problems.push('the preview card should show what is typed');
+    await page.click('#save'); await page.waitForSelector('.toast:has-text("Saved")');
+    const h = await (await fetch('http://127.0.0.1:4021/share')).text(); if (!h.includes('Pip Pilot on MT5') || !h.includes('/share/image?v=')) problems.push('the saved preview should be what a preview reader gets');
+    await page.waitForFunction(() => /share\/image/.test(document.querySelector('#lpImg')?.src || '') && document.querySelector('#lpImg').naturalHeight === 630);
+    await page.locator('#lp').scrollIntoViewIfNeeded(); await page.locator('#lp').screenshot({ path: 'shots/04e-preview.png' });
+    if (await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)) problems.push('the preview section makes the page wider than the screen');
+    await page.waitForTimeout(2800);
+  }
   await page.click('#addSym'); await page.locator('#syms .edrow').last().locator('[data-k=name]').fill('EURGBP'); await page.click('#save'); await page.waitForSelector('.toast:has-text("Saved")');
 
   // A user signs up and starts a crypto payment through the real API and pastes a transaction that the chain does not know.

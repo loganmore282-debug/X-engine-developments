@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; font-src 'none';
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: blob: https: http://localhost:4100; font-src 'none';
   connect-src
   http://localhost:4100
   ; base-uri 'none'; form-action 'none'">
@@ -832,6 +832,14 @@ label { font-weight:600; } .hint, label .hint { font-weight:400; }
 .btn:not(.jumpnew) { position:relative; } .btn[aria-busy=true] { color:transparent !important; opacity:1 !important; pointer-events:none; } .btn[aria-busy=true] > * { visibility:hidden; }
 .btn[aria-busy=true]::after { content:''; position:absolute; top:50%; left:50%; width:18px; height:18px; margin:-9px 0 0 -9px; border-radius:50%; border:2.5px solid rgba(255,255,255,.28); border-top-color:#fff; animation:spin .8s linear infinite; }
 .btn.primary[aria-busy=true] { background:var(--accent) !important; }
+.lp { display: grid; gap: 14px; }
+.lp-card { margin: 0; max-width: 420px; border: 1px solid var(--line, #2a2b2e); border-radius: 14px; overflow: hidden; }
+.lp-card img { display: block; width: 100%; aspect-ratio: 1200 / 630; object-fit: cover; }
+.lp-card figcaption { display: grid; gap: 3px; padding: 10px 12px; min-width: 0; overflow-wrap: anywhere; }
+.lp-card small { opacity: .65; } .lp-card span { opacity: .8; font-size: .92em; }
+.lp-btns { display: flex; flex-wrap: wrap; gap: 10px; }
+.lp-file { position: relative; cursor: pointer; display: inline-flex; align-items: center; margin: 0; }
+.lp-file input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
 </style>
 </head>
 <body>
@@ -1386,12 +1394,22 @@ async function settings(v) {
   const keyState = (isSet) => '<span class="kstate st ' + (isSet ? 'ok' : '') + '"><i></i>' + (isSet ? 'Set' : 'Not set') + '</span>';
   const grp = (id, title, body) => '<div class="group" id="' + id + '"><div class="group-t">' + title + '</div>' + body + '</div>';
 
+  const pv = s.preview || { title: '', description: '', version: null };
+  const site = /^https:\/\/(pilot-)?api\./.test(API) ? API.replace('//pilot-api.', '//pilot.').replace('//api.', '//') : '';
+  const standard = site ? site + '/og.jpg' : '';
+  const chosen = pv.version ? API + '/share/image?v=' + encodeURIComponent(pv.version) : '';
+  let lpImage = null; let lpRemove = false;   // a new picture (data URL), or going back to the standard one
   v.innerHTML = head('Settings', 'Everything the platform runs on. Changes apply to the whole product once you save.') +
     '<nav class="jump" aria-label="Settings sections">' + [['g-general', 'General'], ['g-pay', 'Payments'], ['g-trade', 'Trading'], ['g-safe', 'Safety']].map(([k, l]) => '<button type="button" data-j="' + k + '">' + l + '</button>').join('') + '</nav>' +
     '<div id="setform">' +
     grp('g-general', 'General',
       sect('Brand and support', 'Shown to customers on the website.', '<div class="fgrid">' + fld('Name of the product', '<input id="brandName" value="' + esc(s.brandName) + '">') + fld('Support phone', '<input id="supportPhone" value="' + esc(s.supportPhone) + '">') + fld('Support WhatsApp', '<input id="supportWhatsapp" value="' + esc(s.supportWhatsapp) + '">', 'With country code') + fld('Support email', '<input id="supportEmail" value="' + esc(s.supportEmail) + '">') + fld('Support hours', '<input id="supportHours" value="' + esc(s.supportHours) + '">') + '</div>') +
-      sect('Access', 'Who can sign up and how many devices an account may use.', sw('signupsOpen', 'New sign-ups are open', 'Turn off to stop new accounts being created.', s.signupsOpen !== false) + sw('singleDevice', 'One device at a time per user', 'Signing in on a new device signs the old one out.', s.singleDevice !== false))) +
+      sect('Access', 'Who can sign up and how many devices an account may use.', sw('signupsOpen', 'New sign-ups are open', 'Turn off to stop new accounts being created.', s.signupsOpen !== false) + sw('singleDevice', 'One device at a time per user', 'Signing in on a new device signs the old one out.', s.singleDevice !== false)) +
+      sect('Link preview', 'What people see when your website link is shared on WhatsApp, Telegram and other apps.', '<div class="lp" id="lp">' +
+        '<figure class="lp-card"><img id="lpImg" alt="Preview picture"><figcaption><small id="lpHost"></small><b id="lpT"></b><span id="lpD"></span></figcaption></figure>' +
+        '<div class="fgrid one">' + fld('Title', '<input id="lpTitle" maxlength="90" value="' + esc(pv.title) + '">') + fld('Text', '<textarea id="lpDesc" rows="3" maxlength="200">' + esc(pv.description) + '</textarea>') + '</div>' +
+        '<div class="lp-btns"><label class="btn lp-file">Choose a picture<input type="file" id="lpFile" accept="image/*"></label><button type="button" class="btn ghost" id="lpReset">Use the standard picture</button></div>' +
+        '<small class="hint">A wide picture of 1200 x 630 fits best. Apps remember an old preview for some days: share the link with ?2 at the end to see the new one at once.</small></div>')) +
 
     grp('g-pay', 'Payments',
       sect('Pay with crypto', 'Your receiving addresses. USDT and USDC on TRC-20 use the TRON address; on BEP-20 they use the BNB address. Leave a box empty to switch that network off.',
@@ -1446,6 +1464,21 @@ async function settings(v) {
 
     '</div><div class="savebar" id="savebar"><div class="in"><span class="txt" id="dirtyTxt">No unsaved changes</span><button class="btn ghost hide" type="button" id="discard">Discard</button><button class="btn primary" id="save" disabled>Save changes</button></div></div>';
   setDirty(false);
+  const lpShow = () => {
+    $('#lpT').textContent = $('#lpTitle').value.trim() || 'Pip Pilot'; $('#lpD').textContent = $('#lpDesc').value.trim();
+    $('#lpHost').textContent = site.replace(/^https?:\/\//, '') || 'your website';
+    const src = lpImage || (lpRemove ? standard : chosen || standard); const img = $('#lpImg');
+    if (src) { if (img.getAttribute('src') !== src) img.src = src; img.hidden = false; } else img.hidden = true;
+    $('#lpReset').disabled = !lpImage && (lpRemove || !chosen);
+  };
+  lpShow(); for (const id of ['#lpTitle', '#lpDesc']) $(id).addEventListener('input', lpShow);
+  $('#lpFile').addEventListener('change', async (e) => {
+    const file = e.target.files && e.target.files[0]; if (!file) return;
+    try { lpImage = await widePicture(file); lpRemove = false; lpShow(); setDirty(true); }
+    catch (err) { toast(err.message, true); }
+    e.target.value = '';
+  });
+  $('#lpReset').onclick = () => { lpImage = null; lpRemove = true; lpShow(); setDirty(true); };
   const form = $('#setform', v); form.addEventListener('input', () => setDirty(true)); form.addEventListener('change', () => setDirty(true));
   // jump to a section so that its title lands just below the sticky bars (measured, so it stays right with larger text)
   v.querySelectorAll('[data-j]').forEach((b) => { b.onclick = () => { const el = document.getElementById(b.dataset.j); if (!el) return; const bars = ($('.side').getBoundingClientRect().height && matchMedia('(max-width:767px)').matches ? $('.side').getBoundingClientRect().height : 0) + $('.jump', v).getBoundingClientRect().height + ($('#connBar').classList.contains('hide') ? 0 : $('#connBar').getBoundingClientRect().height); window.scrollTo({ top: Math.max(0, el.getBoundingClientRect().top + window.scrollY - bars - 12), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }; });
@@ -1504,10 +1537,29 @@ async function settings(v) {
     for (const k of ['tronApiKey', 'bscRpcUrl', 'marzpayKey', 'metaApiToken']) if ($('#' + k).value.trim()) body[k] = $('#' + k).value.trim();
     await once('save', async () => {
       const btn = $('#save'); btn.disabled = true;
-      try { await call('/admin/settings/save', body); setDirty(false); toast('Saved'); render(); }
+      const lp = { title: $('#lpTitle').value, description: $('#lpDesc').value, ...(lpImage ? { image: lpImage } : lpRemove ? { removeImage: true } : {}) };
+      const lpChanged = lpImage || lpRemove || lp.title !== pv.title || lp.description !== pv.description;
+      try { if (lpChanged) await call('/admin/preview/save', lp); await call('/admin/settings/save', body); setDirty(false); toast('Saved'); render(); }
       catch (e) { btn.disabled = !dirty; toastErr(e); }
     });
   };
+}
+
+// A picture cut (or, when its shape is very different, placed whole) to the wide shape link previews use, small enough for WhatsApp.
+async function widePicture(file) {
+  if (!/^image\//.test(file.type)) throw new Error('Choose a picture.');
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('That picture could not be opened.')); i.src = url; });
+    const W = 1200; const H = 630; const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
+    const ratio = img.width / img.height; const fill = ratio > 1.5 && ratio < 2.4;
+    const k = fill ? Math.max(W / img.width, H / img.height) : Math.min(W / img.width, H / img.height);
+    g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H);
+    if (!fill) { g.drawImage(img, 0, 0, 1, 1, 0, 0, W, H); }   // the colour of its corner fills the sides
+    g.drawImage(img, (W - img.width * k) / 2, (H - img.height * k) / 2, img.width * k, img.height * k);
+    for (let q = 0.88; q > 0.3; q -= 0.08) { const out = c.toDataURL('image/jpeg', q); if (out.length * 0.75 < 300 * 1024) return out; }
+    throw new Error('That picture is too detailed. Choose another one.');
+  } finally { URL.revokeObjectURL(url); }
 }
 
 /* ── activity ── */
