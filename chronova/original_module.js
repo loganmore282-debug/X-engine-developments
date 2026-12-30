@@ -1136,7 +1136,7 @@ const UGP_I18N = {
     m4: 'Enter the same amount shown on this page.', m5: 'Check the name and Merchant ID, then enter your PIN and tap Send.', m6: 'Wait until the phone shows the transaction was successfully processed.',
     m7: 'Come back here and tap \u201CI have paid\u201D to check the result.',
     paid: 'I have paid', notRecv: 'Payment not received yet. Please try again later.', backAlready: 'Back already? If you have paid, tap \u201CI have paid\u201D.',
-    badPhone: 'Enter a valid phone number, for example {eg}.', wrongNet: 'This is not a valid {op} Uganda number.', looks: 'This number looks like {op}', switchTo: 'Switch to {op}',
+    badPhone: 'Enter a valid phone number, for example {eg}.', wrongNet: 'This is not a valid {op} Uganda number.', invalidNum: 'This is not a valid Uganda phone number.', looks: 'This number looks like {op}', switchTo: 'Switch to {op}',
     noOp: 'This payment option is not available right now.', expired: 'This payment order has closed. Please start again.',
     arrived: 'Your payment has arrived.', received: 'Amount received',
     closed: 'Your payment could not be confirmed. Please contact customer service.', failed: 'Could not start the payment. Please try again.', credited: 'Deposit successfully \u2714\uFE0F', english: 'English', swahili: 'Kiswahili',
@@ -1155,7 +1155,7 @@ const UGP_I18N = {
     m4: 'Weka kiasi kilekile kinachoonyeshwa kwenye ukurasa huu.', m5: 'Angalia jina na Merchant ID, kisha weka PIN yako na uguse Tuma.', m6: 'Subiri hadi simu ionyeshe kuwa muamala umekamilika.',
     m7: 'Rudi hapa na ugonge \u201CNimelipa\u201D kuangalia matokeo.',
     paid: 'Nimelipa', notRecv: 'Malipo hayajapokelewa bado. Tafadhali jaribu tena baadaye.', backAlready: 'Umerudi tayari? Kama umelipa, gusa \u201CNimelipa\u201D.',
-    badPhone: 'Weka namba sahihi ya simu, kwa mfano {eg}.', wrongNet: 'Hii si namba sahihi ya {op} Uganda.', looks: 'Namba hii inaonekana ni ya {op}', switchTo: 'Badili kwenda {op}',
+    badPhone: 'Weka namba sahihi ya simu, kwa mfano {eg}.', wrongNet: 'Hii si namba sahihi ya {op} Uganda.', invalidNum: 'Hii si namba sahihi ya simu ya Uganda.', looks: 'Namba hii inaonekana ni ya {op}', switchTo: 'Badili kwenda {op}',
     noOp: 'Chaguo hili la malipo halipatikani sasa hivi.', expired: 'Agizo hili la malipo limefungwa. Tafadhali anza tena.',
     arrived: 'Malipo yako yamefika.', received: 'Kiasi kilichopokelewa',
     closed: 'Malipo yako hayakuweza kuthibitishwa. Tafadhali wasiliana na huduma kwa wateja.', failed: 'Haikuweza kuanza malipo. Tafadhali jaribu tena.', credited: 'Amana imefanikiwa \u2714\uFE0F', english: 'English', swahili: 'Kiswahili',
@@ -1193,10 +1193,13 @@ function ugpFeedback() {
   if (d && '256'.indexOf(d) === 0) return { err: '', looks: '' };   // the start of +256 is not a mistake yet
   if (d.indexOf('256') === 0 && String(_ugp.payer || '').replace(/[\s()-]/g, '').replace(/^\+/, '').length > 3) d = '0' + d.slice(3);
   else if (d.length && d[0] !== '0') d = '0' + d;
-  if (d.length >= 3) {
+  // The owner's rule: nothing is judged until the 10th digit is typed. Then the page says which it is: this network, the other network (with the Switch card), or no valid Uganda number at all.
+  if (d.length > 10) return { err: ugpT('badPhone', { eg: UGP_EG[k] }), looks: '' };
+  if (d.length === 10) {
     const own = ugpNetOf(d);
-    if (own !== k) return { err: ugpT('wrongNet', { op }), looks: own };
-    if (d.length > 10) return { err: ugpT('badPhone', { eg: UGP_EG[k] }), looks: '' };
+    if (own === k) return { err: '', looks: '' };
+    if (own) return { err: ugpT('wrongNet', { op }), looks: own };
+    return { err: ugpT('invalidNum'), looks: '' };
   }
   if (_ugp.forceErr) return { err: ugpT('badPhone', { eg: UGP_EG[k] }), looks: '' };
   return { err: '', looks: '' };

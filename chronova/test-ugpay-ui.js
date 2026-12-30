@@ -116,7 +116,13 @@ const stop = async () => { try { browser && await browser.close(); } catch (_) {
   check('MTN with a 073 number: not valid MTN, looks like Airtel', fb.err === 'This is not a valid MTN Uganda number.' && fb.hint === 'This number looks like Airtel', fb);
   await page.fill('#ugpPhone', ''); await page.type('#ugpPhone', '0431234567', { delay: 15 }); await sleep(250);
   fb = await page.evaluate(() => ({ err: (document.querySelector('.ugp-err') || {}).innerText, hint: !!document.querySelector('.ugp-hint') }));
-  check('a 043 number is on neither network: the red words only, no "looks like" card', fb.err === 'This is not a valid MTN Uganda number.' && !fb.hint, fb);
+  check('a 043 number is on neither network: "not a valid Uganda phone number", no "looks like" card', fb.err === 'This is not a valid Uganda phone number.' && !fb.hint, fb);
+  await page.click('.ugp-op.airtel'); await page.fill('#ugpPhone', ''); await page.type('#ugpPhone', '077123456', { delay: 5 }); await sleep(150);
+  check('nothing is judged before the 10th digit: nine digits of a wrong-network number show no error and no card', await page.evaluate(() => !document.querySelector('.ugp-err') && !document.querySelector('.ugp-hint')));
+  await page.type('#ugpPhone', '7', { delay: 5 }); await sleep(150);
+  check('the moment the 10th digit is typed, the error and the "looks like MTN" card appear', await page.evaluate(() => /not a valid Airtel/.test((document.querySelector('.ugp-err') || {}).innerText || '') && /looks like MTN/.test((document.querySelector('.ugp-hint span') || {}).innerText || '')));
+  await page.keyboard.press('Backspace'); await sleep(150);
+  check('deleting the 10th digit clears it again', await page.evaluate(() => !document.querySelector('.ugp-err')));
   for (const [net, num, ok] of [['mtn', '0761234567', true], ['mtn', '0771234567', true], ['mtn', '0781234567', true], ['mtn', '0791234567', true], ['airtel', '0701234567', true], ['airtel', '0731234567', true], ['airtel', '0741234567', true], ['airtel', '0751234567', true], ['airtel', '0761234567', false], ['mtn', '0701234567', false]]) {
     await page.click('.ugp-op.' + net); await page.fill('#ugpPhone', ''); await page.type('#ugpPhone', num, { delay: 5 }); await sleep(120);
     const e = await page.evaluate(() => (document.querySelector('.ugp-err') || {}).innerText || '');

@@ -361,3 +361,6 @@ Cause: when a rate was never saved, the admin form filled in its own guesses (Mi
 - **Alerts.** A NEW order sends the owner a push ("New Uganda Pay order"); "I have paid" sends the SMS + push ("Uganda Pay payment to check") as before.
 - **Badge.** `/admin/badges` also returns `pendingDeposits` = orders the member has claimed that nobody has approved; the Deposits tab shows it in red like Withdrawals (`#dBadge`). Unpaid (awaiting_payment) orders are not counted.
 - Tests: `test-ugpay.js` (103) and `test-ugpay-ui.js` (64) cover all three; `verify-ugpay-discriminates.py` has 6 new mutations. Member cache v66.
+
+## Uganda Pay number check waits for the 10th digit (owner, 2026-12-30)
+The page judges the number only once it is complete (10 digits as 07…, or +256/256 + 9 digits): own network → fine; the OTHER network's list → "This is not a valid Airtel|MTN Uganda number." + "This number looks like X" + Switch; on neither list (e.g. 043…) → "This is not a valid Uganda phone number." (`invalidNum`, no card); more than 10 digits → the "Enter a valid phone number" words. Nothing is flagged while typing digits 1–9 (Pay with a short number still shows the words). Member cache v67. Tests: section 2 of `test-ugpay-ui.js` (67), 2 new mutations.

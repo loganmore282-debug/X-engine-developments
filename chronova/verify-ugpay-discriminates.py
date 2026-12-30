@@ -71,6 +71,8 @@ def rewrite(path, old, new, cnt=1):
 UI = [
  ('page: the Airtel list loses 075', M, swap("airtel: ['070', '073', '074', '075'] };", "airtel: ['070', '073', '074'] };")),
  ('page: the wrong-network words are changed', M, swap("wrongNet: 'This is not a valid {op} Uganda number.'", "wrongNet: 'Wrong number.'")),
+ ('page: the number is judged before the 10th digit', M, swap("  if (d.length === 10) {\n    const own = ugpNetOf(d);", "  if (d.length >= 3) {\n    const own = ugpNetOf(d);")),
+ ('page: an unknown number says wrong network instead of invalid', M, swap("    return { err: ugpT('invalidNum'), looks: '' };", "    return { err: ugpT('wrongNet', { op }), looks: '' };")),
  ('page: no "looks like" card', M, swap("if (f.err && f.looks && UGP_OPS[f.looks] && ugpKinds().indexOf(f.looks) >= 0) {", "if (false) {")),
  ('page: Switch does not change the operator', M, swap("window.ugpSwitch = function (k) { if (ugpKinds().indexOf(k) < 0) return; _ugp.kind = k;", "window.ugpSwitch = function (k) { if (ugpKinds().indexOf(k) < 0) return;")),
  ('page: +256 typed first is flagged as a mistake', M, swap("if (d && '256'.indexOf(d) === 0) return { err: '', looks: '' };", "")),
