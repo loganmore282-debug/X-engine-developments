@@ -6,12 +6,13 @@ const crypto = require('crypto');
 
 // Made-up candles (tests only): the same symbol, frame and time always give the same bar.
 const GEN_MS = { '1m': 60e3, '5m': 300e3, '15m': 900e3, '30m': 1800e3, '1h': 3600e3, '4h': 14400e3, '1d': 86400e3, '1w': 604800e3 };
+const START = Date.now(); const GEN = { rise: false };   // rise: a steady rising market instead of a wave that depends on the hour
 function genCandles(symbol, tf, q) {
   const ms = GEN_MS[tf]; const n = Math.min(Number(q.get('limit')) || 300, 1000); const seed = [...symbol].reduce((a, c) => a + c.charCodeAt(0), 0);
   const base = /XAU/.test(symbol) ? 2650 : /BTC/.test(symbol) ? 64000 : /JPY/.test(symbol) ? 156 : /US30|DJ/.test(symbol) ? 42100 : /NAS|USTEC/.test(symbol) ? 19800 : 1.17;
-  const at = (t) => { const x = t / 3600e3 + seed * 7; return base * (1 + 0.012 * Math.sin(x / 37) + 0.006 * Math.sin(x / 9.3 + seed) + 0.0022 * Math.sin(x * 1.7) + 0.0011 * Math.sin(x * 5.1 + seed)); };
+  const at = (t) => { if (GEN.rise) { const m = (t - START) / 60000; return base * Math.exp(0.0002 * m) * (1 + 0.00004 * Math.sin(m / 5)); } const x = t / 3600e3 + seed * 7; return base * (1 + 0.012 * Math.sin(x / 37) + 0.006 * Math.sin(x / 9.3 + seed) + 0.0022 * Math.sin(x * 1.7) + 0.0011 * Math.sin(x * 5.1 + seed)); };
   const end = Math.floor((q.get('startTime') ? Date.parse(q.get('startTime')) : Date.now()) / ms) * ms; const out = [];
-  for (let k = n - 1; k >= 0; k -= 1) { const t = end - k * ms; const o = at(t); const c = at(t + ms); const w = base * 0.0009 * Math.sqrt(ms / 3600e3) * (1 + Math.sin(t / ms * 2.3 + seed)); out.push({ symbol, timeframe: tf, time: new Date(t).toISOString(), open: o, high: Math.max(o, c) + w, low: Math.min(o, c) - w * 0.8, close: c, tickVolume: 100, spread: 10 }); }
+  for (let k = n - 1; k >= 0; k -= 1) { const t = end - k * ms; const o = at(t); const c = at(t + ms); const w = (GEN.rise ? 0.2 : 1) * base * 0.0009 * Math.sqrt(ms / 3600e3) * (1 + Math.sin(t / ms * 2.3 + seed)); out.push({ symbol, timeframe: tf, time: new Date(t).toISOString(), open: o, high: Math.max(o, c) + w, low: Math.min(o, c) - w * 0.8, close: c, tickVolume: 100, spread: 10 }); }
   return out;
 }
 
@@ -90,4 +91,4 @@ function startFake(opts = {}) {
   });
   return new Promise((resolve) => server.listen(0, '127.0.0.1', () => { const base = 'http://127.0.0.1:' + server.address().port; resolve({ st, base, token: TOKEN, hosts: { provisioning: base, client: base, marketData: base }, close: () => new Promise((r) => server.close(r)) }); }));
 }
-module.exports = { startFake };
+module.exports = { startFake, GEN };

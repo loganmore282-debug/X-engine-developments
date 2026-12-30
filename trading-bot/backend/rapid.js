@@ -7,12 +7,12 @@
 const crypto = require('crypto');
 const { classify, saidNo } = require('./broker-errors'); const { modeOf } = require('./modes'); const { isRapid } = require('./small'); const { ownOf } = require('./own-size'); const { symbolList } = require('./symbols'); const { pairsOn, acctKey } = require('./broker-link');
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
-const PAUSE = 200; const PER_STEP = { close: 4, open: 2 }; const SPEC_EVERY = 60000; const LOST_AFTER = 120000; const GONE_AFTER = 3000; const TELL_EVERY = 3000; const KEEP = 2000; const SUM_EVERY = 5 * 60000; const HOUSE = 3000;
+const PAUSE = 200; const PER_STEP = { close: 4, open: 1 }; const SPEC_EVERY = 60000; const LOST_AFTER = 120000; const GONE_AFTER = 3000; const TELL_EVERY = 3000; const KEEP = 2000; const SUM_EVERY = 5 * 60000; const HOUSE = 3000; const HOUSE_LATE = 10000; const SLOW_CLOSE = 2000;
 
 function createRapid({ col, connector, rapid: R, calendar, getSettings, now, specFor, marketClosed, publish, activity, tradeFailure, locks, wanted, cycle, active, lean, log, guard = () => null, groups = async () => [] }) {
   const RULES = R.RAPID; const mem = new Map(); const without = new Map();   // without: accounts where the fast loop cannot work, and since when
   let stopped = false; const sleep = (ms) => new Promise((r) => { const h = setTimeout(r, ms); if (h.unref) h.unref(); });
-  const memory = (uid) => { let m = mem.get(uid); if (!m) { m = { trades: null, prices: new Map(), specs: new Map(), last: {}, rest: {}, opens: [], why: {}, lean: new Map(), thinking: null, toldAt: 0, since: now(), sumAt: 0, seq: 0, running: false }; mem.set(uid, m); } return m; };
+  const memory = (uid) => { let m = mem.get(uid); if (!m) { m = { trades: null, prices: new Map(), specs: new Map(), asking: new Set(), last: {}, rest: {}, opens: [], why: {}, shut: [], lean: new Map(), thinking: null, toldAt: 0, since: now(), sumAt: 0, seq: 0, running: false }; mem.set(uid, m); } return m; };
   /** Does this account scalp the fast way? */
   function on(a, s) {
     if (!a || !isRapid(a) || modeOf(a.botSettings, s) !== 'scalp') return false;
@@ -20,7 +20,7 @@ function createRapid({ col, connector, rapid: R, calendar, getSettings, now, spe
   }
   const wishes = (a) => { const x = ownOf(a.botSettings, 'scalp', true); const st = (((a.botSettings || {}).styles || {}).scalp) || {}; const set = (v) => (st.rapid && Number.isInteger(v) ? v : RULES.each); return { lots: x.lots, buy: set(st.buys), sell: set(st.sells), from: x.from, holdMs: (st.rapid && x.seconds ? x.seconds : RULES.holdMs / 1000) * 1000 }; };
   const tell = (uid, m = memory(uid), t = now()) => { if (t - m.toldAt < TELL_EVERY) return; m.toldAt = t; try { publish('user:' + uid, 'trade', { rapid: true }); } catch (_) { /* ignore */ } };
-  const gone = async (m, tr, set) => { m.lastGone = now(); m.trades = m.trades.filter((x) => x !== tr); await col('botTrades').updateOne({ _id: tr._id, status: { $in: ['open', 'pending'] } }, { $set: set }); };
+  const gone = async (m, tr, set) => { m.lastGone = now(); if (set.status === 'closed') m.shut.push({ k: tr.symbol + tr.side, t: m.lastGone }); m.trades = m.trades.filter((x) => x !== tr); await col('botTrades').updateOne({ _id: tr._id, status: { $in: ['open', 'pending'] } }, { $set: set }); };
   const WORDS = { scalp_win: 'profit taken', scalp_cut: 'it was losing', scalp_time: 'its time was up', scalp_turn: 'the trend turned round', scalp_stop: 'the bot was stopped' };
 
   // The signal of each pair, read beside the loop: charts can take a while, and closing trades must never wait for them.
@@ -68,25 +68,27 @@ function createRapid({ col, connector, rapid: R, calendar, getSettings, now, spe
 
     // 2. close what is due, winners first
     const info = { ...a.info, ...p.info }; const facts = async (sym) => {
-      let c = m.specs.get(sym); if (!c || t - c.at > SPEC_EVERY) {
-        const b = names.get(sym); const old = c; try { const price = await connector.getPrice(id, b); const sp = await specFor(a, info, sym, b, price, t); c = { at: t, spec: sp.problem ? null : sp.spec }; }
+      let c = m.specs.get(sym); if ((!c || t - c.at > SPEC_EVERY) && !m.asking.has(sym)) {
+        const old = c; const read = async () => { const b = names.get(sym); try { const price = await connector.getPrice(id, b); const sp = await specFor(a, info, sym, b, price, t); c = { at: now(), spec: sp.problem ? null : sp.spec }; }
         catch (_) { c = { at: t - SPEC_EVERY + 10000, spec: old ? old.spec : null }; }   // no answer about one pair must never keep the open trades from being looked at: again in ten seconds
-        m.specs.set(sym, c);
+        m.specs.set(sym, c); m.asking.delete(sym); };
+        // Known already: refreshed beside the loop, because a close must not wait for it.
+        m.asking.add(sym); if (old && old.spec) read(); else await read(); c = m.specs.get(sym) || c;
       }
-      if (!c.spec) return null; const q = R.readPrices(m.prices.get(sym) || [], t, RULES); const n = c.spec.commissionPerLot; return q && { q, spec: c.spec, commission: n > 0 ? n * c.spec.tickSize / c.spec.tickValue : 0 };
+      if (!c || !c.spec) return null; const q = R.readPrices(m.prices.get(sym) || [], t, RULES); const n = c.spec.commissionPerLot; return q && { q, spec: c.spec, commission: n > 0 ? n * c.spec.tickSize / c.spec.tickValue : 0 };
     };
-    const want = wishes(a); const due = [];
+    const want = wishes(a); const due = []; let near = false;
     for (const tr of m.trades) {
       if (tr.status !== 'open' || (tr.retryAt || 0) > t) continue; if (!run) { due.push([tr, { code: 'scalp_stop', net: 0 }]); continue; }
       const f = (await facts(tr.symbol)) || (isNum(tr.fee) && R.readPrices(m.prices.get(tr.symbol) || [], t, RULES) ? { q: R.readPrices(m.prices.get(tr.symbol), t, RULES), commission: tr.fee } : null); if (!f || !isNum(tr.entry)) { if (t - tr.openedAt > want.holdMs) due.push([tr, { code: 'scalp_time', net: 0 }]); continue; }
-      const j = R.judge({ side: tr.side, entry: tr.entry, openedAt: tr.openedAt, holdMs: want.holdMs, peak: tr.peak }, f.q, f.commission, t, RULES); tr.peak = j.top;
+      const j = R.judge({ side: tr.side, entry: tr.entry, openedAt: tr.openedAt, holdMs: want.holdMs, peak: tr.peak }, f.q, f.commission, t, RULES); tr.peak = j.top; if (j.net > 0) near = true;
       { const g = m.lean.get(tr.symbol); if (!j.code && g && g.side && g.side !== tr.side && t - g.at <= RULES.leanOld) j.code = j.net > 0 ? 'scalp_win' : 'scalp_turn'; }   // the signal points the other way now: no buys and sells of one pair side by side
       if (j.code) due.push([tr, j]);
     }
-    due.sort((x, y) => y[1].net - x[1].net);
+    m.near = near; due.sort((x, y) => y[1].net - x[1].net);
     for (const [tr, j] of due.slice(0, run ? PER_STEP.close : 40)) {
       tr.closing = j.code; const closed = { status: 'closed', closedAt: now(), closeCode: j.code, closeReason: 'engine', closeNote: WORDS[j.code], closePrice: null, profit: null };
-      try { await connector.closePosition(id, tr.positionId); await gone(m, tr, closed); changed = true; }
+      const asked_ = now(); try { await connector.closePosition(id, tr.positionId); await gone(m, tr, closed); changed = true; if (now() - asked_ > SLOW_CLOSE && now() - (m.slowShut || 0) > 60000) { m.slowShut = now(); try { log.warn(`[rapid] MT5 needed ${((now() - asked_) / 1000).toFixed(1)} s to close a trade`); } catch (_) { /* ignore */ } } }
       catch (e) {
         if (Number(e.numericCode) === 10036) { await gone(m, tr, closed); changed = true; continue; }          // it was closed already
         tr.retryAt = now() + (saidNo(e) ? 5000 : 1000); if (saidNo(e)) { tr.closing = null; await tradeFailure(a, uid, e, tr.symbol, 'closing a scalp'); } else throw e;   // an answer that was lost: the next look shows whether it is gone
@@ -95,13 +97,13 @@ function createRapid({ col, connector, rapid: R, calendar, getSettings, now, spe
 
     // 3. open: the pair and side that price favours most come first, then the ones with the fewest trades
     if (run && !wanted.has(uid)) {
-      m.opens = m.opens.filter((x) => t - x < 60000); const places = []; const newsCfg = s.news; m.why = {}; t = now(); think(a, s, pairs, m);
+      m.opens = m.opens.filter((x) => t - x < 60000); m.shut = m.shut.filter((x) => t - x.t < RULES.restMs); const places = []; const newsCfg = s.news; m.why = {}; t = now(); think(a, s, pairs, m);
       for (const sym of pairs) {
         if ((m.rest[sym] || 0) > t) { m.why[sym] = 'order_refused'; continue; } if (marketClosed(sym, t)) { m.why[sym] = 'weekend'; continue; } if (calendar.check(sym, t, newsCfg).blocked) { m.why[sym] = 'news_pause'; continue; }
         const f = await facts(sym); if (!f) { m.why[sym] = 'pair_problem'; continue; }
         const sig = m.lean.get(sym); if (!sig || t - sig.at > RULES.leanOld) { m.why[sym] = 'thinking'; continue; } if (!sig.side) { m.why[sym] = sig.why || 'no_signal'; continue; }
         { const side = sig.side;   // one side only. When the signal turns round, the trades of the other side are closed first (see above).
-          const open = m.trades.filter((x) => x.symbol === sym && x.side === side).length; const r = R.mayOpen({ side, open, max: want[side], lastAt: m.last[sym + side], move: isNum(sig.move) ? sig.move : null }, f.q, f.commission, t, RULES);
+          const open = m.trades.filter((x) => x.symbol === sym && x.side === side).length + m.shut.filter((x) => x.k === sym + side).length; const r = R.mayOpen({ side, open, max: want[side], lastAt: m.last[sym + side], move: isNum(sig.move) ? sig.move : null }, f.q, f.commission, t, RULES);
           if (r.ok) places.push({ sym, side, open, f, score: r.score }); else if (r.why !== 'full' && !m.why[sym]) m.why[sym] = r.why;
         }
       }
@@ -118,7 +120,7 @@ function createRapid({ col, connector, rapid: R, calendar, getSettings, now, spe
         const fresh = await col('brokerAccounts').findOne({ userId: uid }); if (!fresh || fresh.botRunning !== true) break;
         free -= margin; sent += 1; const at = now(); m.last[x.sym + x.side] = at; m.opens.push(at); m.seq += 1;
         const signalId = `rapid|${at}|${m.seq}|${x.sym}|${x.side}`; const clientId = 'pp' + crypto.createHash('sha1').update(uid + signalId).digest('hex').slice(0, 22);
-        const rec = { userId: uid, signalId, clientId, rapid: true, symbol: x.sym, brokerSymbol: names.get(x.sym), side: x.side, lots, entry: x.side === 'buy' ? q.ask : q.bid, sl: null, initialSl: null, tp: null, riskAmount: Number((RULES.cut * cost / spec.tickSize * spec.tickValue * lots).toFixed(2)), acct: acctKey(a), status: 'pending', createdAt: new Date(at), openedAt: at, strategy: 'rapid', by: (m.lean.get(x.sym) || {}).by || null, mode: 'scalp', fee: commission, confluence: '', reasons: [] };
+        const rec = { userId: uid, signalId, clientId, rapid: true, symbol: x.sym, brokerSymbol: names.get(x.sym), side: x.side, lots, entry: x.side === 'buy' ? q.ask : q.bid, sl: null, initialSl: null, tp: null, riskAmount: Number((RULES.cut * cost / spec.tickSize * spec.tickValue * lots).toFixed(2)), acct: acctKey(a), status: 'pending', createdAt: new Date(at), openedAt: at, strategy: 'rapid', by: (m.lean.get(x.sym) || {}).by || null, market: (m.lean.get(x.sym) || {}).market || null, mode: 'scalp', fee: commission, confluence: '', reasons: [] };
         const r = await col('botTrades').insertOne(rec); rec._id = (r && r.insertedId) || rec._id; m.trades.push(rec);
         try { const res = await connector.placeOrder(id, { symbol: rec.brokerSymbol, side: x.side, volume: lots, clientId, comment: 'PipPilot' }); Object.assign(rec, { status: 'open', positionId: String(res.positionId || res.orderId || '') }); await col('botTrades').updateOne({ _id: rec._id }, { $set: { status: 'open', positionId: rec.positionId } }); changed = true; }
         catch (e) { if (!saidNo(e)) throw e; await gone(m, rec, { status: 'failed', closedAt: now(), closeNote: String(e.message || '').slice(0, 200), errorCode: classify(e).code }); m.rest[x.sym] = now() + 30000; m.why[x.sym] = 'order_refused'; await tradeFailure(a, uid, e, x.sym, 'sending a scalp'); }
@@ -160,8 +162,9 @@ function createRapid({ col, connector, rapid: R, calendar, getSettings, now, spe
         if (wanted.has(uid)) { await sleep(60); continue; }
         let r; try { r = await look(uid); bad = 0; } catch (e) { bad += 1; r = 'wait'; const c = classify(e); if (bad === 1 || bad % 30 === 0) { try { log.warn(`[rapid] ${c.code}: ${String((e && e.message) || e).slice(0, 160)}`); } catch (_) { /* ignore */ } } }
         if (r === 'done') break;
+        // not while a trade is in profit and about to be closed: the round can take seconds. A limit that is reached does not wait.
         // the usual round (limits, results, figures) runs in between, in this loop, so the two never wait for each other
-        if (r === 'on' && now() - house > (m.house ? 700 : HOUSE)) { house = now(); m.house = false; const a = await col('brokerAccounts').findOne({ userId: uid }); if (a && a.botRunning && a.status === 'connected') { try { await cycle(a, await getSettings(), now()); } catch (e) { await tradeFailure(a, uid, e, null, 'a pass'); } } }
+        if (r === 'on' && now() - house > (m.house ? 700 : m.near ? HOUSE_LATE : HOUSE)) { house = now(); m.house = false; const a = await col('brokerAccounts').findOne({ userId: uid }); if (a && a.botRunning && a.status === 'connected') { try { await cycle(a, await getSettings(), now()); } catch (e) { await tradeFailure(a, uid, e, null, 'a pass'); } } }
         await sleep(r === 'on' ? PAUSE : r === 'busy' ? 40 : Math.min(1000 * Math.max(1, bad), 5000));
       }
     } catch (e) { try { log.error('[rapid] the loop ended:', e && e.message); } catch (_) { /* ignore */ } }
@@ -176,7 +179,7 @@ function createRapid({ col, connector, rapid: R, calendar, getSettings, now, spe
   function view(uid) {
     const m = mem.get(uid); if (!m || !m.trades) return null; const pairs = {}; for (const [k, v] of Object.entries(m.why)) pairs[k] = { buys: 0, sells: 0, why: v };
     for (const tr of m.trades) { const x = pairs[tr.symbol] || (pairs[tr.symbol] = { buys: 0, sells: 0, why: '' }); x[tr.side === 'buy' ? 'buys' : 'sells'] += 1; }
-    for (const [k, x] of m.lean) if (x.side && now() - x.at <= RULES.leanOld) (pairs[k] || (pairs[k] = { buys: 0, sells: 0, why: '' })).signal = { side: x.side, percent: x.percent, by: x.by || null };
+    for (const [k, x] of m.lean) if (now() - x.at <= RULES.leanOld) { if (!x.side && !x.market) continue; const p = pairs[k] || (pairs[k] = { buys: 0, sells: 0, why: '' }); if (x.market) p.market = x.market; if (x.agree) p.agree = x.agree; if (x.side) p.signal = { side: x.side, percent: x.percent, by: x.by || null }; }
     return { open: m.trades.length, slow: now() - (m.lookAt || m.since || now()) > 8000, minute: m.opens.filter((x) => now() - x < 60000).length, pairs };
   }
   return { on, thought: async (uid) => { const m = mem.get(uid); if (m && m.thinking) await m.thinking; }, tell: (uid) => tell(uid), fold, flush, look, loop, users, view, running: (uid) => !!(mem.get(uid) || {}).running, stop: () => { stopped = true; }, start: () => { stopped = false; }, _mem: mem };

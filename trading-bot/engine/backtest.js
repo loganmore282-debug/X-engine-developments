@@ -56,7 +56,7 @@ function runBacktest({ symbol, spec, data, config, mode, costs = {}, account = {
     const s = pos.side === 'buy' ? 1 : -1; const nights = Math.floor((time + 7200000) / 86400000) - Math.floor((pos.openedAt + 7200000) / 86400000); const net = money(s * (price - pos.entry) - pos.entry * (costs.swapPerYear || 0) / 365 * nights, lots) - commission * lots;
     balance += net; realised += net; pos.net += net; pos.lots = Number((pos.lots - lots).toFixed(8));
     if (pos.lots > 1e-9) return;
-    trades.push({ id: pos.id, symbol, side: pos.side, strategy: pos.strategy, regime: pos.regime, mode: pos.mode, pattern: pos.pattern, openedAt: pos.openedAt, closedAt: time, entry: pos.entry, exit: price, steps: pos.steps || 0, sl: pos.initialSl, tp: pos.tp, lots: pos.startLots, ...(pos.facts ? { facts: pos.facts } : {}), points: pos.points, strength: pos.strength, promising: pos.promising, ok: pos.ok, ride: !!pos.ride, r: pos.net / pos.risk1R, net: pos.net, exitReason: why });
+    trades.push({ id: pos.id, symbol, side: pos.side, strategy: pos.strategy, regime: pos.regime, condition: pos.condition, mode: pos.mode, pattern: pos.pattern, openedAt: pos.openedAt, closedAt: time, entry: pos.entry, exit: price, steps: pos.steps || 0, sl: pos.initialSl, tp: pos.tp, lots: pos.startLots, ...(pos.facts ? { facts: pos.facts } : {}), points: pos.points, strength: pos.strength, promising: pos.promising, ok: pos.ok, ride: !!pos.ride, r: pos.net / pos.risk1R, net: pos.net, exitReason: why });
     pos = null; closedAt = time;
   };
 
@@ -75,7 +75,7 @@ function runBacktest({ symbol, spec, data, config, mode, costs = {}, account = {
         const gate = riskGate({ account: { ...acc, realisedToday: realised, floatingPnl: 0 }, dayStart, lockState, openPositions: [], candidate: { symbol, side: d.side, riskAmount: size.riskAmount }, config: cfg, now: c.time, free }); lockState = gate.lockState;
         if (!size.ok) skip(size.blockedBy); else if (!gate.allowed) skip(gate.blockedBy);
         // 1R is the price risk without commission, so commission shows up as a loss of a little more than 1R.
-        else pos = { id: d.signalId, symbol, commissionPrice: spec.commissionPerLot > 0 ? spec.commissionPerLot * spec.tickSize / spec.tickValue : undefined, side: d.side, entry: fill, sl: d.sl, initialSl: d.sl, tp: d.tp, lots: size.lots, startLots: size.lots, openedAt: c.time, net: 0, risk1R: money(Math.abs(fill - d.sl), size.lots), strategy: d.strategy, regime: d.regime.state, mode: d.mode, pattern: d.trigger.pattern, strength: d.strength, promising: d.promising, facts: d.facts, ride: d.ride, points: d.evidence ? d.evidence.points : null, ok: d.evidence ? d.evidence.ok : true, commissionPrice: commission / spec.tickValue * spec.tickSize };
+        else pos = { id: d.signalId, symbol, commissionPrice: spec.commissionPerLot > 0 ? spec.commissionPerLot * spec.tickSize / spec.tickValue : undefined, side: d.side, entry: fill, sl: d.sl, initialSl: d.sl, tp: d.tp, lots: size.lots, startLots: size.lots, openedAt: c.time, net: 0, risk1R: money(Math.abs(fill - d.sl), size.lots), strategy: d.strategy, regime: d.regime.state, condition: d.condition ? d.condition.name : undefined, mode: d.mode, pattern: d.trigger.pattern, strength: d.strength, promising: d.promising, facts: d.facts, ride: d.ride, points: d.evidence ? d.evidence.points : null, ok: d.evidence ? d.evidence.ok : true, commissionPrice: commission / spec.tickValue * spec.tickSize };
       }
     }
 

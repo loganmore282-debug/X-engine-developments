@@ -66,4 +66,4 @@ function earlyEntry({ out, side, close, spread, atr, spec, cfg }) {
   const sl = roundPrice(entry - s * risk, spec, -s); const tp = roundPrice(entry + s * st.rewardRisk * risk, spec); if (!(sl > 0) || !(tp > 0) || s * (entry - sl) <= 0 || s * (tp - entry) <= 0) return null;
   return { ...out, decision: 'enter', early: true, strategy: 'early', side, entry, sl, tp, rr: Number((Math.abs(tp - entry) / Math.abs(entry - sl)).toFixed(4)), blockedBy: [], reasons: [`${out.strength} percent: price leans ${side === 'buy' ? 'up' : 'down'}, taken early as you chose`, ...out.reasons], signalId: `${out.symbol}:${side}:${out.trigger.time}`, evidence: { points: 0, strong: false, ride: false, checks: [] } };
 }
-module.exports = { FULL, LEAN, strengthOf, earlyEntry, leanOf, promising, trendSide, tooCalm };
+module.exports = { FULL, LEAN, strengthOf, earlyEntry, leanOf, promising, trendSide, tooCalm, partOf };

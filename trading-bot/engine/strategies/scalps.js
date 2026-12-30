@@ -1,13 +1,13 @@
 'use strict';
 /**
- * The three setups the owner asked for in Scalping. They run only there, on the 1-minute chart, and the usual rules come after them (bigger trend, costs, news).
+ * The setups made for Scalping (the first three are the owner's; engine/playbook.js says in which market each one is used). They run only there, on the 1-minute chart, and the usual rules come after them (bigger trend, costs, news).
  *   trend_scalp      EMA 9, 21 and 50 in order, price dips to the 9 or 21 and closes back with the trend
  *   liquidity_scalp  liquidity sweep, then a break of structure (BOS) the other way that leaves a fair value gap (FVG)
  *   momentum_scalp   the MACD (12, 26, 9) turns across its signal line while the RSI (14) is on the same side of 50, on the 5-minute chart too
  */
 const { sign, farPoint, turning, pushing, tail } = require('./common'); const { findSwings } = require('../levels'); const { fairValueGaps } = require('../analysis/smartMoney');
 // Fixed on purpose, like the other strategies. Distances are in ATR of the trigger, the rest are candles.
-const Q = { touch: 4, chase: 1.5, body: 0.2, close: 0.4, look: 60, swing: 2, sweepAge: 15, pierce: 0.05, bosAge: 5, near: 1, cross: 3, hot: 75 };
+const Q = { touch: 4, chase: 1.5, body: 0.2, close: 0.4, look: 60, swing: 2, sweepAge: 15, pierce: 0.05, bosAge: 5, near: 1, cross: 3, hot: 75, vwap: 240 };
 /** A candle that closes with the trade. */
 function firm(trigger, side) {
   const c = trigger.candles[trigger.last]; const s = sign(side); const range = c.high - c.low; const ok = s * (c.close - c.open) >= Q.body * trigger.atr()[trigger.last] && (s > 0 ? c.high - c.close : c.close - c.low) <= Q.close * range;
@@ -48,4 +48,10 @@ function evaluateMomentumScalp({ setup, trigger }) {
   if (!crossed || s * (r[j] - 50) <= 0) return null; const big = setup.rsi()[setup.last]; const hot = s > 0 ? r[j] > Q.hot : r[j] < 100 - Q.hot; const agrees = big !== null && s * (big - 50) > 0;
   return { strategy: 'momentum_scalp', side, extreme: farPoint(trigger.candles, 6, side), target: null, candle: firm(trigger, side), setup: { ok: !hot && agrees, detail: hot ? `RSI ${r[j].toFixed(0)}: the move is already stretched` : agrees ? `MACD crossed and RSI is ${r[j].toFixed(0)}` : `the ${setup.tf} RSI does not agree` }, momentum: pushing(trigger, side) };
 }
-module.exports = { evaluateTrendScalp, evaluateLiquidityScalp, evaluateMomentumScalp };
+/** Average price of the last candles weighted by their volume (all the same when there are no volume figures), and how far price usually strays from it. */
+function vwapOf(candles, n = Q.vwap) {
+  const l = candles.slice(-n); if (l.length < 60) return null; const vol = l.some((c) => c.volume > 0); let w = 0; let sum = 0; let sq = 0;
+  for (const c of l) { const v = vol ? c.volume || 0 : 1; const p = (c.high + c.low + c.close) / 3; w += v; sum += v * p; sq += v * p * p; } if (!(w > 0)) return null;
+  const price = sum / w; return { price, sd: Math.sqrt(Math.max(0, sq / w - price * price)) };
+}
+module.exports = { vwapOf, evaluateTrendScalp, evaluateLiquidityScalp, evaluateMomentumScalp };

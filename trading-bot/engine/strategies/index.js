@@ -7,7 +7,7 @@
 const { evaluateTrend } = require('./trend'); const { evaluateRange } = require('./meanReversion');
 const { evaluateBreakout, evaluateSession, evaluatePattern } = require('./breakouts'); const { evaluateSweep, evaluateZone, evaluateDivergence } = require('./reactions'); const { evaluateQuick } = require('./quick'); const { evaluateBurst } = require('./burst'); const { evaluateTrendScalp, evaluateLiquidityScalp, evaluateMomentumScalp } = require('./scalps');
 
-/** The three scalping patterns count only when they are complete. */
+/** The scalping patterns count only when they are complete. */
 const whole = (f) => (ctx) => { const i = f(ctx); return i && i.setup.ok ? i : null; };
 const STRATEGIES = [
   { id: 'trend', name: 'Trend pullback' }, { id: 'range', name: 'Range edges' },

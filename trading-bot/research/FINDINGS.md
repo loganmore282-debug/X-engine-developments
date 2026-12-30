@@ -21,3 +21,7 @@ Average result per trade in R (1 = what the trade risked), costs in. learn / che
 - Without any costs Trend Following is about zero (-0.017): the entries show no direction advantage, most of the loss is costs, above all the overnight fee (it holds about 9 nights).
 - The exam prices are still unopened: there is no finished idea worth an exam.
 - Do not repeat these tests on the same prices. Something new needs new information (other data than past prices), not another combination of indicators.
+
+## Scalping: exits and a playbook per market condition (30 December 2026)
+- Exits, bias-corrected with a random walk, average in costs per trade (learn / check): the old rule -0.99 / -0.86, take the profit at half a cost -1.00 / -0.92, all 17 rules -0.96 to -1.07 / -0.86 to -1.00. How a trade is closed does not change the average. Wins 50 -> 64 percent. Correction: the earlier "taking every small profit lost 1.4 costs" came from assuming the worst order of prices inside each minute.
+- Playbook (gold, US30, NAS100): first version with range strategies failed on check (-0.062 R against -0.024). Without a trade in ranges and mixed markets: -0.035 / -0.033 (from 70), -0.031 / -0.025 (from 35), against -0.024 / -0.024 and -0.024 / -0.027 before. Same within the noise. It was the second look at the check part.

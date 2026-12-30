@@ -22,7 +22,7 @@ const { resample } = require('./analysis/timeframes');
 const { correlationMatrix } = require('./analysis/crossMarket');
 
 const { PROFILES, profileOf, fastConfig, freeConfig } = require('./fast');
-const { FULL, LEAN, strengthOf, earlyEntry, promising, trendSide, tooCalm } = require('./strength');
+const { conditionOf, refuse, readingsOf, leanOf: agreeing, TURNS } = require('./playbook'); const { FULL, LEAN, strengthOf, earlyEntry, promising, trendSide, tooCalm } = require('./strength');
 
 const SIGNALS = ['higher_timeframe', 'setup', 'momentum', 'price_action'];
 const empty = (symbol, mode) => ({
@@ -101,6 +101,8 @@ function analyse({ symbol, spec, candles, now, spread, spreadHistory, config, mo
   const range = detectRange(setup, ss, cfg); out.regime.range = range;
   const ps = findSwings(trigger.candles, cfg.patterns.bosSwing, cfg.patterns.bosSwing); const patterns = detectPatterns(trigger.candles, j, atr, ps, cfg.patterns);
   const sprd = checkSpread(spread, spreadHistory, atr, cfg); const ctx = { higher, setup, trigger, regime, range, bias, zones: major, patterns, now, cfg, fast, mode: usedMode };
+  // Scalping: what kind of market is this? Only strategies made for it may trade, and several independent readings have to agree.
+  const cond = style && style.playbook ? conditionOf({ frames, regime, now, cfg, calm: style.calm }) : null; if (cond) out.condition = cond;
   // The quickest modes trade through a single recent high or low; only levels that held several times stand in their way.
   const walls = fast && fast.live ? major.filter((q) => q.touches >= z.minTouches) : major;
   // Without limits (demo only) the quick modes trade through every level; only the idea's own target still counts, and levels that protect the stop.
@@ -112,6 +114,7 @@ function analyse({ symbol, spec, candles, now, spread, spreadHistory, config, mo
     if (idea.side) {
       // Hard rule in every mode but the quick ones: never trade against the direction of the higher timeframe.
       if (!fast && bias.bias === (idea.side === 'buy' ? 'down' : 'up')) no('against_higher_timeframe', `higher timeframe points ${bias.bias}`);
+      if (cond) { const c = refuse(cond, idea, frames); r.votes = readingsOf(frames, idea.side, TURNS.has(idea.strategy)); if (c) no(c, c === 'other_market' ? `${idea.strategy} is not made for this market (${cond.name})` : c === 'trend_not_agreed' ? 'the charts point the other way' : `${r.votes.passed} of ${r.votes.known} independent readings agree, that is not enough`); }
       if (idea.extreme !== null) {
         r.stops = buildStops({ side: idea.side, close, spread: sprd.atrFraction === null ? 0 : spread, atr, extreme: idea.extreme, zones: inWay(idea), cfg, spec });
         r.why.push(...r.stops.notes); if (!r.stops.ok) no(r.stops.code, r.stops.detail);
@@ -126,7 +129,7 @@ function analyse({ symbol, spec, candles, now, spread, spreadHistory, config, mo
   const main = judge(regimeIdea(ctx)); const events = eventIdeas(ctx).map(judge); const ready = [main, ...events].filter((r) => r.ready);
   // Most signals first, then the better reward; the regime's own idea wins a tie. With nothing ready, show the one that came closest.
   const first = (r) => (style && style.first && style.first.includes(r.idea.strategy) ? 1 : 0);
-  const better = (r, p) => first(r) !== first(p) ? first(r) > first(p) : r.conf.passed > p.conf.passed || (r.conf.passed === p.conf.passed && p !== main && r.stops.rr > p.stops.rr);
+  const better = (r, p) => cond && r.votes && p.votes && r.votes.passed !== p.votes.passed ? r.votes.passed > p.votes.passed : first(r) !== first(p) ? first(r) > first(p) : r.conf.passed > p.conf.passed || (r.conf.passed === p.conf.passed && p !== main && r.stops.rr > p.stops.rr);
   const pick = ready.length ? ready.reduce((p, r) => (better(r, p) ? r : p)) : events.filter((r) => r.conf.signals[1].ok).reduce((p, r) => (r.conf.passed > p.conf.passed ? r : p), main);
   const { idea, conf } = pick; const mine = patterns.filter((q) => q.side === idea.side);
   out.strategy = idea.strategy; out.side = idea.side; out.confluence = conf; out.strategies = [...new Set([main, ...events].filter((r) => r.idea.strategy).map((r) => r.idea.strategy))]; out.agree = ready.filter((r) => r !== pick && r.idea.side === idea.side).map((r) => r.idea.strategy);
@@ -142,7 +145,8 @@ function analyse({ symbol, spec, candles, now, spread, spreadHistory, config, mo
   if (!sprd.ok) block(sprd.code, sprd.detail);
   const trend = style && style.trend ? trendSide(frames, now, cfg) : undefined;   // undefined = this style does not ask
   if (trend !== undefined && idea.side && trend !== idea.side) block('trend_not_agreed', trend ? `the bigger charts point the other way (${trend})` : 'the 5-minute, 15-minute and 1-hour charts do not point the same way');
-  const calm = style && style.calm ? tooCalm(frames, style.calm) : ''; if (calm) block(calm, calm === 'too_quiet' ? 'the market moves far less than usual (ATR)' : 'the trend is too weak (ADX)');
+  if (cond) out.readings = pick.votes || null;
+  const calm = cond ? (cond.name === 'quiet' ? 'too_quiet' : '') : style && style.calm ? tooCalm(frames, style.calm) : ''; if (calm) block(calm, calm === 'too_quiet' ? 'the market moves far less than usual (ATR)' : 'the trend is too weak (ADX)');
   const news = checkNews(symbol, spec, newsEvents, now, cfg); if (!news.ok) block('news_blackout', news.detail);
   if (news.invalid) out.reasons.push(`warning: ${news.invalid} news entries have no valid time and were ignored`);
   out.filters = { session: ses, spread: sprd, news };
@@ -162,14 +166,21 @@ function analyse({ symbol, spec, candles, now, spread, spreadHistory, config, mo
     out.evidence = weigh({ idea, side: idea.side, bias, setup, trigger, mode: usedMode, same: out.agree.length > 0, opposite: ready.some((r) => r.idea.side !== idea.side) });
     if (out.evidence.ride) out.tpFar = farTarget(out, buildStops({ side: idea.side, close, spread: sprd.atrFraction === null ? 0 : spread, atr, extreme: idea.extreme, zones: inWay(idea), spec, cfg: { ...cfg, stops: { ...cfg.stops, rewardRisk: Math.max(cfg.stops.rewardRisk, RIDE[usedMode]), minCostMultiple: cfg.stops.minCostMultiple * Math.max(1, RIDE[usedMode] / cfg.stops.rewardRisk) } } }));
   }
-  const how = strengthOf(out, frames, usedMode); out.strength = how.percent; out.lean = how.side; out.promising = !!how.side && how.percent > 0 && promising(frames, how.side, usedMode);
+  const how = strengthOf(out, frames, usedMode); let agreed = true;
+  // Scalping: below a full signal the percentage says how many of the independent readings agree, never what one average does.
+  if (cond && out.decision !== 'enter' && how.percent > 0) { const l = agreeing(cond, frames); Object.assign(how, { side: l.side, percent: l.side ? Math.round((FULL - 1) * l.passed / l.known) : 0 }); agreed = l.ok; }
+  // The chart itself is why nothing is traded (not the news, the hours or the costs): say so in plain words.
+  if (cond && out.decision !== 'enter' && (cond.name === 'range' || cond.name === 'mixed') && CHART.has(out.blockedBy[0])) out.blockedBy.unshift(cond.name === 'range' ? 'sideways' : 'charts_disagree');
+  out.strength = how.percent; out.lean = how.side; out.promising = !!how.side && how.percent > 0 && (cond ? agreed : promising(frames, how.side, usedMode));
   // Only on a demo without limits: enter before the whole signal is there, from the percentage the person chose. In the yellow the chart must also look promising.
-  if (out.decision !== 'enter' && free === true && enterFrom >= LEAN && how.side && how.percent >= enterFrom && !out.promising) out.blockedBy.unshift('not_promising');
-  if (out.decision !== 'enter' && free === true && enterFrom < FULL && how.side && how.percent > 0 && how.percent >= enterFrom && (trend === undefined || trend === how.side) && !calm && (out.promising || enterFrom < LEAN)) {
+  if (out.decision !== 'enter' && free === true && enterFrom >= LEAN && how.side && how.percent >= enterFrom && !out.promising && !(cond && !cond.side && cond.name !== 'breakout')) out.blockedBy.unshift('not_promising');
+  if (out.decision !== 'enter' && free === true && enterFrom < FULL && how.side && how.percent > 0 && how.percent >= enterFrom && (trend === undefined || trend === how.side) && !calm && (out.promising || enterFrom < (cond ? 10 : LEAN))) {
     const early = earlyEntry({ out, side: how.side, close, spread: sprd.atrFraction === null ? 0 : spread, atr, spec, cfg }); if (early) return early; out.blockedBy.unshift('costs_too_high');
   }
   return out;
 }
+
+const CHART = new Set(['other_market', 'trend_not_agreed', 'too_few_agree', 'regime_unclear', 'confluence', 'no_signal']);
 
 /** Last safety net: whatever goes wrong in here, the answer is "wait", never an exception and never a trade. */
 function analyzeSymbol(input) {

@@ -6,14 +6,16 @@
  *
  * Everything is measured in the COST of one trade (spread plus commission), because that is what a trade must earn back first: right after opening it stands at
  * minus one cost. The direction comes from the signal of the Scalping style (backend/runner.js scalpLean): one side per pair. On real past prices that signal was
- * right about the next minute half of the time, so it does not beat the costs either. What costs least, measured on both parts of the prices (gold, US30, NAS100):
- * trade only where price moves far for its cost (`dear`), only with the bigger trend (strength.js trendSide), and let winners run: closing every small profit at
- * once lost 1.4 costs a trade, these rules 0.7 to 0.9. `cut` 4 to 8, `holdMs` 1 to 3 minutes and `arm` 1 or 2 all gave about the same.
+ * right about the next minute half of the time, so it does not beat the costs either. What costs least: trade only where price moves far for its cost (`dear`) and
+ * only with the bigger trend (playbook.js). HOW a trade is closed makes no difference to the average: 17 rules were tried on real past prices in steps of two
+ * seconds, with a random market as the control, and every one cost about one cost per trade. So the owner's wish decides: a profit is taken at once. That wins 64
+ * percent instead of 50, and 9 percent instead of 23 are ahead at some point and still closed behind. (An older note said that taking every small profit lost more:
+ * that came from assuming the worst order of prices inside each minute.) Quick exits must not mean more trades, because each one pays the costs: `restMs`.
  */
 const RAPID = {
-  arm: 1,             // ahead by this many costs, everything paid: from here on the profit is guarded
-  give: 0.5,          // a guarded winner is closed when it has given back this part of its best profit
-  winTimes: 5,        // a trade in profit may live this many times longer than holdMs
+  arm: 0.5,           // ahead by this many costs, everything paid: the profit is taken
+  give: 0,            // how much of its best profit a winner may give back first (0 = nothing, it is closed at once)
+  winTimes: 1,        // a trade in profit may live this many times longer than holdMs
   cut: 6,             // behind by this many costs: closed
   quiet: 1.5,         // price must have moved at least this many costs within the last minute: below that no trade can earn its cost back in time
   dear: 2,            // a usual minute must move price at least this many costs, or the pair is too expensive to scalp
@@ -21,6 +23,7 @@ const RAPID = {
   run: 0.5,           // price moved this many costs in the last 3 seconds = it is running
   holdMs: 180000,     // a trade that is not in profit is closed after this time (the person can choose another one)
   gapMs: 1000,        // two trades on the same side of a pair are at least this far apart, so they do not all start at one price
+  restMs: 30000,      // a closed trade keeps its place for this long, so quick exits do not turn into twice as many trades and costs
   spreadMax: 2.5,     // no new trade while the spread is this many times its usual size (news, the broker's changeover)
   asleepMs: 30000,    // a price that has not moved for this long is not a market
   keepMs: 60000,      // how long prices are remembered
