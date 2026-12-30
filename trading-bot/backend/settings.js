@@ -87,7 +87,7 @@ function strategyList(s) {
 // What the browser may see before signing in.
 function publicConfig(s) {
   return {
-    brandName: s.brandName, paymentsEnabled: s.paymentsEnabled === true, signupsOpen: s.signupsOpen !== false,
+    brandName: s.brandName, paymentsEnabled: s.paymentsEnabled === true && !!s.marzpayKey, signupsOpen: s.signupsOpen !== false,
     cryptoAssets: cryptoAssetsOn(s), legal: { operator: (s.legal || DEFAULTS.legal).operator || '', country: (s.legal || DEFAULTS.legal).country || '', about: (s.legal || DEFAULTS.legal).about || '' }, riskWarning: { version: (s.riskWarning || DEFAULTS.riskWarning).version, text: (s.riskWarning || DEFAULTS.riskWarning).text },
     support: { phone: s.supportPhone, whatsapp: s.supportWhatsapp, email: s.supportEmail, hours: s.supportHours },
     i18n: require('./i18n').publicI18n(s),

@@ -8,7 +8,7 @@ import { PhoneInput } from '../components/PhoneField';
 import { countryName, emailOk, guessCountry, phoneProblem, rememberCountry } from '../core/phone';
 import { memorize, remember } from '../core/store';
 import { LEGAL, LegalSheet, type LegalDoc } from './Legal';
-import { cx, periodWords, supportOf, useLock, usd as money } from '../core/util';
+import { cryptoPlans, cx, mobilePlans, periodWords, supportOf, ugx, useLock, usd as money } from '../core/util';
 import type { AuthMode, Config, Plan, User } from '../core/types';
 import { Btn } from '../components/Btn';
 
@@ -66,7 +66,7 @@ function TwoStep({ challenge, onBack, onDone, onExpired }: { challenge: string; 
 
 type By = 'phone' | 'email';
 const STEPS = ['Create account', 'Activate', 'Confirmed', 'Connect MT5', 'Run the bot'];
-const NOTES = ['Your name, email, phone and a password', 'Pay the activation fee in crypto', 'We confirm it on the blockchain', 'Link your own MT5 account', 'Set your risk and start'];
+const NOTES = ['Your name, email, phone and a password', 'Pay the activation fee', 'We check that it arrived', 'Link your own MT5 account', 'Set your risk and start'];
 
 export function AuthCard({ mode, setMode, cfg, plans = [], flash, onDone }: { mode: AuthMode; setMode: (m: AuthMode) => void; cfg: Config; plans?: Plan[]; flash: string; onDone: (u: User) => void }) {
   const uid = useId(); const t = useT(); const lock = useLock(); const { lang } = useLang();
@@ -105,7 +105,7 @@ export function AuthCard({ mode, setMode, cfg, plans = [], flash, onDone }: { mo
       } catch (e2) { setErr((e2 as Error).message); if (up && /email/i.test((e2 as Error).message)) setStep(1); } finally { setBusy(false); }
     });
   }
-  const help = supportOf(cfg.support); const closed = up && !cfg.signupsOpen; const plan = plans.find((p) => p.usd > 0);
+  const help = supportOf(cfg.support); const closed = up && !cfg.signupsOpen; const coin = cryptoPlans(cfg, plans)[0]; const momo = mobilePlans(cfg, plans)[0]; const plan = momo && (!coin || country.iso === 'UG') ? momo : coin;
   const look = (d: LegalDoc | 'risk') => (e: MouseEvent) => { e.preventDefault(); setDoc(d); };
   return (
     <div className="auth-wrap">
@@ -120,7 +120,7 @@ export function AuthCard({ mode, setMode, cfg, plans = [], flash, onDone }: { mo
         {challenge ? <TwoStep challenge={challenge} onBack={() => { setChallenge(null); setPassword(''); setErr(''); }} onDone={onDone} onExpired={(m) => { setChallenge(null); setPassword(''); setErr(m); }} /> : (
           <div key={mode} className="auth-body fade-swap">
             <h1 className="auth-title">{!up ? t('Welcome back') : step === 1 ? t('Create your account') : t('Secure your account')}</h1>
-            <p className="sub">{up ? (plan ? t('Free to create. Activation is {price}.', { price: `${money(plan.usd)} ${periodWords(plan.days)}` }) : t('It takes about a minute.')) : t('Sign in to follow your trades.')}</p>
+            <p className="sub">{up ? (plan ? t('Free to create. Activation is {price}.', { price: `${plan === momo ? ugx(plan.price) : money(plan.usd)} ${periodWords(plan.days)}` }) : t('It takes about a minute.')) : t('Sign in to follow your trades.')}</p>
             {up && !closed && <div className="steps2" role="img" aria-label={t('Step {n} of {total}', { n: step, total: 2 })}><i className="on" /><i className={cx(step === 2 && 'on')} /></div>}
             {flash && !err && <div className="note warn" role="status"><Icon name="info" size={18} />{flash}</div>}
             {closed ? <div className="note bad" role="alert"><Icon name="warn" size={18} />{t('New sign-ups are closed for now. Please try again later.')}</div> : (

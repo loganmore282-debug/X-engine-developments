@@ -201,9 +201,29 @@ async function refreshPayment(payment, marz) {
   }
   if (payment.status === 'pending' && Date.now() - new Date(payment.createdAt).getTime() > PENDING_LABEL_AFTER_MS) {
     await getDb().collection('payments').updateOne({ _id: payment._id, status: 'pending' }, { $set: { status: 'expired' } });
-    return getDb().collection('payments').findOne({ _id: payment._id });
+    const late = await getDb().collection('payments').findOne({ _id: payment._id });
+    if (late && late.status === 'expired') announcePayment(late);
+    return late;
   }
   return payment;
+}
+
+// Asks MarzPay about requests that are still open, also when nobody is looking at the page: every 15 seconds while a prompt is fresh,
+// then every 10 minutes for a day (a late approval still counts).
+let sweepingMobile = false;
+async function sweepMobile(marz, now = Date.now()) {
+  if (sweepingMobile || !(await marz.configured())) return 0;
+  sweepingMobile = true;
+  try {
+    const col = getDb().collection('payments');
+    const rows = await col.find({ method: 'mobile', status: { $in: ['pending', 'expired'] }, createdAt: { $gt: new Date(now - DAY) } }).sort({ lastCheckAt: 1 }).limit(200).toArray();
+    const due = rows.filter((p) => now - ms(p.lastCheckAt) >= (p.status === 'pending' ? 14000 : 600000)).slice(0, 20);
+    for (const p of due) {
+      await col.updateOne({ _id: p._id }, { $set: { lastCheckAt: new Date(now) } });
+      try { await refreshPayment(p, marz); } catch (e) { console.error('mobile money check failed:', e.message); }
+    }
+    return due.length;
+  } finally { sweepingMobile = false; }
 }
 
 // ── starting a payment ──────────────────────────────────────────────────────
@@ -219,8 +239,8 @@ async function startPayment({ settings, user, planId, phone, marz, callbackUrl }
 
   const col = getDb().collection('payments');
   const userId = String(user._id);
-  // The same user tapping twice: carry on with the payment already waiting instead of asking MarzPay again.
-  const waiting = await col.find({ userId, status: 'pending', planId: plan.id }).sort({ createdAt: -1 }).limit(1).toArray();
+  // The same user tapping twice (same number): carry on with the payment already waiting instead of asking MarzPay again.
+  const waiting = await col.find({ userId, method: 'mobile', phone: number.local, status: 'pending', planId: plan.id }).sort({ createdAt: -1 }).limit(1).toArray();
   if (waiting[0] && Date.now() - new Date(waiting[0].createdAt).getTime() < 60 * 1000) return { ok: true, payment: waiting[0], resumed: true };
 
   const reference = crypto.randomUUID();
@@ -231,6 +251,12 @@ async function startPayment({ settings, user, planId, phone, marz, callbackUrl }
   try { result = await marz.collect({ amount: plan.price, phone: number.intl, reference, description: `Trading bot ${plan.name}`, callbackUrl }); }
   catch (e) { result = { ok: false, message: '' }; }
   if (!result.ok) {
+    if (result.http === 401 || result.http === 403) {   // our key is wrong, not their number: the person gets a plain sentence, the owner gets the reason
+      const say = 'Mobile money is not working right now. Please contact support.';
+      await col.updateOne({ _id: doc._id }, { $set: { verifyNote: 'MarzPay did not accept the key saved in Settings' } });
+      await failPayment(doc._id, say);
+      return { ok: false, status: 502, message: say };
+    }
     await failPayment(doc._id, [result.message, result.detail].filter(Boolean).join(' | ') || 'Could not start the payment');
     return { ok: false, status: 502, message: result.message || 'We could not start the payment. Check the number and try again.' };
   }
@@ -337,7 +363,7 @@ async function adminRecheck(paymentId, marz) {
 module.exports = {
   failPayment, ensureGranted, announcePayment, setNotifier, DAY,
   DEFAULT_PLANS, planList, activePlans, cleanPlans, hasSubscription, subscriptionUntil, grantDays,
-  makeMarz, normalizeStatus, credentialsFor, mobileMoneyPhone,
+  sweepMobile, makeMarz, normalizeStatus, credentialsFor, mobileMoneyPhone,
   startPayment, refreshPayment, handleCallback, completePayment, publicPayment, userHistory,
   listPayments, paymentSummary, adminGiveDays, adminRemoveSubscription, adminRecheck,
 };

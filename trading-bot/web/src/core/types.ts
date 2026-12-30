@@ -7,7 +7,7 @@ export interface Config { brandName: string; paymentsEnabled: boolean; signupsOp
 export interface Payment {
   id: string; status: 'pending' | 'confirming' | 'paid' | 'failed' | 'expired'; method: string; currency: string; planName: string; amount: number; days: number; createdAt: string;
   subscriptionUntil: string | null; message: string; asset?: string; coin?: string; network?: string; networkLabel?: string; address?: string; cryptoAmount?: string; expiresAt?: string;
-  txid?: string | null; confirmations?: number; confirmationsNeeded?: number; gift?: boolean;
+  txid?: string | null; phone?: string; confirmations?: number; confirmationsNeeded?: number; gift?: boolean;
 }
 export interface Symbol { name: string; label: string; kind: string }
 export type AuthMode = 'up' | 'in';

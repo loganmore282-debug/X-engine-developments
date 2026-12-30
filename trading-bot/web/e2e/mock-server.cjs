@@ -26,7 +26,7 @@ const asOwn = (c) => {
   return o;
 };
 metaMod.createMetaApiConnector = (o) => asOwn(realCreate({ ...o, hosts: fakeMeta.hosts, sleep: async () => {}, pollMs: 1, connectTimeoutMs: 4000, log: { info() {}, warn() {}, error() {} } }));
-const { app, runner, setReadersForTests } = require(path.join(backend, 'server'));
+const { app, runner, setReadersForTests, setMarzForTests } = require(path.join(backend, 'server'));
 const crypto = require(path.join(backend, 'crypto-pay'));
 const settings = require(path.join(backend, 'settings'));
 const nodeCrypto = require('crypto');
@@ -63,8 +63,11 @@ async function seedTrades(n) {
     await db.collection('botTrades').insertOne({ userId: uid, acct, symbol, brokerSymbol: symbol, side, lots: 0.01 * (1 + (i % 3)), entry: p0, sl: p0 - s * d, tp: p0 + s * d * 2, status: 'closed', openedAt: closedAt - 95 * 60000, closedAt, createdAt: new Date(closedAt - 95 * 60000), closePrice: p0 + s * (win ? d * 2 : -d), profit: win ? 4.2 + (i % 6) * 1.35 : -(2.1 + (i % 4) * 0.8), closeReason: win ? 'take_profit' : 'stop_loss', confluence: '3 of 4', reasons: ['Uptrend on H4 and H1', 'Pullback to the 50 EMA'], grade: 'strong', checks: { big: 1, flow: 1, path: i % 2 ? 1 : 0, room: -1, candle: 1, volume: 0, others: 1 }, signalId: `seed${i}`, positionId: `seed${i}` });
   }
 }
+// MOCK_MOMO=1: a pretend MarzPay. Numbers ending in 000 are refused; POST http://localhost:4012 { momo: 'paid' | 'failed' | 'pending' } decides what it answers.
+let MOMO = 'pending'; let momoN = 0;
+if (process.env.MOCK_MOMO === '1') setMarzForTests({ async configured() { return true; }, async collect({ phone }) { MOMO = 'pending'; return /000$/.test(phone) ? { ok: false, message: 'This number cannot pay right now' } : { ok: true, uuid: 'm' + (++momoN) }; }, async status() { return MOMO; } });
 // the test remote control lives on its own port (the real app has a catch-all 404 after its routes)
-require('http').createServer((req, res) => { let b = ''; req.on('data', (c) => { b += c; }); req.on('end', async () => { try { const q = JSON.parse(b || '{}'); if (q.own !== undefined) { OWN = !!q.own; if (OWN) { fakeMeta.st.autoPositions = true; runner.start(); } else runner.stop(); res.end('{}'); return; } if (q.allPairs && fakeMeta) { const S = fakeMeta.st.symbols; for (const [k, d] of [['GBPUSD', 5], ['USDJPY', 3], ['US30', 2], ['NAS100', 2], ['BTCUSD', 2], ['AUDUSDm', 5], ['USDCHFm', 5], ['USDCADm', 5], ['EURJPYm', 3], ['NZDUSDm', 5], ['EURCHFm', 5], ['USDZARm', 5], ['USDUGXm', 2], ['XAGUSDm', 3], ['XPTUSDm', 2], ['XAUEURm', 2], ['ETHUSDm', 2], ['ADAUSDm', 5], ['SOLUSDm', 2], ['XRPUSDm', 5], ['TONUSDm', 4], ['BTCJPYm', 0], ['BATUSDm', 5], ['DE30m', 1], ['JP225m', 0], ['USOILm', 3], ['XNGUSDm', 3]]) S[k] = { ...S.EURUSD, digits: d }; delete S.EURUSDm; res.end('{}'); return; }   // a broker that offers every pair
+require('http').createServer((req, res) => { let b = ''; req.on('data', (c) => { b += c; }); req.on('end', async () => { try { const q = JSON.parse(b || '{}'); if (q.momo) { MOMO = q.momo; res.end('{}'); return; } if (q.crypto !== undefined) { await settings.saveSettings({ cryptoEnabled: q.crypto }); res.end('{}'); return; } if (q.own !== undefined) { OWN = !!q.own; if (OWN) { fakeMeta.st.autoPositions = true; runner.start(); } else runner.stop(); res.end('{}'); return; } if (q.allPairs && fakeMeta) { const S = fakeMeta.st.symbols; for (const [k, d] of [['GBPUSD', 5], ['USDJPY', 3], ['US30', 2], ['NAS100', 2], ['BTCUSD', 2], ['AUDUSDm', 5], ['USDCHFm', 5], ['USDCADm', 5], ['EURJPYm', 3], ['NZDUSDm', 5], ['EURCHFm', 5], ['USDZARm', 5], ['USDUGXm', 2], ['XAGUSDm', 3], ['XPTUSDm', 2], ['XAUEURm', 2], ['ETHUSDm', 2], ['ADAUSDm', 5], ['SOLUSDm', 2], ['XRPUSDm', 5], ['TONUSDm', 4], ['BTCJPYm', 0], ['BATUSDm', 5], ['DE30m', 1], ['JP225m', 0], ['USOILm', 3], ['XNGUSDm', 3]]) S[k] = { ...S.EURUSD, digits: d }; delete S.EURUSDm; res.end('{}'); return; }   // a broker that offers every pair
     if (q.seedTrades) { await seedTrades(Number(q.seedTrades)); res.end('{}'); return; } } catch (e) { console.error(e); } try { CONF = Number(JSON.parse(b || '{}').n) || 3; } catch (_) { /* keep */ } res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify({ ok: true, CONF })); }); }).listen(4012);
 setReadersForTests(crypto.makeReaders({ fetchImpl: fakeFetch }));
 
@@ -73,6 +76,7 @@ setReadersForTests(crypto.makeReaders({ fetchImpl: fakeFetch }));
   const support = process.env.MOCK_SUPPORT === '1' ? { supportWhatsapp: '+256 700 123 456', supportEmail: 'help@pilot-support.test', supportHours: 'Daily, 8am to 10pm' } : {};
   await settings.saveSettings({ brandName: 'Pip Pilot', ...support,
     cryptoEnabled: true, wallets: OUR, plans: [{ id: 'act', name: 'Annual activation', price: 0, usd: 120, days: 365 }] });
+  if (process.env.MOCK_MOMO === '1') await settings.saveSettings({ paymentsEnabled: true, marzpayKey: 'test:test', plans: [{ id: 'act', name: 'Annual activation', price: 450000, usd: 120, days: 365 }] });
   if (process.env.MOCK_METAAPI === '1') {
     fakeMeta = await require(path.join(backend, 'metaapi-fake.testlib')).startFake({ connectAfterPolls: 3 });
     fakeMeta.st.symbols.GBPUSD = { ...fakeMeta.st.symbols.EURUSD };

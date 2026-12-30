@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { Config, Plan } from './types';
 
 export const cx = (...a: Array<string | false | null | undefined>) => a.filter(Boolean).join(' ');
 export const fmtDate = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
@@ -17,6 +18,10 @@ export function periodWords(days: number): string {
   if (days >= 178 && days <= 186) return 'per 6 months';
   return `for ${days} days`;
 }
+// Which ways of paying are really open: crypto needs a wallet and a dollar price, mobile money needs MarzPay and a price in shillings.
+export const cryptoPlans = (cfg: Config, plans: Plan[]) => (cfg.cryptoAssets.length ? plans.filter((p) => p.usd > 0) : []);
+export const mobilePlans = (cfg: Config, plans: Plan[]) => (cfg.paymentsEnabled ? plans.filter((p) => p.price > 0) : []);
+export const ugx = (n: number) => `UGX ${Math.round(n || 0).toLocaleString('en-US')}`;
 export const isYearly = (days: number) => days >= 360 && days <= 370;
 export const lengthWords = (days: number) => (isYearly(days) ? 'one year' : days % 30 === 0 && days >= 60 ? `${days / 30} months` : days === 30 ? 'one month' : `${days} days`);
 

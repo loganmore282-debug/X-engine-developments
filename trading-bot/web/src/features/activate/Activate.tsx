@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { api } from '../../core/api';
 import { onLive, useLive } from '../../core/live';
 import { Icon } from '../../components/Icon';
-import { cx, fmtDate, fmtTime, lengthWords, mmss, periodWords, reducedMotion, supportOf, useCopy, useLock, useNow, usd as money } from '../../core/util';
+import { cryptoPlans, cx, fmtDate, fmtTime, lengthWords, mmss, mobilePlans, periodWords, reducedMotion, supportOf, useCopy, useLock, useNow, usd as money } from '../../core/util';
 import type { Config, Payment, Plan, User } from '../../core/types';
 import { Btn } from '../../components/Btn';
+import { useT } from '../../core/i18n';
+import { MobilePay } from './MobilePay';
 
 const NEED: Record<string, number> = { TRC20: 19, BEP20: 15, BTC: 2 }; // the usual defaults; the server may send the real number
 const HEX64 = /^[0-9a-f]{64}$/i;
@@ -44,8 +46,28 @@ function Next({ need, network }: { need: number; network: string }) {
   );
 }
 
-export function Activate({ cfg, plans, existing, onPaid, endedOn }: { cfg: Config; plans: Plan[]; user: User; existing: Payment | null; onPaid: (u: User) => void; endedOn?: string | null }) {
-  const usable = plans.filter((p) => p.usd > 0);
+type Props = { cfg: Config; plans: Plan[]; user: User; existing: Payment | null; onPaid: (u: User) => void; endedOn?: string | null };
+type Way = 'mobile' | 'crypto';
+
+// Mobile money, crypto or both, whatever is really open. A payment that is waiting decides the way by itself.
+export function Activate(props: Props) {
+  const { cfg, plans, existing, user } = props; const t = useT();
+  const mobile = mobilePlans(cfg, plans); const chain = cryptoPlans(cfg, plans);
+  const [way, setWay] = useState<Way>(() => (existing ? (existing.method === 'crypto' ? 'crypto' : 'mobile') : !user.phone || /^\+256/.test(user.phone) ? 'mobile' : 'crypto'));
+  const busy = !!existing && (existing.status === 'pending' || existing.status === 'confirming');   // already paying: finish it, even if that way was closed meanwhile
+  const at: Way = busy ? way : way === 'mobile' && !mobile.length ? 'crypto' : way === 'crypto' && !chain.length ? 'mobile' : way;
+  const list = at === 'mobile' ? (mobile.length ? mobile : busy ? plans : []) : (chain.length ? chain : busy ? plans : []);
+  if (!list.length) return <div className="panel"><h2 className="panel-h">{t('Activation opens soon')}</h2><p className="muted">{t('Payments are not open yet. Please come back shortly.')}</p></div>;
+  const switcher = mobile.length && chain.length ? (
+    <div className="x-seg pay-way" role="group" aria-label={t('How to pay')}>
+      {(['mobile', 'crypto'] as Way[]).map((w) => <button key={w} type="button" className={cx(at === w && 'on')} aria-pressed={at === w} onClick={() => setWay(w)}>{t(w === 'mobile' ? 'Mobile money' : 'Crypto')}</button>)}
+    </div>
+  ) : null;
+  const mine = existing && (existing.method === 'crypto') === (at === 'crypto') ? existing : null;
+  return at === 'mobile' ? <MobilePay {...props} plans={list} existing={mine} switcher={switcher} /> : <CryptoPay {...props} plans={list} existing={mine} switcher={switcher} />;
+}
+
+function CryptoPay({ cfg, plans: usable, existing, onPaid, endedOn, switcher }: Props & { switcher: ReactNode }) {
   const [planId, setPlanId] = useState(usable[0]?.id || '');
   const [coin, setCoin] = useState('USDT'); const [network, setNetwork] = useState('TRC20');
   const [pay, setPay] = useState<Payment | null>(existing); const [txid, setTxid] = useState(existing?.txid || ''); const [busy, setBusy] = useState(false);
@@ -131,9 +153,6 @@ export function Activate({ cfg, plans, existing, onPaid, endedOn }: { cfg: Confi
   }
   function startOver() { setPay(null); setTxid(''); setNote(''); setErr(''); setTxErr(''); }
 
-  if (!cfg.cryptoAssets.length || !usable.length) {
-    return <div className="panel"><h2 className="panel-h">Activation opens soon</h2><p className="muted">Payments are not open yet. Please come back shortly.</p></div>;
-  }
   const plan = usable.find((p) => p.id === planId) || usable[0];
   const expired = !!pay && !open && (pay.status === 'expired' || (pay.status === 'pending' && !pay.txid && left <= 0));
   const failed = !!pay && pay.status === 'failed';
@@ -155,6 +174,7 @@ export function Activate({ cfg, plans, existing, onPaid, endedOn }: { cfg: Confi
       {phase === 0 && (
         <div className="choose">
           <p className="muted">{endedOn ? `Your plan ended on ${fmtDate(endedOn)}, so the bot has stopped opening new trades. ` : ''}Pay the activation fee on the blockchain. We read the payment from the network, so there is nobody to wait for.</p>
+          {switcher}
           {usable.length > 1 && (
             <div className="plans" role="radiogroup" aria-label="Plan">{usable.map((p) => <button key={p.id} role="radio" aria-checked={p.id === plan.id} className={cx('plan', p.id === plan.id && 'on')} onClick={() => setPlanId(p.id)}><b>{money(p.usd)}</b><span>{p.name}</span><small>{lengthWords(p.days)}</small></button>)}</div>
           )}

@@ -1404,7 +1404,7 @@ async function settings(v) {
         '<div class="note">Before opening to everyone, make a small test plan (for example $1), pay it yourself on every network, and check that it confirms.</div>') +
       sect('Plans', 'The activation is annual. Price in dollars is for crypto (0 = not sold with crypto). Price in shillings is for mobile money (0 = not sold that way).',
         '<div><div class="ed-head plan"><span>Code</span><span>Name</span><span>Days</span><span>Dollars</span><span>Shillings</span><span>On</span><span></span></div><div class="ed-list" id="plans"></div><div class="ed-foot"><button class="btn sm" type="button" id="addPlan">' + ic('plus') + 'Add a plan</button></div></div>') +
-      sect('Mobile money (MarzPay)', 'Optional. Lets customers pay with MTN or Airtel mobile money.', sw('paymentsEnabled', 'Mobile money payments are open', '', s.paymentsEnabled) + '<div class="fgrid one">' + fld('MarzPay key' + keyState(s.marzpayKeySet), '<input id="marzpayKey" type="password" autocomplete="off" placeholder="' + (s.marzpayKeySet ? 'Type a new key to replace it' : 'user:key') + '">', s.marzpayKeySet ? 'A key is saved. It is never shown again.' : '') + '</div>')) +
+      sect('Mobile money (MarzPay)', 'Optional. Lets customers pay with MTN or Airtel mobile money.', sw('paymentsEnabled', 'Mobile money payments are open', '', s.paymentsEnabled) + '<div class="fgrid one">' + fld('MarzPay key' + keyState(s.marzpayKeySet), '<input id="marzpayKey" type="password" autocomplete="off" placeholder="' + (s.marzpayKeySet ? 'Type a new key to replace it' : 'user:key') + '">', s.marzpayKeySet ? 'A key is saved. It is never shown again.' : '') + '</div><div class="note" id="momoState" role="status"></div>')) +
 
     grp('g-trade', 'Trading',
       sect('Trading engine', 'The part that trades for users whose bot is ON. <b>It is OFF until you switch it on here.</b> Start with demo accounts only.',
@@ -1479,6 +1479,16 @@ async function settings(v) {
   $('#addPlan', v).onclick = () => { plansBox.appendChild(planRow({ id: '', name: '', days: 365, usd: 0, price: 0, active: true })); setDirty(true); };
   $('#addSym', v).onclick = () => { symsBox.appendChild(symRow({ name: '', label: '', kind: 'forex', enabled: true })); setDirty(true); };
   const read = (box) => [...box.children].map((d) => { const o = {}; d.querySelectorAll('[data-k]').forEach((i) => { o[i.dataset.k] = i.type === 'checkbox' ? i.checked : i.type === 'number' ? Number(i.value) : i.value; }); return o; });
+  // Says in plain words whether customers can really see mobile money, and what is missing.
+  const momo = () => {
+    const on = $('#paymentsEnabled').checked; const key = s.marzpayKeySet || !!$('#marzpayKey').value.trim(); const priced = read(plansBox).filter((p) => p.active && p.price > 0);
+    const miss = [!key && 'paste the MarzPay key', !priced.length && 'type a price in Shillings on a plan above (0 = not sold with mobile money)', !on && 'switch it on'].filter(Boolean);
+    const box = $('#momoState'); box.classList.toggle('warn', miss.length > 0);
+    box.textContent = miss.length ? 'Customers cannot see mobile money yet. To open it: ' + miss.join(', ') + '. Then save.' : 'Customers see mobile money: ' + priced.map((p) => 'UGX ' + Number(p.price).toLocaleString('en-US')).join(', ') + '.' + (dirty ? ' Save to make it so.' : '');
+  };
+  // (listeners sit on the fields themselves: #view outlives this page)
+  for (const el of [plansBox, $('#paymentsEnabled'), $('#marzpayKey')]) for (const ev of ['input', 'change', 'click']) el.addEventListener(ev, () => setTimeout(() => { if ($('#momoState')) momo(); }));
+  momo();
   $('#save', v).onclick = async () => {
     const body = {
       brandName: $('#brandName').value, supportPhone: $('#supportPhone').value, supportWhatsapp: $('#supportWhatsapp').value, supportEmail: $('#supportEmail').value, supportHours: $('#supportHours').value,

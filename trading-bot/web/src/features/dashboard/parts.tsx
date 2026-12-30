@@ -1,7 +1,7 @@
 // Small pieces shared by the tab pages: the page heading, the "locked until you activate" card, the step bar and the confirmation card.
 import { Icon } from '../../components/Icon';
 import { useT } from '../../core/i18n';
-import { cx, daysLeft, fmtDate, shortTx } from '../../core/util';
+import { cx, daysLeft, fmtDate, shortTx, ugx } from '../../core/util';
 import type { Payment, User } from '../../core/types';
 import type { StepKey } from './context';
 
@@ -42,6 +42,7 @@ export function Confirmed({ user, last, onNext }: { user: User; last: Payment | 
         <div><dt>{t('Active until')}</dt><dd>{fmtDate(user.subscriptionUntil)}</dd></div>
         <div><dt>{t('Time left')}</dt><dd>{t('{n} days', { n: daysLeft(user.subscriptionUntil) })}</dd></div>
         {last?.cryptoAmount && <div><dt>{t('You paid')}</dt><dd className="mono">{last.cryptoAmount} {last.coin}</dd></div>}
+        {last?.method === 'mobile' && !last.gift && last.amount > 0 && <div><dt>{t('You paid')}</dt><dd>{ugx(last.amount)}</dd></div>}
         {last?.network && <div><dt>{t('Network')}</dt><dd>{last.networkLabel || last.network}</dd></div>}
         {last?.txid && <div><dt>{t('Transaction')}</dt><dd className="mono">{shortTx(last.txid)}</dd></div>}
       </dl>
@@ -53,7 +54,7 @@ export function Confirmed({ user, last, onNext }: { user: User; last: Payment | 
 // Plain "what comes next" for the current step. Shown beside the step on wide screens; on phones the step itself is enough.
 const NEXT: Record<StepKey, { title: string; items: string[] }> = {
   account: { title: 'What happens next', items: [] },
-  activate: { title: 'What happens next', items: ['Choose a coin and network, then send the exact amount we show.', 'Paste your transaction ID. We check it on the blockchain.', 'Your account switches on and the next step opens.'] },
+  activate: { title: 'What happens next', items: ['Choose how to pay and follow the steps on the screen.', 'We check that the payment arrived. This page updates by itself.', 'Your account switches on and the next step opens.'] },
   confirmed: { title: 'What happens next', items: ['Link your MT5 account with its login, server and trading password.', 'Set how much risk you accept on each trade.', 'Start the bot. You can stop it at any time.'] },
   connect: { title: 'What happens next', items: ['We check the link and show your balance and equity.', 'You choose your risk, how picky the bot is, and which pairs it may trade.', 'You start the bot when you are ready.'] },
   run: { title: 'Good to know', items: ['Trades have a stop-loss. Only Scalping on a demo without limits trades without one.', 'Stopping the bot stops new trades. Open trades keep their stop-loss, open scalps are closed.', 'Changes to your settings apply from the bot\u2019s next look at the market.'] },

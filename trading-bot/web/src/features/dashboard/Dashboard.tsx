@@ -37,7 +37,7 @@ export function Dashboard({ cfg, user, setUser, plans, symbols: starters, onLogo
   const pq = useQuery<{ payments: Payment[] }>('payments:mine', () => api('/payments/mine'), { staleMs: 30000, live: ['payment', 'subscription'] });
   const history: Payment[] | null = pq.data ? pq.data.payments : pq.error ? [] : null;
   const reloadHistory = useCallback(() => { pq.refetch(); }, [pq.refetch]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const open = history?.find((p) => p.method === 'crypto' && (p.status === 'pending' || p.status === 'confirming') && (p.txid || (p.expiresAt && new Date(p.expiresAt).getTime() > Date.now()))) || null;
+  const open = history?.find((p) => (p.method === 'mobile' && p.status === 'pending' && Date.now() - new Date(p.createdAt).getTime() < 16 * 60000) || (p.method === 'crypto' && (p.status === 'pending' || p.status === 'confirming') && (p.txid || (p.expiresAt && new Date(p.expiresAt).getTime() > Date.now())))) || null;
   // A payment that is waiting must never be cut short by the idle sign-out.
   const waiting = !!open;
   useEffect(() => { if (!waiting) return; holdIdle('payment'); return () => releaseIdle('payment'); }, [waiting]);

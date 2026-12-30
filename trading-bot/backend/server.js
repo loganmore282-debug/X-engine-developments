@@ -76,7 +76,7 @@ app.get('/config', ah(async (req, res) => { res.set('Cache-Control', 'public, no
 app.get('/plans', ah(async (req, res) => {
   const s = await settingsLib.getSettings();
   res.json({
-    status: 'success', paymentsEnabled: s.paymentsEnabled === true, cryptoAssets: settingsLib.publicConfig(s).cryptoAssets,
+    status: 'success', paymentsEnabled: settingsLib.publicConfig(s).paymentsEnabled, cryptoAssets: settingsLib.publicConfig(s).cryptoAssets,
     plans: billing.activePlans(s).map(({ id, name, price, usd, days }) => ({ id, name, price, usd: usd || 0, days })),
   });
 }));
@@ -484,6 +484,8 @@ async function start() {
   setInterval(async () => { try { await link.tick(); } catch (e) { console.error('broker link tick failed:', e.message); } }, 5 * 1000).unref();
   // Every 15 seconds (so confirmations count up on the screen as they happen): finish crypto payments that are waiting for confirmations, and let unpaid requests lapse.
   setInterval(async () => { try { await cryptoBilling.sweep({ settings: await settingsLib.getSettings(), readers: testReaders, minGapMs: 10000 }); } catch (e) { console.error('crypto sweep failed:', e.message); } }, 15 * 1000).unref();
+  // Mobile money that was approved after the person closed the page still switches the account on, even when MarzPay's webhook never comes.
+  setInterval(async () => { try { await billing.sweepMobile(marz); } catch (e) { console.error('mobile money sweep failed:', e.message); } }, 10 * 1000).unref();
   let stopping = false;
   const stop = (signal) => {
     if (stopping) return;

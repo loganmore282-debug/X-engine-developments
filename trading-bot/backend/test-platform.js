@@ -164,6 +164,22 @@ function fakeMarz() {
   const hist = await j(await get('/payments/mine', T));
   ck(hist.payments.length === 2 && hist.payments.every((p) => p.status === 'paid'), 'the payment history lists both payments');
 
+  // Approved after the page was closed and no webhook came: the server itself finds out.
+  const third = await j(await post('/payments/start', { planId: '1m', phone: '0772123456' }, T));
+  const keys = Object.keys(marz.state); marz.state[keys[keys.length - 1]] = 'pending';
+  ck((await billing.sweepMobile(marz)) >= 1 && (await db.collection('payments').findOne({ status: 'pending' })), 'the sweep asks, and pending stays pending');
+  ck((await billing.sweepMobile(marz)) === 0, 'and does not ask again within 14 seconds');
+  const other = await j(await post('/payments/start', { planId: '1m', phone: '0752123456' }, T));
+  ck(other.payment.id !== third.payment.id, 'a corrected number gets its own request');
+  marz.state[Object.keys(marz.state).pop()] = 'failed'; await billing.sweepMobile(marz, Date.now() + 15000);
+  marz.state[keys[keys.length - 1]] = 'paid'; await billing.sweepMobile(marz, Date.now() + 40000);
+  const st3 = await j(await get('/payments/' + third.payment.id + '/status', T));
+  ck(st3.payment.status === 'paid' && st3.payment.phone === '0772123456', 'a late approval is found without a webhook');
+  const okey = (await get('/config').then(j)).config; ck(okey.paymentsEnabled === true, 'open with a key');
+  await apost('/admin/settings/save', { paymentsEnabled: false, clear: ['marzpayKey'] }); await db.collection('settings').updateOne({}, { $set: { paymentsEnabled: true } }); require('./settings').invalidate();
+  ck((await get('/config').then(j)).config.paymentsEnabled === false && (await get('/plans').then(j)).paymentsEnabled === false, 'switched on without a key: the website is told it is closed');
+  await apost('/admin/settings/save', { paymentsEnabled: true, marzpayKey: 'user:secret-key' });
+
   // A failed payment.
   marz.failNext();
   const bad1 = await post('/payments/start', { planId: '1m', phone: '0772123456' }, T);
@@ -173,7 +189,7 @@ function fakeMarz() {
 
   console.log('— admin —');
   const stats = await j(await apost('/admin/stats', {}));
-  ck(stats.users === 1 && stats.subscribers === 1 && stats.payments.UGX.all === 185000, 'stats: users, subscribers and money received (50,000 + 135,000)');
+  ck(stats.users === 1 && stats.subscribers === 1 && stats.payments.UGX.all === 235000, 'stats: users, subscribers and money received (50,000 + 135,000 + 50,000)');
   const list = await j(await apost('/admin/users/list', { q: '772123' }));
   ck(list.total === 1 && list.users[0].subscribed === true && !JSON.stringify(list).includes('passwordHash'), 'the user list finds by phone and never shows hashes');
   const uid = list.users[0].id;

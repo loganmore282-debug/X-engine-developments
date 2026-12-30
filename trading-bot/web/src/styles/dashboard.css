@@ -162,3 +162,6 @@
 .feed-dot { width: 8px; height: 8px; border-radius: 50%; margin-top: 7px; background: var(--dot-idle); }
 .feed-i.trade .feed-dot { background: var(--up); } .feed-i.warn .feed-dot { background: var(--warn-dot); } .feed-i.error .feed-dot { background: var(--bad); }
 
+
+/* mobile money: the length of the plan stands under its label, so a long amount keeps to one line */
+.fee-per { display: block; } .fee-row b { white-space: nowrap; } .pay-way { width: 100%; }

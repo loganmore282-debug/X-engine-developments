@@ -346,3 +346,10 @@ The owner: "Its just declining the account": 499 to 471, 37 trades, 51 percent w
 - With 500 dollars the smallest gold or index lot risks about 2 percent, four times the plan: falls of 30 to 60 percent in the replay. Advice: a demo of 2,000 dollars or more.
 - Protection that begins when the profit is already gone (new rules, or switched on late) counts from there instead of closing everything (`accountLimit`, `had`).
 - The page hides a refused-order warning after an hour.
+
+## Mobile money on the website (2026-12-30, the owner: "Marzpy is not on even if I put it on")
+- The server could take MarzPay payments from the first day, but the website only had the crypto page, so the switch in admin showed nothing. Now `web/src/features/activate/MobilePay.tsx`; `Activate.tsx` chooses: only mobile money, only crypto, or both with a choice.
+- Customers see it when ALL of these are true: switch on, key saved, and a plan with a price in Shillings (the default plan has 0). Admin > Settings says in words what is missing (`#momoState`). `/config` and `/plans` say `paymentsEnabled` only when a key is saved too; the key itself never leaves the server.
+- `billing.sweepMobile` asks MarzPay about open requests every 15 s (then every 10 minutes for a day), so an approval counts without the webhook and with the page closed. A double tap carries on only for the SAME number; crypto and mobile requests no longer mix.
+- A request without an answer from MarzPay (timeout) is written down as failed and has no id to ask about: check those by hand in MarzPay.
+- Tests: `web/e2e/momo-smoke.cjs` (mock with MOCK_MOMO=1), `backend/test-platform.js`. NOT tested: the real MarzPay, a real phone prompt.

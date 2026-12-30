@@ -51,6 +51,14 @@ async function goTab(pg, t) { const b = pg.locator(`.side .tab[data-tab=${t}]`);
   await goTab(page, 'settings'); await page.waitForSelector('#save');
   if (!(await page.isDisabled('#save'))) problems.push('Save should be disabled while nothing has changed');
   await page.fill('#brandName', 'Pip Pilot'); await page.check('#cryptoEnabled');
+  { // mobile money: the page says in words why customers cannot see it yet, and what it will look like
+    const st = () => page.locator('#momoState').innerText(); const price = page.locator('#plans [data-k=price]').first(); const was = await price.inputValue();
+    if (!/cannot see mobile money yet.*Shillings.*switch it on/.test(await st())) problems.push('settings should say what mobile money is missing: ' + await st());
+    await page.check('#paymentsEnabled'); await page.fill('#marzpayKey', 'test:test'); await page.waitForTimeout(100); if (!/type a price in Shillings/.test(await st()) || /paste the|switch it on/.test(await st())) problems.push('only the shilling price should be missing: ' + await st());
+    await price.fill('450000'); await page.waitForTimeout(100); if (!/Customers see mobile money: UGX 450,000\. Save/.test(await st())) problems.push('with a price it should say customers see it: ' + await st());
+    await page.locator('#momoState').scrollIntoViewIfNeeded(); await page.screenshot({ path: 'shots/04d-momo.png' });
+    await price.fill(was); await page.fill('#marzpayKey', ''); await page.uncheck('#paymentsEnabled');   // last, so no text box keeps the cursor (the phone bar hides while typing)
+  }
   if (!/Unsaved changes/.test(await page.locator('#dirtyTxt').innerText()) || (await page.isDisabled('#save'))) problems.push('editing a setting should show "Unsaved changes" and enable Save');
   await page.click('.tab[data-tab=dash]'); await page.waitForSelector('.dlg:has-text("Leave without saving")'); await page.keyboard.press('Escape'); await page.waitForSelector('.dlg', { state: 'detached' });
   if (!(await page.isVisible('#save'))) problems.push('Escape on the leave-without-saving dialog should keep you on the settings page');
