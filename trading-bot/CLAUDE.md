@@ -344,4 +344,5 @@ The owner: "Its just declining the account": 499 to 471, 37 trades, 51 percent w
 - Small accounts are protected from 1.5 percent (`KEEP.small`, room 1). In a replay of a 500 dollar account this did not raise the total, it only keeps what is there.
 - Measured and NOT changed: other ways out (break-even later, one target, trailing, none) made no difference; early (yellow) entries -0.05 / -0.16 R (the owner's choice, told to set 70); a cap on total open risk helped on one part only.
 - With 500 dollars the smallest gold or index lot risks about 2 percent, four times the plan: falls of 30 to 60 percent in the replay. Advice: a demo of 2,000 dollars or more.
+- Protection that begins when the profit is already gone (new rules, or switched on late) counts from there instead of closing everything (`accountLimit`, `had`).
 - The page hides a refused-order warning after an hour.

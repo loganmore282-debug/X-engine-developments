@@ -250,7 +250,9 @@ function createRunner({ getDb, connector, engine, calendar, link, getSettings, p
     const key = [new Date(a.botSince || 0).getTime(), (a.botSettings || {}).limitsAt || 0, acctKey(a)].join('|');
     if (!st.session || st.session.key !== key) st.session = { key, at: t, base: info.balance, equity: info.equity };
     const x = st.session; const change = info.equity - x.equity; const percent = x.base > 0 ? 100 * change / x.base : 0; x.change = Number(change.toFixed(2)); x.percent = Number(percent.toFixed(2));
-    x.best = Math.max(isNum(x.best) ? x.best : 0, percent); x.floor = floorOf(x.best, own.keep, isSmall(info));
+    const had = isNum(x.floor); x.best = Math.max(isNum(x.best) ? x.best : 0, percent); x.floor = floorOf(x.best, own.keep, isSmall(info));
+    // Protection that only begins now (switched on, or its rules changed) cannot keep a profit that is gone already: it counts from here.
+    if (!had && x.floor !== null && percent <= x.floor) { x.best = Math.max(0, percent); x.floor = floorOf(x.best, own.keep, isSmall(info)); if (x.floor !== null && percent <= x.floor) x.floor = null; }
     { const at = (p) => x.equity + x.base * p / 100; const lows = [x.floor, own.lossLimit ? -own.lossLimit : null].filter(isNum); guards.set(uid, { low: lows.length ? at(Math.max(...lows)) : null, high: own.profitLimit ? at(own.profitLimit) : null }); }
     if (!x.hit) {
       x.hit = own.lossLimit && percent <= -own.lossLimit ? 'loss_limit' : own.profitLimit && percent >= own.profitLimit ? 'profit_limit' : x.floor !== null && percent <= x.floor ? 'profit_kept' : null; if (!x.hit) return false;
