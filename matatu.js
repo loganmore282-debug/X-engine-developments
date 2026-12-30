@@ -279,7 +279,7 @@ module.exports = function mountMatatu(ctx) {
     if (!duel) return Object.assign(base, { phase: 'gone' });
     const me = duel.seats[0] === seat.id ? 0 : 1, opp = seats.get(duel.seats[1 - me]), g = duel.g;
     const pay = payoutFor(duel.stake, duel.feePct);
-    const common = Object.assign(base, { duelId: duel.id, opp: { tag: opp ? opp.tag : 'Player' }, pot: duel.stake * 2, earn: pay.payout, me, g: E.view(g, me), dealIn: Math.max(0, duel.startAt - now), evs: duel.evs.map(x => ({ n: x.n, ev: evFor(x.ev, me) })),
+    const common = Object.assign(base, { duelId: duel.id, tour: duel.tour ? { tid: duel.tour.tid, name: duel.tour.name, stage: duel.tour.stage } : undefined, opp: { tag: opp ? opp.tag : 'Player' }, pot: duel.stake * 2, earn: pay.payout, me, g: E.view(g, me), dealIn: Math.max(0, duel.startAt - now), evs: duel.evs.map(x => ({ n: x.n, ev: evFor(x.ev, me) })),
       reacts: ((duel.react && duel.react[1 - me]) || []).map(r => ({ n: r.n, e: r.e, at: r.at })), oppAway: dropped(opp, now) });
     if (duel.status === 'done' && seat.result) return Object.assign(common, { phase: 'done', result: seat.result, myCards: seat.myTaps, oppCards: seat.oppTaps, myTotal: seat.myTotal, oppTotal: seat.oppTotal, net: seat.net, pts: seat.pts || 0, payout: seat.payout, why: seat.why || g.reason, turns: g.turns });
     if (g.over) return Object.assign(common, { phase: 'settling', why: g.reason });
@@ -338,6 +338,7 @@ module.exports = function mountMatatu(ctx) {
     });
   }
   async function payOutcome(duel) {
+    if (duel.tour) return payTourOutcome(duel);
     const o = duel.outcome, [sa, sb] = duel.seats.map(id => seats.get(id)), g = duel.g;
     if (o.winnerSeat) {
       const w = seats.get(o.winnerSeat);
@@ -364,6 +365,52 @@ module.exports = function mountMatatu(ctx) {
     payTeamRewards(duel, [sa.uid, sb.uid]).then(() => db.collection('tapDuels').doc(duel.id).update({ rewardsPaid: true })).catch(e => console.error('Matatu team rewards:', e.message));
     for (const s of [sa, sb]) {
       await saveSeat(s, { status: 'done', result: s.result, myTaps: s.myTaps, oppTaps: s.oppTaps, myTotal: s.myTotal, oppTotal: s.oppTotal, why: s.why || '', pts: s.pts || 0, net: s.net, payout: s.payout, oppTag: s._oppTag, finishedAt });
+      if (activeByUser.get(s.uid) === s.id) activeByUser.delete(s.uid);
+    }
+  }
+
+  // ---- TOURNAMENT GAMES (tournaments.js decides who plays whom; the game itself is an ordinary Matatu game) ----
+  // No entry fee leaves a wallet here (the joining fee already paid for the whole tournament) and nobody is paid or refunded when the game ends: the tournament is told who won and moves on.
+  // A game that stays level or is cancelled is played again by the tournament, so no stake can be lost or paid twice here.
+  async function startTourDuel(info, pair) {
+    for (const p of pair) {   // a member who is still looking for a 2x opponent is taken out of that queue (the entry fee goes back); one who is in a running game is not started yet
+      const cur = seats.get(activeByUser.get(p.uid));
+      if (cur && cur.status === 'waiting') await cancelSeat(cur, 'left');
+      else if (cur && ['matched', 'closing', 'new'].includes(cur.status)) return null;
+    }
+    const R = rules(await getSettings(), maxMoney), t0 = setNow(), id = crypto.randomBytes(9).toString('hex'), seed = crypto.randomBytes(32).toString('hex');
+    const g = E.newGame(seed, { maxTurns: R.maxTurns, maxMs: R.maxMinutes * 60000, turnMs: R.turnSecs * 1000, maxTimeouts: R.maxTimeouts, cutLimit: R.cutLimit,
+      handSize: R.handSize, cutNeedsMatch: R.cutNeedsMatch, lastCardRule: R.lastCardRule, aceUnderAsk: R.aceUnderAsk, maxVoluntaryPicks: R.maxVoluntaryPicks, twoAnswer: R.twoAnswer, freeOpening: R.freeOpening });
+    g.startedAt = t0 + DEAL_MS; g.createdAt = t0;
+    const order = pair.map(p => ({ id: crypto.randomBytes(9).toString('hex'), uid: p.uid, stake: 0, seconds: 0, searchMs: 0, tag: p.tag, status: 'matched', createdAt: t0, seenAt: t0, duelId: id }));
+    const starter = order[g.first].uid, tour = { tid: info.tid, mid: info.mid, name: info.name, stage: info.stage };
+    const duel = { id, stake: 0, status: 'live', seats: order.map(x => x.id), starter, g, createdAt: t0, startAt: t0 + DEAL_MS, turnAt: t0 + DEAL_MS, turnMs: R.turnSecs * 1000, discMs: R.disconnectSecs * 1000, feePct: 0, tour, moves: [], evN: 0, evs: [], react: [[], []], reactN: [0, 0] };
+    await db.collection('tapDuels').doc(id).set({ status: 'live', stake: 0, seats: duel.seats, uids: order.map(x => x.uid), tags: order.map(x => x.tag), starter, feePct: 0, commit: g.commit, seed, rules: g.o, startAt: duel.startAt, createdAt: t0, tour });
+    await Promise.all(order.map(x => db.collection('tapSeats').doc(x.id).set({ userId: x.uid, stake: 0, seconds: 0, tag: x.tag, status: 'matched', duelId: id, createdAt: t0, tour: true })));
+    for (const x of order) { seats.set(x.id, x); activeByUser.set(x.uid, x.id); }
+    duels.set(id, duel); pushView(duel);
+    return { duelId: id, seatIds: order.map(x => x.id) };
+  }
+  async function voidTourDuel(duelId) {
+    const duel = duels.get(String(duelId || '')); if (!duel || duel.status !== 'live') return false;
+    await withLock('mt:' + duel.id, async () => { voidGame(duel, 'voided', setNow()); }); startSettle(duel); pushView(duel); return true;
+  }
+  async function payTourOutcome(duel) {
+    const o = duel.outcome, [sa, sb] = duel.seats.map(id => seats.get(id)), g = duel.g;
+    const finishedAt = setNow(), Rp = rules(await getSettings(), maxMoney);
+    for (const [s, other, i] of [[sa, sb, 0], [sb, sa, 1]]) {
+      const result = !o.winnerSeat ? 'draw' : (o.winnerSeat === s.id ? 'win' : 'lose');
+      s.result = result; s.myTaps = o.taps[i]; s.oppTaps = o.taps[1 - i]; s.myTotal = o.totals[i]; s.oppTotal = o.totals[1 - i]; s.why = o.reason; s.pts = o.voided ? 0 : (Rp.ptsPlay || 0) + (result === 'win' ? Rp.ptsWin : result === 'draw' ? Rp.ptsDraw : 0);
+      s.net = 0; s.payout = 0; s.finishedAt = finishedAt; s._oppTag = other.tag;
+    }
+    if (!o.voided) for (const s of [sa, sb]) { try { await recordStats(s.uid, duel.id, g.turns, 0, true, s.result); if (ctx.releaseFirstDeposit) await ctx.releaseFirstDeposit(s.uid); } catch (e) { console.error('Matatu stats:', e.message); } }
+    // the tournament hears the result BEFORE the game is marked finished: a crash in between finds the game still "settling" and tells it again (the tournament ignores a result it already has)
+    const winnerSeat = o.winnerSeat ? seats.get(o.winnerSeat) : null;
+    await tours.onDuelDone(duel, { winnerUid: winnerSeat ? winnerSeat.uid : '', voided: !!o.voided, totals: { [sa.uid]: o.totals[0], [sb.uid]: o.totals[1] } });
+    duel.finishedAt = finishedAt; duel.status = 'done';
+    await db.collection('tapDuels').doc(duel.id).update({ status: 'done', finishedAt });
+    for (const s of [sa, sb]) {
+      await saveSeat(s, { status: 'done', result: s.result, myTaps: s.myTaps, oppTaps: s.oppTaps, myTotal: s.myTotal, oppTotal: s.oppTotal, why: s.why || '', pts: s.pts || 0, net: 0, payout: 0, oppTag: s._oppTag, finishedAt });
       if (activeByUser.get(s.uid) === s.id) activeByUser.delete(s.uid);
     }
   }
@@ -468,11 +515,11 @@ module.exports = function mountMatatu(ctx) {
       const now = setNow(); res.set('Cache-Control', 'no-store');
       if (liveCache.data && now - liveCache.at < 1000) return res.json(liveCache.data);
       const tagOf = id => { const x = seats.get(id); return x ? x.tag : 'Player'; };
-      const live = [...duels.values()].filter(d => d.status === 'live' && !d.g.over).sort((a, b) => b.startAt - a.startAt).slice(0, 30)
+      const live = [...duels.values()].filter(d => d.status === 'live' && !d.g.over && !d.tour).sort((a, b) => b.startAt - a.startAt).slice(0, 30)
         .map(d => ({ id: d.id, stake: d.stake, earn: payoutFor(d.stake, d.feePct).payout, turns: d.g.turns, left: [d.g.hands[0].length, d.g.hands[1].length], a: { tag: tagOf(d.seats[0]) }, b: { tag: tagOf(d.seats[1]) } }));
       const snap = await db.collection('tapSeats').where('status', '==', 'done').orderBy('createdAt', 'desc').limit(120).get().catch(() => ({ docs: [] }));
       const seen = new Set(), recent = [];
-      for (const d of snap.docs) { const x = d.data(); if (!x.duelId || seen.has(x.duelId) || !['win', 'draw'].includes(x.result) || x.why === 'voided' || x.why === 'abandoned') continue; seen.add(x.duelId);
+      for (const d of snap.docs) { const x = d.data(); if (!x.duelId || seen.has(x.duelId) || !(x.stake > 0) || !['win', 'draw'].includes(x.result) || x.why === 'voided' || x.why === 'abandoned') continue; seen.add(x.duelId);
         recent.push({ id: x.duelId, stake: x.stake, draw: x.result === 'draw', winner: x.tag || 'Player', loser: x.oppTag || 'Player', earned: x.result === 'win' ? Math.max(0, Number(x.net) || 0) : 0, why: x.why || '', at: x.finishedAt || 0 });
         if (recent.length >= 15) break; }
       liveCache = { at: now, data: { status: 'success', live, recent, online: playersNow() } };
@@ -817,9 +864,14 @@ module.exports = function mountMatatu(ctx) {
     } finally { _ticking = false; }
   }
 
+  // ---- tournaments (tournaments.js): the same wallet door, the same games ----
+  const tours = require('./tournaments.js')({ app, db, FieldValue, withLock, getSettings, bustSettings, verifyAuth, verifyOwner, logAdminAction, fmtMoney, maxMoney, FAST,
+    moveMoney, startTourDuel, voidTourDuel, balanceOf, notify: (uids, msg) => { try { return ctx.notifyMembers && ctx.notifyMembers(uids, msg); } catch (_) { return null; } } });
+
   // ---- start-up: nothing may stay stuck in the middle ----
   async function recover() {
     let fixed = 0;
+    await tours.load();   // the tournaments first: a tournament game that was being settled tells its tournament again
     // 1) games that had no outcome yet: nobody won, both entry fees go back. Games that had one: finish paying exactly that.
     const live = await db.collection('tapDuels').where('status', 'in', ['live', 'settling']).get();
     for (const d of live.docs) {
@@ -829,10 +881,15 @@ module.exports = function mountMatatu(ctx) {
       if (members.length !== 2) continue;
       if (x.status === 'settling' && x.outcome) {
         const g = { turns: x.outcome.turns || 0, hands: [[], []], over: true };
-        const duel = { id: d.id, stake: x.stake, seats: x.seats, status: 'settling', outcome: x.outcome, g, moves: x.moves || [], feePct: x.feePct };
+        const duel = { id: d.id, stake: x.stake, seats: x.seats, status: 'settling', outcome: x.outcome, g, moves: x.moves || [], feePct: x.feePct, tour: x.tour };
         for (const m of members) seats.set(m.id, Object.assign({ status: 'matched', duelId: d.id, createdAt: 0 }, m));
         duels.set(d.id, duel);
         try { await settleDuel(duel); fixed++; } catch (e) { console.error('Matatu recovery settle:', e.message); }
+      } else if (x.tour) {
+        // a tournament game that had no result yet: nothing was paid for it, nothing is refunded; the tournament plays it again (tours.resume below)
+        for (const m of members) await db.collection('tapSeats').doc(m.id).update({ status: 'cancelled', result: 'restart', finishedAt: Date.now() }).catch(() => {});
+        await d.ref.update({ status: 'done', finishedAt: Date.now(), outcome: { winnerSeat: null, payout: 0, fee: 0, taps: [0, 0], totals: [0, 0], reason: 'voided', voided: true } });
+        fixed++;
       } else {
         for (const m of members) { await refundSeat(m, 'the server restarted'); await db.collection('tapSeats').doc(m.id).update({ status: 'cancelled', result: 'restart', finishedAt: Date.now() }).catch(() => {}); }
         await d.ref.update({ status: 'done', finishedAt: Date.now(), outcome: { winnerSeat: null, payout: 0, fee: 0, taps: [0, 0], totals: [0, 0], reason: 'voided', voided: true } });
@@ -861,14 +918,16 @@ module.exports = function mountMatatu(ctx) {
       await d.ref.update({ status: 'cancelled', result: 'restart', finishedAt: Date.now() }).catch(() => {});
       fixed++;
     }
+    try { await tours.resume(); } catch (e) { console.error('Matatu tournaments recovery:', e.message); }
     return fixed;
   }
   function start() {
     statsReady = backfillStats().then(() => backfillPts()).catch(e => console.error('Matatu earlier games not counted:', e.message));
     statsReady.then(() => recover()).then(n => { if (n) console.log(`Matatu: closed ${n} unfinished game(s) at start-up (entry fees returned)`); }).catch(e => console.error('Matatu recovery:', e.message));
     setInterval(() => { tick().catch(e => console.error('Matatu tick:', e.message)); }, 500);
+    setInterval(() => { tours.tick().catch(e => console.error('Matatu tournament tick:', e.message)); }, 500);
   }
-  return { start, tick, recover, rules, payoutFor, playersNow, attachWs, closeWs, isBusy: uid => activeByUser.has(uid), _state: { seats, duels, queue, activeByUser } };
+  return { start, tick, recover, rules, payoutFor, playersNow, attachWs, closeWs, isBusy: uid => activeByUser.has(uid), tours, _state: { seats, duels, queue, activeByUser } };
 };
 module.exports.rules = rules;
 module.exports.payoutFor = payoutFor;

@@ -231,7 +231,7 @@ PAGES.account = {
 };
 
 /* ---------- RECORDS ---------- */
-var INCOME_NAME = { welcome_bonus: 'Welcome Reward', commission: 'Team Reward', tapduel_win: 'Game earnings', withdrawal_reward: 'Withdrawal reward', tapduel_stake: 'Game entry fee', tapduel_refund: 'Entry fee returned', admin_credit: 'Balance Adjustment', admin_debit: 'Balance Adjustment', deposit: 'Deposit', withdraw: 'Withdrawal' };
+var INCOME_NAME = { welcome_bonus: 'Welcome Reward', commission: 'Team Reward', tapduel_win: 'Game earnings', withdrawal_reward: 'Withdrawal reward', tapduel_stake: 'Game entry fee', tapduel_refund: 'Entry fee returned', tournament_fee: 'Tournament joining fee', tournament_win: 'Tournament prize', tournament_refund: 'Joining fee returned', admin_credit: 'Balance Adjustment', admin_debit: 'Balance Adjustment', deposit: 'Deposit', withdraw: 'Withdrawal' };
 function txName(t) { return INCOME_NAME[t.type] || String(t.description || t.type || 'Record'); }
 PAGES.balance = {
   html: function () {

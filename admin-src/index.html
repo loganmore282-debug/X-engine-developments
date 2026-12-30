@@ -406,7 +406,8 @@ window.createPhoneStoreIdleSession = function(key, onExpire, onActivity){
         <button class="tab" data-tab="messages">Messages</button>
         <button class="tab" data-tab="transactions">Transactions</button>
         <button class="tab" data-tab="referrals">Referrals</button>
-        <button class="tab" data-tab="duels">Games</button>
+        <button class="tab" data-tab="duels" id="duelsTab">Games</button>
+        <button class="tab" data-tab="tournaments" id="tournamentsTab">Tournaments</button>
         <button class="tab" data-tab="bot">Telegram <span class="badge-n hidden" id="botBadge"></span></button>
         <button class="tab" data-tab="notifications">Notifications</button>
         <button class="tab" data-tab="settings" id="settingsTab">Settings</button>
@@ -526,6 +527,7 @@ const TX_LABELS = {
   deposit_reversal: 'Recharge reversed (fraud)',
   investment_refund: 'Product refund', investment_return: 'Purchase price returned',
   tapduel_stake: 'Matatu entry fee', tapduel_win: 'Matatu earnings', tapduel_refund: 'Matatu entry fee returned',
+  tournament_fee: 'Tournament joining fee', tournament_win: 'Tournament prize', tournament_refund: 'Tournament joining fee returned',
 };
 function txLabel(type){ return TX_LABELS[type] || (type ? type.replace(/_/g,' ') : ''); }
 function dayLabel(iso){
@@ -691,9 +693,9 @@ function openShell(){ $('loginView').classList.add('hidden'); $('shell').classLi
     if (wanted && VALID_TABS.has(wanted)) { lastTab = wanted; history.replaceState(null, '', location.pathname); }
   } catch (_) {}
   const isOwner = SESSION_ROLE === 'owner';
-  ['adminsTab', 'auditLogTab', 'settingsTab']
+  ['adminsTab', 'auditLogTab', 'settingsTab', 'tournamentsTab', 'duelsTab']
     .forEach(id => $(id).classList.toggle('hidden', !isOwner));
-  if (!isOwner && ['settings', 'admins', 'auditlog'].includes(lastTab)) lastTab = 'dashboard';
+  if (!isOwner && ['settings', 'admins', 'auditlog', 'tournaments'].includes(lastTab)) lastTab = 'dashboard';
   // The country list is needed before anything renders: every money figure
   // in this panel is labelled from it (see ugx()/curOf()), and the region
   // picker on Settings and Products is built from it. Failure is silent and
@@ -928,7 +930,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('mess
 });
 
 // ── TABS ──
-const VALID_TABS = new Set(['dashboard','analytics','users','deposits','withdrawals','paymethods','messages','transactions','referrals','duels','bot','settings','admins','auditlog']);
+const VALID_TABS = new Set(['dashboard','analytics','users','deposits','withdrawals','paymethods','messages','transactions','referrals','duels','tournaments','bot','settings','admins','auditlog']);
 let _tab='dashboard', _tabSequence=0;
 function staleTab(name){ return _tab !== name; }
 document.querySelectorAll('.tab').forEach(t=>t.addEventListener('click',()=>{ if (_tab !== t.dataset.tab) switchTab(t.dataset.tab); }));
@@ -941,7 +943,7 @@ function switchTab(name){
   c.inert = true; c.setAttribute('aria-busy','true');
   const spinnerTimer = setTimeout(() => { if (sequence === _tabSequence) c.innerHTML=spinnerHtml(); }, 120);
   const fn = ({ dashboard:renderDashboard, analytics:renderAnalytics, users:renderUsers, deposits:renderDeposits, withdrawals:renderWithdrawals,
-     transactions:renderTransactions, referrals:renderReferrals, duels:renderDuels, bot:renderBot, notifications:renderNotifications, messages:renderMessages, settings:renderSettings, paymethods:renderPayMethods, admins:renderAdmins, auditlog:renderAuditLog }[name]);
+     transactions:renderTransactions, referrals:renderReferrals, duels:renderDuels, tournaments:renderTournaments, bot:renderBot, notifications:renderNotifications, messages:renderMessages, settings:renderSettings, paymethods:renderPayMethods, admins:renderAdmins, auditlog:renderAuditLog }[name]);
   // The switch lives in the topbar, OUTSIDE #content, so a tab render can
   // never take it with it -- which is why this no longer waits for the tab
   // to paint. Only the note under the tabs depends on which tab is open, and
@@ -1014,7 +1016,7 @@ function withTabBusy(promise) {
   return Promise.resolve(promise).finally(() => { clearTimeout(safety); finish(); });
 }
 // Settings, Gift Codes and Admins are forms: a refresh every 30 s wiped what the owner was typing (once the keyboard closed and no field had focus), so they are not live tabs.
-const LIVE_TABS=new Set(['dashboard','analytics','users','deposits','withdrawals','transactions','referrals','duels','auditlog']);
+const LIVE_TABS=new Set(['dashboard','analytics','users','deposits','withdrawals','transactions','referrals','duels','tournaments','auditlog']);
 // The list-style tabs (Users, Deposits, Withdrawals, Transactions,
 // Referrals) get their OWN quiet*() function here instead of the full
 // render*() -- those only refetch data and patch the table body + subtab
@@ -1026,7 +1028,7 @@ const LIVE_TABS=new Set(['dashboard','analytics','users','deposits','withdrawals
 // complaint. Everything else still gets a full render on tick (no per-user
 // state to lose there beyond scroll position, which is restored below).
 const RENDERERS={ dashboard:()=>renderDashboard(), analytics:()=>renderAnalytics(true), users:()=>quietRefreshUsers(), deposits:()=>quietRefreshDeposits(),
-  withdrawals:()=>quietRefreshWithdrawals(), duels:()=>renderDuels(true), bot:()=>renderBot(true),
+  withdrawals:()=>quietRefreshWithdrawals(), duels:()=>renderDuels(true), tournaments:()=>renderTournaments(true), bot:()=>renderBot(true),
   transactions:()=>quietRefreshTransactions(), referrals:()=>quietRefreshReferrals(),
   settings:()=>renderSettings(), admins:()=>renderAdmins(), auditlog:()=>renderAuditLog() };
 function modalOpen(){ const m=$('modalRoot'); return m && !m.classList.contains('hidden'); }
@@ -1108,7 +1110,8 @@ async function renderDashboard(){
       <h2 class="sec" style="margin-top:0">Recent transactions</h2>
       <div class="table-scroll"><table><thead><tr><th>When</th><th>Type</th><th>Amount</th></tr></thead><tbody id="dashTx"><tr><td colspan="3">${spinnerHtml()}</td></tr></tbody></table></div>
     </div>`;
-  api('/admin/tapduel').then(d=>{ if(staleTab('dashboard')||d.status!=='success') return; if($('dashOnline')) $('dashOnline').textContent=d.online||0; if($('dashFees')) $('dashFees').textContent=ugx(d.earned||0); });
+  // the server gives the Matatu totals to the owner only; asking as staff was answered 401, which signed the staff member out right after signing in
+  if(SESSION_ROLE==='owner') api('/admin/tapduel').then(d=>{ if(staleTab('dashboard')||d.status!=='success') return; if($('dashOnline')) $('dashOnline').textContent=d.online||0; if($('dashFees')) $('dashFees').textContent=ugx(d.earned||0); });
   const r = await api('/admin/transactions/list', { limit: 12 });
   if(staleTab('dashboard')) return;
   const list = (r.transactions || []).slice(0, 12);
@@ -1224,6 +1227,7 @@ async function renderBot(silent){
   document.querySelectorAll('[data-no]').forEach(b=>b.addEventListener('click',()=>decide(b.dataset.no,false)));
 }
 async function renderDuels(silent){
+  if (SESSION_ROLE !== 'owner'){ $('content').innerHTML='<div class="panel-card">The Games page is for the owner only.</div>'; return; }
   const r = await api('/admin/tapduel');
   if (staleTab('duels')) return;
   if (!r || r.status!=='success'){ if(!silent) $('content').innerHTML='<div class="panel-card" style="color:var(--danger)">Could not load Matatu.</div>'; return; }
@@ -1315,6 +1319,108 @@ async function renderDuels(silent){
     if (!stakes.length || stakes.some(x=>!/^\d+$/.test(x))) { toast('Entry fees must be whole numbers, like 2000, 5000.','err'); return; }
     const d = await api('/admin/tapduel/save', { enabled: $('duelOn').checked, stakes: stakes.map(Number), feePct: +$('duelFee').value, needsDeposit: $('duelDep').checked, turnSecs: +$('duelTurn').value, maxTimeouts: +$('duelMiss').value, maxMinutes: +$('duelMin').value, maxTurns: +$('duelTurns').value, cutLimit: +$('duelCut').value, searchSecs: +$('duelSearch').value, disconnectSecs: +$('duelDisc').value, ptsPlay: +$('duelPtsPlay').value, ptsWin: +$('duelPtsWin').value, ptsDraw: +$('duelPtsDraw').value, handSize: +$('duelHand').value, maxVoluntaryPicks: +$('duelVol').value, lastCardRule: $('duelLast').value, twoAnswer: $('duelTwo').value, aceUnderAsk: $('duelAce').value, freeOpening: $('duelFree').checked, cutNeedsMatch: $('duelCutMatch').value==='yes' });
     toast(d.status==='success'?'Matatu saved':(d.message||'Failed'), d.status==='success'?'ok':'err');
+  });
+}
+
+// ── MATATU LEAGUE: TOURNAMENTS ── (owner only: the list of tournaments, the champion's share, the timings, the ones running now, the finished ones)
+const TOUR_CAPS = [4,8,16,32,64,128,256,512,1024,2048,4096];
+const TOUR_STATE = { open:'Open (filling up)', full:'Full, about to start', running:'Being played', paying:'Paying the champion', cancelling:'Being cancelled', done:'Finished', cancelled:'Cancelled' };
+const tourN = n => (Number(n)||0).toLocaleString('en-US');
+function tourSplit(fee, cap, pct){ const pool = fee*cap, champ = Math.floor(pool*pct/100); return { pool, champ, house: pool-champ }; }
+async function renderTournaments(silent){
+  const r = await api('/admin/tournaments');
+  if (staleTab('tournaments')) return;
+  if (!r || r.status!=='success'){ if(!silent) $('content').innerHTML='<div class="panel-card" style="color:var(--danger)">Could not load the tournaments.</div>'; return; }
+  const live = r.live||[], players = live.reduce((n,t)=>n+(t.joined||0),0), held = live.reduce((n,t)=>n+(t.held||0),0);
+  const liveRows = live.map(t=>`<tr><td><b>${esc(t.name)}</b></td><td>${esc(TOUR_STATE[t.status]||t.status)}${t.stage?` <span class="muted">(${esc(t.stage)})</span>`:''}</td><td>${tourN(t.joined)} / ${tourN(t.cap)}</td><td>${ugx(t.fee)}</td><td>${ugx(t.held||0)}</td><td>${esc(t.createdAt?fdate(t.createdAt):'')}</td><td>${(t.joined>0&&!['cancelled','done'].includes(t.status))?`<button class="btn danger sm" data-tcancel="${esc(t.id)}" data-tname="${esc(t.name)}" data-tn="${esc(t.joined)}">Cancel and refund</button>`:''}</td></tr>`).join('');
+  const liveHtml = liveRows ? `<div class="table-scroll"><table><thead><tr><th>Tournament</th><th>State</th><th>Players</th><th>Joining fee</th><th>Fees held</th><th>Created</th><th></th></tr></thead><tbody>${liveRows}</tbody></table></div>` : '<p class="muted">No tournament is open right now (they open again when you save the list below, or when the tournaments switch is on).</p>';
+  const pastRows = (r.past||[]).map(x=>`<tr><td>${esc(fdate(x.at))}</td><td><b>${esc(x.name)}</b></td><td>${tourN(x.joined)} / ${tourN(x.cap)}</td><td>${x.status==='done'?esc(x.champion||''):'<span class="muted">Cancelled'+(x.reason?': '+esc(x.reason):'')+'</span>'}</td><td>${x.status==='done'?ugx(x.pool):'-'}</td><td>${x.status==='done'?ugx(x.payout):'-'}</td><td>${x.status==='done'?ugx(x.house):'-'}</td></tr>`).join('');
+  const pastHtml = pastRows ? `<div class="table-scroll"><table><thead><tr><th>Finished</th><th>Tournament</th><th>Players</th><th>Champion</th><th>Pool</th><th>Champion paid</th><th>House fee</th></tr></thead><tbody>${pastRows}</tbody></table></div>` : '<p class="muted">No tournament has finished yet.</p>';
+  const bindLive = ()=>{
+    document.querySelectorAll('[data-tcancel]').forEach(b=>b.onclick=async()=>{
+      const n = +b.dataset.tn||0;
+      if(!await askOk(`Cancel the ${b.dataset.tname} tournament? It stops now and ${n} player${n===1?'':'s'} get${n===1?'s':''} the joining fee back. Games being played are cancelled.`)) return;
+      const d = await api('/admin/tournaments/cancel', { id: b.dataset.tcancel });
+      toast(d.status==='success'?`Cancelled, ${d.players||0} joining fee${(d.players||0)===1?'':'s'} returned`:(d.message||'Failed'), d.status==='success'?'ok':'err'); renderTournaments(true);
+    });
+  };
+  if (silent && $('tourLive') && !contentHasFocus()){
+    $('tourOpenN').textContent = live.filter(t=>t.status==='open').length; $('tourPlayers').textContent = players; $('tourHeld').textContent = ugx(held); $('tourEarned').textContent = ugx(r.houseEarned||0);
+    $('tourLive').innerHTML = liveHtml; $('tourPast').innerHTML = pastHtml; bindLive();
+    return;
+  }
+  if (silent) return;
+  const capSel = cap => `<select class="tn-cap">${TOUR_CAPS.map(c=>`<option value="${c}" ${c===cap?'selected':''}>${c.toLocaleString('en-US')}</option>`).join('')}</select>`;
+  const row = t => `<tr class="tn-row" data-id="${esc(t.id)}"><td><input class="tn-name" maxlength="24" value="${esc(t.name)}" aria-label="Name"></td><td><input class="tn-fee" type="number" min="500" step="100" inputmode="numeric" value="${esc(t.fee)}" aria-label="Joining fee"></td><td>${capSel(t.cap)}</td><td class="tn-pool"></td><td class="tn-champ"></td><td class="tn-house"></td><td style="text-align:center"><input class="tn-on" type="checkbox" style="width:auto" ${t.on!==false?'checked':''} aria-label="On"></td><td><button type="button" class="btn danger sm tn-del">Remove</button></td></tr>`;
+  $('content').innerHTML = `
+    <h2 class="sec">Tournaments</h2>
+    <div class="cards">
+      <div class="stat"><div class="n" id="tourOpenN">${live.filter(t=>t.status==='open').length}</div><div class="l">Tournaments open for players</div></div>
+      <div class="stat"><div class="n" id="tourPlayers">${players}</div><div class="l">Players in tournaments now</div></div>
+      <div class="stat"><div class="n" id="tourHeld">${ugx(held)}</div><div class="l">Joining fees held now</div></div>
+      <div class="stat"><div class="n" id="tourEarned">${ugx(r.houseEarned||0)}</div><div class="l">House fees (last 30 finished)</div></div>
+    </div>
+    <h2 class="sec">Running and open now</h2>
+    <div class="panel-card" id="tourLive">${liveHtml}</div>
+    <h2 class="sec">Settings</h2>
+    <div class="panel-card">
+      <div class="switch-row"><span><b>Tournaments are on</b> <span class="muted">(members can join only while this is on; a tournament already started always finishes)</span></span><label style="width:auto;margin:0"><input type="checkbox" id="tourOn" style="width:auto" ${r.enabled?'checked':''}></label></div>
+      <p class="muted" style="margin:10px 0 6px">How it works: a member picks a tournament and pays the joining fee. When every place is taken, registration closes and the tournament begins: groups of 4 (the top 2 of each group go on), then knockout rounds, then the Grand Final. The champion is paid the share below of the whole pool; the rest is the house fee. Team rewards are NOT taken from the house fee here.</p>
+      <div class="row" style="gap:8px;margin-top:6px;flex-wrap:wrap">
+        <div style="flex:1;min-width:160px"><label>Champion's share of the pool, % (50 to 100)</label><input id="tourPct" type="number" min="50" max="100" step="1" inputmode="numeric" value="${esc(r.champPct)}"><div class="muted" style="font-size:12px;margin-top:4px">House fee: <b id="tourHousePct">${esc(100-r.champPct)}</b>%</div></div>
+        <div style="flex:1;min-width:160px"><label>Seconds from full to the first games (10 to 3600)</label><input id="tourDelay" type="number" min="10" max="3600" step="1" inputmode="numeric" value="${esc(r.startDelaySecs)}"></div>
+      </div>
+      <div class="row" style="gap:8px;margin-top:6px;flex-wrap:wrap">
+        <div style="flex:1;min-width:160px"><label>Seconds a player has to tap Play (60 to 3600). If they do not, their opponent wins by walkover</label><input id="tourPlay" type="number" min="60" max="3600" step="1" inputmode="numeric" value="${esc(r.playSecs)}"></div>
+        <div style="flex:1;min-width:160px"><label>Seconds between rounds (5 to 600)</label><input id="tourBreak" type="number" min="5" max="600" step="1" inputmode="numeric" value="${esc(r.breakSecs)}"></div>
+      </div>
+      <p class="muted" style="margin:14px 0 6px"><b>The tournaments.</b> Each has a name, a joining fee (from UGX 500, up to UGX ${esc((r.maxFee||0).toLocaleString('en-US'))}) and a fixed number of players: 4, 8, 16 ... up to 4,096. Always one of each is open for players. Changing a tournament that nobody has joined yet takes effect at once; one with players keeps the fee and size it was opened with. Up to 20 tournaments.</p>
+      <div class="table-scroll"><table id="tourTable"><thead><tr><th>Name</th><th>Joining fee (UGX)</th><th>Players</th><th>Total pool</th><th>Champion wins</th><th>House fee</th><th>On</th><th></th></tr></thead><tbody id="tourRows">${(r.types||[]).map(row).join('')}</tbody></table></div>
+      <div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap"><button type="button" class="btn ghost sm" id="tourAdd">Add a tournament</button><button type="button" class="btn ghost sm" id="tourReset">Put back the original ten</button></div>
+      <button class="btn block" id="saveTour" style="margin-top:10px">Save tournaments</button>
+    </div>
+    <h2 class="sec">Finished tournaments</h2>
+    <div class="panel-card" id="tourPast">${pastHtml}</div>`;
+  bindLive();
+  const pct = ()=>{ const v = +$('tourPct').value; return Number.isFinite(v) ? v : 75; };
+  const calc = ()=>{
+    $('tourHousePct').textContent = Math.max(0, 100-pct());
+    document.querySelectorAll('.tn-row').forEach(tr=>{ const fee = +tr.querySelector('.tn-fee').value||0, cap = +tr.querySelector('.tn-cap').value||0, x = tourSplit(fee, cap, pct());
+      tr.querySelector('.tn-pool').textContent = ugx(x.pool); tr.querySelector('.tn-champ').textContent = ugx(x.champ); tr.querySelector('.tn-house').textContent = ugx(x.house); });
+  };
+  const wire = ()=>{
+    document.querySelectorAll('.tn-row input, .tn-row select').forEach(el=>{ el.oninput = calc; el.onchange = calc; });
+    document.querySelectorAll('.tn-del').forEach(b=>b.onclick=()=>{ b.closest('tr').remove(); calc(); });
+  };
+  $('tourPct').oninput = calc; wire(); calc();
+  $('tourAdd').onclick = ()=>{
+    const taken = new Set(Array.from(document.querySelectorAll('.tn-row')).map(t=>t.dataset.id)); let k = taken.size+1; while (taken.has('new'+k)) k++;
+    const last = document.querySelector('.tn-row:last-child .tn-fee');
+    $('tourRows').insertAdjacentHTML('beforeend', row({ id:'new'+k, name:'New tournament', fee: last ? (+last.value||1000) : 1000, cap: 4, on:true })); wire(); calc();
+    const nm = document.querySelector('.tn-row:last-child .tn-name'); if (nm){ nm.focus(); nm.select(); }
+  };
+  $('tourReset').onclick = async()=>{
+    if(!await askOk('Put the original ten tournaments back in the list below (Rookie to Legend)? Nothing is saved until you press Save tournaments.')) return;
+    const D = [['rookie','Rookie',1000,4],['starter','Starter',2000,8],['bronze','Bronze',3000,16],['silver','Silver',5000,32],['gold','Gold',10000,64],['platinum','Platinum',20000,128],['diamond','Diamond',30000,256],['master','Master',50000,512],['champion','Champion',100000,1024],['legend','Legend',200000,2048]];
+    $('tourRows').innerHTML = D.map(x=>row({ id:x[0], name:x[1], fee:x[2], cap:x[3], on:true })).join(''); wire(); calc();
+  };
+  $('saveTour').addEventListener('click', async()=>{
+    const types = [], names = new Set();
+    for (const tr of document.querySelectorAll('.tn-row')){
+      const name = tr.querySelector('.tn-name').value.trim().replace(/\s+/g,' '), fee = tr.querySelector('.tn-fee').value.trim(), cap = +tr.querySelector('.tn-cap').value;
+      if (name.length<2 || name.length>24){ toast('Each tournament needs a name of 2 to 24 letters.','err'); return; }
+      if (names.has(name.toLowerCase())){ toast('Two tournaments have the same name: '+name,'err'); return; }
+      if (!/^\d+$/.test(fee) || +fee<500){ toast(name+': the joining fee must be a whole number, UGX 500 or more.','err'); return; }
+      names.add(name.toLowerCase());
+      let id = tr.dataset.id.startsWith('new') ? name.toLowerCase().replace(/[^a-z0-9]/g,'').slice(0,24) : tr.dataset.id;
+      if (!id) id = 'tour'+(types.length+1);
+      while (types.some(t=>t.id===id)) id = id.slice(0,21)+(types.length+1);
+      types.push({ id, name, fee:+fee, cap, on: tr.querySelector('.tn-on').checked });
+    }
+    if (!types.length){ toast('Keep at least one tournament.','err'); return; }
+    const d = await api('/admin/tournaments/save', { enabled: $('tourOn').checked, champPct: +$('tourPct').value, startDelaySecs: +$('tourDelay').value, playSecs: +$('tourPlay').value, breakSecs: +$('tourBreak').value, types });
+    toast(d.status==='success'?'Tournaments saved':(d.message||'Failed'), d.status==='success'?'ok':'err');
+    if (d.status==='success') renderTournaments(false);
   });
 }
 

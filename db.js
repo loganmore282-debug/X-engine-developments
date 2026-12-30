@@ -65,6 +65,12 @@ async function ensureIndexes() {
     // most latency-sensitive requests in the whole app (owner: "database
     // access... should be very fast").
     ['users',           { phone: 1 }],
+    // Matatu tournaments (tournaments.js): the open ones, a tournament's entries and games, a member's entries
+    ['tournaments',     { status: 1 }],
+    ['tournaments',     { status: 1, finishedAt: -1 }],
+    ['tourEntries',     { tid: 1, status: 1 }],
+    ['tourEntries',     { uid: 1, status: 1 }],
+    ['tourMatches',     { tid: 1 }],
     ['users',           { referredBy: 1 }],
     ['users',           { referralCode: 1 }],
     ['users',           { referralCodeLower: 1 }],

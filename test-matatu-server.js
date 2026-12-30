@@ -198,7 +198,9 @@ async function autoplay(players, seats, maxMoves) {
     ok(!!seen, 'an automatic pick happened in a real game within a few tries (' + tries + ')');
     const { k, r: mr, dr, last, vs, seatOf: so, who: wh, before } = seen, o = 1 - k;
     eq(last.ev.map(e => e.t), ['play', 'draw'], 'the move answer carries the play and then the draw (in that order)');
-    eq([dr.seat, dr.n, dr.auto], [o, 2, true], 'the draw is the OTHER player\'s, two cards, marked automatic');
+    // seat 0 is whoever got the first turn, and since the first player alternates between the same two members it is not always the first phone: the mover's own seat is on the play event
+    const mover = last.ev.find(e => e.t === 'play'); ok(mover && (mover.seat === 0 || mover.seat === 1), 'the move answer names the seat that played', last.ev);
+    eq([dr.seat, dr.n, dr.auto], [1 - mover.seat, 2, true], 'the draw is the OTHER player\'s, two cards, marked automatic');
     ok(!('cards' in dr), 'the player of the 2 is NOT told which cards the other picked (only how many)');
     eq([mr.g.pending, mr.yourTurn, mr.g.can.draw], [0, true, true], 'no penalty is left: it is the player of the 2 again (a plain pick is on offer: one voluntary pick per turn)');
     eq(mr.g.oppCount, before[o] + 2, 'the opponent count grew by two');

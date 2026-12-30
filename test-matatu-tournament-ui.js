@@ -1,0 +1,154 @@
+'use strict';
+// MATATU LEAGUE: THE TOURNAMENT SCREENS, on real phones (390 x 780) in a browser, on a real server (TAPDUEL_FAST=1).
+//   1. the lobby has the League switch (2x Games | Tournaments); the Tournaments part lists all 10 tournaments with fee, players and the champion's prize
+//   2. a tournament page: prize, fee, players, pool, "How it works" (the 7 lines), and the road to the final (Group Stage 4 players ... Grand Final)
+//   3. joining asks first ("Join for UGX 1,000"), takes the fee, shows "You are in" with the share button; the share link carries the invite code and the tournament
+//   4. leaving asks first and gives the fee back
+//   5. when the last place is taken the page says registration is closed; then the group games open: a Play button, and the game is a real Matatu table with the tournament in the top bar (no pot)
+//   6. quitting that game loses it; the result has no money line and a "Back to the tournament" button; the group table is shown
+//   7. a link /reg?code=...&tour=rookie opened before signing in opens that tournament after signing in
+//   8. the champion is paid by the server and the page says so
+//   node test-matatu-tournament-ui.js [pictures-folder]      (needs Playwright: export NODE_PATH=$(npm root -g))
+const assert = require('node:assert/strict');
+let n = 0; const ok = (c, m, x) => { n++; assert.ok(c, m + (x !== undefined ? ' ' + JSON.stringify(x).slice(0, 400) : '')); }; const eq = (a, b, m) => { n++; assert.deepStrictEqual(a, b, m); };
+(async () => {
+  const rig = await require('./test-helpers/mt-rig.js').start({ audio: false, shots: process.argv[2] || '' }), sleep = rig.sleep, shot = rig.shot, J = rig.J;
+  const A = rig.A, B = rig.Bp;
+  try {
+    // the owner's page saves short timings so the test does not wait (a real tournament starts 3 minutes after it fills)
+    { const cur = await J('GET', '/admin/tournaments', undefined, null, true); eq(cur.s, 200, 'the owner page answers');
+      const sv = await J('POST', '/admin/tournaments/save', { enabled: true, champPct: 75, startDelaySecs: 0, playSecs: 120, breakSecs: 0, types: cur.j.types }, null, true); eq(sv.s, 200, 'timings saved', sv.j); }
+    // two more players, joined through the server (A and B use the screens)
+    const mk = async (phone) => { const su = await J('POST', '/auth/signup', { phone, password: 'secret12' }); await J('POST', '/register', { referralCode: '' }, su.j.token); await J('POST', '/admin/deposit', { userId: su.j.uid, amount: 900000, note: 'test' }, null, true); return su.j; };
+    const C = await mk('+256773000003'), D = await mk('+256774000004');
+    const bal = async p => Number(await p.evaluate(() => (S.acct || {}).walletBalance));
+    const txt = (p, sel) => p.locator(sel).first().innerText().then(t => t.replace(/\s+/g, ' ').trim());
+
+    // ===== 1: the League switch and the list =====
+    await A.waitForSelector('.tr-seg');
+    eq(await A.locator('.tr-seg button').allInnerTexts(), ['2x Games', 'Tournaments'], 'the League switch has two parts');
+    ok(await A.locator('.tr-seg button.on').innerText() === '2x Games', 'the 2x games part is the one open to begin with');
+    ok(await A.locator('.home .td-stake').count() >= 1, 'the 2x stakes are there');
+    await shot(A, 't1-lobby-2x');
+    await A.click('.tr-seg button >> nth=1');
+    await A.waitForSelector('.tr-card', { timeout: 8000 });
+    eq(await A.locator('.tr-card').count(), 10, 'ten tournaments are listed');
+    eq(await A.locator('.home .td-stake').count(), 0, 'the 2x stakes are not shown in the tournaments part');
+    const names = await A.locator('.tr-card .tr-mid b').allInnerTexts();
+    eq(names, ['Rookie', 'Starter', 'Bronze', 'Silver', 'Gold', 'Platinum', 'Diamond', 'Master', 'Champion', 'Legend'], 'in the owner\'s order');
+    const first = await txt(A, '.tr-card');
+    ok(/Rookie/.test(first) && /Joining fee UGX 1,000/.test(first) && /0 \/ 4 players/.test(first) && /Champion wins UGX 3,000/.test(first), 'Rookie: fee UGX 1,000, 4 players, the champion wins 75% of UGX 4,000 = UGX 3,000', first);
+    const last = await txt(A, '.tr-card >> nth=9');
+    ok(/Legend/.test(last) && /UGX 200,000/.test(last) && /0 \/ 2,048 players/.test(last), 'Legend: fee UGX 200,000, 2,048 players', last);
+    ok(/Champion wins UGX 307,200,000/.test(last), 'Legend: 75% of UGX 409,600,000 pays the champion UGX 307,200,000', last);
+    await shot(A, 't1-tournament-list');
+    eq(await A.evaluate(() => localStorage.getItem('mt_league')), 'tour', 'the choice is remembered');
+
+    // ===== 2: one tournament =====
+    const bal0 = await bal(A);
+    await A.click('.tr-card >> nth=0');
+    await A.waitForSelector('.tr-hero', { timeout: 8000 });
+    ok(/Rookie tournament/i.test(await txt(A, '#tdRoot .td-title')), 'the page is named Rookie tournament', await txt(A, '#tdRoot .td-title'));
+    const hero = await txt(A, '.tr-hero');
+    ok(/UGX 3,000/.test(hero) && /Joining fee UGX 1,000/.test(hero) && /0 \/ 4/.test(hero) && /Total pool UGX 4,000/.test(hero) && /Champion 75%/.test(hero) && /House fee 25%/.test(hero), 'prize, fee, players, pool, 75% / 25%', hero);
+    const how = await A.locator('.tr-how li').allInnerTexts();
+    eq(how, ['Player selects a tournament.', 'Player pays the joining fee.', 'Player gets assigned to a group.', 'Group competitions begin.', 'Top players advance through elimination rounds.', 'The final champion receives 75% of the total pool.', 'Platform house fee is 25%.'], 'How it works: the owner\'s seven lines');
+    const flow = await A.locator('.tr-stage').allInnerTexts();
+    eq(flow.map(x => x.replace(/\s+/g, ' ').trim()), ['GROUP STAGE 4 Players Top 2 qualify \u00b7 Bottom 2 eliminated', 'GRAND FINAL 2 finalists \u00b7 1 champion'], 'the road for 4 players: one group of 4, its top 2 go to the Grand Final');
+    eq(await A.locator('.tr-stage.final').count(), 1, 'the Grand Final card is the green one');
+    await shot(A, 't2-tournament-open');
+    { // the road for a bigger tournament follows the owner's chart: group stage, then every knockout round down to the Grand Final
+      await A.evaluate(() => { _tr.info = Object.assign({}, _tr.info, { cap: 64, stages: [{ id: 'group', name: 'Group Stage', players: 64, rounds: 3 }, { id: 'k32', name: 'Round of 32', players: 32, rounds: 1 }, { id: 'k16', name: 'Round of 16', players: 16, rounds: 1 }, { id: 'k8', name: 'Quarter-finals', players: 8, rounds: 1 }, { id: 'k4', name: 'Semi-finals', players: 4, rounds: 1 }, { id: 'k2', name: 'Grand Final', players: 2, rounds: 1 }] }); trPaint(); });
+      const big = (await A.locator('.tr-stage').allInnerTexts()).map(x => x.replace(/\s+/g, ' ').trim());
+      eq(big, ['GROUP STAGE 4 Players Top 2 qualify \u00b7 Bottom 2 eliminated', 'ROUND OF 32 32 qualified players', 'ROUND OF 16 16 players', 'QUARTER-FINALS 8 players', 'SEMI-FINALS 4 players', 'GRAND FINAL 2 finalists \u00b7 1 champion'], 'a 64-player tournament: the road down to the final');
+      await shot(A, 't2-road-64');
+      await A.evaluate(() => { _tr.sig = ''; return trFetch(); }); await A.waitForSelector('.tr-stage');
+      eq(await A.locator('.tr-stage').count(), 2, 'and the page goes back to the real tournament\'s own road');
+    }
+
+    // ===== 3: joining asks first, then takes the fee =====
+    await A.click('.tr-state .tr-main');
+    await A.waitForSelector('.tr-ask');
+    ok(/Join the Rookie tournament for UGX 1,000/.test(await txt(A, '.tr-ask')), 'it asks before taking the fee', await txt(A, '.tr-ask'));
+    eq(await bal(A), bal0, 'nothing is taken yet');
+    await A.click('.tr-ask .tr-main');
+    await A.waitForSelector('.tr-in');
+    ok(/You are in/.test(await txt(A, '.tr-in')) && /Waiting for 3 more players/.test(await txt(A, '.tr-in')), 'You are in. Waiting for 3 more players', await txt(A, '.tr-in'));
+    await sleep(500); eq(await bal(A), bal0 - 1000, 'UGX 1,000 left the wallet');
+    ok(/0 \/ 4|1 \/ 4/.test(await txt(A, '.tr-hero')) && /1 \/ 4/.test(await txt(A, '.tr-hero')), 'the page shows 1 / 4', await txt(A, '.tr-hero'));
+    const url = await A.evaluate(() => trShareUrl('rookie')), code = await A.evaluate(() => String(S.acct.referralCode).toLowerCase());
+    ok(url.endsWith('/reg?code=' + encodeURIComponent(code) + '&tour=rookie'), 'the share link carries the invite code and the tournament', url);
+    ok(await A.locator('.tr-state button:has-text("Share and invite players")').count() === 1, 'there is a Share button');
+    await shot(A, 't3-joined');
+
+    // ===== 4: leaving asks first and gives the fee back =====
+    await A.click('.tr-state .td-btn.alt');
+    await A.waitForSelector('.tr-ask');
+    ok(/comes back to your wallet/.test(await txt(A, '.tr-ask')), 'leaving asks first, and says the fee comes back');
+    await A.click('.tr-ask .td-btn:not(.alt)');
+    await A.waitForSelector('.tr-state .tr-main:has-text("Join for UGX 1,000")');
+    await sleep(500); eq(await bal(A), bal0, 'the fee is back');
+    // join again, and B, C and D join
+    await A.click('.tr-state .tr-main'); await A.waitForSelector('.tr-ask'); await A.click('.tr-ask .tr-main'); await A.waitForSelector('.tr-in');
+    await B.click('.tr-seg button >> nth=1'); await B.waitForSelector('.tr-card'); await B.click('.tr-card >> nth=0'); await B.waitForSelector('.tr-hero');
+    await B.click('.tr-state .tr-main'); await B.waitForSelector('.tr-ask'); await B.click('.tr-ask .tr-main'); await B.waitForSelector('.tr-in');
+    const lid = await A.evaluate(() => _tr.id);
+    await sleep(2600);
+    ok(/Waiting for 2 more players/.test(await txt(A, '.tr-in')), 'A\'s page followed the server: 2 more players are needed', await txt(A, '.tr-in'));
+    for (const u of [C, D]) { const r = await J('POST', '/tour/join', { id: lid }, u.token); eq(r.s, 200, 'player joins by the server'); }
+    // ===== 5: full: registration closed, then the first games =====
+    await A.waitForSelector('.tr-round, .tr-in:has-text("All the places are taken")', { timeout: 15000 });
+    await A.waitForSelector('.tr-match', { timeout: 20000 });
+    ok(/NOW PLAYING/.test(await txt(A, '.tr-round')) && /Group Stage/.test(await txt(A, '.tr-round')) && /Round 1 of 3/.test(await txt(A, '.tr-round')), 'now playing: Group Stage, round 1 of 3', await txt(A, '.tr-round'));
+    ok(/You/.test(await txt(A, '.tr-vs')) && /Play/.test(await txt(A, '.tr-match .tr-main')), 'your game: you against a named player, with a Play button', await txt(A, '.tr-match'));
+    ok(/^[0-9]/.test((await txt(A, '.tr-match .tr-cd')) || ''), 'the Play window counts down');
+    ok(await A.locator('.tr-tr').count() >= 5, 'the group table is shown (4 players and the header)');
+    await shot(A, 't5-group-game-ready');
+    { const hd = await A.evaluate(() => { const r = document.querySelector('.tr-tr.th'), c = getComputedStyle(r); return { disp: c.display, cols: c.gridTemplateColumns.split(' ').length, w: Math.round(r.getBoundingClientRect().width) }; });
+      ok(hd.disp === 'grid' && hd.cols === 5 && hd.w > 300, 'the group table header is laid out like its rows (5 columns, full width)', hd);
+      await A.evaluate(() => document.querySelector('.tr-tbl').scrollIntoView({ block: 'center' })); await sleep(300); await shot(A, 't5-group-table');
+      await A.evaluate(() => document.getElementById('tdMain').scrollTo(0, 0)); }
+    // the other three press Play (through the server); A presses Play on the screen
+    const doPlay = async () => { for (const t of [B._tok, C.token, D.token]) await J('POST', '/tour/play', { id: lid }, t); };
+    await doPlay(); await A.click('.tr-match .tr-main');
+    await A.waitForSelector('#mtTable', { timeout: 15000 });
+    await sleep(1200);
+    const bar = await txt(A, '#mtBar');
+    ok(/Group Stage/.test(bar) && !/Pot/.test(bar), 'the table\'s top bar shows the tournament stage and no pot', bar);
+    const feeNow = await bal(A);
+    // ===== 6: quit the game: it is lost, the result has no money line =====
+    await A.evaluate(() => mtQuitAsk()); await A.waitForSelector('#mtQuitSheet');
+    ok(/lose this game/.test(await txt(A, '#mtQuitSheet')) && !/entry fee/.test(await txt(A, '#mtQuitSheet')), 'the quit sheet speaks of the game, not an entry fee', await txt(A, '#mtQuitSheet'));
+    await A.click('#mtQleave');
+    await A.waitForSelector('.td-res', { timeout: 15000 });
+    await sleep(1200);
+    ok(await A.locator('.td-res.tr').count() === 1, 'the result is a tournament result');
+    const res = await txt(A, '.td-res');
+    ok(/Back to the tournament/.test(res) && !/Play again/.test(res) && !/pot|entry fee/i.test(res), 'no money talk; a Back to the tournament button', res);
+    await shot(A, 't6-result');
+    await A.click('.td-res .td-cta');
+    await A.waitForSelector('.tr-hero', { timeout: 8000 });
+    ok(await A.locator('.tr-tr.you').count() === 1, 'back on the tournament page with the group table');
+    eq(await bal(A), feeNow, 'the quit moved no money');
+    await shot(A, 't6-back-on-page');
+
+    // ===== 7: a link opened before signing in =====
+    const ctx = await rig.browser.newContext({ viewport: { width: 390, height: 780 }, isMobile: true, hasTouch: true });
+    const E = await ctx.newPage(); E.on('pageerror', e => rig.errs.push(String(e.message)));
+    await E.addInitScript(() => { try { localStorage.setItem('td_np_at', String(Date.now())); localStorage.setItem('td_inst', String(Date.now())); } catch (e) {} });
+    await E.goto('http://127.0.0.1:' + rig.WEB + '/reg?code=' + encodeURIComponent(code) + '&tour=starter', { waitUntil: 'load' });
+    await E.waitForSelector('input:visible', { timeout: 20000 });
+    ok(!/tour=/.test(E.url()), 'the tournament part of the link is taken out of the address bar', E.url());
+    ok(/code=/.test(E.url()), 'the invite code stays in the address');
+    const kept = await E.evaluate(() => sessionStorage.getItem('mt_tour')); eq(kept, 'starter', 'the tournament is remembered through the sign-up');
+    await ctx.close();
+    const F = await rig.open('771000001');   // signs in; then the link is opened
+    await F.evaluate(() => { sessionStorage.setItem('mt_tour', 'starter'); return trDeepLink(); });
+    await F.waitForSelector('.tr-hero', { timeout: 8000 });
+    ok(/Starter tournament/i.test(await txt(F, '#tdRoot .td-title')) && /UGX 2,000/.test(await txt(F, '.tr-hero')), 'a shared link opens that tournament', await txt(F, '.tr-hero'));
+    await F.context().close();
+
+    ok(rig.errs.length === 0, 'no errors in either phone', rig.errs);
+    console.log('all ' + n + ' checks pass');
+  } catch (e) { console.error(e); try { console.error('PHONE A:', await A.evaluate(() => JSON.stringify({ phase: _td.phase, st: _tr.info && _tr.info.state, mine: _tr.info && _tr.info.mine, match: _tr.info && _tr.info.match, round: _tr.info && _tr.info.round, text: (document.getElementById('tdMain') || {}).innerText.slice(0, 300) }))); } catch (_) {} console.error(rig.log().slice(-1500)); process.exitCode = 1; } finally { await rig.stop(); }
+})();

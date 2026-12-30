@@ -88,7 +88,7 @@ function mtQuitAsk() {
   if (_td.sheet) mtAskX();
   if (_td.spread) mtSpreadClose('fast');
   var el = document.createElement('div'); el.id = 'mtQuitSheet'; el.className = 'mt-sheet mt-qs'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'mtQh');
-  el.innerHTML = '<div class="mt-sheet-c"><h3 id="mtQh">Leave the game?</h3><p>You lose your entry fee and the other player takes the pot.</p><p class="mt-qerr" id="mtQerr" role="alert"></p>'
+  el.innerHTML = '<div class="mt-sheet-c"><h3 id="mtQh">Leave the game?</h3><p>' + (v.tour ? 'You lose this game and the other player wins it.' : 'You lose your entry fee and the other player takes the pot.') + '</p><p class="mt-qerr" id="mtQerr" role="alert"></p>'
     + '<div class="mt-qrow"><button type="button" class="td-btn mt-q-stay" id="mtQstay" onclick="mtQuitClose()">Stay</button><button type="button" class="td-btn mt-q-leave" id="mtQleave" onclick="mtQuitGo()">Leave</button></div></div>';
   root.appendChild(el); _td.qsheet = true; _cn.quitting = false;
   requestAnimationFrame(function () { el.classList.add('on'); var b = tdEl('mtQstay'); if (b) try { b.focus({ preventScroll: true }); } catch (_) {} });

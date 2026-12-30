@@ -8793,9 +8793,9 @@ app.get('/admin/integrity', async (req, res) => {
 // earned" label is a real misnomer -- this field is cashback PLUS
 // referral commission PLUS checkin/gift-code/Task-Center/Mission-Center
 // bonuses, all folded into one number.
-const EARNING_TX_TYPES = ['cashback', 'commission', 'team_reward', 'promocode', 'checkin', 'mission_salary', 'mission_deposit_reward', 'turntable', 'tapduel_win'];
+const EARNING_TX_TYPES = ['cashback', 'commission', 'team_reward', 'promocode', 'checkin', 'mission_salary', 'mission_deposit_reward', 'turntable', 'tapduel_win', 'tournament_win'];
 // What a ledger row adds to "Total earned": team rewards and the like count in full; a duel win counts only the PROFIT (the winner's payout less their own stake), which the win row carries.
-const earnedOf = t => (t.type === 'tapduel_win' ? finiteMoney(t.profit) : EARNING_TX_TYPES.includes(t.type) ? finiteMoney(t.amount) : 0);
+const earnedOf = t => (t.type === 'tapduel_win' || t.type === 'tournament_win' ? finiteMoney(t.profit) : EARNING_TX_TYPES.includes(t.type) ? finiteMoney(t.amount) : 0);
 async function computeUserRealTotals(userId) {
   const [txSnap, invSnap, witSnap] = await Promise.all([
     db.collection('transactions').where('userId', '==', userId).limit(50000).get(),
@@ -9464,7 +9464,7 @@ function sweepEphemeralState() {
 
 // ── TAP DUEL (tapduel.js): live 1v1 tapping contest for money ──
 const telegramBot = require('./telegram.js')({ app, db, FieldValue, withLock, getSettings, verifyOwner, accountPhone, memberAccountId, setMemberPassword, newStatementId, nowStr, fmtMoney, log: console, onReward: (u, a) => { if (memberPush) memberPush.onReward(u, a); } });
-const tapDuel = require('./matatu.js')({ releaseFirstDeposit: uid => releaseHeldFirstDeposit(uid), onDuelDone: info => { try { telegramBot.feedDuel(info); } catch (_) {} }, onReward: (u, a) => { if (memberPush) memberPush.onReward(u, a); }, app, db, FieldValue, verifyAuth, verifyOwner, withLock, getSettings, bustSettings: () => { _settingsCacheTs = 0; }, nowStr, newStatementId, fmtMoney, logAdminAction, maxMoney: MAX_MONEY_AMOUNT });
+const tapDuel = require('./matatu.js')({ releaseFirstDeposit: uid => releaseHeldFirstDeposit(uid), notifyMembers: (uids, msg) => (memberPush ? memberPush.sendTo(uids, msg) : null), onDuelDone: info => { try { telegramBot.feedDuel(info); } catch (_) {} }, onReward: (u, a) => { if (memberPush) memberPush.onReward(u, a); }, app, db, FieldValue, verifyAuth, verifyOwner, withLock, getSettings, bustSettings: () => { _settingsCacheTs = 0; }, nowStr, newStatementId, fmtMoney, logAdminAction, maxMoney: MAX_MONEY_AMOUNT });
 
 sessionPolicy.setBusyCheck(uid => { try { return tapDuel.isBusy(uid); } catch (_) { return false; } });   // a duel in progress carries a login past the noon / midnight reset
 // ── records: deposit records, withdrawal records, remove a saved number (tdapp.js) ──

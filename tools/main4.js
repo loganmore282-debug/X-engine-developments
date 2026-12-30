@@ -267,7 +267,7 @@ function npBoot() {
 if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', function (e) {
   var m = e.data || {};
   if (m.type === 'td-push') toast((m.title ? m.title + ': ' : '') + (m.body || ''), { ms: 4200 });
-  else if (m.type === 'td-go') { try { var q = new URL(m.url || '/', location.href).searchParams.get('go'); if (q && PAGES[q] && S.ready) npOpen(q); } catch (_) {} }
+  else if (m.type === 'td-go') { try { var u2 = new URL(m.url || '/', location.href), q = u2.searchParams.get('go'), tp = u2.searchParams.get('tour'); if (q && PAGES[q] && S.ready) npOpen(q); else if (tp && S.ready) { sessionStorage.setItem('mt_tour', String(tp).toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 24)); trDeepLink(); } } catch (_) {} }
 });
 window.addEventListener('snow-auth', function (e) { onAuth(e.detail); });
 if (window._tapduelAuthFired) onAuth(window.fbAuth && window.fbAuth.currentUser);
