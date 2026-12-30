@@ -245,25 +245,33 @@ function createRunner({ getDb, connector, engine, calendar, link, getSettings, p
   // The loss and the profit at which the person wants the bot to stop, in percent of the account, counted from Start (or from the moment the limit was
   // set). It is read from the equity, so it holds everything: closed trades, open ones and costs. Deposits and withdrawals are taken out (noticeFunds).
   // At the limit all trades of the bot are closed and the bot is switched off. Returns true while that is going on: then nothing else is done.
+  const KEPT_REST = 60 * MIN;   // after saving a profit: not straight back into the move that just turned
   const guards = new Map();   // the equity at which a limit is reached: the fast loop asks for a full round at once when it sees that (rapid.js)
-  async function accountLimit({ a, uid, trades, positions, info, st, t, own }) {
+  async function accountLimit({ a, uid, trades, positions, info, st, t, own, days, goOn }) {
     const key = [new Date(a.botSince || 0).getTime(), (a.botSettings || {}).limitsAt || 0, acctKey(a)].join('|');
-    if (!st.session || st.session.key !== key) st.session = { key, at: t, base: info.balance, equity: info.equity };
+    if (!st.session || st.session.key !== key) { st.session = { key, at: t, base: info.balance, equity: info.equity }; delete st.restUntil; }
+    else if (st.session.kept) st.session = { key, at: t, base: info.balance, equity: info.equity, since: st.session.since || st.session.at, before: Number(((st.session.before || 0) + info.equity - st.session.equity).toFixed(2)) };   // profit saved: it is counted from here, and the page still shows the total
     const x = st.session; const change = info.equity - x.equity; const percent = x.base > 0 ? 100 * change / x.base : 0; x.change = Number(change.toFixed(2)); x.percent = Number(percent.toFixed(2));
-    const had = isNum(x.floor); x.best = Math.max(isNum(x.best) ? x.best : 0, percent); x.floor = floorOf(x.best, own.keep, isSmall(info));
+    const had = isNum(x.floor); x.best = Math.max(isNum(x.best) ? x.best : 0, percent); x.floor = floorOf(x.best, own.keep, isSmall(info), days);
     // Protection that only begins now (switched on, or its rules changed) cannot keep a profit that is gone already: it counts from here.
-    if (!had && x.floor !== null && percent <= x.floor) { x.best = Math.max(0, percent); x.floor = floorOf(x.best, own.keep, isSmall(info)); if (x.floor !== null && percent <= x.floor) x.floor = null; }
+    if (!had && x.floor !== null && percent <= x.floor) { x.best = Math.max(0, percent); x.floor = floorOf(x.best, own.keep, isSmall(info), days); if (x.floor !== null && percent <= x.floor) x.floor = null; }
     { const at = (p) => x.equity + x.base * p / 100; const lows = [x.floor, own.lossLimit ? -own.lossLimit : null].filter(isNum); guards.set(uid, { low: lows.length ? at(Math.max(...lows)) : null, high: own.profitLimit ? at(own.profitLimit) : null }); }
     if (!x.hit) {
       x.hit = own.lossLimit && percent <= -own.lossLimit ? 'loss_limit' : own.profitLimit && percent >= own.profitLimit ? 'profit_limit' : x.floor !== null && percent <= x.floor ? 'profit_kept' : null; if (!x.hit) return false;
       x.hitAt = t; const cur = info.currency || '';
-      await activity(uid, 'warn', x.hit, null, x.hit === 'loss_limit' ? `Your loss limit of ${own.lossLimit} percent was reached (${money(change, cur)}). The bot closes its trades and stops.` : x.hit === 'profit_kept' ? `Profit protected: the best was ${money(x.base * x.best / 100, cur)}, now ${money(change, cur)}. The bot closes its trades and stops.` : `Your profit limit of ${own.profitLimit} percent was reached (${money(change, cur)}). The bot closes its trades and stops.`, { dedupeMs: 0 });
+      await activity(uid, 'warn', x.hit, null, x.hit === 'loss_limit' ? `Your loss limit of ${own.lossLimit} percent was reached (${money(change, cur)}). The bot closes its trades and stops.` : x.hit === 'profit_kept' ? `Profit protected: the best was ${money(x.base * x.best / 100, cur)}, now ${money(change, cur)}. The bot closes its trades${goOn ? ', rests for an hour and carries on' : ' and stops'}.` : `Your profit limit of ${own.profitLimit} percent was reached (${money(change, cur)}). The bot closes its trades and stops.`, { dedupeMs: 0 });
     }
     let left = 0;
     for (const tr of trades) {
       if (tr.status === 'pending') { left += 1; continue; } if (tr.status !== 'open') continue;
       const p = positions.find((q) => String(q.id) === String(tr.positionId)); if (!p) { await markVanished(uid, tr, t); continue; }
       try { await closeTrade({ a, uid, tr, p, t, act: { loss_limit: { code: 'own_stop', reason: 'your loss limit was reached' }, profit_limit: { code: 'own_profit', reason: 'your profit limit was reached' }, profit_kept: { code: 'kept_profit', reason: 'the profit was falling back and is protected' } }[x.hit] }); } catch (e) { left += 1; await tradeFailure(a, uid, e, tr.symbol, 'closing the trade'); }
+    }
+    if (x.hit === 'profit_kept' && goOn) {
+      if (left && t - x.hitAt <= 2 * MIN) return true;
+      x.kept = true; st.restUntil = t + KEPT_REST; guards.delete(uid);
+      await tell(uid, { type: 'bot', title: 'Your profit was protected', body: 'The profit was falling back, so the bot closed its trades to keep the rest. It looks for new trades again in an hour.', data: { running: true, reason: 'profit_kept' } });
+      return true;
     }
     if (!left || t - x.hitAt > 2 * MIN) await link.stopBot(uid, x.hit);   // what could not be closed keeps its stop-loss and take-profit
     return true;
@@ -383,7 +391,7 @@ function createRunner({ getDb, connector, engine, calendar, link, getSettings, p
       await learnCosts(a, t, quick);
 
       // 2. look after them
-      if (fundsClear && await accountLimit({ a, uid, trades: all, positions, info, st, t, own })) { st.updatedAt = new Date(t); const { _id: id_, ...now_ } = st; await col('botState').updateOne({ userId: uid }, { $set: now_ }, { upsert: true }); out.skipped = 'limit'; return out; }
+      if (fundsClear && await accountLimit({ a, uid, trades: all, positions, info, st, t, own, days: !!fast && fast.frames[0] === 'D1', goOn: !quick && mode !== 'scalp' })) { st.updatedAt = new Date(t); const { _id: id_, ...now_ } = st; await col('botState').updateOne({ userId: uid }, { $set: now_ }, { upsert: true }); out.skipped = 'limit'; return out; }
       await manageTrades({ a, s, uid, trades, positions, info, st, t, config: base, mode, own });
       try { await settleResults(a, uid, t); } catch (e) { try { log.warn('[runner] could not record closed-trade results: ' + (e && e.message)); } catch (_) { /* ignore */ } }
 
@@ -408,6 +416,7 @@ function createRunner({ getDb, connector, engine, calendar, link, getSettings, p
         for (const sym of due) {
           const brokerSym = mapping[sym].broker; let mark = true;
           try {
+            if (!force && st.restUntil > t) { st.decisions[sym] = { at: t, decision: 'wait', why: '', blockedBy: ['profit_saved'] }; continue; }
             const nc = calendar.check(sym, t, s.news);
             if (nc.blocked) {
               st.decisions[sym] = { at: t, decision: 'wait', why: 'news', blockedBy: ['news_pause'] };
@@ -643,7 +652,12 @@ function createRunner({ getDb, connector, engine, calendar, link, getSettings, p
   // For the dashboard.
   async function recent_(userId, n = 40) { return (await col('botActivity').find({ userId: String(userId) }).sort({ at: -1 }).limit(n).toArray()).map((x) => ({ at: x.at, level: x.level, code: x.code, symbol: x.symbol, message: x.message })); }
   async function tradesOf(userId, n = 30) { return (await col('botTrades').find({ userId: String(userId), folded: { $exists: false } }).sort({ createdAt: -1 }).limit(n).toArray()).filter((x) => x.status !== 'failed').map(publicTrade); }
-  async function decisionsOf(userId) { const st = await col('botState').findOne({ userId: String(userId) }); return st ? { decisions: st.decisions || {}, lock: st.lockState || null, dayStart: st.dayStart || null, session: st.session ? { at: st.session.at, change: st.session.change || 0, percent: st.session.percent || 0, best: Number((st.session.base * (st.session.best || 0) / 100).toFixed(2)), floor: isNum(st.session.floor) ? Number((st.session.base * st.session.floor / 100).toFixed(2)) : null } : null, rapid: rapid.view(String(userId)) } : { decisions: {}, lock: null, dayStart: null, session: null, rapid: rapid.view(String(userId)) }; }
+  /** What the page shows under "Since you started it": also what was saved before the bot carried on. */
+  function sessionMoney(x) {
+    const was = x.before || 0; const inMoney = (p) => Number((was + x.base * p / 100).toFixed(2)); const change = Number((was + (x.change || 0)).toFixed(2)); const start = x.base - was;
+    return { change, percent: was ? (start > 0 ? Number((100 * change / start).toFixed(2)) : 0) : x.percent || 0, best: inMoney(x.best || 0), floor: isNum(x.floor) ? inMoney(x.floor) : null };
+  }
+  async function decisionsOf(userId) { const st = await col('botState').findOne({ userId: String(userId) }); return st ? { decisions: st.decisions || {}, lock: st.lockState || null, dayStart: st.dayStart || null, session: st.session ? { at: st.session.since || st.session.at, ...sessionMoney(st.session) } : null, rapid: rapid.view(String(userId)) } : { decisions: {}, lock: null, dayStart: null, session: null, rapid: rapid.view(String(userId)) }; }
 
   // Which way the Scalping style would trade this pair right now, for the fast loop: its strategies, the admin's switches and the person's percentage all count.
   async function scalpLean({ a, s, sym, brokerSym, from: from_, pairs }) {

@@ -11,6 +11,9 @@ Average result per trade in R (1 = what the trade risked), costs in. learn / che
 | The same with 0.01 lots that cannot be split | +0.026 / +0.016 | -0.054 / -0.059 | no difference |
 | Rule A: only with the 60, 120 and 250-day direction | -0.046, refused -0.111 | -0.091, refused -0.059 | NO, failed |
 | Rule C: skip when the overnight fee is above 5% of the risk (rates from memory) | -0.046, all -0.034 | -0.052, all -0.065 | NO, failed on learn |
+| Day Trading at 20:30 UTC, 8 pairs: close all | -0.014 (62% won) | +0.022 (64%) | was live |
+| ... hold all over the night | -0.025 (67%) | -0.012 (66%) | no |
+| ... winners closed, losers wait (`flatWaits`) | -0.007 (69%) | +0.024 (69%) | YES |
 | Model on 23 facts, every hour, 12 pairs, walk-forward 2015-2018 (`direction_model.py`) | all entries -0.02 (4 h) and -0.04 (24 h); best 1-2% about 0, t below 1.5 | not looked at | NO |
 | Earlier: about 200 classic ideas (breakouts, averages, momentum, sessions, strength, shocks) | best one +0.387, t 3.0 | -0.199 | NO, failed |
 

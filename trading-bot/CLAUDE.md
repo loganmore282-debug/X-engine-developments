@@ -356,3 +356,9 @@ The owner: "Its just declining the account": 499 to 471, 37 trades, 51 percent w
 
 ## Research result, 30 December 2026
 Trend Following / Swing win about 65 percent on real past prices and end slightly below zero after costs; two new filters and a machine-learning model failed. Nothing was changed in the engine. Read `research/FINDINGS.md` before testing another entry idea.
+
+## Losing day trades wait over the night; saving a profit no longer stops the bot (2026-12-30)
+The owner: "It stopped", then "it was also closing day trades in loss claiming that day close ... it can start well then its sense reduces, it can't even work hard".
+- `manage.flatWaits` (Day Trading): from 20:30 to 20:45 UTC only trades in profit are closed; losers wait while "Losing trades wait" is on (`holdLosers`). Switched off, or Scalping: everything closes as before. The weekend close on Friday still closes both. Measured: see `research/FINDINGS.md`.
+- `KEEP.days` / `daysSmall` (Swing, Trend Following): the profit protection begins at 5 percent (small accounts 6) and leaves 3 (4) percent of room; before, 1.5 and 1 ended the style after one ordinary move.
+- After saving a profit every style except Scalping rests an hour (`st.restUntil`, `profit_saved`) and carries on from the new balance; `session.before` and `since` keep "Since you started it" right. Loss limit, profit limit and Scalping still stop the bot.

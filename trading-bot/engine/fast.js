@@ -41,7 +41,7 @@ const PROFILES = {
     frames: ['H1', 'M15', 'M5'], from: 'M1', everyMs: MIN, live: false, loose: true, maxRisk: 0.5, cooldownMs: 15 * MIN, maxPerDay: 40, signals: 2, hours: BUSY,
     over: {
       stops: { ...FULL_TARGET, slAtr: 2, maxSlAtr: 12, minCostMultiple: 45, maxCostPart: 0.04 }, spread: { maxAtrFraction: 0.25, hardAtrFraction: 0.35 },
-      risk: { maxOpenTrades: 6, maxCorrelated: 2, maxOpenRiskPercent: 3 }, manage: { ...LADDER, timeStopCandles: 0, maxCandles: 0, flatAtMinute: 1230 },
+      risk: { maxOpenTrades: 6, maxCorrelated: 2, maxOpenRiskPercent: 3 }, manage: { ...LADDER, timeStopCandles: 0, maxCandles: 0, flatAtMinute: 1230, flatWaits: true },
     },
   },
   swing: {

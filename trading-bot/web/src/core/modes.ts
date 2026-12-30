@@ -4,7 +4,7 @@ export type ModeId = BotSettings['mode'];
 export interface Mode { id: ModeId; name: string; every: number; risk: number; hold: string; pace: string; text: string; tip: string }   // every: seconds between two looks; risk: the most it risks on one trade; plans: its strategies, null = all
 export const MODES: Mode[] = [
   { id: 'scalp', name: 'Scalping', every: 5, risk: 0.2, hold: 'Seconds to minutes', pace: 'Non-stop', text: 'Many trades at once, in and out.', tip: 'Winners close within 30 minutes. Every trade pays the costs, so gold and indices suit it best.' },
-  { id: 'day', name: 'Day Trading', every: 60, risk: 0.5, hold: 'Minutes to hours', pace: 'Several a day', text: 'Moves within one day. Closed before night.', tip: 'Accounts with limits open trades from 10 AM to 10 PM East African time.' },
+  { id: 'day', name: 'Day Trading', every: 60, risk: 0.5, hold: 'Minutes to hours', pace: 'Several a day', text: 'Moves within one day. Winners close before night.', tip: 'Accounts with limits open trades from 10 AM to 10 PM East African time.' },
   { id: 'swing', name: 'Swing Trading', every: 900, risk: 1, hold: 'Days to weeks', pace: 'Fewest trades', text: 'Bigger moves between two turning points.', tip: 'Some days have no trade at all. Trades stay open over nights and weekends.' },
   { id: 'reversion', name: 'Mean Reversion', every: 300, risk: 0.5, hold: 'Hours to days', pace: 'Some trades', text: 'Sideways markets, back to the middle.', tip: 'It never adds to a losing trade.' },
   { id: 'follow', name: 'Trend Following', every: 900, risk: 1, hold: 'Days to months', pace: 'Few trades', text: 'Joins strong trends and stays for the big part.', tip: 'TP3 can take days or weeks to reach.' },

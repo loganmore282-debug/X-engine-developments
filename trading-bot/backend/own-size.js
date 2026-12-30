@@ -6,12 +6,17 @@
 const { OWN } = require('../engine/ownsize'); const { FULL, LEAN } = require('../engine/strength');
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 const SECONDS = { min: 5, max: 30 * 86400 }; const PROFIT = { min: 1, max: 1000 };
-// Protecting the profit: once the bot is `from` percent ahead, at most a part of its best result may be lost again; then it closes everything and stops.
+// Protecting the profit: once the bot is `from` percent ahead, at most a part of its best result may be lost again; then it closes everything. Scalping
+// stops there; the other styles rest for an hour and carry on from the new balance (runner.js accountLimit).
 // `room` is the least it may fall back, so that one ordinary loss does not end a run. Small accounts move more with every trade, so they get more room. On real past prices of
 // Scalping, 45 days were at least 1 percent ahead at some point: 22 of them ended ahead without this, all 45 with it.
-const KEEP = { parts: [0, 50, 70, 80], usual: 70, from: 1, room: 0.5, small: { from: 1.5, room: 1 } };
+const KEEP = { parts: [0, 50, 70, 80], usual: 70, from: 1, room: 0.5, small: { from: 1.5, room: 1 },
+  // Trades that last days: with four of them open, a few percent up and down is an ordinary day, and each trade has its own stop that follows. Closing all of them for that
+  // ended the style itself (the owner's demo: best +2.4 percent, stopped at +1.5). So it begins later and lets the result breathe.
+  days: { from: 5, room: 3 }, daysSmall: { from: 6, room: 4 } };
+const keepRule = (small, days) => (days ? (small ? KEEP.daysSmall : KEEP.days) : small ? KEEP.small : KEEP);
 /** The result (percent) at which the bot stops to keep its profit, or null while there is not enough yet. */
-const floorOf = (best, keep, small) => { const k = small ? KEEP.small : KEEP; return keep > 0 && best >= k.from ? best - Math.max(k.room, best * (1 - keep / 100)) : null; };
+const floorOf = (best, keep, small, days) => { const k = keepRule(small, days); return keep > 0 && best >= k.from ? best - Math.max(k.room, best * (1 - keep / 100)) : null; };
 const lossMax = (free) => (free ? OWN.loss : OWN.lossLimited);
 const FIELDS = ['lots', 'buys', 'sells', 'seconds', 'wait', 'from', 'rapid'];
 /** One style's settings as saved. Before 2026-12-29 lots counted for every style, buys and sells for Scalping only. */
@@ -45,4 +50,4 @@ function readOwn(input, cur, free, mode, now = Date.now()) {
   if ((set.maxLoss ?? null) !== (had.maxLoss ?? null) || (set.maxProfit ?? null) !== (had.maxProfit ?? null)) set.limitsAt = now;   // a new limit counts from the moment it is set
   return { set };
 }
-module.exports = { KEEP, floorOf, ownOf, readOwn, lossMax, saved };
+module.exports = { KEEP, keepRule, floorOf, ownOf, readOwn, lossMax, saved };

@@ -170,6 +170,7 @@ const BOOLEANS = [
   ['sessions.always', false, 'True = around the clock and at weekends (meant for a per-symbol override such as BTCUSD). The rollover block still applies.'],
   ['news.enabled', true, 'Block entries around the events the caller supplies.'],
   ['news.tightenStops', false, 'Also pull stops closer during the news window.'],
+  ['manage.flatWaits', false, 'Together with holdLosers: at flatAtMinute only trades that are ahead are closed, the ones behind wait for their stop, their target or a later evening.'],
   ['manage.holdLosers', false, 'A trade that is behind is left alone until its stop, its target, the end of the day or the weekend: no time limit and no early judgement closes it.'],
   ['stops.fullTarget', false, 'Levels never bring the target closer. Where one is nearer than minRewardRisk the trade is left out instead.'],
   ['stops.capCosts', false, 'When minCostMultiple asks for more than maxSlAtr: use maxSlAtr and trade, do not refuse. For demo accounts without limits.'],
