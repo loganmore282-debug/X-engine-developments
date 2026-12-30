@@ -2,7 +2,7 @@
 """Does test-input-guards.js notice when a money-input guard can break again?
 Each mutation breaks server.js in one way, runs the test, and restores the file.  The control (no change) must PASS the test (not be
 caught); every real mutation must be CAUGHT (the test exits non-zero).
-(Two ideas were dropped as no-ops, not as gaps: reading an already-checked digit string with parseFloat gives the same number, and the final 7-then-8-digits
+(The three old gateway recharge routes are closed, so their ceilings are no longer mutated.  Two ideas were dropped as no-ops, not as gaps: reading an already-checked digit string with parseFloat gives the same number, and the final 7-then-8-digits
 test already fixes the length after a 256 prefix.)
 Run from this folder:  python3 verify-input-guards-discriminates.py   (needs NODE_PATH to reach `npm root -g`)"""
 import os, subprocess, sys
@@ -36,14 +36,12 @@ MUT = [
  ('number: 07 form is refused', swap("d.length === 10 && d.startsWith('0') ? d.slice(1) : ", "")),
  # ── saved payout account
  ('bank: any nine digits saved again', swap("  const fullBank = ugMobile(req.body.phone);\n  if (!fullBank) return res.status(400).json({ status: 'error', message: 'Enter a valid phone number' });\n  const digits = fullBank.slice(4);", "  const digits = String(req.body.phone || '').replace(/\\D/g, '').slice(-9);\n  if (digits.length < 9) return res.status(400).json({ status: 'error', message: 'Enter a valid phone number' });")),
- # ── deposit ceiling (four routes) + setting
- ('deposit ceiling gone: MarzPay', nth(CEIL, "    if (false) return res.status(400)", 1)),
- ('deposit ceiling gone: ObPay', nth(CEIL, "    if (false) return res.status(400)", 2)),
- ('deposit ceiling gone: ZengaPay', nth(CEIL, "    if (false) return res.status(400)", 3)),
+ # ── deposit ceiling (the Uganda Pay order and the manual order; the three gateway recharge routes are closed) + setting
+ ('deposit ceiling gone: Uganda Pay order', swap("    if (amt > maxDep) return refuse(400,", "    if (false) return refuse(400,")),
  ('deposit ceiling gone: manual order', nth(CEIL, "    if (false) return res.status(400)", 4)),
- ('deposit ceiling: the owner setting is ignored', swap("sett.maxDeposit ?? MAX_DEPOSIT", "MAX_DEPOSIT", 8)),
+ ('deposit ceiling: the owner setting is ignored', swap("sett.maxDeposit ?? MAX_DEPOSIT", "MAX_DEPOSIT", 9)),
  ('deposit ceiling: ten times too high', swap("const MAX_DEPOSIT = 50000000;", "const MAX_DEPOSIT = 500000000;")),
- ('deposit ceiling: exactly the ceiling is refused', swap("if (amt > (sett.maxDeposit ?? MAX_DEPOSIT)) return", "if (amt >= (sett.maxDeposit ?? MAX_DEPOSIT)) return", 4)),
+ ('deposit ceiling: exactly the ceiling is refused (Uganda Pay order)', swap("    if (amt > maxDep) return refuse(400,", "    if (amt >= maxDep) return refuse(400,")),
  # ── owner's credit / debit
  ('credit: a negative or zero amount is accepted', swap("if (amt <= 0) return res.status(400).json({ status: 'error', message: 'The amount must be more than zero' });", "")),
  ('credit: no size limit', nth(ADMCAP, "if (false) return res.status(400)", 1)),

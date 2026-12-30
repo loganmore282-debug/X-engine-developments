@@ -85,23 +85,20 @@ function seedUser(uid, overrides = {}) {
 (async () => {
   await sleep(1200);
 
-  console.log('\n── Deposit: a crash during the gateway call leaves a findable record, not nothing');
+  console.log('\n── Deposit: the old gateway recharge route is closed, and a row an older version left half-started is still flagged');
   seedUser('daniel-uid');
   killCollect = true;
   const r1 = await call('POST', '/deposit/marzpay', { token: 'uid:daniel-uid', body: { amount: 80000, phone: '0767255700' } });
   killCollect = false;
-  check('the client sees the call fail (500) — correctly, since we genuinely don\'t know what happened', r1.code === 500, r1.body);
-  const deps = [...mockdb.__store.get('pendingDeposits').values()].filter(d => d.userId === 'daniel-uid');
-  check('but a deposit record WAS written — findable by phone/reference, not invisible', deps.length === 1, deps);
-  check('it carries the status \'initiating\' and our own reference, ready for a reconciler to pick up', deps[0]?.status === 'initiating' && !!deps[0]?.marzReference, deps[0]);
-  check('the wallet is correctly untouched — we never confirmed the gateway actually succeeded', mockdb.__store.get('users').get('daniel-uid').walletBalance === 500000, mockdb.__store.get('users').get('daniel-uid').walletBalance);
-
-  // Backdate it to simulate real elapsed time, then run the audit.
-  const depId = [...mockdb.__store.get('pendingDeposits').entries()].find(([, d]) => d.userId === 'daniel-uid')[0];
-  mockdb.__store.get('pendingDeposits').get(depId).createdAt = new Date(Date.now() - 5 * 60000);
+  check('the old MarzPay recharge route refuses (Recharge is by Uganda Pay only) and never reaches the gateway', r1.code === 400 && r1.body.code === 'UGPAY_ONLY', r1.body);
+  check('it made no deposit record and the wallet is untouched', !mockdb.__store.get('pendingDeposits') && mockdb.__store.get('users').get('daniel-uid').walletBalance === 500000, mockdb.__store.get('users').get('daniel-uid').walletBalance);
+  // What an OLDER version of the server may have left behind: a deposit written as 'initiating' just before the gateway call, then the process died.
+  mockdb.__store.get('pendingDeposits') || mockdb.__store.set('pendingDeposits', new Map());
+  const depId = 'legacy-initiating-1';
+  mockdb.__store.get('pendingDeposits').set(depId, { userId: 'daniel-uid', method: 'mobile', phone: '0767255700', amount: 80000, status: 'initiating', marzReference: 'legacy-ref-1', createdAt: new Date(Date.now() - 5 * 60000) });
   let r = await call('POST', '/admin/integrity', { body: { ...ADMIN } });
   const stuckDep = (r.body?.alerts || []).find(a => a.kind === 'deposit_stuck_initiating' && a.depositId === depId);
-  check('the Integrity Audit flags the stuck deposit once it\'s been sitting a few minutes, with its reference for the owner to check on the gateway dashboard',
+  check('the Integrity Audit still flags such a row once it\'s been sitting a few minutes, with its reference for the owner to check on the gateway dashboard',
     !!stuckDep && !!stuckDep.reference, r.body?.alerts);
 
   console.log('\n── Withdrawal: a crash during the gateway call leaves a findable record, not a silently-stuck "pending"');

@@ -176,9 +176,14 @@ const countTx = (uid, type) => [...txns().values()].filter(t => t.userId === uid
   check('bob sees only his own transactions', (r.body?.transactions || []).every(t => t.userId === 'bob-uid'));
 
   console.log('\n── 3. Deposit via MarzPay + webhook double-credit guard');
+  // Recharge is by Uganda Pay only now (the MarzPay recharge route is closed, see test-ugpay.js). The MarzPay webhook and the sweep stay live for
+  // any payment an older version started, so this section seeds such a payment exactly as the old route wrote it and drives it from there.
   r = await call('POST', '/deposit/marzpay', { token: A, body: { amount: 30000, phone: '0771000001' } });
-  check('deposit initiated', r.body?.status === 'success', r.body);
-  const depId = r.body.depositId;
+  check('the old MarzPay recharge route is closed', r.code === 400 && r.body?.code === 'UGPAY_ONLY', r.body);
+  const legacyDep = (userId, amount, phone) => { const id = 'legacy-' + (++marzN); mockdb.__store.get('pendingDeposits') || mockdb.__store.set('pendingDeposits', new Map());
+    mockdb.__store.get('pendingDeposits').set(id, { userId, phone, amount, ref: 'L' + id, marzReference: 'ref-' + id, marzTxUuid: 'CTX-' + id, status: 'processing', date: '2026-12-30', time: '10:00', createdAt: new Date() });
+    marzTx.set('CTX-' + id, 'processing'); return id; };
+  const depId = legacyDep('alice-uid', 30000, '0771000001');
   const depDoc = mockdb.__store.get('pendingDeposits').get(depId);
   // Forged-callback guard: while MarzPay itself still says "processing", a
   // success webhook must NOT credit (server re-verifies with the MarzPay API).
@@ -209,9 +214,7 @@ const countTx = (uid, type) => [...txns().values()].filter(t => t.userId === uid
   console.log('\n── 3b. Failed deposits appear in history');
   // Use zed for the failed attempt so bob stays free of the 7s deposit debounce
   // (bob makes a real deposit in section 4).
-  r = await call('POST', '/deposit/marzpay', { token: Z, body: { amount: 50000, phone: '0771000009' } });
-  check('deposit attempt initiated', r.body?.status === 'success', r.body);
-  const dep2Id = r.body.depositId;
+  const dep2Id = legacyDep('zed-uid', 50000, '0771000009');
   const dep2 = mockdb.__store.get('pendingDeposits').get(dep2Id);
   marzTx.set(dep2.marzTxUuid, 'failed'); // MarzPay itself confirms the failure
   await call('POST', '/deposit/callback', { body: { event_type: 'collection.failed', transaction: { reference: dep2.marzReference, status: 'failed' } } });
@@ -227,8 +230,7 @@ const countTx = (uid, type) => [...txns().values()].filter(t => t.userId === uid
   // alice's level-1 team = bob + zed. Their combined DEPOSITS drive alice's
   // milestones (as designed originally). Bob makes a REAL 70000 deposit — that
   // alone takes the L1 team over the 60000 target but not the 100000 one.
-  let bdr = await call('POST', '/deposit/marzpay', { token: B, body: { amount: 70000, phone: '0771000002' } });
-  const bdep = mockdb.__store.get('pendingDeposits').get(bdr.body.depositId);
+  const bdep = mockdb.__store.get('pendingDeposits').get(legacyDep('bob-uid', 70000, '0771000002'));
   marzTx.set(bdep.marzTxUuid, 'completed');
   await call('POST', '/deposit/callback', { body: { event_type: 'collection.completed',
     transaction: { reference: bdep.marzReference, status: 'completed', amount: { raw: 70000 } },
@@ -437,9 +439,7 @@ const countTx = (uid, type) => [...txns().values()].filter(t => t.userId === uid
 
   console.log('\n── 7b. Background sweep settles payments with NO callback and NO app open');
   await sleep(7100); // clear the per-user deposit debounce
-  r = await call('POST', '/deposit/marzpay', { token: A, body: { amount: 40000, phone: '0771000001' } });
-  check('new deposit initiated (user then closes the app)', r.body?.status === 'success', r.body);
-  const dep3 = mockdb.__store.get('pendingDeposits').get(r.body.depositId);
+  const dep3 = mockdb.__store.get('pendingDeposits').get(legacyDep('alice-uid', 40000, '0771000001'));   // (a payment an older version started)
   marzTx.set(dep3.marzTxUuid, 'completed'); // customer paid, but NO callback ever arrives
   const aliceBalPre = userDoc('alice-uid').walletBalance;
   r = await call('POST', '/admin/payments/sync', { body: ADMIN }); await sleep(250);
@@ -516,9 +516,8 @@ const countTx = (uid, type) => [...txns().values()].filter(t => t.userId === uid
   const F = 'uid:finn-uid';
   await call('POST', '/account/create-profile', { token: F, body: { username: 'finn', phone: '0771000005' } });
   await call('POST', '/register', { token: F, body: {} });
-  r = await call('POST', '/deposit/marzpay', { token: F, body: { amount: 30000, phone: '0771000005' } });
-  const fdep = mockdb.__store.get('pendingDeposits').get(r.body.depositId);
-  const fdepId = r.body.depositId;
+  const fdepId = legacyDep('finn-uid', 30000, '0771000005');
+  const fdep = mockdb.__store.get('pendingDeposits').get(fdepId);
   // The network dies mid-payment: MarzPay first reports failed…
   marzTx.set(fdep.marzTxUuid, 'failed');
   await call('POST', '/deposit/callback', { body: { event_type: 'collection.failed', transaction: { reference: fdep.marzReference, status: 'failed' } } });

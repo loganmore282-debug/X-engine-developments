@@ -185,6 +185,7 @@ window.addEventListener('appinstalled', function(){ window._adminInstallPrompt =
         <button class="tab" data-tab="products" id="productsTab">Products</button>
         <button class="tab" data-tab="banners" id="bannersTab">Banners</button>
         <button class="tab" data-tab="codes" id="codesTab">Codes</button>
+        <button class="tab" data-tab="ugpay" id="ugPayTab">Uganda Pay</button>
         <button class="tab" data-tab="transactions">Transactions</button>
         <button class="tab" data-tab="referrals">Referrals</button>
         <button class="tab" data-tab="settings" id="settingsTab">Settings</button>
@@ -334,11 +335,11 @@ function openShell(){ $('loginView').classList.add('hidden'); $('shell').classLi
   // wallet crediting (also owner-only): a staff account could otherwise mint
   // a high-value code and redeem it through any personal user account.
   const isOwner = SESSION_ROLE === 'owner';
-  ['adminsTab', 'auditLogTab', 'productsTab', 'bannersTab', 'settingsTab', 'codesTab']
+  ['adminsTab', 'auditLogTab', 'productsTab', 'bannersTab', 'settingsTab', 'codesTab', 'ugPayTab']
     .forEach(id => $(id).classList.toggle('hidden', !isOwner));
   // If a staff session somehow lands on one of these tabs (e.g. a stale
   // deep-link), bounce back to the dashboard instead of showing a dead screen.
-  if (!isOwner && ['products', 'banners', 'settings', 'codes'].includes(_tab)) switchTab('dashboard');
+  if (!isOwner && ['products', 'banners', 'settings', 'codes', 'ugpay'].includes(_tab)) switchTab('dashboard');
 }
 $('liveBtn').addEventListener('click', ()=>{ setLive(!_live); if(_live) liveTick(); });
 $('installBtn').addEventListener('click', async ()=>{
@@ -417,7 +418,7 @@ try { setPushUIState(!!localStorage.getItem('chr_admin_push_token')); } catch(_)
 }); })();
 
 // ── TABS ──
-const VALID_TABS = new Set(['dashboard','analytics','users','deposits','withdrawals','products','banners','codes','transactions','referrals','settings','admins','auditlog']);
+const VALID_TABS = new Set(['dashboard','analytics','users','deposits','withdrawals','products','banners','codes','ugpay','transactions','referrals','settings','admins','auditlog']);
 let _tab='dashboard';
 // A renderer's fetch can still be in flight when the user taps a DIFFERENT
 // tab — without this check, the slow response finally lands and overwrites
@@ -436,7 +437,7 @@ function switchTab(name){
   document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active',t.dataset.tab===name));
   const c=$('content'); c.innerHTML='<div class="empty">Loading…</div>';
   ({ dashboard:renderDashboard, analytics:renderAnalytics, users:renderUsers, deposits:renderDeposits, withdrawals:renderWithdrawals,
-     products:renderProducts, banners:renderBanners, codes:renderCodes, transactions:renderTransactions,
+     products:renderProducts, banners:renderBanners, codes:renderCodes, ugpay:renderUgPay, transactions:renderTransactions,
      referrals:renderReferrals, settings:renderSettings, admins:renderAdmins, auditlog:renderAuditLog }[name])();
 }
 async function refreshBadges(){
@@ -737,7 +738,7 @@ async function syncMarzPay(btn, afterFn){
   } else toast(d.message||'Sync failed','err');
 }
 function cpLeft(ms){ const s=Math.max(0,Math.floor((ms-Date.now())/1000)); return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0'); }
-const DEP_PROVIDER_LABEL = { manual: 'Manual', marzpay: 'MarzPay', obpay: 'ObPay', zengapay: 'ZengaPay' };
+const DEP_PROVIDER_LABEL = { manual: 'Manual', marzpay: 'MarzPay', obpay: 'ObPay', zengapay: 'ZengaPay' };   // (an order with ugpay:true is shown as Uganda Pay)
 let _deps=[], _depFilter='pending';
 async function renderDeposits(){
   const r = await api('/admin/deposits/list', {});
@@ -760,7 +761,7 @@ async function renderDeposits(){
     <div class="row" style="align-items:center;margin-bottom:4px"><h2 class="sec" style="flex:1;margin:0">Deposits</h2>
       <button class="btn sm ghost" id="depSync">Sync MarzPay</button>
       <button class="btn sm ghost" id="depRefresh">Refresh</button></div>
-    <p class="muted" style="margin:0 0 12px">Every deposit attempt, all time — manual recipient-number orders and MarzPay/ObPay/ZengaPay gateway payments — whatever its status. Manual orders still need your <b>Approve</b> once the money has actually landed.</p>
+    <p class="muted" style="margin:0 0 12px">Every deposit attempt, all time — <b>Uganda Pay</b> payments (members pay your MTN or Airtel Merchant ID) and older gateway payments — whatever its status. Manual orders still need your <b>Approve</b> once the money has actually landed.</p>
     ${depProcChart}
     <div class="panel-card" style="margin-bottom:12px"><input id="depSearch" placeholder="Search phone, referral code, or name — searches all-time, not just this page"></div>
     <div class="subtabs">${subs.map(([k,l])=>`<button class="subtab${_depFilter===k?' active':''}" data-df="${k}">${l}${k==='all'?` (${r.total??_deps.length})`:(grp[k]?` (${grp[k]})`:'')}</button>`).join('')}</div>
@@ -783,7 +784,9 @@ function drawDeps(){
   );
   $('depRows').innerHTML = list.length?list.map(d=>{
     const actionable = d.manual && d.manualPending;
-    const detail = d.manual
+    const detail = d.ugpay
+      ? `${esc(d.recipientNetwork||'')} · Merchant ID ${esc(d.recipientNumber||'')} · ${esc(d.recipientName||'')}`
+      : d.manual
       ? `to ${esc(d.recipientNumber||'')} ${esc(d.recipientName||'')}${d.txnId?` · txn ${esc(d.txnId)}`:''}`
       : (d.reference ? `ref ${esc(d.reference)}` : '');
     // "Paid from" is the number actually used for THIS transaction — can
@@ -794,7 +797,7 @@ function drawDeps(){
       <td>${esc(d.userName||'')}${d.userReferralCode?`<br><span class="muted">${esc(d.userReferralCode)}</span>`:''}</td>
       <td><b>${esc(d.payPhone||'—')}</b>${acctDiffers?`<br><span class="muted" style="font-size:11px">acct: ${esc(d.accountPhone)}</span>`:''}</td>
       <td><b>${ugx(d.creditedAmount||d.amount)}</b></td>
-      <td>${esc(DEP_PROVIDER_LABEL[d.provider]||d.provider||'—')}<br><span class="muted" style="font-size:11px">${detail}</span></td>
+      <td>${d.ugpay?'Uganda Pay':esc(DEP_PROVIDER_LABEL[d.provider]||d.provider||'—')}<br><span class="muted" style="font-size:11px">${detail}</span></td>
       <td>${statusPill(d.status)}${d.status==='claimed'&&d.expiresAtMs?` <span class="muted">${cpLeft(d.expiresAtMs)}</span>`:''}</td>
       <td style="white-space:nowrap">${actionable?`<button class="btn ok sm" data-appr="${esc(d.id)}">Approve</button>${SESSION_ROLE==='owner'?` <button class="btn danger sm" data-drej="${esc(d.id)}">Reject</button>`:''}`:''}</td></tr>`;
   }).join(''):'<tr><td colspan="7" class="empty">No deposits</td></tr>';
@@ -1061,6 +1064,44 @@ async function renderCodes(){
     else toast(d.message||'Failed','err');
   });
   document.querySelectorAll('[data-off]').forEach(b=>b.addEventListener('click',async()=>{ const d=await api('/admin/codes/deactivate',{codeId:b.dataset.off}); toast(d.status==='success'?'Deactivated':(d.message||'Failed'),d.status==='success'?'ok':'err'); renderCodes(); }));
+}
+
+// ── UGANDA PAY (owner only) ── the Merchant IDs members pay to; one card per network. Members recharge by Uganda Pay only.
+async function renderUgPay(){
+  const r = await api('/admin/ugpay/list', {});
+  if(staleTab('ugpay')) return;
+  if(r.status!=='success'){ $('content').innerHTML='<h2 class="sec">Uganda Pay</h2><p class="muted">Could not load. '+esc(r.message||'')+'</p>'; return; }
+  const by = {}; (r.channels||[]).forEach(c=>{ by[c.kind]=c; });
+  const defs = r.defaults||{};
+  const NAME = { mtn:'MTN', airtel:'Airtel' };
+  $('content').innerHTML = `<h2 class="sec">Uganda Pay</h2>
+    <p class="muted" style="margin:0 0 12px">Members recharge by <b>Uganda Pay</b> only. They pick MTN or Airtel, type the number they pay from, and are shown your <b>Merchant ID</b>, the amount and the account name. They pay on their own phone and tap <b>I have paid</b>. The payment then waits in the <b>Deposits</b> tab, where you check your merchant phone and press <b>Approve</b> — nothing is credited before that. A network with no Merchant ID saved is not offered to members.</p>
+    ${['mtn','airtel'].map(k=>{ const c=by[k]||{}; return `<div class="panel-card" data-kind="${k}">
+      <h3 style="margin:0 0 8px">${NAME[k]} <span class="pill-tag ${c.merchantCode&&c.active!==false?'t-ok':'t-mut'}">${c.merchantCode?(c.active!==false?'On':'Off'):'Not set'}</span></h3>
+      <div class="row">
+        <div><label>${NAME[k]} Merchant ID (3 to 12 digits)</label><input class="ugpCode" inputmode="numeric" value="${esc(c.merchantCode||'')}" placeholder="e.g. 7329749"></div>
+        <div><label>Account name it is registered to</label><input class="ugpName" value="${esc(c.accountName||'')}" placeholder="e.g. FRED MINDREA"></div>
+        <div><label>Uganda Pay for this network</label><select class="ugpOn"><option value="true"${c.active===false?'':' selected'}>On</option><option value="false"${c.active===false?' selected':''}>Off</option></select></div>
+      </div>
+      <label>Dial code (optional)</label><input class="ugpUssd" value="${esc(c.ussd||'')}" placeholder="${esc(defs[k]||'')}">
+      <div class="muted" style="margin:4px 0 10px">Leave empty to use <b>${esc(defs[k]||'')}</b>. Use {merchant} and {amount} where the Merchant ID and the amount go (digits, * and # only). Numbers allowed: ${(r.prefixes&&r.prefixes[k]||[]).join(', ')}.</div>
+      <div class="row"><button class="btn ok sm ugpSave">Save ${NAME[k]}</button>${c.merchantCode?`<button class="btn danger sm ugpDel">Remove</button>`:''}</div>
+    </div>`; }).join('')}`;
+  document.querySelectorAll('.panel-card[data-kind]').forEach(box=>{
+    const kind=box.dataset.kind;
+    box.querySelector('.ugpSave').addEventListener('click', async()=>{
+      const b=box.querySelector('.ugpSave'); b.disabled=true;
+      const d=await api('/admin/ugpay/save',{ kind, merchantCode:box.querySelector('.ugpCode').value.trim(), accountName:box.querySelector('.ugpName').value.trim(), ussd:box.querySelector('.ugpUssd').value.trim(), active:box.querySelector('.ugpOn').value==='true' });
+      b.disabled=false; toast(d.status==='success'?'Uganda Pay saved':(d.message||'Failed'), d.status==='success'?'ok':'err');
+      if(d.status==='success') renderUgPay();
+    });
+    const del=box.querySelector('.ugpDel');
+    if(del) del.addEventListener('click', async()=>{
+      if(!confirm('Remove this Merchant ID? Members will no longer be offered this network on Uganda Pay.')) return;
+      const d=await api('/admin/ugpay/delete',{ kind }); toast(d.status==='success'?'Removed':(d.message||'Failed'), d.status==='success'?'ok':'err');
+      if(d.status==='success') renderUgPay();
+    });
+  });
 }
 
 // ── ADMINS (owner only) ──

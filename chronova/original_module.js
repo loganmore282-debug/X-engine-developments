@@ -189,7 +189,7 @@ function closeModal(fromPop) {
     if (!fromPop) { try { history.back(); } catch (_) {} }
   }
 }
-window.addEventListener('popstate', () => { if (_pageOpen) closeModal(true); });
+window.addEventListener('popstate', () => { if (window.ugpHandlePop && window.ugpHandlePop()) return; if (_pageOpen) closeModal(true); });
 
 function phoneToEmail(phone) { return String(phone).replace(/\D/g, '') + '@chronova-app.com'; }
 function cleanPhone(raw) {
@@ -1042,12 +1042,16 @@ function rechargeChips() {
 }
 function netOf(phone) {
   const n = String(phone || '').replace(/\D/g, '').replace(/^256/, '').replace(/^0/, '');
-  return ['70', '74', '75', '71'].includes(n.slice(0, 2)) ? 'Airtel' : 'MTN';
+  return ['70', '73', '74', '75'].includes(n.slice(0, 2)) ? 'Airtel' : 'MTN';
 }
 
+// RECHARGE is by Uganda Pay only (owner, 2026-12-30). This sheet takes the amount; Continue opens the full Uganda Pay page, where the member picks MTN or Airtel and
+// types the number they pay from (see the UGANDA PAY section below). Nothing is sent to a payment company from here.
 function openRechargeSheet() {
   const chips = rechargeChips();
   const min = Number(_publicSettings?.minDeposit) || 0;
+  const max = Number(_publicSettings?.maxDeposit) || 0;
+  const have = ugpKinds().length > 0;
 
   openSheet({
     title: 'Recharge',
@@ -1063,46 +1067,26 @@ function openRechargeSheet() {
       <label class="fld-l">Amount</label>
       <div class="fld"><span class="fld-pre">UGX</span><input id="rcAmt" type="tel" inputmode="numeric" placeholder="${min ? Number(min).toLocaleString('en-UG') : '0'}"></div>
 
-      <label class="fld-l">Mobile money number</label>
-      <div class="fld"><span class="fld-pre">+256</span><input id="rcPhone" type="tel" inputmode="numeric" placeholder="7XXXXXXXX"></div>
-
-      <div class="net-row" id="rcNets">
-        <button class="net" data-net="MTN">MTN</button>
-        <button class="net" data-net="Airtel">Airtel</button>
-      </div>
-
       <label class="fld-l">Payment method</label>
       <div class="pm-row">
         <span class="pm-ic">${_svg('<rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M11 18h2"/>')}</span>
-        <span class="pm-label">Mobile Money</span>
+        <span class="pm-label">Uganda Pay</span>
         <span class="pm-check">${SVG_TOAST_CHECK}</span>
       </div>
 
       <ol class="ci-rules">
-        <li>Minimum recharge is ${min ? ugx(min) : 'not set'}.</li>
-        <li>A prompt reaches your number seconds after you tap Process.</li>
-        <li>Approve it with your mobile money PIN.</li>
-        <li>Your balance updates on its own once the network confirms.</li>
+        <li>Minimum recharge is ${min ? ugx(min) : 'not set'}${max ? ` and the maximum is ${ugx(max)}` : ''}.</li>
+        <li>Choose MTN or Airtel on the next page and enter the number you will pay from.</li>
+        <li>Pay the Merchant ID shown, then tap I have paid.</li>
+        <li>Your balance is updated once the payment is checked and approved.</li>
       </ol>
+      ${have ? '' : '<div class="empty-note" style="margin-top:12px">Recharge is not available right now. Please try again later.</div>'}
 
-      <button class="btn" id="rcGo">Process</button>
+      <button class="btn" id="rcGo"${have ? '' : ' disabled'}>Continue</button>
     `
   });
 
   const amtEl = document.getElementById('rcAmt');
-  const phEl  = document.getElementById('rcPhone');
-  // Detection only seeds the choice. Once the user taps a network we stop
-  // overriding it, because some numbers have been ported between operators.
-  let netTouched = false;
-  const paintNet = (force) => {
-    if (netTouched && !force) return;
-    const n = netOf('0' + phEl.value);
-    document.querySelectorAll('#rcNets .net').forEach(b => b.classList.toggle('on', b.dataset.net === n));
-  };
-  document.querySelectorAll('#rcNets .net').forEach(b => b.addEventListener('click', () => {
-    netTouched = true;
-    document.querySelectorAll('#rcNets .net').forEach(x => x.classList.toggle('on', x === b));
-  }));
   document.querySelectorAll('#rcChips .chip').forEach(c => c.addEventListener('click', () => {
     document.querySelectorAll('#rcChips .chip').forEach(x => x.classList.remove('on'));
     c.classList.add('on');
@@ -1116,51 +1100,363 @@ function openRechargeSheet() {
       x.classList.toggle('on', Number(x.dataset.amt) === Number(raw)));
     revealBtn('rcGo');
   });
-  phEl.addEventListener('input', () => paintNet());  // never forward the Event as 'force'
-  paintNet();
-
-  document.getElementById('rcGo').addEventListener('click', async () => {
+  document.getElementById('rcGo').addEventListener('click', () => {
     const amount = parseInt(amtEl.value.replace(/\D/g, ''), 10);
-    const phone  = phEl.value.replace(/\D/g, '');
     if (!amount || amount <= 0) return toast('Enter an amount');
     if (min && amount < min)    return toast(`Minimum recharge is ${ugx(min)}`);
-    if (phone.length < 9)       return toast('Enter a valid mobile money number');
-
-    const btn = document.getElementById('rcGo');
-    const restore = setBusy(btn);
-    const network = document.querySelector('#rcNets .net.on')?.dataset.net || netOf('0' + phone);
-    const r = await api('/deposit/marzpay', { method: 'POST', body: { amount, phone: '0' + phone.slice(-9), network } });
-    if (r.status !== 'success') { restore(); return toast(r.message || 'Could not start the payment'); }
-
-    // Straight to the records view — the recharge is already listed there as
-    // Processing while the user approves the prompt with their PIN.
-    closeModal();
-    openRecordsPage('deposits');
-    toast('Approve the prompt on your phone');
-    watchDeposit(r.depositId);
+    if (max && amount > max)    return toast(`Maximum recharge is ${ugx(max)}`);
+    openUgPay(amount);   // the full page; the sheet stays under it, so Back lands here
   });
 }
 
-// Poll a single recharge until the server resolves it, then refresh the list
-// in place. The server is the only thing that credits money.
-async function watchDeposit(depositId, tries = 0) {
-  if (!depositId || tries > 80) return;
-  const r = await api(`/deposit/status/${encodeURIComponent(depositId)}`);
-  const st = String(r?.deposit?.status || r?.status2 || '').toLowerCase();
-  if (['matched', 'success', 'credited'].includes(st)) {
-    await Promise.all([loadAccount(), loadTxns()]);
-    renderHome(); renderAccount();
-    refreshRecords('deposits');
-    return toast('Deposit successfully ✔️');
+const UGP_ART = {"flag":"data:image/png;base64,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","flagS":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADUAAAAoCAMAAABpcEIHAAABMmlDQ1BJQ0MgUHJvZmlsZQAAeJx9kD9Lw0AYxn+Wgv8H0dEhYxelKuigLlUsOkmNYHVK0zQVmhiSlCK4+QX8EIKzowi6CjoIgpvgRxAH1/qkQdIlvsd797vnHu7ufaEwhqJYBs+Pw1q1YhzVj43RT0Y0BmHZUUB+yPXznnrfFv7x5cV404lsrV/KZqjHdaUpnnNTbifcSPki4V4cxOKrhEOztiW+FpfcIW4MsR2Eif9FvOF1unb2b6Yc//BA645ynm1OiQjoYHGOwT4rmqvaeXSJxT05YtqiiJpOKiKTUA5fSgtHTNK/9InLD9h86Pf795m29wi3azBxl2mldZiZhKfnTMt6GlihNZCKykKrBd83MF2H2Vfdc/LXyJzajEFtVc40XNXmSNnVf20WRcuUWWL1Fx+iTfmvd1mpAAABgFBMVEUHAgDm5ef41SjGCgK0Fwb81Rvs1UuRgi342dn/vTOXHBvzgiT/xce7DAslAAD9+fJHAADq5M3aXw/8/P6NJiX25qnUYhH+yDLm02aPJAvOyMj7xkv++Mn0ynCNhU7+ubn/2rD6+vsrJQ325pzs6uypIACsOzLIcm3/yLvq5ef59/mpmpvf034gICJxLC5nZ19lZmiBNzeTQRGPRCeEfnuZkY+7bRWzbDmwchu0hzChkzS0pkevqpamp6m0sKrHZSPfiT3LjlXBnkbUnGvJvbvpgX7xq5f/vEHt3uHn4uX29/kpHwBNOzudj4/f04H0n6L1oaH0294AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABGT3TKAAAAgHRSTlP//v////////7////////+////A/////////////////9o///N/////7e3/////////////////////////v//////////////aMr///////3QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIE/eUEAAAHQSURBVHjavZZnU4NAFEV344pPTEBkQyghzRQ1xd577+3//xnfI+M4CSuyXzwfGGYvh8cw3FmY67rNNs+N/dREg7nuKtdjjSxdiTT2yHm4MWQ5GW6EqDVZm58yLU45bzMeMk1wGnPWda11B62WrtVyHObU5jSpoVV+8w0t/EEZLd8oaGH4aC37eDabn0LBX8ZZsVFBUE0Of1IxYpzViKP7+WnwNhFRqaSi+yhuoLV/7i0hXnIcn3ne3sHh1dXhwZ73s/ydne83gK0EppimE2xdl6vV8vVW0EmFQbBClhAzkwjRvXNs2646d11FSFZRitLkekmIW7AJDrcincoiWeknlHVOTj/kdZkKTbJgJANzAik3E4m/9DlsSnMKOQK0LGtxCstCK+y/3qCqSuGBAX7F1iRYIbR2d9EKFSEDzriqDDs45ewMH3NHlVIrlRU6oRdv2yfK8jm/WKxVqyK1Z2WY0cqj4+OjjFYO/reVs/qtpFk6khEnXY7S1csiSrp8ebGgxcUlthK2Fc3LoBNs09fbM1PNywCb0iOLKpRbKlH50PqED2peKRfU2HeANnsEqPe6Zk66PZyEu567CgDF3ODFtMO6iZafh/FurvfnwJM/hy+3NEtslzg2PAAAAABJRU5ErkJggg==","globe":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACwAAAAsCAMAAAApWqozAAABgFBMVEUWfrUWfrUWfrUWfrUWfrUWfrUWfrUWfrUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADSjPtdAAAAgHRSTlMI97ktdErMkQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADMMe0UAAAExSURBVHja7VRZssQgCDQscv8bP5Elakwm9X5nqEpKSQsdwC7l+wyZQBhfIFmOMKAPUDgme4JbVDtQa3/fsUH9XJk1oj6Whu+xhAj6VjSiuXbgaklRYaWQoWQfW5xgOyO6b6hwX+tgAXvg7vDQBfzwaODfGhjM4wuntQSucQgDnCnkwpgmyMljcJU5DCcLXVIEmgqSTPms6+iThTL1WrTcMW8Kxvmfk18FNR2NsFwvpabj2f4PHjmTccbgjCtnjB+WF9UokWlXOlrHNLt8psRw1XU4cgAgewveOF4oW79xzhkYuI4/OeskHZRpN/3DDZEhIG/vFTqK8g6CY2UnMEfvgvUFLaCehK0W9J6bCqhkAHbhgDvx6iIkrkhku0/6NQwQP8rtCAd+IbrQCIAQlp892R8RrAVX0DaUtQAAAABJRU5ErkJggg==","mtn":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAD8AAAA/CAMAAABggeDtAAABMmlDQ1BJQ0MgUHJvZmlsZQAAeJx9kD9Lw0AYxn+Wgv8H0dEhYxelKuigLlUsOkmNYHVK0zQVmhiSlCK4+QX8EIKzowi6CjoIgpvgRxAH1/qkQdIlvsd797vnHu7ufaEwhqJYBs+Pw1q1YhzVj43RT0Y0BmHZUUB+yPXznnrfFv7x5cV404lsrV/KZqjHdaUpnnNTbifcSPki4V4cxOKrhEOztiW+FpfcIW4MsR2Eif9FvOF1unb2b6Yc//BA645ynm1OiQjoYHGOwT4rmqvaeXSJxT05YtqiiJpOKiKTUA5fSgtHTNK/9InLD9h86Pf795m29wi3azBxl2mldZiZhKfnTMt6GlihNZCKykKrBd83MF2H2Vfdc/LXyJzajEFtVc40XNXmSNnVf20WRcuUWWL1Fx+iTfmvd1mpAAABgFBMVEX92E/z2Gv87aX9+db//ddsVAD+8Kf//+7Rt1NlTQDy2G7ly2mCaQiPdhN6ZAqtlTLGrEjcwVf87ajy2G+ljCvoy1rw13P87ab+8KdcSgCsmESbhCO7oTnVvWPcxmn72FXz2Gv212Tr1oT87ab//df//+6LeSudhB64pVH62Fr52F372VT52F3976b77qr+8Kf+8Kf+8Kf//dj//dX//dj//+///+7//+55ZyXBpTrs14QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADaCCVaAAAAgHRSTlP+/v4A/v/+/v//BP////////8F2f//fdQF////////jUSNAU3PBf///wFHf9p8mVGdy1F+nVOZyv///wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAH2HvTwAAAIESURBVHja7ZdtU9swDMctjJntOInTpC3pI32g7YCxAQO2ff8Phmw3QEdonfjNbtf/pT0755+UqLIrEWrVwWtx2z/xUf920bGEEbHfkspeDv7Ke0i88vIrvbohzXRzRaV0POLXpLmurQHLT0kbTR0vaTuckBkGkZzTi5Y4gQv0fy7z1nyO/mkPSGsD39B/HsD3KfkOrXmAk3vyI4j/Se6C+CU5C+JPj/z/y1enXXPeUN1Mj9KiSFOddeutfMbj4pFiQgiWKJXYgdpA3bo6HoArxoZ6ElXPH030kDHFP66s4SGLWcw/Hvkcb2dwkAfOVFb/p4GGORzgEU/dM9tPhNoOjdJdA3U8G5o5cBHDQHATu0IxAAsCDNl+Ht3bKfLlhpV8krIJJGXyR1jHWzt7eL3lx2JV/sLFgwQgWbEBq3gNfv4ZrMaGx3ky2JSe/vH91+79kYtw8Qj9qwJi4d5/zcAz/iZlu3ijS9zQxV8cir+JQJz9le5vv7+GJvm3w3vmX5X/a5295X+mC+/8391/KDMQ6rf3/qtMRGOduv0/juCTRXvOn929czy/j/y/yYfWX6H1X2j9GVD/gql/A+pvsPV3YP0f2n+E9j/Yf8kZaREDmMm57d/mEmPYXD06dzztdOjCr/V91wQvDFb1v6iH5am/lg8VtuUv8Xp8ev7io+enx0tLGL0Arvciebcc+BsAAAAASUVORK5CYII=","airtel":"data:image/png;base64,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","ckY":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADwAAAA8CAMAAAANIilAAAABMmlDQ1BJQ0MgUHJvZmlsZQAAeJx9kD9Lw0AYxn+Wgv8H0dEhYxelKuigLlUsOkmNYHVK0zQVmhiSlCK4+QX8EIKzowi6CjoIgpvgRxAH1/qkQdIlvsd797vnHu7ufaEwhqJYBs+Pw1q1YhzVj43RT0Y0BmHZUUB+yPXznnrfFv7x5cV404lsrV/KZqjHdaUpnnNTbifcSPki4V4cxOKrhEOztiW+FpfcIW4MsR2Eif9FvOF1unb2b6Yc//BA645ynm1OiQjoYHGOwT4rmqvaeXSJxT05YtqiiJpOKiKTUA5fSgtHTNK/9InLD9h86Pf795m29wi3azBxl2mldZiZhKfnTMt6GlihNZCKykKrBd83MF2H2Vfdc/LXyJzajEFtVc40XNXmSNnVf20WRcuUWWL1Fx+iTfmvd1mpAAABgFBMVEXztATr8vX+/u///dHjtCr/+bXYtkn96JbctTn+/fXix2Tw1nf9/ffj3crk5+j+/vbnxlbn49L+/vj+7aP/95f+/vfs6Nn7/PfbwVz03IHMpzbGqErexmvp3LP/6Xjl4tLx7+Hx7uG8pl27q3jUvXHYwXXdzZLayIjgu1H/2Vro0Ibu3aXz5rH479D/8bX5893//d3//tv/+t0AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADygpfRAAAAgHRSTlP/APz+//7///+2//9KAwXK/wiI//90RyT//wIC/wL/J3KDBAMEGgL///8DVkWPpwMjQ7oAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIUPkCUAAALySURBVHjanZfXmuMgDIWBCAe32LGdstNne2/v/3ArCRxXbLxczefwz5FAiIOQ8yOr4kLxKOIq80wSM98up5ixHQ/+Mz5dguAsdqC2o/0HcbYKE8rgPk0iHkm6rzX/gwk+ghlFMIqMgXaYKEr3mvEFOLNoEiEheoP4xOKZD66IZVRMBgDiRFfzMIWs01nU4akeht7BuK27+sF4UMbNtUbxYgoXFHK0gFrxfZ9m+GBjXmMJR7qLXHRrFcC2dNWHaY/qEJbo+rZjCB+lpHUug1ikS1pzzhXhX5gw7pERgcPQjsVW+R0HvY8gFLZpZwx/ZOEkmEU6cdLiXv4hYbMG98odjJMW74OEwaRP5URayN8BGWOaWjcwzPqC8AnhdJ3d6absLTjCJ4Qp6mVhZvGcQ++LpiIVXCBmnR1WUcSFIniTTQCb9CfZ9RbVSsp8CpntTwJKuhJ4Fpc2qtOFaZ2IYrxeUBpY0eUVw6Yg1AiGp6a54R5dB6sJXDZ4S7jJPl0v/KXR7XSvrheG1AIR+HUH8BVGZx2Rhwj7jY8VcL3Bg60C84Zvxk8LLG0VXpyimBQJWO3dAmuLpBDxtDytNl96HlYAt28uz3pcAk7bywqjuTzxYCj9eVwDqN1t91zRUsoZHcmZk4HaTVp6GxunrLgZzLYhMABrN5ZtQ5s6rztT3IYuKqj1DoIiYWqAR+sIyi1waR3CAeFM/c91g03/ICRLq60XHQlLgll64xVLwvZ+jjcEbi93FmY4l0ptsxVYIAcLu8CDDU0btPMkORkaa6UgiK2YdXBu097VZYCJ44Q7GOkD+/oQ+4hN4GDZ1ofl8mhpNK7Ga1xb1gbd2UekncOftczQWmaM+cZ23jNnG6g6sw4zZh1//SFvbM/14qplSt3eFzPPBPrlm8yPs2a9Dd09bPTohYJff36Qb33PBAz93OLDpxGPv9+lvPM/UPIR3h/xWcr7u8WnEeHPLxM+fnmW8vHr6qOMcHk8v3bPwdczfcofJ1P/AdZGJagwcyfnAAAAAElFTkSuQmCC","ckR":"data:image/png;base64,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","shield":"data:image/png;base64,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","warn":"data:image/png;base64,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","logo":"data:image/png;base64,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"};
+
+// ══════════════════════════════════════════════
+// UGANDA PAY  (the only way to recharge; owner, 2026-12-30)
+// A full page of its own, built from the owner's screenshots: form (operator + the phone the member pays from, checked live against the network's number
+// prefixes) -> confirm -> loading -> transfer page (Merchant ID, account name, USSD steps, "I have paid"). The page never adds money: "I have paid" marks the
+// order 'claimed', the admin's Deposits tab lists it, and the admin's Approve is what credits the wallet (see /deposit/ugpay/* in server.js).
+// English and Kiswahili (the EN pill). Resumes after the app is closed: the order is remembered in localStorage until it is credited or closed.
+// ══════════════════════════════════════════════
+const UGP_LS = 'chronova_ugp_order', UGP_LANG = 'chronova_ugp_lang', UGP_COOL = 10, UGP_OPEN_MS = 700;
+// The first three digits of a Ugandan number tell the network. MUST equal UGPAY_PREFIXES in server.js (a test compares them).
+const UGP_PFX = { mtn: ['076', '077', '078', '079'], airtel: ['070', '073', '074', '075'] };
+const UGP_EG = { mtn: '0771234567', airtel: '0701234567' };
+const UGP_I18N = {
+  en: {
+    amount: 'AMOUNT', selectOp: 'Select operator', enterPhone: 'Enter payment phone number', phPh: 'Enter phone number', pay: 'Pay {amt} UGX', protect: 'Your payment is protected',
+    cTitle: 'Confirm payment', cSub: 'Check operator and phone number.', cOp: 'Operator', cNum: 'Your Number', cAmt: 'Amount', cancel: 'Cancel', confirm: 'Confirm', loading: 'Loading', loadingDots: 'Loading...',
+    transferTo: 'Transfer to', merchant: 'Merchant ID', copy: 'Copy', copied: 'Copied', acct: 'Account name', yourNum: 'Your number', dialThis: '1. Dial this code', dialCopy: 'Dial & Copy',
+    s2: '2. Enter your PIN and confirm', s3: '3. Wait for the success message', dialNote: 'If the dialer does not open, the code is already copied. Paste it into the phone dialer.',
+    how: 'How to transfer?', tap: 'Tap to view', h1: 'Dial the USSD code above from your {op} phone.', h1m: 'Dial the USSD code above from your {op} phone, choose merchant payment, then enter the Merchant ID and the amount shown above.',
+    h2: 'Check the amount and name, then enter your PIN and confirm.', h3: 'Wait until the phone shows the payment success message.', h4: 'Come back here and tap \u201CI have paid\u201D to check the result.',
+    ussdTitle: 'How to transfer with USSD', u1: '1. Copy Merchant ID', u2: '2. Dial this code', u3: '3. Enter the Merchant ID', u4: '4. Enter the amount', u5: '5. Enter your PIN and tap Send', dial: 'Dial',
+    dialNote2: 'If Dial does not open, dial {code} yourself on your phone.',
+    m1: 'Copy the Merchant ID first. After dialing, you may not be able to return to this page.', m2: 'Dial {code} from your {op} phone.', m3: 'When asked for Merchant ID, paste or enter the Merchant ID you copied.',
+    m4: 'Enter the same amount shown on this page.', m5: 'Check the name and Merchant ID, then enter your PIN and tap Send.', m6: 'Wait until the phone shows the transaction was successfully processed.',
+    m7: 'Come back here and tap \u201CI have paid\u201D to check the result.',
+    paid: 'I have paid', notRecv: 'Payment not received yet. Please try again later.', backAlready: 'Back already? If you have paid, tap \u201CI have paid\u201D.',
+    badPhone: 'Enter a valid phone number, for example {eg}.', wrongNet: 'This is not a valid {op} Uganda number.', looks: 'This number looks like {op}', switchTo: 'Switch to {op}',
+    noOp: 'This payment option is not available right now.', expired: 'This payment order has closed. Please start again.',
+    closed: 'Your payment could not be confirmed. Please contact customer service.', failed: 'Could not start the payment. Please try again.', credited: 'Deposit successfully \u2714\uFE0F', english: 'English', swahili: 'Kiswahili',
+  },
+  // UGP-SW-START (Kiswahili)
+  sw: {
+    amount: 'KIASI', selectOp: 'Chagua mtandao', enterPhone: 'Weka namba ya simu ya malipo', phPh: 'Weka namba ya simu', pay: 'Lipa {amt} UGX', protect: 'Malipo yako yako salama',
+    cTitle: 'Thibitisha malipo', cSub: 'Angalia mtandao na namba ya simu.', cOp: 'Mtandao', cNum: 'Namba yako', cAmt: 'Kiasi', cancel: 'Ghairi', confirm: 'Thibitisha', loading: 'Inapakia', loadingDots: 'Inapakia...',
+    transferTo: 'Tuma kwa', merchant: 'Merchant ID', copy: 'Nakili', copied: 'Imenakiliwa', acct: 'Jina la akaunti', yourNum: 'Namba yako', dialThis: '1. Piga msimbo huu', dialCopy: 'Piga na Nakili',
+    s2: '2. Weka PIN yako na uthibitishe', s3: '3. Subiri ujumbe wa mafanikio', dialNote: 'Simu isipofungua kipiga simu, msimbo tayari umenakiliwa. Ubandike kwenye kipiga simu.',
+    how: 'Jinsi ya kutuma?', tap: 'Gusa kuona', h1: 'Piga msimbo wa USSD ulio hapo juu kutoka kwa simu yako ya {op}.', h1m: 'Piga msimbo wa USSD ulio hapo juu kutoka kwa simu yako ya {op}, chagua malipo ya mfanyabiashara, kisha weka Merchant ID na kiasi kilichoonyeshwa hapo juu.',
+    h2: 'Angalia kiasi na jina, kisha weka PIN yako na uthibitishe.', h3: 'Subiri hadi simu ionyeshe ujumbe wa malipo yaliyofanikiwa.', h4: 'Rudi hapa na ugonge \u201CNimelipa\u201D kuangalia matokeo.',
+    ussdTitle: 'Jinsi ya kutuma kwa USSD', u1: '1. Nakili Merchant ID', u2: '2. Piga msimbo huu', u3: '3. Weka Merchant ID', u4: '4. Weka kiasi', u5: '5. Weka PIN yako kisha gusa Tuma', dial: 'Piga',
+    dialNote2: 'Ikiwa Piga haifunguki, piga {code} mwenyewe kwenye simu yako.',
+    m1: 'Nakili Merchant ID kwanza. Baada ya kupiga, huenda usiweze kurudi kwenye ukurasa huu.', m2: 'Piga {code} kutoka kwa simu yako ya {op}.', m3: 'Ukiulizwa Merchant ID, ibandike au iandike Merchant ID uliyonakili.',
+    m4: 'Weka kiasi kilekile kinachoonyeshwa kwenye ukurasa huu.', m5: 'Angalia jina na Merchant ID, kisha weka PIN yako na uguse Tuma.', m6: 'Subiri hadi simu ionyeshe kuwa muamala umekamilika.',
+    m7: 'Rudi hapa na ugonge \u201CNimelipa\u201D kuangalia matokeo.',
+    paid: 'Nimelipa', notRecv: 'Malipo hayajapokelewa bado. Tafadhali jaribu tena baadaye.', backAlready: 'Umerudi tayari? Kama umelipa, gusa \u201CNimelipa\u201D.',
+    badPhone: 'Weka namba sahihi ya simu, kwa mfano {eg}.', wrongNet: 'Hii si namba sahihi ya {op} Uganda.', looks: 'Namba hii inaonekana ni ya {op}', switchTo: 'Badili kwenda {op}',
+    noOp: 'Chaguo hili la malipo halipatikani sasa hivi.', expired: 'Agizo hili la malipo limefungwa. Tafadhali anza tena.',
+    closed: 'Malipo yako hayakuweza kuthibitishwa. Tafadhali wasiliana na huduma kwa wateja.', failed: 'Haikuweza kuanza malipo. Tafadhali jaribu tena.', credited: 'Amana imefanikiwa \u2714\uFE0F', english: 'English', swahili: 'Kiswahili',
+  },
+  // UGP-SW-END
+};
+const UGP_OPS = { mtn: { name: 'MTN', img: UGP_ART.mtn, ck: UGP_ART.ckY }, airtel: { name: 'Airtel', img: UGP_ART.airtel, ck: UGP_ART.ckR } };
+var _ugp = { on: false, stage: '', lang: 'en', amount: 0, kind: '', payer: '', order: null, claimed: false, busy: false, langOpen: false, howOpen: false, banner: false, confirm: false, loading: false, opening: false,
+  forceErr: false, msg: '', cool: 0, dialAt: 0, pushed: false, copied: false, next: null, toastT: 0, tickT: 0, pollT: 0, coolT: 0 };
+function ugpT(k, v) {
+  const L = UGP_I18N[_ugp.lang] || UGP_I18N.en; let s = L[k] != null ? L[k] : (UGP_I18N.en[k] != null ? UGP_I18N.en[k] : k);
+  if (v) s = s.replace(/\{(\w+)\}/g, (m, n) => (v[n] != null ? v[n] : m));
+  return s;
+}
+const ugpEl = (id) => document.getElementById(id);
+function ugpNum(n) { return String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
+function ugpKinds() { const k = (_publicSettings || {}).ugandaPayKinds; return Array.isArray(k) ? k.filter(x => UGP_OPS[x]) : []; }
+function ugpRoot() { let el = ugpEl('ugp'); if (!el) { el = document.createElement('div'); el.id = 'ugp'; el.className = 'ugp'; document.body.appendChild(el); } return el; }
+function ugpClock() { const left = Math.max(0, Math.floor(((_ugp.order && _ugp.order.expiresAt) - Date.now()) / 1000)); return String(Math.floor(left / 60)).padStart(2, '0') + ':' + String(left % 60).padStart(2, '0'); }
+// What the member typed -> '0' + 9 digits (from 07.., +256.., 256.. or the 9 digits), or '' when it is not a whole number yet. Same rule as ugLocalNumber in server.js.
+function ugpPhoneNorm(raw) {
+  let d = String(raw || '').replace(/[\s()-]/g, '');
+  if (!/^\+?\d+$/.test(d)) return '';
+  d = d.replace(/^\+/, '');
+  if (d.length === 12 && d.indexOf('256') === 0) d = '0' + d.slice(3);
+  else if (d.length === 9) d = '0' + d;
+  return /^0\d{9}$/.test(d) ? d : '';
+}
+function ugpNetOf(local) { const p = String(local || '').slice(0, 3); return ['mtn', 'airtel'].find(k => UGP_PFX[k].indexOf(p) >= 0) || ''; }
+// What the field shows while it is typed: { err, looks }. Nothing until the first three digits are there; then a number whose prefix is not the chosen network's is wrong
+// (and "looks like" the other network when it is on that one's list); a number longer than ten digits is wrong; a short number with a good prefix is not wrong YET.
+function ugpFeedback() {
+  const k = _ugp.kind, op = (UGP_OPS[k] || {}).name || '';
+  let d = String(_ugp.payer || '').replace(/[^0-9]/g, '');
+  if (d && '256'.indexOf(d) === 0) return { err: '', looks: '' };   // the start of +256 is not a mistake yet
+  if (d.indexOf('256') === 0 && String(_ugp.payer || '').replace(/[\s()-]/g, '').replace(/^\+/, '').length > 3) d = '0' + d.slice(3);
+  else if (d.length && d[0] !== '0') d = '0' + d;
+  if (d.length >= 3) {
+    const own = ugpNetOf(d);
+    if (own !== k) return { err: ugpT('wrongNet', { op }), looks: own };
+    if (d.length > 10) return { err: ugpT('badPhone', { eg: UGP_EG[k] }), looks: '' };
   }
-  if (['failed', 'cancelled', 'rejected'].includes(st)) {
-    refreshRecords('deposits');
-    return toast('Recharge was declined');
+  if (_ugp.forceErr) return { err: ugpT('badPhone', { eg: UGP_EG[k] }), looks: '' };
+  return { err: '', looks: '' };
+}
+function ugpSaveOrder() { try { if (_ugp.order) localStorage.setItem(UGP_LS, JSON.stringify({ u: String((_account || {}).referralCode || ''), id: _ugp.order.depositId, amount: _ugp.order.amount, at: Date.now() })); } catch (_) {} }
+function ugpForget() { try { localStorage.removeItem(UGP_LS); } catch (_) {} }
+function ugpSavedOrder() {
+  try { const o = JSON.parse(localStorage.getItem(UGP_LS) || 'null'); if (!o || !o.id || o.u !== String((_account || {}).referralCode || '') || Date.now() - Number(o.at || 0) > 65 * 60000) return null; return o; } catch (_) { return null; }
+}
+const UGP_CHEV = '<svg class="ugp-chev" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.4 4.4 6 8l3.6-3.6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+function ugpHeaderHtml() {
+  const timer = _ugp.stage === 'transfer' && _ugp.order ? '<span class="ugp-timer" id="ugpTimer">' + ugpClock() + '</span>' : '';
+  return '<header class="ugp-hd' + (_ugp.opening ? ' op' : '') + '"><img class="ugp-flag" src="' + UGP_ART.flag + '" alt=""><b class="ugp-ttl">UGANDA PAY</b><span class="ugp-hr">'
+    + '<button type="button" class="ugp-lang' + (_ugp.langOpen ? ' open' : '') + '" onclick="ugpLangToggle(event)"><img src="' + UGP_ART.globe + '" alt=""><b>' + (_ugp.lang === 'sw' ? 'SW' : 'EN') + '</b>' + UGP_CHEV + '</button>' + timer + '</span></header>'
+    + (_ugp.langOpen ? '<div class="ugp-menu"><button type="button" class="' + (_ugp.lang === 'en' ? 'on' : '') + '" onclick="ugpSetLang(\'en\')"><b>EN</b><span>' + ugpT('english') + '</span>' + (_ugp.lang === 'en' ? '<i>\u2713</i>' : '') + '</button>'
+    + '<button type="button" class="' + (_ugp.lang === 'sw' ? 'on' : '') + '" onclick="ugpSetLang(\'sw\')"><b>SW</b><span>' + ugpT('swahili') + '</span>' + (_ugp.lang === 'sw' ? '<i>\u2713</i>' : '') + '</button></div>' : '');
+}
+function ugpOpTile(kind, sel) {
+  const o = UGP_OPS[kind], on = ugpKinds().indexOf(kind) >= 0;
+  return '<button type="button" class="ugp-op ' + kind + (sel ? ' sel' : '') + (on ? '' : ' off') + '" onclick="ugpPick(\'' + kind + '\')"' + (on ? '' : ' disabled') + '><img class="ugp-opimg" src="' + o.img + '" alt=""><b>' + o.name + '</b>' + (sel ? '<img class="ugp-ck" src="' + o.ck + '" alt="">' : '') + '</button>';
+}
+// The words under the number field: the red reason, and (when the number is on the OTHER network's list) the "looks like" card with its Switch button.
+function ugpFeedbackHtml(f) {
+  let h = f.err ? '<p class="ugp-err">' + esc(f.err) + '</p>' : '';
+  if (f.err && f.looks && UGP_OPS[f.looks] && ugpKinds().indexOf(f.looks) >= 0) {
+    const o = UGP_OPS[f.looks].name;
+    h += '<div class="ugp-hint"><span>' + esc(ugpT('looks', { op: o })) + '</span><button type="button" onclick="ugpSwitch(\'' + f.looks + '\')">' + esc(ugpT('switchTo', { op: o })) + '</button></div>';
   }
-  // 2s matches the server's own re-check gate (_depPollGate) — polling any
-  // faster wouldn't see fresher data, any slower would sit on a webhook's
-  // result longer than necessary before the UI catches up.
-  setTimeout(() => watchDeposit(depositId, tries + 1), 2000);
+  return h;
+}
+function ugpFormHtml() {
+  const f = ugpFeedback();
+  return (_ugp.opening ? '' : '<section class="ugp-amt"><small>' + ugpT('amount') + '</small><div><i>UGX</i><b>' + esc(ugpNum(_ugp.amount)) + '</b></div></section>')
+    + '<section class="ugp-card" id="ugpMain">' + (_ugp.loading ? '<div class="ugp-spin' + (_ugp.opening ? ' op' : '') + '"><span></span><em>' + ugpT('loadingDots') + '</em></div>' : (
+      '<div class="ugp-step"><u>1</u><b>' + ugpT('selectOp') + '</b></div><div class="ugp-seg">' + ugpOpTile('mtn', _ugp.kind === 'mtn') + ugpOpTile('airtel', _ugp.kind === 'airtel') + '</div>'
+      + '<div class="ugp-step two"><u>2</u><b>' + ugpT('enterPhone') + '</b></div>'
+      + '<label class="ugp-phone' + (f.err ? ' err' : '') + '" id="ugpField"><img class="ugp-fs" src="' + UGP_ART.flagS + '" alt=""><b>+256</b><s></s><input id="ugpPhone" type="tel" inputmode="numeric" autocomplete="off" maxlength="14" placeholder="' + esc(ugpT('phPh')) + '" value="' + esc(_ugp.payer) + '" oninput="ugpPhoneIn(this)"></label>'
+      + '<div id="ugpFb">' + ugpFeedbackHtml(f) + '</div>'
+      + '<button type="button" class="ugp-pay" onclick="ugpStartTap()">' + esc(ugpT('pay', { amt: ugpNum(_ugp.amount) })) + ' <span>\u2192</span></button>'
+      + '<div class="ugp-prot"><img src="' + UGP_ART.shield + '" alt=""><span>' + ugpT('protect') + '</span></div>')) + '</section>';
+}
+// The transfer page. When the dial code already holds the Merchant ID (the MTN one-line code) it is the short page: dial, PIN, wait. Otherwise (the Airtel menu code) the member
+// has to enter the Merchant ID and the amount by hand, so the page lists those steps one by one, with Copy and Dial beside the first two.
+function ugpMenuMode(o) { return String(o.dial || '').indexOf(String(o.merchantCode)) < 0; }
+function ugpTransferHtml() {
+  const o = _ugp.order, op = UGP_OPS[o.kind] || UGP_OPS.mtn, menu = ugpMenuMode(o), cool = _ugp.cool > 0;
+  const head = '<section class="ugp-card ugp-c1"><span class="ugp-chip"><img src="' + op.img + '" alt=""><b>' + op.name + '</b></span>'
+    + '<div class="ugp-tt">' + (menu ? '' : '<b>' + ugpT('transferTo') + '</b>') + '<em>' + ugpT('merchant') + '</em></div>'
+    + '<div class="ugp-code"><b id="ugpMerchant">' + esc(o.merchantCode) + '</b><button type="button" id="ugpCopyBtn" onclick="ugpCopyMerchant()">' + (_ugp.copied ? ugpT('copied') : ugpT('copy')) + '</button></div>'
+    + '<div class="ugp-amtbar"><b>' + ugpT('cAmt') + '</b><span><i>UGX</i><em>' + esc(ugpNum(o.amount)) + '</em></span></div>'
+    + '<div class="ugp-row"><span>' + ugpT('acct') + '</span><b>' + esc(o.accountName) + '</b></div>'
+    + '<div class="ugp-you">' + ugpT('yourNum') + ' \u00B7 ' + esc(o.payer) + '</div></section>';
+  let mid;
+  if (menu) {
+    const m = esc(o.merchantCode), code = esc(o.dial);
+    mid = '<section class="ugp-card ugp-c2 ' + o.kind + '"><h3 class="ugp-h3">' + ugpT('ussdTitle') + '</h3>'
+      + '<div class="ugp-st two"><span>' + ugpT('u1') + ' <em>' + m + '</em></span><button type="button" class="ugp-sb" onclick="ugpCopyMerchant()">' + ugpT('copy') + '</button></div>'
+      + '<div class="ugp-st two"><span>' + ugpT('u2') + ' <em class="mono">' + code + '</em></span><button type="button" class="ugp-sb dial" onclick="ugpDialTap(true)">' + ugpT('dial') + '</button></div>'
+      + '<div class="ugp-st"><span>' + ugpT('u3') + ' <em>' + m + '</em></span></div>'
+      + '<div class="ugp-st"><span>' + ugpT('u4') + ' <em>UGX ' + esc(ugpNum(o.amount)) + '</em></span></div>'
+      + '<div class="ugp-st"><span>' + ugpT('u5') + '</span></div>'
+      + '<p class="ugp-note">' + esc(ugpT('dialNote2', { code: o.dial })) + '</p><hr>'
+      + '<button type="button" class="ugp-how' + (_ugp.howOpen ? ' open' : '') + '" onclick="ugpHowToggle()"><b>' + ugpT('how') + '</b>' + UGP_CHEV + '</button>'
+      + (_ugp.howOpen ? '<ol class="ugp-steps menu"><li>' + ugpT('m1') + '</li><li>' + esc(ugpT('m2', { code: o.dial, op: op.name })) + '</li><li>' + ugpT('m3') + '</li><li>' + ugpT('m4') + '</li><li>' + ugpT('m5') + '</li><li>' + ugpT('m6') + '</li><li>' + ugpT('m7') + '</li></ol>' : '') + '</section>';
+  } else {
+    mid = '<section class="ugp-card ugp-c2"><h4>' + ugpT('dialThis') + '</h4><div class="ugp-dial">' + esc(o.dial) + '</div>'
+      + '<button type="button" class="ugp-dbtn" onclick="ugpDialTap()">' + ugpT('dialCopy') + '</button>'
+      + '<h4 class="s">' + ugpT('s2') + '</h4><h4 class="s">' + ugpT('s3') + '</h4><p class="ugp-note">' + ugpT('dialNote') + '</p><hr>'
+      + '<button type="button" class="ugp-how' + (_ugp.howOpen ? ' open' : '') + '" onclick="ugpHowToggle()"><b>' + ugpT('how') + '</b><span>' + (_ugp.howOpen ? '' : ugpT('tap')) + '</span>' + UGP_CHEV + '</button>'
+      + (_ugp.howOpen ? '<ol class="ugp-steps"><li>' + esc(ugpT('h1', { op: op.name })) + '</li><li>' + ugpT('h2') + '</li><li>' + ugpT('h3') + '</li><li>' + ugpT('h4') + '</li></ol>' : '') + '</section>';
+  }
+  return head + mid
+    + '<section class="ugp-card ugp-c3"><button type="button" id="ugpPaidBtn" class="ugp-paid' + (cool ? ' cool' : '') + '"' + (cool || _ugp.busy ? ' disabled' : '') + ' onclick="ugpPaidTap()">' + ugpT('paid') + ' <span>\u2192</span>' + (cool ? ' (' + _ugp.cool + 's)' : '') + '</button>'
+    + '<p class="ugp-msg" id="ugpMsg">' + esc(_ugp.msg) + '</p></section>';
+}
+function ugpConfirmHtml() {
+  const o = UGP_OPS[_ugp.kind] || UGP_OPS.mtn;
+  return '<div class="ugp-cbg"><div class="ugp-cbox"><div class="ugp-cin"><div class="ugp-ch"><b>' + ugpT('cTitle') + '</b></div><p>' + ugpT('cSub') + '</p>'
+    + '<div class="ugp-cr"><span>' + ugpT('cOp') + '</span><b class="op ' + _ugp.kind + '"><img src="' + o.img + '" alt="">' + o.name + '</b></div>'
+    + '<div class="ugp-cr"><span>' + ugpT('cNum') + '</span><b class="num">' + esc(ugpPhoneNorm(_ugp.payer)) + '</b></div>'
+    + '<div class="ugp-cr"><span>' + ugpT('cAmt') + '</span><b>UGX ' + esc(ugpNum(_ugp.amount)) + '</b></div></div>'
+    + '<div class="ugp-cb"><button type="button" class="c" onclick="ugpConfirmNo()">' + ugpT('cancel') + '</button><button type="button" class="ok" onclick="ugpConfirmYes()">' + ugpT('confirm') + '</button></div></div></div>';
+}
+function ugpSplashHtml() {
+  return '<div class="ugp-splash"><div class="ugp-lg"><svg viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="25" fill="none" stroke="rgba(60,150,200,.35)" stroke-width="1.5"/><path d="M26 1a25 25 0 0 1 25 25" fill="none" stroke="#2f9bd3" stroke-width="1.8" stroke-linecap="round"/></svg><img src="' + UGP_ART.logo + '" alt=""></div>'
+    + '<b>UGANDA PAY</b><em>' + ugpT('loading') + '</em><i class="bar"></i><i class="bars"><s></s><s></s><s></s></i></div>';
+}
+function ugpRender(keepScroll) {
+  const el = ugpRoot(), top = keepScroll ? el.scrollTop : 0;
+  el.innerHTML = '<div class="ugp-wrap' + (_ugp.opening ? ' op' : '') + '">' + ugpHeaderHtml() + (_ugp.banner && _ugp.stage === 'transfer' ? '<div class="ugp-back"><span>' + ugpT('backAlready') + '</span><button type="button" onclick="ugpBannerX()" aria-label="Close">\u00D7</button></div>' : '')
+    + (_ugp.stage === 'transfer' && _ugp.order ? ugpTransferHtml() : ugpFormHtml()) + '</div>'
+    + (_ugp.confirm ? ugpConfirmHtml() : '') + (_ugp.loading ? ugpSplashHtml() : '') + '<button type="button" class="ugp-x" onclick="ugpCloseTap()" aria-label="Close"><span></span></button><div class="ugp-toast" id="ugpToast"></div>';
+  if (keepScroll) el.scrollTop = top;
+}
+function ugpToast(msg) {
+  const t = ugpEl('ugpToast'); if (!t) return;
+  t.innerHTML = '<img src="' + UGP_ART.warn + '" alt=""><span>' + esc(msg) + '</span>'; t.classList.add('show');
+  clearTimeout(_ugp.toastT); _ugp.toastT = setTimeout(() => { const x = ugpEl('ugpToast'); if (x) x.classList.remove('show'); }, 3600);
+}
+// ── opening, closing, Back ──
+// Called by the Recharge sheet's Process button with the amount typed there.
+window.openUgPay = function (amount) {
+  if (!ugpKinds().length) return toast(ugpT('noOp'));
+  const min = Number((_publicSettings || {}).minDeposit) || 0, max = Number((_publicSettings || {}).maxDeposit) || 0;
+  if (!amount || amount <= 0) return toast('Enter an amount');
+  if (min && amount < min) return toast('Minimum recharge is ' + ugx(min));
+  if (max && amount > max) return toast('Maximum recharge is ' + ugx(max));
+  ugpStart(amount);
+};
+async function ugpStart(amount) {
+  try { _ugp.lang = localStorage.getItem(UGP_LANG) === 'sw' ? 'sw' : 'en'; } catch (_) { _ugp.lang = 'en'; }
+  const kinds = ugpKinds();
+  Object.assign(_ugp, { on: true, stage: 'form', amount, kind: kinds[0] || 'mtn', payer: '', order: null, claimed: false, busy: false, langOpen: false, howOpen: false, banner: false, confirm: false, loading: false, forceErr: false, msg: '', cool: 0, dialAt: 0, copied: false, next: null });
+  try { history.pushState({ ugp: 1 }, ''); _ugp.pushed = true; } catch (_) { _ugp.pushed = false; }
+  document.body.classList.add('ugp-open');
+  // The owner's screenshot: tapping Continue shows the Uganda Pay loader (blurred page, spinning ring, logo, "Loading") and only then the form. It stays at least UGP_OPEN_MS so it never flashes.
+  _ugp.opening = true; _ugp.loading = true; ugpRender();
+  const t0 = Date.now();
+  // The same payment again: an order this member already made for this amount (still open, or claimed and waiting for the admin) carries on where it was.
+  const sv = ugpSavedOrder();
+  let r = null;
+  if (sv && Number(sv.amount) === Number(amount)) r = await api('/deposit/ugpay/check', { method: 'POST', body: { depositId: sv.id } });
+  const wait = UGP_OPEN_MS - (Date.now() - t0); if (wait > 0) await new Promise(res => setTimeout(res, wait));
+  _ugp.loading = false; _ugp.opening = false;
+  if (!_ugp.on) return;
+  if (sv && Number(sv.amount) === Number(amount)) {
+    if (r && r.status === 'success' && r.state === 'credited') return ugpCredited();
+    if (r && r.status === 'success' && (r.state === 'open' || r.state === 'waiting') && r.order) { _ugp.order = r.order; _ugp.claimed = r.state === 'waiting'; _ugp.stage = 'transfer'; _ugp.howOpen = ugpMenuMode(r.order); ugpArm(); ugpRender(); return; }
+    ugpForget();
+  }
+  ugpRender();
+}
+function ugpTeardown() {
+  clearInterval(_ugp.tickT); clearInterval(_ugp.pollT); clearInterval(_ugp.coolT); clearTimeout(_ugp.toastT);
+  _ugp.on = false; _ugp.pushed = false; _ugp.stage = ''; _ugp.order = null; _ugp.confirm = false; _ugp.loading = false; _ugp.opening = false; _ugp.langOpen = false;
+  document.body.classList.remove('ugp-open');
+  const el = ugpEl('ugp'); if (el) el.remove();
+}
+// Back (the phone's, or the X) closes only this page: the Recharge sheet underneath stays open. `next` runs once the page is gone (after the history step is popped).
+function ugpExit(next) {
+  _ugp.next = next || null;
+  if (_ugp.pushed) { try { history.back(); return; } catch (_) {} }
+  ugpTeardown(); const n = _ugp.next; _ugp.next = null; if (n) n();
+}
+window.ugpHandlePop = function () {
+  if (!_ugp.on) return false;
+  const n = _ugp.next; _ugp.next = null; ugpTeardown(); if (n) setTimeout(n, 0);
+  return true;
+};
+window.ugpCloseTap = function () { ugpExit(null); };
+// ── the form ──
+window.ugpPick = function (k) { if (ugpKinds().indexOf(k) < 0) return; _ugp.kind = k; _ugp.forceErr = false; ugpRender(true); };
+window.ugpSwitch = function (k) { if (ugpKinds().indexOf(k) < 0) return; _ugp.kind = k; _ugp.forceErr = false; ugpRender(true); };
+window.ugpPhoneIn = function (el) {
+  const v = el.value.replace(/[^0-9+]/g, ''); if (v !== el.value) el.value = v;
+  _ugp.payer = v; _ugp.forceErr = false;
+  const f = ugpFeedback(), fb = ugpEl('ugpFb'), fld = ugpEl('ugpField');
+  if (fb) fb.innerHTML = ugpFeedbackHtml(f);
+  if (fld) fld.classList.toggle('err', !!f.err);
+};
+window.ugpLangToggle = function (e) { if (e) e.stopPropagation(); _ugp.langOpen = !_ugp.langOpen; ugpRender(true); };
+window.ugpSetLang = function (l) { _ugp.lang = l === 'sw' ? 'sw' : 'en'; _ugp.langOpen = false; try { localStorage.setItem(UGP_LANG, _ugp.lang); } catch (_) {} ugpRender(true); };
+window.ugpHowToggle = function () { _ugp.howOpen = !_ugp.howOpen; ugpRender(true); };
+window.ugpBannerX = function () { _ugp.banner = false; ugpRender(true); };
+window.ugpStartTap = function () {
+  const inp = ugpEl('ugpPhone'); if (inp) _ugp.payer = inp.value;
+  if (!ugpPhoneNorm(_ugp.payer)) { _ugp.forceErr = true; ugpRender(true); return; }
+  const f = ugpFeedback();
+  if (f.err) { ugpRender(true); return; }
+  _ugp.confirm = true; ugpRender(true);
+};
+window.ugpConfirmNo = function () { _ugp.confirm = false; ugpRender(true); };
+window.ugpConfirmYes = async function () {
+  if (_ugp.busy) return;
+  _ugp.busy = true; _ugp.confirm = false; _ugp.loading = true; ugpRender(true);
+  const t0 = Date.now();
+  const r = await api('/deposit/ugpay/order', { method: 'POST', body: { amount: _ugp.amount, kind: _ugp.kind, payer: ugpPhoneNorm(_ugp.payer) } });
+  const wait = 700 - (Date.now() - t0); if (wait > 0) await new Promise(res => setTimeout(res, wait));
+  _ugp.busy = false; _ugp.loading = false;
+  if (!_ugp.on) return;
+  if (!r || r.status !== 'success' || !r.order) {
+    _ugp.stage = 'form'; ugpRender(true);
+    return ugpToast((r && r.message) || ugpT('failed'));
+  }
+  _ugp.order = r.order; _ugp.stage = 'transfer'; _ugp.claimed = false; _ugp.msg = ''; _ugp.cool = 0; _ugp.howOpen = ugpMenuMode(r.order); _ugp.banner = false;
+  ugpSaveOrder(); ugpArm(); ugpRender(); ugpRoot().scrollTop = 0;
+};
+// ── the transfer page ──
+function ugpArm() {
+  clearInterval(_ugp.tickT); clearInterval(_ugp.pollT);
+  _ugp.tickT = setInterval(() => {
+    if (!_ugp.on || !_ugp.order) return;
+    const t = ugpEl('ugpTimer'); if (t) t.textContent = ugpClock();
+    if (_ugp.order.expiresAt - Date.now() <= 0 && !_ugp.claimed) { ugpForget(); _ugp.order = null; _ugp.stage = 'form'; ugpRender(); ugpToast(ugpT('expired')); clearInterval(_ugp.tickT); clearInterval(_ugp.pollT); }
+  }, 1000);
+  // Once the payment is claimed, look quietly every 12 seconds: the page turns to "successful" by itself when the admin approves it.
+  _ugp.pollT = setInterval(async () => {
+    if (!_ugp.on || !_ugp.order || !_ugp.claimed) return;
+    const r = await api('/deposit/ugpay/check', { method: 'POST', body: { depositId: _ugp.order.depositId } });
+    if (!_ugp.on || !r || r.status !== 'success') return;
+    if (r.state === 'credited') ugpCredited();
+    else if (r.state === 'closed' || r.state === 'expired') ugpClosedOrder(r);
+  }, 12000);
+}
+function ugpCopy(text) {
+  try { if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(text).catch(() => ugpCopyOld(text)); return; } } catch (_) {}
+  ugpCopyOld(text);
+}
+function ugpCopyOld(text) { try { const t = document.createElement('textarea'); t.value = text; t.setAttribute('readonly', ''); t.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0'; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); } catch (_) {} }
+window.ugpCopyMerchant = function () {
+  if (!_ugp.order) return; ugpCopy(String(_ugp.order.merchantCode)); _ugp.copied = true;
+  document.querySelectorAll('#ugpCopyBtn, .ugp-st .ugp-sb:not(.dial)').forEach(b => { b.textContent = ugpT('copied'); });
+  setTimeout(() => { _ugp.copied = false; document.querySelectorAll('#ugpCopyBtn, .ugp-st .ugp-sb:not(.dial)').forEach(b => { b.textContent = ugpT('copy'); }); }, 1500);
+};
+// The one-line (MTN) code is copied as well as dialled, so a phone that cannot open the dialer still has it. The Airtel menu code is only dialled: the clipboard keeps the Merchant ID
+// the member copied first (they paste it into the menu).
+window.ugpDialTap = function (noCopy) {
+  if (!_ugp.order || !_ugp.order.dial) return;
+  if (!noCopy) ugpCopy(_ugp.order.dial);
+  _ugp.dialAt = Date.now();
+  try { window.location.href = 'tel:' + _ugp.order.dial.replace(/#/g, '%23'); } catch (_) {}
+};
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible' || !_ugp.on || _ugp.stage !== 'transfer' || !_ugp.dialAt) return;
+  if (Date.now() - _ugp.dialAt < 10 * 60000 && !_ugp.banner) { _ugp.banner = true; _ugp.dialAt = 0; ugpRender(true); }
+});
+function ugpCoolStart() {
+  clearInterval(_ugp.coolT); _ugp.cool = UGP_COOL;
+  _ugp.coolT = setInterval(() => {
+    _ugp.cool = Math.max(0, _ugp.cool - 1);
+    const b = ugpEl('ugpPaidBtn'); if (b) { b.innerHTML = ugpT('paid') + ' <span>\u2192</span>' + (_ugp.cool ? ' (' + _ugp.cool + 's)' : ''); b.disabled = _ugp.cool > 0 || _ugp.busy; b.classList.toggle('cool', _ugp.cool > 0); }
+    if (!_ugp.cool) clearInterval(_ugp.coolT);
+  }, 1000);
+  const b = ugpEl('ugpPaidBtn'); if (b) { b.innerHTML = ugpT('paid') + ' <span>\u2192</span> (' + _ugp.cool + 's)'; b.disabled = true; b.classList.add('cool'); }
+}
+window.ugpPaidTap = async function () {
+  if (_ugp.busy || _ugp.cool > 0 || !_ugp.order) return;
+  _ugp.busy = true; const b = ugpEl('ugpPaidBtn'); if (b) b.disabled = true;
+  const r = await api('/deposit/ugpay/check', { method: 'POST', body: { depositId: _ugp.order.depositId, claim: true } });
+  _ugp.busy = false;
+  if (!_ugp.on) return;
+  if (!r || r.status !== 'success') { if (b) b.disabled = false; return ugpToast((r && r.message) || ugpT('failed')); }
+  if (r.state === 'credited') return ugpCredited();
+  if (r.state === 'closed' || r.state === 'expired') return ugpClosedOrder(r);
+  if (r.state === 'wait') return ugpToast(r.message || ugpT('notRecv'));
+  _ugp.claimed = true; _ugp.msg = ugpT('notRecv');
+  const m = ugpEl('ugpMsg'); if (m) m.textContent = _ugp.msg;
+  ugpCoolStart(); ugpToast(ugpT('notRecv'));
+};
+function ugpClosedOrder(r) {
+  ugpForget(); const expired = r.state === 'expired'; _ugp.order = null; _ugp.stage = 'form'; _ugp.claimed = false; _ugp.msg = ''; ugpRender();
+  ugpToast(expired ? ugpT('expired') : ugpT('closed'));
+}
+// The order is credited: the page and the Recharge sheet under it close, the wallet is refreshed and the member is told.
+function ugpCredited() {
+  ugpForget();
+  const done = async () => {
+    closeModal();
+    try { await Promise.all([loadAccount(), loadTxns()]); renderHome(); renderAccount(); } catch (_) {}
+    toast(ugpT('credited'), true);
+  };
+  ugpExit(done);
 }
 
 // ══════════════════════════════════════════════

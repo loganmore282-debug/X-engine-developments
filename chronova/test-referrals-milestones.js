@@ -93,20 +93,17 @@ const userDoc = id => users().get(id);
 const countTx = (uid, type) => [...txns().values()].filter(t => t.userId === uid && t.type === type).length;
 const sumTx = (uid, type) => [...txns().values()].filter(t => t.userId === uid && t.type === type).reduce((s, t) => s + (t.amount || 0), 0);
 
-// Drives a full MarzPay deposit to completion (initiate -> webhook), the
-// exact real-world path creditMarzDeposit + payCommissions run through.
+// Drives a full deposit to completion on the only recharge route left: a Uganda Pay order, then the owner's Approve — the exact real-world path
+// (creditMarzDeposit + payCommissions) that the money reaches the wallet through. (The MarzPay / ObPay / ZengaPay recharge routes are closed.)
+let _ugpSaved = false;
 async function realDeposit(token, amount, phone) {
-  const r = await call('POST', '/deposit/marzpay', { token, body: { amount, phone } });
+  if (!_ugpSaved) { await call('POST', '/admin/ugpay/save', { body: { adminKey: 'test-admin-key', kind: 'mtn', merchantCode: '8000111', accountName: 'TEST ACCOUNT' } }); _ugpSaved = true; }
+  const r = await call('POST', '/deposit/ugpay/order', { token, body: { amount, kind: 'mtn', payer: phone } });
   if (r.body?.status !== 'success') throw new Error('deposit initiate failed: ' + JSON.stringify(r.body));
-  const dep = deposits().get(r.body.depositId);
-  marzTx.set(dep.marzTxUuid, 'completed');
-  await call('POST', '/deposit/callback', {
-    body: { event_type: 'collection.completed',
-      transaction: { reference: dep.marzReference, status: 'completed', amount: { raw: amount } },
-      collection: { provider_transaction_id: 'MTN-' + (++marzN) } }
-  });
+  const ap = await call('POST', '/admin/deposit/approve', { body: { adminKey: 'test-admin-key', orderId: r.body.order.depositId } });
+  if (ap.body?.status !== 'success') throw new Error('deposit approve failed: ' + JSON.stringify(ap.body));
   await sleep(200);
-  return r.body.depositId;
+  return r.body.order.depositId;
 }
 
 (async () => {

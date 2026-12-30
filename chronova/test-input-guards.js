@@ -89,19 +89,22 @@ const plain = r => r.body.status === 'error' && !/something went wrong/i.test(r.
 
   console.log('\n── 4. One deposit has a ceiling');
   await sleep(100);
-  for (const [i, [name, ep]] of [['MarzPay', '/deposit/marzpay'], ['ObPay', '/deposit/obpay'], ['ZengaPay', '/deposit/zengapay'], ['manual', '/deposit/manual/create']].entries()) {
+  // Recharge is by Uganda Pay only now (the MarzPay / ObPay / ZengaPay recharge routes are closed, see test-ugpay.js); the ceiling is checked on the Uganda Pay order and the older manual-order route.
+  r = await call('POST', '/admin/ugpay/save', { body: { ...ADMIN, kind: 'mtn', merchantCode: '8000111', accountName: 'TEST ACCOUNT' } });
+  check('(set-up) a Merchant ID is saved', r.body.status === 'success', r.body);
+  for (const [i, [name, ep]] of [['Uganda Pay', '/deposit/ugpay/order'], ['manual', '/deposit/manual/create']].entries()) {
     const tok = 'uid:dep' + i + '-uid';
     await call('POST', '/account/create-profile', { token: tok, body: { phone: '07710001' + (10 + i) } }); await call('POST', '/register', { token: tok, body: { referralCode: '' } });
-    const r = await call('POST', ep, { token: tok, body: { amount: 1e12, phone: '0771000199' } });
+    const r = await call('POST', ep, { token: tok, body: { amount: 1e12, phone: '0771000199', kind: 'mtn', payer: '0771000199' } });
     check(name + ': UGX 1,000,000,000,000 is refused with the ceiling in the message', r.code === 400 && /Maximum deposit is UGX 50,000,000/.test(r.body.message || ''), [r.code, r.body]);
   }
   await call('POST', '/admin/settings/update', { body: { ...ADMIN, maxDeposit: 1000000 } });
   { const tok = 'uid:dep9-uid'; await call('POST', '/account/create-profile', { token: tok, body: { phone: '0771000159' } }); await call('POST', '/register', { token: tok, body: { referralCode: '' } });
-    const r = await call('POST', '/deposit/marzpay', { token: tok, body: { amount: 2000000, phone: '0771000159' } });
+    const r = await call('POST', '/deposit/ugpay/order', { token: tok, body: { amount: 2000000, kind: 'mtn', payer: '0771000159' } });
     check('the owner can lower the ceiling in settings (UGX 1,000,000)', r.code === 400 && /Maximum deposit is UGX 1,000,000/.test(r.body.message || ''), [r.code, r.body]); }
   await call('POST', '/admin/settings/update', { body: { ...ADMIN, maxDeposit: 50000000 } });
   { const tok = 'uid:dep8-uid'; await call('POST', '/account/create-profile', { token: tok, body: { phone: '0771000158' } }); await call('POST', '/register', { token: tok, body: { referralCode: '' } });
-    const r = await call('POST', '/deposit/marzpay', { token: tok, body: { amount: 50000000, phone: '0771000158' } });
+    const r = await call('POST', '/deposit/ugpay/order', { token: tok, body: { amount: 50000000, kind: 'mtn', payer: '0771000158' } });
     check('exactly the ceiling is still allowed', r.body.status === 'success', [r.code, r.body]); }
 
   console.log('\n── 5. The owner\'s manual credit and debit');
