@@ -4898,7 +4898,10 @@ app.post('/admin/settings', async (req, res) => {
   if (!verifyOwner(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
   try {
     const snap = await db.collection('settings').doc('main').get();
-    return res.json({ status: 'success', settings: snap.exists ? snap.data() : {} });
+    // `defaults` = the numbers the server really uses when nothing is saved, so the panel can show the truth instead of its own guess.
+    const defaults = { minDeposit: MIN_DEPOSIT, minWithdrawal: MIN_WITHDRAWAL, welcomeBonus: WELCOME_BONUS, checkinBonus: CHECKIN_BONUS, liquidityFee: LIQUIDITY_FEE,
+      commL1: COMM_L1, commL2: COMM_L2, commL3: COMM_L3, maxWithdrawalsPerDay: MAX_WITHDRAWALS_PER_DAY };
+    return res.json({ status: 'success', settings: snap.exists ? snap.data() : {}, defaults });
   } catch (e) { return res.status(500).json({ status: 'error', message: e.message }); }
 });
 app.post('/admin/settings/update', async (req, res) => {
