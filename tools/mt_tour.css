@@ -1,4 +1,7 @@
 /* ====================== MATATU LEAGUE: TOURNAMENTS ====================== */
+/* the 2x Find player button stays where the page puts it, under the totals (it used to float over the entry fees once the League switch pushed it down) */
+.td-lobby .td-cta{position:relative;bottom:auto;}
+.td-ov[data-phase="tour"] .nomore,.td-lobby.tr-lob .nomore{padding:70px 0 40px;}
 /* the League switch at the top of the lobby */
 .tr-lg{order:0;margin:0 0 14px;}
 .tr-lg-h{display:flex;align-items:center;gap:8px;margin:2px 2px 10px;font:800 var(--mt-fs-lg)/1 var(--mt-font);color:var(--mt-tx1);}
@@ -10,7 +13,9 @@
 .tr-seg button:active{transform:scale(.98);}
 
 /* the list */
-.td-lobby .tr-intro,.td-lobby .tr-list,.td-lobby>.td-h4,.td-lobby>.td-hist,.td-lobby>.td-empty{order:1;}
+/* (only the Tournaments list is a .tr-lob: the 2x lobby keeps its own order - heading, fees, button, totals, tabs, games) */
+.td-lobby.tr-lob>*{order:1;}
+.td-lobby.tr-lob>.tr-lg{order:0;}
 .tr-intro{padding:14px 16px;border-radius:var(--mt-r-md);background:var(--mt-surface);border:1px solid var(--mt-line);}
 .tr-intro h3{margin:0 0 4px;font:800 var(--mt-fs-xl)/1.2 var(--mt-font);}
 .tr-intro p{margin:0;font:500 var(--mt-fs-sm)/1.45 var(--mt-font);color:var(--mt-tx2);}
@@ -25,7 +30,7 @@
 .tr-mid b{font:800 var(--mt-fs-md)/1.2 var(--mt-font);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .tr-mid small,.tr-end small{font:600 var(--mt-fs-xs)/1.25 var(--mt-font);color:var(--mt-tx3);}
 .tr-bar{display:block;height:6px;border-radius:99px;background:rgba(255,255,255,.12);overflow:hidden;}
-.tr-bar i{display:block;height:100%;border-radius:99px;background:var(--mt-gold-grad);transition:width .4s ease;}
+.tr-bar i{display:block;height:100%;border-radius:99px;background:var(--mt-gold-grad);transition:width .9s cubic-bezier(.22,.8,.24,1);}
 .tr-bar.big{height:8px;margin:12px 0 6px;}
 .tr-end{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:3px;text-align:right;}
 .tr-end b{font:800 var(--mt-fs-md)/1.1 var(--mt-font);color:var(--mt-gold-300);font-variant-numeric:tabular-nums;}
@@ -34,7 +39,14 @@
 .tr-pill.out{background:rgba(255,77,100,.2);color:var(--mt-loss);}
 
 /* one tournament */
-.tr-pg{display:flex;flex-direction:column;gap:14px;padding-bottom:24px;}
+/* the tournament page is a screen of its own: it scrolls, and keeps the same side space as the rest of the app */
+.td-ov[data-phase="tour"] .td-main{overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:4px 14px calc(28px + env(safe-area-inset-bottom));}
+.td-ov[data-phase="tour"] .td-title{min-width:0;white-space:nowrap;font-size:16px;letter-spacing:0;gap:6px;}
+.td-ov[data-phase="tour"] .td-top{gap:8px;}
+.td-ov[data-phase="tour"] .td-title-ic{flex:none;width:24px;height:24px;}
+.td-ov[data-phase="tour"] #tdTitleTx{overflow:hidden;text-overflow:ellipsis;}
+.tr-pg{flex:none;display:flex;flex-direction:column;gap:14px;padding-bottom:8px;}
+.tr-pg>*{flex:none;min-width:0;}
 .tr-hero{position:relative;padding:16px;border-radius:var(--mt-r-lg);background:linear-gradient(165deg,rgba(255,217,120,.16),rgba(255,255,255,.05));border:1px solid var(--mt-line-gold);box-shadow:var(--mt-sh-2);}
 .tr-trophy{position:absolute;top:14px;right:14px;display:grid;place-items:center;width:54px;height:54px;border-radius:18px;background:rgba(255,176,0,.16);border:1px solid var(--mt-line-gold);color:var(--mt-gold-300);}
 .tr-trophy svg{width:32px;height:32px;}
@@ -52,13 +64,15 @@
 .tr-facts b{display:block;margin-top:4px;font:800 var(--mt-fs-sm)/1.2 var(--mt-font);font-variant-numeric:tabular-nums;}
 .tr-split{display:block;font:700 var(--mt-fs-xs)/1.2 var(--mt-font);color:var(--mt-tx2);}
 .tr-state{display:flex;flex-direction:column;gap:10px;}
-.tr-state .td-cta,.tr-state .td-btn{margin-top:0;}
+.tr-state .td-cta{margin-top:0;}
 .tr-main{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;height:56px;border-radius:var(--mt-r-md);}
 .tr-main svg{width:22px;height:22px;flex:none;}
-.tr-two{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
-.tr-two .td-btn,.tr-two .td-cta{margin:0;height:50px;}
-.tr-ask,.tr-note,.tr-out{padding:14px 16px;border-radius:var(--mt-r-md);background:var(--mt-surface);border:1px solid var(--mt-line);}
-.tr-ask p,.tr-note p,.tr-out p{margin:0 0 10px;font:500 var(--mt-fs-sm)/1.5 var(--mt-font);color:var(--mt-tx2);}
+/* a plain button of the tournament page: the words sit in the middle, like every other button of the app */
+.tr-btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:52px;margin:0;padding:0 16px;box-sizing:border-box;text-align:center;border-radius:var(--mt-r-md);border:1.5px solid rgba(255,255,255,.28);background:rgba(255,255,255,.10);color:var(--mt-tx1);font:800 var(--mt-fs-md)/1.2 var(--mt-font);cursor:pointer;-webkit-tap-highlight-color:transparent;}
+.tr-btn svg{width:20px;height:20px;flex:none;}
+.tr-btn:active{transform:scale(.98);}
+.tr-note,.tr-out{padding:14px 16px;border-radius:var(--mt-r-md);background:var(--mt-surface);border:1px solid var(--mt-line);}
+.tr-note p,.tr-out p{margin:0 0 10px;font:500 var(--mt-fs-sm)/1.5 var(--mt-font);color:var(--mt-tx2);}
 .tr-note b,.tr-out b{display:block;margin-bottom:6px;font:800 var(--mt-fs-md)/1.2 var(--mt-font);}
 .tr-out{border-color:rgba(255,143,143,.4);}
 .tr-in{display:flex;gap:12px;align-items:center;padding:14px 16px;border-radius:var(--mt-r-md);background:rgba(20,200,113,.12);border:1px solid rgba(20,200,113,.4);}

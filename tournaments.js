@@ -164,9 +164,12 @@ module.exports = function mountTournaments(ctx) {
     }
     for (let i = 0; i < list.length; i += 150) await Promise.all(list.slice(i, i + 150).map(x => saveMatch(t, t.matches.get(x.id))));
   }
-  function notifyRound(t, list) {
-    try { if (!notify) return; const uids = []; for (const m of list) { uids.push(m.a, m.b); } const st = stageDef(t, list[0] && list[0].stage);
-      notify(uids, { type: 'tour', tag: 'td-tour-' + t.id, url: '/?tour=' + t.typeId, title: t.name + ' tournament', body: (st ? st.name : 'Your game') + ' is ready. Open Matatu and tap Play.' }); } catch (_) {}
+  // (in the test mode the alerts that were handed to the push sender are kept in memory and shown on the owner page, so a test can see who was asked to play)
+  const alertLog = [];
+  function alertMembers(uids, msg) { try { if (FAST) { alertLog.push({ uids: Array.from(new Set(uids)), type: msg.type, url: msg.url, title: msg.title, body: msg.body }); if (alertLog.length > 200) alertLog.shift(); } if (notify) notify(uids, msg); } catch (_) {} }
+  function notifyRound(t, list) {   // every member who has a game in this round is told to open the app and tap Play
+    try { const uids = []; for (const m of list) { uids.push(m.a, m.b); } const st = stageDef(t, list[0] && list[0].stage);
+      alertMembers(uids, { type: 'tour', tag: 'td-tour-' + t.id, url: '/?tour=' + t.typeId, title: t.name + ' tournament', body: (st ? st.name : 'Your game') + ' is ready. Open Matatu and tap Play.' }); } catch (_) {}
   }
   async function beginTour(t) {
     const uids = Array.from(t.players.keys()), groups = T.drawGroups(uids, t.seed);
@@ -215,7 +218,7 @@ module.exports = function mountTournaments(ctx) {
     const r = await moveMoney(t.champion, 'tw:' + t.id, t.payout, { type: 'tournament_win', description: `${t.name} tournament champion: ${fmtMoney(t.payout)}`, profit: t.payout - t.fee });
     if (r === 'refused') throw new Error('the champion could not be paid');
     await saveTour(t, { status: 'done', finishedAt: now() });
-    try { if (notify) notify([t.champion], { type: 'tour', tag: 'td-tour-win-' + t.id, url: '/?tour=' + t.typeId, title: 'You are the champion!', body: `You won the ${t.name} tournament: ${fmtMoney(t.payout)}.` }); } catch (_) {}
+    try { alertMembers([t.champion], { type: 'tour', tag: 'td-tour-win-' + t.id, url: '/?tour=' + t.typeId, title: 'You are the champion!', body: `You won the ${t.name} tournament: ${fmtMoney(t.payout)}.` }); } catch (_) {}
     for (const p of t.players.values()) p.out = p.uid === t.champion ? '' : p.out;
     const h = setTimeout(() => { tours.delete(t.id); }, FAST ? 60000 : 30 * 60000); if (h.unref) h.unref();   // kept in memory a while: the players are shown the result
   }
@@ -431,7 +434,7 @@ module.exports = function mountTournaments(ctx) {
       const live = Array.from(tours.values()).map(t => Object.assign(summary(t), { stage: t.cur ? (stageDef(t, t.cur.stage) || {}).name || '' : '', createdAt: t.createdAt, startedAt: t.startedAt, held: ['cancelled', 'done'].includes(t.status) ? 0 : t.fee * (t.players.size) }));
       const done = await col('tournaments').where('status', 'in', ['done', 'cancelled']).orderBy('finishedAt', 'desc').limit(30).get().catch(() => ({ docs: [] }));
       const past = done.docs.map(d => { const x = d.data(); return { id: d.id, name: x.name, fee: x.fee, cap: x.cap, joined: x.joined || 0, status: x.status, champion: x.championTag || '', payout: x.payout || 0, house: x.house || 0, pool: x.pool || 0, at: x.finishedAt || 0, reason: x.cancelReason || '' }; });
-      res.json({ status: 'success', enabled: R.enabled, types: R.types, champPct: R.champPct, houseFeePct: 100 - R.champPct, startDelaySecs: R.startDelaySecs, playSecs: R.playSecs, breakSecs: R.breakSecs, live, past, houseEarned: past.reduce((n, x) => n + (x.status === 'done' ? x.house : 0), 0), maxFee: maxMoney });
+      res.json({ status: 'success', alerts: FAST ? alertLog.slice(-60) : undefined, enabled: R.enabled, types: R.types, champPct: R.champPct, houseFeePct: 100 - R.champPct, startDelaySecs: R.startDelaySecs, playSecs: R.playSecs, breakSecs: R.breakSecs, live, past, houseEarned: past.reduce((n, x) => n + (x.status === 'done' ? x.house : 0), 0), maxFee: maxMoney });
     } catch (e) { console.error('Matatu tournaments admin:', e.message); err(res, 500, 'Could not load the tournaments'); }
   });
   app.post('/admin/tournaments/save', async (req, res) => {

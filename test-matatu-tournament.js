@@ -123,7 +123,15 @@ async function drive(tid, members, lazy, ms) {
   eq(fin.state, 'done', 'the tournament is done'); ok(fin.champion, 'it has a champion', fin);
   eq([fin.payout, fin.house, fin.pool], [3000, 1000, 4000], 'the champion\'s 75% of the pool and the 25% house fee');
   const after = await Promise.all(players.map(wallet)), champs = players.filter((m, i) => after[i] - before[i] === 3000);
-  eq(champs.length, 1, 'exactly one player was paid the prize'); eq(after.reduce((x, y) => x + y, 0) - before.reduce((x, y) => x + y, 0), 3000, 'only the prize was paid out: no stake moved in the games');
+  eq(champs.length, 1, 'exactly one player was paid the prize');
+  { // everybody who had a game was told to open the app and tap Play, and only the champion was told they won
+    const al = (await J('GET', '/admin/tournaments', undefined, null, true)).j.alerts || [];
+    const ready = al.filter(x => x.type === 'tour' && /is ready\. Open Matatu and tap Play\./.test(x.body) && x.url === '/?tour=mini');
+    ok(ready.length >= 4, 'a play alert went out for every round of the group (3) and the final (1)', al.map(x => x.body));
+    for (const m of players) ok(ready.some(x => x.uids.includes(m.uid)), 'every player was asked to play at least once');
+    ok(ready.every(x => /Mini tournament/.test(x.title)), 'the alert names the tournament', ready.map(x => x.title));
+    const win = al.filter(x => x.title === 'You are the champion!'); eq(win.length, 1, 'one champion alert'); eq(win[0].uids, [champs[0].uid], 'it went to the champion only'); ok(/UGX 3,000/.test(win[0].body), 'and says what was won', win[0].body);
+  } eq(after.reduce((x, y) => x + y, 0) - before.reduce((x, y) => x + y, 0), 3000, 'only the prize was paid out: no stake moved in the games');
   for (let i = 0; i < 4; i++) ok(after[i] === before[i] || after[i] === before[i] + 3000, 'every other wallet is untouched by the games', [before[i], after[i]]);
   const myInfo = await Promise.all(players.map(m => info(m, 'id=' + mini.id)));
   eq(myInfo.filter(x => x.j.me && x.j.me.champion).length, 1, 'one of them is shown as the champion');

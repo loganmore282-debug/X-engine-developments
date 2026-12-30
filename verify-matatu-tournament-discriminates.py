@@ -2,7 +2,7 @@
 """Do the Matatu tournament tests notice when the tournaments break?
 Each mutation breaks ONE thing in the source (the rules, the server, the phone screens or the admin page), rebuilds what has to be rebuilt, runs the test that
 guards it and restores the files.  The control (no change) must PASS (not be caught); every real mutation must be CAUGHT (the test exits non-zero).
-Run from this folder:  python3 verify-matatu-tournament-discriminates.py [engine|server|phone|admin]...   (needs NODE_PATH to reach `npm root -g`; slow: the
+Run from this folder:  python3 verify-matatu-tournament-discriminates.py [engine|server|phone|admin|fee]...   (needs NODE_PATH to reach `npm root -g`; slow: the
 phone and admin groups rebuild the app for every mutation, about 2 minutes each).  Do not edit files in this folder while it runs.
 Left out on purpose: removing the "players >= capacity" line in joinCore changes nothing a member can see, because the status check right above it already refuses
 a join once the last place is taken (the line is a second lock on the same door)."""
@@ -73,6 +73,24 @@ M = [
  ('phone', MP, 'a shared link is not opened after signing in', swap("var tp = trLinkType(); if (!tp || !S.uid) return;", "var tp = ''; if (!tp || !S.uid) return;"), 'test-matatu-tournament-ui.js'),
  ('phone', MP, 'the tournament stays in the address bar', swap("q.delete('tour'); var rest", "var rest"), 'test-matatu-tournament-ui.js'),
  ('phone', MP, '"Back to the tournament" goes to the lobby', swap("_td.view = null; _tr.sig = ''; _td.phase = 'tour'; tdRender();", "_td.view = null; _tr.sig = ''; _td.phase = 'lobby'; tdRender();"), 'test-matatu-tournament-ui.js'),
+ ('phone', CSS, 'the 2x lobby list is pulled to the top again (the old tournaments selector)', swap(".td-lobby.tr-lob>*{order:1;}", ".td-lobby>.td-h4,.td-lobby>.td-hist{order:1;}"), 'test-matatu-tournament-ui.js'),
+ ('phone', CSS, 'the tournament page cannot scroll (it froze)', swap('.td-ov[data-phase="tour"] .td-main{overflow-y:auto;', '.td-ov[data-phase="tour"] .td-main{overflow-y:hidden;'), 'test-matatu-tournament-ui.js'),
+ ('phone', CSS, 'the tournament page has no side space (edge to edge)', swap('overscroll-behavior:contain;padding:4px 14px calc(28px', 'overscroll-behavior:contain;padding:4px 0 calc(28px'), 'test-matatu-tournament-ui.js'),
+ ('phone', CSS, 'the words of the tournament buttons sit on the left', swap('.tr-btn{display:flex;align-items:center;justify-content:center;', '.tr-btn{display:flex;align-items:center;justify-content:flex-start;'), 'test-matatu-tournament-ui.js'),
+ ('phone', MP, 'joining takes the fee at once as well as asking', swap("no: 'Cancel', onOk: function(){ trJoin(); } });", "no: 'Cancel', onOk: function(){ trJoin(); } }); trJoin();"), 'test-matatu-tournament-ui.js'),
+ ('phone', MP, 'leaving happens at once as well as asking', swap("no: 'Stay', onOk: function(){ trLeave(); } });", "no: 'Stay', onOk: function(){ trLeave(); } }); trLeave();"), 'test-matatu-tournament-ui.js'),
+ ('phone', MP, 'the join prompt has the wrong buttons', swap("ok: 'Yes, join', no: 'Cancel'", "ok: 'Yes', no: 'No'"), 'test-matatu-tournament-ui.js'),
+ ('phone', MP, 'the Share this tournament button is not centered (old button style)', swap('''class="tr-btn" onclick="trShare()">''', '''class="td-btn alt" onclick="trShare()">'''), 'test-matatu-tournament-ui.js'),
+ ('server', SERVER, 'nobody is told to play when a round opens', swap("alertMembers(uids, { type: 'tour', tag: 'td-tour-' + t.id,", "alertMembers([], { type: 'tour', tag: 'td-tour-' + t.id,"), 'test-matatu-tournament.js'),
+ ('server', SERVER, 'only one of the two players of a game is told to play', swap("for (const m of list) { uids.push(m.a, m.b); } const st", "for (const m of list) { uids.push(m.a); } const st"), 'test-matatu-tournament.js'),
+ ('server', SERVER, 'the champion is not told they won', swap("alertMembers([t.champion], {", "alertMembers([], {"), 'test-matatu-tournament.js'),
+ ('phone', CSS, 'the bar jumps (no slide)', swap("transition:width .9s cubic-bezier(.22,.8,.24,1);", "transition:none;"), 'test-matatu-tournament-ui.js'),
+ ('phone', MP, 'the bar of the tournament page is not animated', swap("  trBars(main); trPollStart();", "  trPollStart();"), 'test-matatu-tournament-ui.js'),
+ ('phone', MP, 'the tournament page says Loading instead of using the loader', swap("main.innerHTML = '<div class=\"tr-pg\"><div class=\"nomore\"><i class=\"spk\"></i></div></div>'; trFetch();", "main.innerHTML = '<div class=\"tr-pg\"><div class=\"td-empty\">Loading the tournament...</div></div>'; trFetch();"), 'test-matatu-tournament-ui.js'),
+ ('phone', MP, 'the tournaments list says Loading instead of using the loader', swap("main.innerHTML = head + '<div class=\"nomore\"><i class=\"spk\"></i></div></div>'; trListLoad();", "main.innerHTML = head + '<div class=\"td-empty\">Loading the tournaments...</div></div>'; trListLoad();"), 'test-matatu-tournament-ui.js'),
+ ('phone', CSS, 'the Find player button hangs over the entry fees again', swap(".td-lobby .td-cta{position:relative;bottom:auto;}", ""), 'test-matatu-tournament-ui.js'),
+ ('phone', MP, 'the join prompt title is long again (two lines)', swap("title: 'Join ' + i.name + '?'", "title: 'Join the ' + i.name + ' tournament?'"), 'test-matatu-tournament-ui.js'),
+ ('phone', MP, 'the leave prompt title is long again (two lines)', swap("title: 'Leave tournament?'", "title: 'Leave this tournament and get your joining fee back?'"), 'test-matatu-tournament-ui.js'),
  ('phone', MP, 'the Play button does nothing', swap("var r = await post('/tour/play', { id: i.id });", "var r = { status: 'success', serverNow: Date.now() };"), 'test-matatu-tournament-ui.js'),
  ('phone', MP, 'the game does not open on the table when it starts', swap("if (m && m.status === 'live' && m.seat) { trEnterGame(r, m); return; }", ""), 'test-matatu-tournament-ui.js'),
  ('phone', MP, 'the list shows the wrong prize (the fee)', swap("<b>' + trMoney(t.prize) + '</b><em class=\"tr-pill'", "<b>' + trMoney(t.fee) + '</b><em class=\"tr-pill'"), 'test-matatu-tournament-ui.js'),
@@ -82,6 +100,13 @@ M = [
  ('phone', PORT, 'the League switch is missing from the lobby', swap("main.innerHTML = '<div class=\"td-lobby\">' + trSwitch() + '<section class=\"td-hero\">'", "main.innerHTML = '<div class=\"td-lobby\"><section class=\"td-hero\">'"), 'test-matatu-tournament-ui.js'),
  ('phone', 'tools/mt_conn.js', 'the quit sheet of a tournament game talks about an entry fee', swap("(v.tour ? 'You lose this game and the other player wins it.' : 'You lose your entry fee and the other player takes the pot.')", "'You lose your entry fee and the other player takes the pot.'"), 'test-matatu-tournament-ui.js'),
  ('phone', MP, 'the group table header is called "hd" again (it clashes with the page header and loses its grid)', swap('<div class="tr-tr th">', '<div class="tr-tr hd">'), 'test-matatu-tournament-ui.js'),
+
+ # ---------------- the 2x house fee (25%, set once) ----------------
+ ('fee', 'matatu.js', 'control (no change)', IDENT, 'test-matatu-fee25.js'),
+ ('fee', 'matatu.js', 'the fee is set to the wrong number', swap("{ tapDuelFeePct: 25, tapDuelFee25Set: true }", "{ tapDuelFeePct: 20, tapDuelFee25Set: true }"), 'test-matatu-fee25.js'),
+ ('fee', 'matatu.js', 'it is set at every start (the owner\'s own change is overwritten)', swap("if (sd.exists && !(sd.data() || {}).tapDuelFee25Set) {", "if (sd.exists) {"), 'test-matatu-fee25.js'),
+ ('fee', 'matatu.js', 'the flag is not stored (set again at every start)', swap("{ tapDuelFeePct: 25, tapDuelFee25Set: true }", "{ tapDuelFeePct: 25 }"), 'test-matatu-fee25.js'),
+ ('fee', 'matatu.js', 'a brand-new database is changed too', swap("if (sd.exists && !(sd.data() || {}).tapDuelFee25Set) {", "if (!(sd.exists && (sd.data() || {}).tapDuelFee25Set)) {"), 'test-matatu-fee25.js'),
 
  # ---------------- the admin page ----------------
  ('admin', ADM, 'control (no change)', IDENT, 'test-matatu-tournament-admin.js'),
@@ -116,7 +141,7 @@ def run(test):
     return r.returncode, (fl[0].strip() if fl else (out[-1] if out else ''))
 
 def main():
-    want = set(a for a in sys.argv[1:] if a in ('engine', 'server', 'phone', 'admin')) or {'engine', 'server', 'phone', 'admin'}
+    want = set(a for a in sys.argv[1:] if a in ('engine', 'server', 'phone', 'admin', 'fee')) or {'engine', 'server', 'phone', 'admin', 'fee'}
     only = [a[7:] for a in sys.argv[1:] if a.startswith('--only=')]   # --only=text : the controls and the mutations whose name contains that text
     bad = 0; saved = {}
     try:

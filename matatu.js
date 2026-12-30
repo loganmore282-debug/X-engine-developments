@@ -872,6 +872,12 @@ module.exports = function mountMatatu(ctx) {
   async function recover() {
     let fixed = 0;
     await tours.load();   // the tournaments first: a tournament game that was being settled tells its tournament again
+    // The house fee on 2x games is 25% (owner, Dec 2026: "put back house fee on 2x it will be 25%"). Done ONCE, the first time this version starts on a database that already has settings:
+    // later changes in Admin > Games are never touched (the flag stays). A brand-new database keeps the default and is set in the admin as before.
+    try {
+      const sref = db.collection('settings').doc('main'), sd = await sref.get();
+      if (sd.exists && !(sd.data() || {}).tapDuelFee25Set) { await sref.set({ tapDuelFeePct: 25, tapDuelFee25Set: true }, { merge: true }); bustSettings(); console.log('Matatu: the house fee on 2x games was set to 25% (once)'); }
+    } catch (e) { console.error('Matatu: could not set the 2x house fee:', e.message); }
     // 1) games that had no outcome yet: nobody won, both entry fees go back. Games that had one: finish paying exactly that.
     const live = await db.collection('tapDuels').where('status', 'in', ['live', 'settling']).get();
     for (const d of live.docs) {

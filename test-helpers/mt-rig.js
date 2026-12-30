@@ -8,7 +8,8 @@ const { spawn } = require('child_process'), http = require('http'), fs = require
 const ROOT = path.join(__dirname, '..');
 exports.start = async function (opt) {
   opt = opt || {};
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mt-rig-')), API = 6100 + Math.floor(Math.random() * 300), WEB = API + 320, KEY = 'rig-admin-key-123456789012', WROOT = path.join(ROOT, 'user') + '/';
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mt-rig-')), API = (() => { const bad = new Set([6566, 6665, 6666, 6667, 6668, 6669, 6679, 6697]);   /* ports Chrome refuses to open (ERR_UNSAFE_PORT) */
+    for (;;) { const a = 6100 + Math.floor(Math.random() * 300); if (!bad.has(a) && !bad.has(a + 320)) return a; } })(), WEB = API + 320, KEY = 'rig-admin-key-123456789012', WROOT = path.join(ROOT, 'user') + '/';
   const SCRIPT = path.join(dir, 'deal.json'), SHOTS = opt.shots || '';
   if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
   const child = spawn(process.execPath, ['-r', path.join(__dirname, 'mt-scripted-deal.js'), 'server.js'], { cwd: ROOT, env: Object.assign({}, process.env, { PORT: String(API), TAPDUEL_DATA_DIR: dir, ADMIN_KEY: KEY, NODE_ENV: 'development', TAPDUEL_BOTCHECK: '0', TAPDUEL_FAST: '1', TAPDUEL_PUSH_FAKE: '1', MT_SCRIPT_FILE: SCRIPT }) });
