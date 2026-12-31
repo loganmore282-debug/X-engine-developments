@@ -302,6 +302,18 @@ async function realDeposit(token, amount, phone) {
   const m5b = (r.body?.milestones || []).find(m => m.target === 5);
   check('/team/stats now reflects the claim (claimed:true)', m5b?.claimed === true, m5b);
 
+  console.log('\n── 11a. A banned (paused) referral never counts toward the Task Center');
+  r = await call('GET', '/team/stats', { token: A });
+  const cnt0 = r.body?.l1ActiveCount, dep0 = r.body?.l1DepositTotal;
+  const bobDepX = Number(userDoc('bob-uid').totalDeposited || 0), bobInvX = Number(userDoc('bob-uid').totalInvested || 0);
+  userDoc('bob-uid').status = 'banned';
+  r = await call('GET', '/team/stats', { token: A });
+  check('banning an active referral lowers the active count by one' + (bobInvX > 0 ? '' : ' (bob had not bought, so it is unchanged)'), r.body?.l1ActiveCount === cnt0 - (bobInvX > 0 ? 1 : 0), [cnt0, r.body?.l1ActiveCount]);
+  check('and removes what that member deposited from the team-deposit total', r.body?.l1DepositTotal === dep0 - bobDepX && bobDepX > 0, [dep0, r.body?.l1DepositTotal, bobDepX]);
+  userDoc('bob-uid').status = 'active';
+  r = await call('GET', '/team/stats', { token: A });
+  check('un-banning counts them again', r.body?.l1ActiveCount === cnt0 && r.body?.l1DepositTotal === dep0, [cnt0, dep0, r.body]);
+
   console.log('\n── 11b. Task Center: LEVEL 1 team-DEPOSIT milestones are a separate ladder, also server-verified');
   // alice's 5 L1 members were each admin-credited 30000 above -> l1DepositTotal
   // must have grown by exactly 150,000 from whatever it was before (alice's L1

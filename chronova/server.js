@@ -1041,7 +1041,8 @@ async function reconcileCommissions(limit = 800) {
 async function activeL1Count(userId) {
   const snap = await db.collection('users').where('referredBy', '==', userId).get();
   let l1Total = 0;
-  snap.forEach(d => { if ((d.data().totalInvested || 0) > 0) l1Total += 1; });
+  // A banned (paused) account never counts toward the Task Center, so fake or abusive referrals cannot unlock rewards.
+  snap.forEach(d => { if (d.data().status !== 'banned' && (d.data().totalInvested || 0) > 0) l1Total += 1; });
   return l1Total;
 }
 // Sum of totalDeposited across this user's LEVEL 1 referrals only — recomputed
@@ -1050,7 +1051,7 @@ async function activeL1Count(userId) {
 async function l1TeamDeposits(userId) {
   const snap = await db.collection('users').where('referredBy', '==', userId).get();
   let total = 0;
-  snap.forEach(d => { total += Number(d.data().totalDeposited || 0); });
+  snap.forEach(d => { if (d.data().status !== 'banned') total += Number(d.data().totalDeposited || 0); });
   return total;
 }
 app.post('/team/milestone/claim', async (req, res) => {

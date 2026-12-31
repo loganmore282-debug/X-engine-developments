@@ -364,3 +364,8 @@ Cause: when a rate was never saved, the admin form filled in its own guesses (Mi
 
 ## Uganda Pay number check waits for the 10th digit (owner, 2026-12-30)
 The page judges the number only once it is complete (10 digits as 07…, or +256/256 + 9 digits): own network → fine; the OTHER network's list → "This is not a valid Airtel|MTN Uganda number." + "This number looks like X" + Switch; on neither list (e.g. 043…) → "This is not a valid Uganda phone number." (`invalidNum`, no card); more than 10 digits → the "Enter a valid phone number" words. Nothing is flagged while typing digits 1–9 (Pay with a short number still shows the words). Member cache v67. Tests: section 2 of `test-ugpay-ui.js` (67), 2 new mutations.
+
+## Confirm dialog "Submitting…", empty-number warning, banned referrals (owner, 2026-12-30)
+- Confirm keeps the dialog open: Cancel goes pale and disabled, Confirm becomes a lighter blue button with a spinner and "Submitting…" until the order is made (min 0.7 s), then the transfer page opens (no separate loader after Confirm any more).
+- Pay with an empty number shows the warning toast at the top "Please enter your phone number." (and the red field).
+- The Task Center (`activeL1Count`, `l1TeamDeposits`, so `/team/stats` and `/team/milestone/claim`) ignores banned referrals: they do not count as active and their deposits are not in the team-deposit total. Un-banning counts them again. Test: section 11a of `test-referrals-milestones.js`. Member cache v68.

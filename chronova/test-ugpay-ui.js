@@ -141,6 +141,11 @@ const stop = async () => { try { browser && await browser.close(); } catch (_) {
 
   console.log('\n── 3. Pay -> Confirm -> loader -> the transfer page');
   await page.click('.ugp-op.airtel'); await page.fill('#ugpPhone', ''); await page.type('#ugpPhone', '0731880221', { delay: 5 }); await sleep(150);
+  await page.fill('#ugpPhone', ''); await page.click('.ugp-pay'); await sleep(400);
+  const warn = await page.evaluate(() => ({ t: (document.querySelector('.ugp-toast') || {}).innerText, shown: !!document.querySelector('.ugp-toast.show') }));
+  check('Pay with an empty number shows the warning "Please enter your phone number." at the top, and no dialog opens', warn.shown && /Please enter your phone number\./.test(warn.t || '') && !(await page.evaluate(() => !!document.querySelector('.ugp-cbox'))), warn);
+  await shot('3a-needphone');
+  await page.type('#ugpPhone', '0731880221', { delay: 5 }); await sleep(150);
   await page.click('.ugp-pay'); await sleep(300);
   const cf = await page.evaluate(() => ({ t: document.querySelector('.ugp-cbox') && document.querySelector('.ugp-cbox').innerText.replace(/\s+/g, ' ') }));
   check('the confirm dialog shows the operator, the number and the amount', /Confirm payment/.test(cf.t) && /Airtel/.test(cf.t) && /0731880221/.test(cf.t) && /UGX 30,000/.test(cf.t), cf);
@@ -148,7 +153,9 @@ const stop = async () => { try { browser && await browser.close(); } catch (_) {
   await page.click('.ugp-cb .c'); await sleep(250);
   check('Cancel closes the dialog and sends nothing', await page.evaluate(() => !document.querySelector('.ugp-cbg')) && !apiCalls.some(c => /ugpay\/order/.test(c)), apiCalls);
   await page.click('.ugp-pay'); await sleep(250); await page.click('.ugp-cb .ok'); await sleep(250);
-  check('Confirm shows the loader', await page.evaluate(() => !!document.querySelector('.ugp-splash')));
+  const sub = await page.evaluate(() => ({ box: !!document.querySelector('.ugp-cbox'), ok: (document.querySelector('.ugp-cb .ok') || {}).innerText, okDis: (document.querySelector('.ugp-cb .ok') || {}).disabled, spin: !!document.querySelector('.ugp-cb .ok .ugp-sp'), canDis: (document.querySelector('.ugp-cb .c') || {}).disabled }));
+  check('Confirm keeps the dialog and turns the button to a spinner with "Submitting…", Cancel goes pale and cannot be tapped', sub.box && /^Submitting/.test(sub.ok || '') && sub.okDis && sub.spin && sub.canDis, sub);
+  await shot('3b-submitting');
   await sleep(1800);
   const tr = await page.evaluate(() => ({ txt: document.getElementById('ugp').innerText.replace(/[ \t]+/g, ' '), merchant: (document.getElementById('ugpMerchant') || {}).innerText, timer: (document.getElementById('ugpTimer') || {}).innerText, paid: (document.getElementById('ugpPaidBtn') || {}).innerText, steps: document.querySelectorAll('.ugp-steps li').length, st: document.querySelectorAll('.ugp-st').length, how: !!document.querySelector('.ugp-how.open'), doc: document.documentElement.scrollWidth }));
   check('the transfer page shows the Merchant ID, the account name, the amount and the number paid from', tr.merchant === '7329749' && /FRED MINDREA/.test(tr.txt) && /30,000/.test(tr.txt) && /0731880221/.test(tr.txt), tr);

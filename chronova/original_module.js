@@ -1136,7 +1136,7 @@ const UGP_I18N = {
     m4: 'Enter the same amount shown on this page.', m5: 'Check the name and Merchant ID, then enter your PIN and tap Send.', m6: 'Wait until the phone shows the transaction was successfully processed.',
     m7: 'Come back here and tap \u201CI have paid\u201D to check the result.',
     paid: 'I have paid', notRecv: 'Payment not received yet. Please try again later.', backAlready: 'Back already? If you have paid, tap \u201CI have paid\u201D.',
-    badPhone: 'Enter a valid phone number, for example {eg}.', wrongNet: 'This is not a valid {op} Uganda number.', invalidNum: 'This is not a valid Uganda phone number.', looks: 'This number looks like {op}', switchTo: 'Switch to {op}',
+    badPhone: 'Enter a valid phone number, for example {eg}.', needPhone: 'Please enter your phone number.', submitting: 'Submitting\u2026', wrongNet: 'This is not a valid {op} Uganda number.', invalidNum: 'This is not a valid Uganda phone number.', looks: 'This number looks like {op}', switchTo: 'Switch to {op}',
     noOp: 'This payment option is not available right now.', expired: 'This payment order has closed. Please start again.',
     arrived: 'Your payment has arrived.', received: 'Amount received',
     closed: 'Your payment could not be confirmed. Please contact customer service.', failed: 'Could not start the payment. Please try again.', credited: 'Deposit successfully \u2714\uFE0F', english: 'English', swahili: 'Kiswahili',
@@ -1155,7 +1155,7 @@ const UGP_I18N = {
     m4: 'Weka kiasi kilekile kinachoonyeshwa kwenye ukurasa huu.', m5: 'Angalia jina na Merchant ID, kisha weka PIN yako na uguse Tuma.', m6: 'Subiri hadi simu ionyeshe kuwa muamala umekamilika.',
     m7: 'Rudi hapa na ugonge \u201CNimelipa\u201D kuangalia matokeo.',
     paid: 'Nimelipa', notRecv: 'Malipo hayajapokelewa bado. Tafadhali jaribu tena baadaye.', backAlready: 'Umerudi tayari? Kama umelipa, gusa \u201CNimelipa\u201D.',
-    badPhone: 'Weka namba sahihi ya simu, kwa mfano {eg}.', wrongNet: 'Hii si namba sahihi ya {op} Uganda.', invalidNum: 'Hii si namba sahihi ya simu ya Uganda.', looks: 'Namba hii inaonekana ni ya {op}', switchTo: 'Badili kwenda {op}',
+    badPhone: 'Weka namba sahihi ya simu, kwa mfano {eg}.', needPhone: 'Tafadhali weka namba yako ya simu.', submitting: 'Inatuma\u2026', wrongNet: 'Hii si namba sahihi ya {op} Uganda.', invalidNum: 'Hii si namba sahihi ya simu ya Uganda.', looks: 'Namba hii inaonekana ni ya {op}', switchTo: 'Badili kwenda {op}',
     noOp: 'Chaguo hili la malipo halipatikani sasa hivi.', expired: 'Agizo hili la malipo limefungwa. Tafadhali anza tena.',
     arrived: 'Malipo yako yamefika.', received: 'Kiasi kilichopokelewa',
     closed: 'Malipo yako hayakuweza kuthibitishwa. Tafadhali wasiliana na huduma kwa wateja.', failed: 'Haikuweza kuanza malipo. Tafadhali jaribu tena.', credited: 'Amana imefanikiwa \u2714\uFE0F', english: 'English', swahili: 'Kiswahili',
@@ -1281,7 +1281,7 @@ function ugpConfirmHtml() {
     + '<div class="ugp-cr"><span>' + ugpT('cOp') + '</span><b class="op ' + _ugp.kind + '"><img src="' + o.img + '" alt="">' + o.name + '</b></div>'
     + '<div class="ugp-cr"><span>' + ugpT('cNum') + '</span><b class="num">' + esc(ugpPhoneNorm(_ugp.payer)) + '</b></div>'
     + '<div class="ugp-cr"><span>' + ugpT('cAmt') + '</span><b>UGX ' + esc(ugpNum(_ugp.amount)) + '</b></div></div>'
-    + '<div class="ugp-cb"><button type="button" class="c" onclick="ugpConfirmNo()">' + ugpT('cancel') + '</button><button type="button" class="ok" onclick="ugpConfirmYes()">' + ugpT('confirm') + '</button></div></div></div>';
+    + '<div class="ugp-cb"><button type="button" class="c" onclick="ugpConfirmNo()"' + (_ugp.submitting ? ' disabled' : '') + '>' + ugpT('cancel') + '</button>' + (_ugp.submitting ? '<button type="button" class="ok sub" disabled><span class="ugp-sp"></span>' + ugpT('submitting') + '</button>' : '<button type="button" class="ok" onclick="ugpConfirmYes()">' + ugpT('confirm') + '</button>') + '</div></div></div>';
 }
 function ugpSplashHtml() {
   return '<div class="ugp-splash"><div class="ugp-lg"><svg viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="25" fill="none" stroke="rgba(60,150,200,.35)" stroke-width="1.5"/><path d="M26 1a25 25 0 0 1 25 25" fill="none" stroke="#2f9bd3" stroke-width="1.8" stroke-linecap="round"/></svg><img src="' + UGP_ART.logo + '" alt=""></div>'
@@ -1366,7 +1366,7 @@ window.ugpHowToggle = function () { _ugp.howOpen = !_ugp.howOpen; ugpRender(true
 window.ugpBannerX = function () { _ugp.banner = false; ugpRender(true); };
 window.ugpStartTap = function () {
   const inp = ugpEl('ugpPhone'); if (inp) _ugp.payer = inp.value;
-  if (!ugpPhoneNorm(_ugp.payer)) { _ugp.forceErr = true; ugpRender(true); return; }
+  if (!ugpPhoneNorm(_ugp.payer)) { _ugp.forceErr = true; ugpRender(true); ugpToast(ugpT('needPhone')); return; }
   const f = ugpFeedback();
   if (f.err) { ugpRender(true); return; }
   _ugp.confirm = true; ugpRender(true);
@@ -1374,11 +1374,12 @@ window.ugpStartTap = function () {
 window.ugpConfirmNo = function () { _ugp.confirm = false; ugpRender(true); };
 window.ugpConfirmYes = async function () {
   if (_ugp.busy) return;
-  _ugp.busy = true; _ugp.confirm = false; _ugp.loading = true; ugpRender(true);
+  // The owner's screenshot: the dialog stays, Cancel goes pale and Confirm turns to a spinner with "Submitting..." until the order is made.
+  _ugp.busy = true; _ugp.submitting = true; ugpRender(true);
   const t0 = Date.now();
   const r = await api('/deposit/ugpay/order', { method: 'POST', body: { amount: _ugp.amount, kind: _ugp.kind, payer: ugpPhoneNorm(_ugp.payer) } });
   const wait = 700 - (Date.now() - t0); if (wait > 0) await new Promise(res => setTimeout(res, wait));
-  _ugp.busy = false; _ugp.loading = false;
+  _ugp.busy = false; _ugp.loading = false; _ugp.submitting = false; _ugp.confirm = false;
   if (!_ugp.on) return;
   if (!r || r.status !== 'success' || !r.order) {
     _ugp.stage = 'form'; ugpRender(true);
