@@ -369,3 +369,6 @@ The page judges the number only once it is complete (10 digits as 07…, or +256
 - Confirm keeps the dialog open: Cancel goes pale and disabled, Confirm becomes a lighter blue button with a spinner and "Submitting…" until the order is made (min 0.7 s), then the transfer page opens (no separate loader after Confirm any more).
 - Pay with an empty number shows the warning toast at the top "Please enter your phone number." (and the red field).
 - The Task Center (`activeL1Count`, `l1TeamDeposits`, so `/team/stats` and `/team/milestone/claim`) ignores banned referrals: they do not count as active and their deposits are not in the team-deposit total. Un-banning counts them again. Test: section 11a of `test-referrals-milestones.js`. Member cache v68.
+
+## "Processing payment..." card before the payment page (owner, 2026-12-31)
+Tapping Continue on the Recharge sheet first shows a dark rounded card (236×148, #1a1c1e, radius 14) with a 12-spoke spinner and "Processing payment..." over the dimmed Recharge sheet (`#ugp.pre`, `ugpProcHtml`), for the 0.7 s the page is opening; then the Uganda Pay form appears (the old blue Uganda Pay splash is no longer used there). Back during the card closes it. Member cache v69. Size/spoke proportions are estimated from a cropped screenshot, so adjust if it looks off on a phone.

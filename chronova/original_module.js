@@ -1136,7 +1136,7 @@ const UGP_I18N = {
     m4: 'Enter the same amount shown on this page.', m5: 'Check the name and Merchant ID, then enter your PIN and tap Send.', m6: 'Wait until the phone shows the transaction was successfully processed.',
     m7: 'Come back here and tap \u201CI have paid\u201D to check the result.',
     paid: 'I have paid', notRecv: 'Payment not received yet. Please try again later.', backAlready: 'Back already? If you have paid, tap \u201CI have paid\u201D.',
-    badPhone: 'Enter a valid phone number, for example {eg}.', needPhone: 'Please enter your phone number.', submitting: 'Submitting\u2026', wrongNet: 'This is not a valid {op} Uganda number.', invalidNum: 'This is not a valid Uganda phone number.', looks: 'This number looks like {op}', switchTo: 'Switch to {op}',
+    badPhone: 'Enter a valid phone number, for example {eg}.', needPhone: 'Please enter your phone number.', procPay: 'Processing payment...', submitting: 'Submitting\u2026', wrongNet: 'This is not a valid {op} Uganda number.', invalidNum: 'This is not a valid Uganda phone number.', looks: 'This number looks like {op}', switchTo: 'Switch to {op}',
     noOp: 'This payment option is not available right now.', expired: 'This payment order has closed. Please start again.',
     arrived: 'Your payment has arrived.', received: 'Amount received',
     closed: 'Your payment could not be confirmed. Please contact customer service.', failed: 'Could not start the payment. Please try again.', credited: 'Deposit successfully \u2714\uFE0F', english: 'English', swahili: 'Kiswahili',
@@ -1155,7 +1155,7 @@ const UGP_I18N = {
     m4: 'Weka kiasi kilekile kinachoonyeshwa kwenye ukurasa huu.', m5: 'Angalia jina na Merchant ID, kisha weka PIN yako na uguse Tuma.', m6: 'Subiri hadi simu ionyeshe kuwa muamala umekamilika.',
     m7: 'Rudi hapa na ugonge \u201CNimelipa\u201D kuangalia matokeo.',
     paid: 'Nimelipa', notRecv: 'Malipo hayajapokelewa bado. Tafadhali jaribu tena baadaye.', backAlready: 'Umerudi tayari? Kama umelipa, gusa \u201CNimelipa\u201D.',
-    badPhone: 'Weka namba sahihi ya simu, kwa mfano {eg}.', needPhone: 'Tafadhali weka namba yako ya simu.', submitting: 'Inatuma\u2026', wrongNet: 'Hii si namba sahihi ya {op} Uganda.', invalidNum: 'Hii si namba sahihi ya simu ya Uganda.', looks: 'Namba hii inaonekana ni ya {op}', switchTo: 'Badili kwenda {op}',
+    badPhone: 'Weka namba sahihi ya simu, kwa mfano {eg}.', needPhone: 'Tafadhali weka namba yako ya simu.', procPay: 'Inachakata malipo...', submitting: 'Inatuma\u2026', wrongNet: 'Hii si namba sahihi ya {op} Uganda.', invalidNum: 'Hii si namba sahihi ya simu ya Uganda.', looks: 'Namba hii inaonekana ni ya {op}', switchTo: 'Badili kwenda {op}',
     noOp: 'Chaguo hili la malipo halipatikani sasa hivi.', expired: 'Agizo hili la malipo limefungwa. Tafadhali anza tena.',
     arrived: 'Malipo yako yamefika.', received: 'Kiasi kilichopokelewa',
     closed: 'Malipo yako hayakuweza kuthibitishwa. Tafadhali wasiliana na huduma kwa wateja.', failed: 'Haikuweza kuanza malipo. Tafadhali jaribu tena.', credited: 'Amana imefanikiwa \u2714\uFE0F', english: 'English', swahili: 'Kiswahili',
@@ -1287,8 +1287,16 @@ function ugpSplashHtml() {
   return '<div class="ugp-splash"><div class="ugp-lg"><svg viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="25" fill="none" stroke="rgba(60,150,200,.35)" stroke-width="1.5"/><path d="M26 1a25 25 0 0 1 25 25" fill="none" stroke="#2f9bd3" stroke-width="1.8" stroke-linecap="round"/></svg><img src="' + UGP_ART.logo + '" alt=""></div>'
     + '<b>UGANDA PAY</b><em>' + ugpT('loading') + '</em><i class="bar"></i><i class="bars"><s></s><s></s><s></s></i></div>';
 }
+// The owner's screenshot: going to the payment page first shows a dark rounded card with a 12-spoke spinner and "Processing payment..." over the dimmed Recharge sheet.
+function ugpProcHtml() {
+  let sp = '';
+  for (let i = 0; i < 12; i++) sp += '<line x1="24" y1="6" x2="24" y2="14" transform="rotate(' + (i * 30) + ' 24 24)" opacity="' + (0.2 + 0.8 * (i / 11)).toFixed(2) + '"/>';
+  return '<div class="ugp-proc" role="status"><svg viewBox="0 0 48 48" width="46" height="46" aria-hidden="true" stroke="#e8e8e8" stroke-width="4.2" stroke-linecap="round">' + sp + '</svg><p>' + ugpT('procPay') + '</p></div>';
+}
 function ugpRender(keepScroll) {
   const el = ugpRoot(), top = keepScroll ? el.scrollTop : 0;
+  if (_ugp.opening) { el.classList.add('pre'); el.innerHTML = ugpProcHtml(); return; }
+  el.classList.remove('pre');
   el.innerHTML = '<div class="ugp-wrap' + (_ugp.opening ? ' op' : '') + '">' + ugpHeaderHtml() + (_ugp.banner && _ugp.stage === 'transfer' ? '<div class="ugp-back"><span>' + ugpT('backAlready') + '</span><button type="button" onclick="ugpBannerX()" aria-label="Close">\u00D7</button></div>' : '')
     + (_ugp.stage === 'done' ? ugpDoneHtml() : (_ugp.stage === 'transfer' && _ugp.order ? ugpTransferHtml() : ugpFormHtml())) + '</div>'
     + (_ugp.confirm ? ugpConfirmHtml() : '') + (_ugp.loading ? ugpSplashHtml() : '') + '<button type="button" class="ugp-x" onclick="ugpCloseTap()" aria-label="Close"><span></span></button><div class="ugp-toast" id="ugpToast"></div>';

@@ -89,10 +89,10 @@ const stop = async () => { try { browser && await browser.close(); } catch (_) {
   const hist0 = await page.evaluate(() => history.length);
   await page.click('#rcGo');
   await sleep(250);
-  const opening = await page.evaluate(() => ({ ugp: !!document.getElementById('ugp'), splash: !!document.querySelector('.ugp-splash'), form: !!document.getElementById('ugpPhone'), amt: !!document.querySelector('.ugp-amt') }));
-  check('Continue shows the Uganda Pay loader first: the page is there, the loader is on it, and the form is not shown yet', opening.ugp && opening.splash && !opening.form, opening);
+  const opening = await page.evaluate(() => ({ ugp: !!document.getElementById('ugp'), splash: !!document.querySelector('.ugp-proc'), procText: (document.querySelector('.ugp-proc p') || {}).innerText, spokes: document.querySelectorAll('.ugp-proc line').length, dark: (document.querySelector('.ugp-proc') ? getComputedStyle(document.querySelector('.ugp-proc')).backgroundColor : ''), sheet: !document.getElementById('modalRoot').classList.contains('hidden'), form: !!document.getElementById('ugpPhone'), amt: !!document.querySelector('.ugp-amt') }));
+  check('Continue shows the dark "Processing payment..." card first (12 spokes), over the dimmed Recharge sheet, and the form is not shown yet', opening.ugp && opening.splash && opening.procText === 'Processing payment...' && opening.spokes === 12 && opening.dark === 'rgb(26, 28, 30)' && opening.sheet && !opening.form, opening);
   check('while the loader shows, the page is still opening (no amount card, as in the screenshot)', !opening.amt, opening);
-  await shot('0-loader');
+  await shot('0-processing');
   await sleep(1300);
   const form = await page.evaluate(() => { const r = document.getElementById('ugp').getBoundingClientRect(); const cs = getComputedStyle(document.getElementById('ugp')); return { w: r.width, h: r.height, x: r.x, y: r.y, pos: cs.position, title: (document.querySelector('.ugp-ttl') || {}).innerText, amount: (document.querySelector('.ugp-amt b') || {}).innerText, splash: !!document.querySelector('.ugp-splash'), field: !!document.getElementById('ugpPhone'), pay: (document.querySelector('.ugp-pay') || {}).innerText, ops: [...document.querySelectorAll('.ugp-op')].map(b => b.innerText.trim()) }; });
   check('the Uganda Pay page covers the whole phone screen (not a short sheet)', form.pos === 'fixed' && form.w === 390 && form.h === 844 && form.x === 0 && form.y === 0, form);

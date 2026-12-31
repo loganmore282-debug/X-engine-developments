@@ -4,7 +4,7 @@
    API / auth calls are never cached — always live.
    ════════════════════════════════════════════════════════════════ */
 
-const CACHE = 'chronova-shell-v68';
+const CACHE = 'chronova-shell-v69';
 const SHELL = [
   './',
   './index.html',
