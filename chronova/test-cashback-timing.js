@@ -46,7 +46,7 @@ function seed(id, uid, boughtMs, o) {
   seed('invB', 'uB', bB, { cycle: 120, expected: 750000, daily: 6250, price: 25000 });
   seed('invC', 'uC', bC, { cycle: 3, expected: 1000, daily: 333, price: 100 });
   seed('invD', 'uD', bD, { cycle: 120, expected: 750000, daily: 6250, price: 25000 });
-  await sleep(9000);   // the sweep runs every 5 seconds
+  await sleep(5000);   // the sweep runs every second
   const a = txOf('invA');
   check('A: exactly one cashback record', a.length === 1, a.length);
   check('A: it is stamped with the exact due moment (bought + 24 h), not with when the sweep ran', a[0] && a[0].dueAtMs === bA + DAY && (a[0].date + ' ' + a[0].time) === fmt(bA + DAY), a[0]);
@@ -59,12 +59,12 @@ function seed(id, uid, boughtMs, o) {
   const c = txOf('invC');
   check('C: a 3-day cycle that does not divide evenly pays 333, 333, 334 and closes the product', c.map(x => x.amount).join() === '333,333,334' && st.get('investments').get('invC').status === 'matured' && st.get('users').get('uC').walletBalance === 1000, [c.map(x => x.amount), st.get('investments').get('invC').status]);
   check('D: 23 h 59 min after the purchase nothing is paid yet', txOf('invD').length === 0 && st.get('users').get('uD').walletBalance === 0);
-  // E: falls due 4 seconds from now; the 5-second sweep must pay it within the next 9 seconds (a once-a-minute sweep would not).
-  const bE = Date.now() - DAY + 4000;
+  // E: falls due 3 seconds from now; the 1-second sweep must pay it within about a second of that (a slower sweep would not).
+  const bE = Date.now() - DAY + 3000;
   seed('invE', 'uE', bE, { cycle: 120, expected: 750000, daily: 6250, price: 25000 });
-  await sleep(9500);
+  await sleep(4600);
   const e = txOf('invE');
-  check('E: a cashback that falls due is paid within a few seconds (the sweep runs every 5 seconds)', e.length === 1 && st.get('users').get('uE').walletBalance === 6250 && e[0].dueAtMs === bE + DAY, [e.length, st.get('users').get('uE').walletBalance]);
+  check('E: a cashback that falls due is paid within about a second (the sweep runs every second)', e.length === 1 && st.get('users').get('uE').walletBalance === 6250 && e[0].dueAtMs === bE + DAY, [e.length, st.get('users').get('uE').walletBalance]);
   await sleep(1000);
   check('another sweep does not pay anything twice', txOf('invA').length === 1 && txOf('invB').length === 3 && st.get('users').get('uA').walletBalance === 6250 && st.get('users').get('uB').walletBalance === 18750);
   console.log('\n' + (fail ? '❌ ' + fail + ' FAILED' : '✅ ALL ' + pass + ' CHECKS PASSED'));

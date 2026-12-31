@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Does test-cashback-timing.js notice when cashback timing can go wrong again?  Control must PASS; every mutation must be CAUGHT.
+Left out on purpose: removing the `_payoutSweepBusy` guard changes nothing visible (overlapping sweeps are already made harmless by `_creditingPayouts` and `withLock`; it only saves wasted scans), so no test can tell.
 Run: python3 verify-cashback-timing-discriminates.py   (NODE_PATH = npm root -g)"""
 import os, subprocess, sys
 H = os.path.dirname(os.path.abspath(__file__)); S = os.path.join(H, 'server.js')
@@ -11,7 +12,7 @@ M = [
  ('control (no change)', lambda t: t),
  ('records stamped with the moment the sweep ran', sw("const { date, time } = nowStr(dueMs);", "const { date, time } = nowStr();")),
  ('one lump record instead of one per day', sw("for (let k = fMade + 1; k <= newMade; k++) {", "for (let k = newMade; k <= newMade; k++) {")),
- ('the sweep runs once a minute again', sw("setInterval(runDailyPayouts, 5 * 1000);", "setInterval(runDailyPayouts, 60 * 1000);")),
+ ('the sweep runs once a minute again', sw("setInterval(runDailyPayouts, 1000);", "setInterval(runDailyPayouts, 60 * 1000);")),
  ('next payout drifts with the sweep', sw("nextPayoutAt: new Date(bornMs + (newMade + 1) * 86400000),", "nextPayoutAt: new Date(Date.now() + 86400000),")),
  ('last day no longer absorbs the rounding', sw("const part = (k === newMade) ? left : Math.min(left, dailyPayout);", "const part = Math.min(left, dailyPayout);")),
  ('paid before the 24 h mark', lambda t: sw("const dueCount = Math.min(total, elapsedDays) - made;", "const dueCount = Math.min(total, elapsedDays + 1) - made;")(sw("const fDue = Math.min(fTotal, fElapsed) - fMade;", "const fDue = Math.min(fTotal, fElapsed + 1) - fMade;")(t))),

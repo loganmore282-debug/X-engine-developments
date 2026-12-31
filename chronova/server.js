@@ -2105,14 +2105,18 @@ async function settleInvestmentIfDue(doc) {
     return didCredit;
   } finally { _creditingPayouts.delete(doc.id); }
 }
+let _payoutSweepBusy = false;   // one sweep at a time: with a 1-second timer a slow scan must never overlap the next one
 async function runDailyPayouts() {
   let credited = 0;
+  if (_payoutSweepBusy) return 0;
+  _payoutSweepBusy = true;
   try {
     const snap = await db.collection('investments').where('status', '==', 'active').limit(2000).get();
     for (const doc of snap.docs) {
       if (await settleInvestmentIfDue(doc)) credited++;
     }
   } catch (e) { console.error('runDailyPayouts error:', e.message); }
+  finally { _payoutSweepBusy = false; }
   return credited;
 }
 
@@ -2302,7 +2306,7 @@ app.post('/admin/integrity', async (req, res) => {
 function startCrons() {
   // Every 2 minutes so a payout lands within moments of its exact 24h mark —
   // plus the settle-on-open hook in /account/investments for instant landing.
-  setInterval(runDailyPayouts, 5 * 1000);   // every 5 s: a cashback lands within seconds of the exact 24 h mark
+  setInterval(runDailyPayouts, 1000);   // every second: a cashback lands within about a second of the exact 24 h mark
   setTimeout(runDailyPayouts, 3 * 1000);
   // Background payment settlement — fast, so a paid deposit lands within
   // moments even if the user closed the app and the callback never arrived
