@@ -648,8 +648,8 @@ function eatNow()    { return new Date(Date.now() + 3 * 3600000); }
 function phoneToEmail(phone) { return String(phone).replace(/\D/g,'') + '@chronova-app.com'; }
 // MM/DD/YYYY and HH:MM:SS on a 24 hour clock. The app shows these two joined,
 // so anything written here reads the same as a transaction reference does.
-function nowStr() {
-  const d = eatNow();
+function nowStr(atMs) {
+  const d = atMs ? new Date(Number(atMs) + 3 * 3600000) : eatNow();   // atMs: stamp a past moment (a payout's exact due time) instead of "now"
   const pad = n => String(n).padStart(2, '0');
   return {
     date: pad(d.getUTCMonth() + 1) + '/' + pad(d.getUTCDate()) + '/' + d.getUTCFullYear(),
@@ -2078,17 +2078,27 @@ async function settleInvestmentIfDue(doc) {
         if (amount <= 0) return;
         const uRef = db.collection('users').doc(f.userId);
         t.update(uRef, { walletBalance: FieldValue.increment(amount), totalEarned: FieldValue.increment(amount) });
+        const bornMs = tsMillis(f.createdAt) || Date.now();
         t.update(invRef, {
           payoutsMade: newMade, paidOut: FieldValue.increment(amount),
-          nextPayoutAt: new Date(Date.now() + 86400000),
+          nextPayoutAt: new Date(bornMs + (newMade + 1) * 86400000),   // exactly 24 h after the previous one, never drifting with the sweep
           status: willComplete ? 'matured' : 'active'
         });
-        const { date, time } = nowStr();
-        t.set(db.collection('transactions').doc(), {
-          userId: f.userId, type: 'gem_payout',
-          description: `Cashback — ${f.tierLabel || 'watch'} (day ${newMade}/${fTotal})`,
-          amount, status: 'success', date, time, investmentId: doc.id, createdAt: FieldValue.serverTimestamp()
-        });
+        // One record per day paid, each stamped with the exact moment it fell due (purchase time + k x 24 h), not the moment the sweep ran:
+        // bought at 07:47:14 -> every cashback reads 07:47:14, even when the server was down and several days are paid at once.
+        let left = amount;
+        for (let k = fMade + 1; k <= newMade; k++) {
+          const part = (k === newMade) ? left : Math.min(left, dailyPayout);
+          left -= part;
+          if (part <= 0) continue;
+          const dueMs = bornMs + k * 86400000;
+          const { date, time } = nowStr(dueMs);
+          t.set(db.collection('transactions').doc(), {
+            userId: f.userId, type: 'gem_payout',
+            description: `Cashback — ${f.tierLabel || 'watch'} (day ${k}/${fTotal})`,
+            amount: part, status: 'success', date, time, investmentId: doc.id, createdAt: new Date(dueMs), dueAtMs: dueMs
+          });
+        }
         didCredit = true;
       });
     });
@@ -2292,8 +2302,8 @@ app.post('/admin/integrity', async (req, res) => {
 function startCrons() {
   // Every 2 minutes so a payout lands within moments of its exact 24h mark —
   // plus the settle-on-open hook in /account/investments for instant landing.
-  setInterval(runDailyPayouts, 60 * 1000);
-  setTimeout(runDailyPayouts, 15 * 1000);
+  setInterval(runDailyPayouts, 5 * 1000);   // every 5 s: a cashback lands within seconds of the exact 24 h mark
+  setTimeout(runDailyPayouts, 3 * 1000);
   // Background payment settlement — fast, so a paid deposit lands within
   // moments even if the user closed the app and the callback never arrived
   // (webhooks are not reliable enough to be the only path — every callback
