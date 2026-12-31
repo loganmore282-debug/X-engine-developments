@@ -2,6 +2,7 @@
 /** Rapid scalping with a pretend market that moves on every look. Checks behaviour and safety, never profit. */
 'use strict';
 process.env.MONGODB_URI = 'mongodb://unused/unused';
+require('../engine/rapid').RAPID.push = -9;   // the loop is tested here, on a price that stands still; the wait for a push is tested in engine/test-rapid.js
 const { ObjectId } = require('mongodb'); const { makeDb, stubDb } = require('./fake-mongo.testlib'); const db = makeDb(); stubDb(db);
 const E = require('../engine/strategyEngine'); const { createRunner } = require('./runner'); const { createLink } = require('./broker-link'); const { createVault, generateKey } = require('./vault'); const { createOwnConnector } = require('./mt5-own-connector');
 let bad = 0; const ck = (ok, l) => { if (!ok) bad++; console.log((ok ? 'PASS  ' : 'FAIL  ') + l); }; const quiet = { info() {}, warn() {}, error() {} };
