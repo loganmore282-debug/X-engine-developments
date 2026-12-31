@@ -2,7 +2,6 @@
 /** Rapid scalping with a pretend market that moves on every look. Checks behaviour and safety, never profit. */
 'use strict';
 process.env.MONGODB_URI = 'mongodb://unused/unused';
-require('../engine/rapid').RAPID.push = -9;   // the loop is tested here, on a price that stands still; the wait for a push is tested in engine/test-rapid.js
 const { ObjectId } = require('mongodb'); const { makeDb, stubDb } = require('./fake-mongo.testlib'); const db = makeDb(); stubDb(db);
 const E = require('../engine/strategyEngine'); const { createRunner } = require('./runner'); const { createLink } = require('./broker-link'); const { createVault, generateKey } = require('./vault'); const { createOwnConnector } = require('./mt5-own-connector');
 let bad = 0; const ck = (ok, l) => { if (!ok) bad++; console.log((ok ? 'PASS  ' : 'FAIL  ') + l); }; const quiet = { info() {}, warn() {}, error() {} };
@@ -78,7 +77,7 @@ const most = (ps) => { const n = {}; for (const p of ps) n[p.symbol + p.side] = 
   console.log('— a profit is taken at once —');
   { w = await world({ signal: (k) => ({ side: k === 'EURUSD' ? 'buy' : null, percent: 80, move: 1, market: k === 'EURUSD' ? 'trend' : 'range', agree: [4, 5], by: 'quick' }) }); await w.look(3, 0); const p0 = w.broker.positions[0]; ck(p0 && w.broker.positions.length === 1, 'one new trade at each look, so opening never keeps a close waiting for long');
     w.broker.px.EURUSD += 8 * 1e-5; w.clock.t += 61000; const slow = w.broker.getPrice; let free_; w.broker.getPrice = () => new Promise((r) => { free_ = r; }); const r1 = await Promise.race([w.look(1, 0), new Promise((x) => setTimeout(() => x('late'), 1500))]); ck(r1 === 'on' && !w.broker.positions.some((x) => x.id === p0.id) && (await w.trades()).find((x) => x.positionId === p0.id).closeCode === 'scalp_win', 'it is closed at the first look that shows a profit, also while the broker is slow to tell the costs again'); w.broker.getPrice = slow; free_(await slow('x', 'EURUSD'));
-    await w.look(100, 0); const n = w.broker.orders.filter((o) => o.symbol === 'EURUSD').length; ck(n <= 3, `its place stays taken for half a minute: no flood of new trades (${n})`); const v3 = w.runner.rapid.view(w.userId).pairs; ck(v3.EURUSD.market === 'trend' && v3.EURUSD.agree[0] === 4 && v3.XAUUSD.market === 'range' && (await w.trades())[0].market === 'trend', 'the page shows what kind of market each pair is in'); }
+    await w.look(100, 0); const n = w.broker.orders.filter((o) => o.symbol === 'EURUSD').length; ck(n <= 8, `its place stays taken for a few seconds: no flood of new trades (${n})`); const v3 = w.runner.rapid.view(w.userId).pairs; ck(v3.EURUSD.market === 'trend' && v3.EURUSD.agree[0] === 4 && v3.XAUUSD.market === 'range' && (await w.trades())[0].market === 'trend', 'the page shows what kind of market each pair is in'); }
 
   console.log('— when it must hold back —');
   w = await world(); await w.look(20); { const n = w.broker.positions.length; w.broker.getPrice = async () => { throw Object.assign(new Error('no price yet'), { code: 'market_closed' }); }; w.clock.t += 61000; await w.look(12); const left = new Set(w.broker.positions.map((p) => p.id)); ck(n > 0 && (await w.trades()).filter((x) => x.openedAt < w.clock.t - 61000 && x.status === 'open').length === 0, `no answer about a pair: open trades are closed all the same (${n} before, ${left.size} now)`); }

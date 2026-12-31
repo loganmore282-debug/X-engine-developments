@@ -46,15 +46,17 @@ export const reducedMotion = () => typeof window !== 'undefined' && !!window.mat
 
 // Support details exactly as the admin saved them. Anything empty, or still a placeholder (example.com addresses, numbers with too few digits), counts as "not set",
 // so the site never shows a dead contact. `any` is false when there is nothing to show; opening hours alone never count as a way to reach us.
-export interface SupportInfo { whatsapp: { href: string; text: string } | null; email: { href: string; text: string } | null; phone: { href: string; text: string } | null; hours: string; any: boolean; first: { href: string; label: string } | null }
-export function supportOf(s: { phone?: string; whatsapp?: string; email?: string; hours?: string } | undefined | null): SupportInfo {
+export interface SupportInfo { telegram: { href: string; text: string } | null; community: { href: string } | null; email: { href: string; text: string } | null; phone: { href: string; text: string } | null; hours: string; any: boolean; first: { href: string; label: string } | null }
+export function supportOf(s: { phone?: string; telegram?: string; community?: string; email?: string; hours?: string } | undefined | null): SupportInfo {
   const digits = (v: string) => v.replace(/\D/g, '');
-  const wa = (s?.whatsapp || '').trim(); const em = (s?.email || '').trim(); const ph = (s?.phone || '').trim();
-  const whatsapp = digits(wa).length >= 8 ? { href: `https://wa.me/${digits(wa)}`, text: wa } : null;
+  const tg = (s?.telegram || '').trim().replace(/^(https?:\/\/)?(t\.me|telegram\.me)\//i, '').replace(/^@/, '').replace(/\/+$/, '');   // a username, a t.me link or a number
+  const join = (s?.community || '').trim().replace(/^(?!https?:\/\/)/i, 'https://'); const em = (s?.email || '').trim(); const ph = (s?.phone || '').trim();
+  const telegram = /^[A-Za-z]\w{3,31}$/.test(tg) ? { href: `https://t.me/${tg}`, text: `@${tg}` } : /^\+?[\d\s-]{8,}$/.test(tg) ? { href: `https://t.me/+${digits(tg)}`, text: tg } : null;
+  const community = /^https:\/\/(chat\.whatsapp\.com|(www\.)?whatsapp\.com\/channel)\/[\w-]+/i.test(join) ? { href: join } : null;
   const email = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em) && !/@(example|test|localhost)(\.|$)/i.test(em) ? { href: `mailto:${em}`, text: em } : null;
   const phone = digits(ph).length >= 6 ? { href: `tel:${ph.replace(/[^\d+]/g, '')}`, text: ph } : null;
-  const any = !!(whatsapp || email || phone);
-  return { whatsapp, email, phone, hours: any ? (s?.hours || '').trim() : '', any, first: whatsapp ? { href: whatsapp.href, label: 'WhatsApp support' } : email ? { href: email.href, label: email.text } : phone ? { href: phone.href, label: phone.text } : null };
+  const any = !!(telegram || email || phone);
+  return { telegram, community, email, phone, hours: any ? (s?.hours || '').trim() : '', any, first: telegram ? { href: telegram.href, label: 'Telegram support' } : email ? { href: email.href, label: email.text } : phone ? { href: phone.href, label: phone.text } : null };
 }
 
 // A guard against double taps: while one call is still running, a second call is ignored. It works at once (a ref, not state), so even two clicks in the same instant send one request.

@@ -17,7 +17,7 @@ function Options({ onPick, inline }: { onPick?: () => void; inline?: boolean }) 
     </div>
   );
 }
-export function LanguageList() { const { enabled } = useLang(); return enabled ? <Options inline /> : null; }
+export function LanguageList({ onPick }: { onPick?: () => void }) { const { enabled } = useLang(); return enabled ? <Options inline onPick={onPick} /> : null; }
 
 export function LanguagePicker() {
   const t = useT(); const { enabled, current, lang: cur } = useLang();

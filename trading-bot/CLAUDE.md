@@ -389,5 +389,8 @@ The owner: "it has many wins but with less profits and less losses but with high
 - nginx (`deploy/nginx-web.conf`, `location = /`) sends ONLY preview readers (WhatsApp, Telegram, Facebook, X ...) to `/share`. nginx files are applied by `domain.sh`/`setup.sh`, NOT by updates: after a change there, run `domain.sh pippilot.online` again. Only the front page address has the preview.
 - Standard picture `web/public/og.jpg` (remake: `scripts/og.cjs`). Tests: `backend/test-link-preview.js`, the preview block in `admin/e2e/admin-smoke.cjs`; the nginx rules were tried on a real nginx here. NOT tried with the real WhatsApp or Telegram.
 
-## Scalping entry, tighter (2026-12-31)
-`engine/rapid.js`: no new scalp while the spread is over 1.2 times its usual size (was 2.5), and only after price moved 0.2 costs the trade's way in the last 3 s (`push`, reason `no_push`). The push rule is NOT measured (no tick data): judge it on the demo's History. The competitor page the owner sent (prom-pipsbot.base44.app) could not be opened from here; ask for screenshots of its rules or history.
+## Scalping: more trades, not fewer (2026-12-31)
+The owner wants MANY trades: the tighter entry (push rule, spread 1.2) was taken out the same day, and `restMs` lowered from 30 s to 5 s. The competitor page they sent (prom-pipsbot.base44.app) cannot be opened from here; ask for screenshots of its rules or history.
+
+## Telegram support and WhatsApp community (2026-12-31)
+Settings `supportTelegram` (username or t.me link; replaced `supportWhatsapp`) and `whatsappCommunity` (join link), shown on Help and About. The language list on Account opens in a sheet.

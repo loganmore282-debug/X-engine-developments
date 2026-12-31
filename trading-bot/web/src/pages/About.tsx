@@ -39,7 +39,8 @@ export function AboutPage({ cfg, back, signedIn }: { cfg: Config; back: string; 
       {(signedIn || s.any) && (
         <Group title={t('Talk to us')} id="ab-talk">
           {signedIn && <LRow icon="headset" title={t('Help and support')} sub={t('Chat with us, find answers')} onClick={() => navigate('#/me/support')} />}
-          {s.whatsapp && <LRow icon="chat" title="WhatsApp" sub={s.whatsapp.text} href={s.whatsapp.href} external />}
+          {s.telegram && <LRow icon="chat" title={t('Telegram support')} sub={s.telegram.text} href={s.telegram.href} external />}
+          {s.community && <LRow icon="users" title={t('WhatsApp community')} sub={t('Join the channel')} href={s.community.href} external />}
           {s.email && <LRow icon="mail" title={t('Email')} sub={s.email.text} href={s.email.href} />}
           {s.phone && <LRow icon="call" title={t('Call')} sub={s.phone.text} href={s.phone.href} />}
         </Group>

@@ -194,7 +194,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await page.click('.x-pop-wrap .x-hbtn'); await page.click('[role="menuitemradio"]:has-text("العربية")'); await page.waitForTimeout(1000);
   ok((await page.evaluate(() => document.documentElement.dir)) === 'rtl', 'Arabic switches the page to right to left');
   await noSideways(page, '390 arabic home'); await tab(page, 'Account'); await page.waitForTimeout(900); await noSideways(page, '390 arabic profile'); await page.screenshot({ path: 'e2e-shots/features/390-arabic-profile.png' });
-  await page.click('.x-langlist.inline button:has-text("English")'); await page.waitForTimeout(300);   // away from Home the picker is the list on the account page
+  await page.click('.x-lr:has-text("Language")'); await page.click('.x-langlist.inline button:has-text("English")'); await page.waitForTimeout(300);   // away from Home the picker is the list on the account page
   ok((await page.evaluate(() => document.documentElement.dir)) === 'ltr' && (await page.locator('.tabs .tab-l').first().innerText()) === 'Home', 'English comes back at once');
   // translation down: English stays, nothing breaks
   failTranslate = true; await tab(page, 'Home'); await page.click('.x-pop-wrap .x-hbtn'); await page.click('[role="menuitemradio"]:has-text("Kiswahili")'); await page.evaluate(() => localStorage.removeItem('tb_i18n:sw'));

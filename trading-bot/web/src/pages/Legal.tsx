@@ -76,7 +76,7 @@ const DOCS: Record<LegalDoc, Section[]> = { terms: TERMS, privacy: PRIVACY, cook
 
 export function LegalBody({ doc, cfg }: { doc: LegalDoc; cfg: Config }) {
   const t = useT(); const sup = supportOf(cfg.support); const l = cfg.legal;
-  const reach = [sup.whatsapp && `WhatsApp ${sup.whatsapp.text}`, sup.email?.text, sup.phone?.text].filter(Boolean).join(', ');
+  const reach = [sup.telegram && `Telegram ${sup.telegram.text}`, sup.email?.text, sup.phone?.text].filter(Boolean).join(', ');
   const vars = {
     brand: cfg.brandName, operator: l?.operator || t('the {brand} team', { brand: cfg.brandName }),
     law: l?.country ? t('The law of {country} applies to these terms.', { country: l.country }) : t('The law of the country where we operate applies to these terms, together with any consumer rights you have where you live.'),

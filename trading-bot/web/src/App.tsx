@@ -24,7 +24,7 @@ import { AuthCard, Dashboard, AboutPage, LegalPage } from './pages/registry';
 import type { AuthMode, Config, Plan, Symbol, User } from './core/types';
 
 const routeOf = (): AuthMode | null => (location.hash === '#/signup' ? 'up' : location.hash === '#/signin' ? 'in' : null);
-const FALLBACK: Config = { brandName: 'Pip Pilot', paymentsEnabled: false, signupsOpen: true, cryptoAssets: [], support: { phone: '', whatsapp: '', email: '', hours: '' } };
+const FALLBACK: Config = { brandName: 'Pip Pilot', paymentsEnabled: false, signupsOpen: true, cryptoAssets: [], support: { phone: '', telegram: '', community: '', email: '', hours: '' } };
 const IDLE_MESSAGE = 'You were signed out after 60 minutes idle.';
 const ME = 'me';
 

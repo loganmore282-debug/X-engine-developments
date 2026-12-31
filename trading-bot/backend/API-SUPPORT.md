@@ -59,9 +59,9 @@ One conversation ("thread") per user. A closed thread re-opens when the user wri
 ```json
 { "faq": [ { "q": "...", "a": "..." } ],
   "troubleshooting": [ { "title": "...", "steps": ["...", "..."] } ],
-  "contact": { "whatsapp": "", "email": "", "phone": "", "hours": "" } }
+  "contact": { "telegram": "", "community": "", "email": "", "phone": "", "hours": "" } }
 ```
-Texts come from the settings keys `supportFaq` and `supportTroubleshooting` (admin editable; while they are `null` the built-in English defaults are served) and `contact` from `supportWhatsapp`, `supportEmail`, `supportPhone`, `supportHours`. The defaults cover: connecting MT5, wrong server name, investor vs trading password, "Login paused", bot not trading (news pause, engine off, demo only, market closed, plan ended, risk limits), payments (network, amount, txid), plan expiry, what the fee pays for, no profit guarantee. All texts are English: translate them on the client through the translation API (section 2) like any other interface text.
+Texts come from the settings keys `supportFaq` and `supportTroubleshooting` (admin editable; while they are `null` the built-in English defaults are served) and `contact` from `supportTelegram`, `whatsappCommunity`, `supportEmail`, `supportPhone`, `supportHours`. The defaults cover: connecting MT5, wrong server name, investor vs trading password, "Login paused", bot not trading (news pause, engine off, demo only, market closed, plan ended, risk limits), payments (network, amount, txid), plan expiry, what the fee pays for, no profit guarantee. All texts are English: translate them on the client through the translation API (section 2) like any other interface text.
 
 ### Admin routes (admin token)
 

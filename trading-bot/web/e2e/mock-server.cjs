@@ -73,7 +73,7 @@ setReadersForTests(crypto.makeReaders({ fetchImpl: fakeFetch }));
 
 (async () => {
   // Support details are left empty on purpose (the site must then hide the Support block). MOCK_SUPPORT=1 fills them in to see the filled-in look.
-  const support = process.env.MOCK_SUPPORT === '1' ? { supportWhatsapp: '+256 700 123 456', supportEmail: 'help@pilot-support.test', supportHours: 'Daily, 8am to 10pm' } : {};
+  const support = process.env.MOCK_SUPPORT === '1' ? { supportTelegram: '@pilot_help', whatsappCommunity: 'https://chat.whatsapp.com/abc123', supportEmail: 'help@pilot-support.test', supportHours: 'Daily, 8am to 10pm' } : {};
   await settings.saveSettings({ brandName: 'Pip Pilot', ...support,
     cryptoEnabled: true, wallets: OUR, plans: [{ id: 'act', name: 'Annual activation', price: 0, usd: 120, days: 365 }] });
   if (process.env.MOCK_MOMO === '1') await settings.saveSettings({ paymentsEnabled: true, marzpayKey: 'test:test', plans: [{ id: 'act', name: 'Annual activation', price: 450000, usd: 120, days: 365 }] });

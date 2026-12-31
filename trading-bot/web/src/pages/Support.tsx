@@ -21,12 +21,13 @@ interface Pending { key: string; text: string; state: 'sending' | 'failed'; err?
 
 function Contact({ cfg }: { cfg: Config }) {
   const t = useT(); const st = useSupport(); const c = st.help?.contact;
-  const s = supportOf({ whatsapp: c?.whatsapp || cfg.support.whatsapp, email: c?.email || cfg.support.email, phone: c?.phone || cfg.support.phone, hours: c?.hours || cfg.support.hours });
+  const s = supportOf({ telegram: c?.telegram || cfg.support.telegram, community: c?.community || cfg.support.community, email: c?.email || cfg.support.email, phone: c?.phone || cfg.support.phone, hours: c?.hours || cfg.support.hours });
   if (!s.any) return null;
   return (
     <Group title={t('Contact us')} id="sup-contact">
       <div className="x-contact">
-        {s.whatsapp && <a className="x-cbtn" href={s.whatsapp.href} target="_blank" rel="noreferrer noopener"><Icon name="chat" size={20} /><span><b>WhatsApp</b><small>{s.whatsapp.text}</small></span></a>}
+        {s.telegram && <a className="x-cbtn" href={s.telegram.href} target="_blank" rel="noreferrer noopener"><Icon name="chat" size={20} /><span><b>{t('Telegram support')}</b><small>{s.telegram.text}</small></span></a>}
+        {s.community && <a className="x-cbtn" href={s.community.href} target="_blank" rel="noreferrer noopener"><Icon name="users" size={20} /><span><b>{t('WhatsApp community')}</b><small>{t('Join the channel')}</small></span></a>}
         {s.email && <a className="x-cbtn" href={s.email.href}><Icon name="mail" size={20} /><span><b>{t('Email')}</b><small>{s.email.text}</small></span></a>}
         {s.phone && <a className="x-cbtn" href={s.phone.href}><Icon name="call" size={20} /><span><b>{t('Call')}</b><small>{s.phone.text}</small></span></a>}
       </div>

@@ -9,7 +9,7 @@ const crypto = require('./crypto-pay');
 
 const DEFAULTS = {
   brandName: 'Pip Pilot',     // shown on the site and in the emails/alerts (the owner can rename it in the admin)
-  supportPhone: '', supportWhatsapp: '', supportEmail: '', supportHours: '',
+  supportPhone: '', supportTelegram: '', whatsappCommunity: '', supportEmail: '', supportHours: '',
   paymentsEnabled: false,     // off until the owner switches it on and pastes the MarzPay key
   plans: null,                // null = the placeholder plans in billing.js
   symbols: null,              // null = the default symbol list in symbols.js
@@ -89,7 +89,7 @@ function publicConfig(s) {
   return {
     brandName: s.brandName, paymentsEnabled: s.paymentsEnabled === true && !!s.marzpayKey, signupsOpen: s.signupsOpen !== false,
     cryptoAssets: cryptoAssetsOn(s), legal: { operator: (s.legal || DEFAULTS.legal).operator || '', country: (s.legal || DEFAULTS.legal).country || '', about: (s.legal || DEFAULTS.legal).about || '' }, riskWarning: { version: (s.riskWarning || DEFAULTS.riskWarning).version, text: (s.riskWarning || DEFAULTS.riskWarning).text },
-    support: { phone: s.supportPhone, whatsapp: s.supportWhatsapp, email: s.supportEmail, hours: s.supportHours },
+    support: { phone: s.supportPhone, telegram: s.supportTelegram, community: s.whatsappCommunity, email: s.supportEmail, hours: s.supportHours },
     i18n: require('./i18n').publicI18n(s),
   };
 }
@@ -110,7 +110,7 @@ async function saveSettings(input) {
   const cur = await getSettings();
   const next = {};
   const text = (k, max) => { if (input[k] !== undefined) next[k] = String(input[k] || '').trim().slice(0, max); };
-  text('brandName', 40); text('supportPhone', 30); text('supportWhatsapp', 30); text('supportEmail', 80); text('supportHours', 80);
+  text('brandName', 40); text('supportPhone', 30); text('supportTelegram', 80); text('whatsappCommunity', 200); text('supportEmail', 80); text('supportHours', 80);
   if (next.brandName === '') delete next.brandName;
   for (const k of ['paymentsEnabled', 'signupsOpen', 'singleDevice']) if (input[k] !== undefined) next[k] = input[k] === true || input[k] === 'true';
   if (input.trialDays !== undefined) next.trialDays = num(input.trialDays, 0, 60, cur.trialDays);

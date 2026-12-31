@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Icon } from '../components/Icon';
 import { useLang, useT } from '../core/i18n';
 import { LanguageList } from '../components/LanguagePicker';
+import { Sheet } from '../components/Sheet';
 import { Flag } from '../components/PhoneField';
 import { useNotices } from '../features/notifications/notify';
 import { supportUnread, useSupport } from '../features/support/supportStore';
@@ -28,9 +29,10 @@ function Appearance() {
 }
 
 function LanguageBlock() {
+  const [open, setOpen] = useState(false);
   const t = useT(); const { enabled, current } = useLang();
   if (!enabled) return null;
-  return <><LRow icon="globe" title={t('Language')} end={current?.native} /><LanguageList /></>;
+  return <><LRow icon="globe" title={t('Language')} end={current?.native} onClick={() => setOpen(true)} />{open && <Sheet title={t('Language')} onClose={() => setOpen(false)}><LanguageList onPick={() => setOpen(false)} /></Sheet>}</>;
 }
 
 function Me({ user, onEdit }: { user: User; onEdit: () => void }) {

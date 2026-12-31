@@ -133,7 +133,7 @@ function cleanCanned(input) {
 const helpOf = (s) => ({
   faq: Array.isArray(s.supportFaq) ? s.supportFaq : DEFAULT_FAQ,
   troubleshooting: Array.isArray(s.supportTroubleshooting) ? s.supportTroubleshooting : DEFAULT_TROUBLESHOOTING,
-  contact: { whatsapp: s.supportWhatsapp || '', email: s.supportEmail || '', phone: s.supportPhone || '', hours: s.supportHours || '' },
+  contact: { telegram: s.supportTelegram || '', community: s.whatsappCommunity || '', email: s.supportEmail || '', phone: s.supportPhone || '', hours: s.supportHours || '' },
 });
 const cannedOf = (s) => (Array.isArray(s.supportCanned) ? s.supportCanned : DEFAULT_CANNED);
 

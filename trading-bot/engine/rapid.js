@@ -24,9 +24,8 @@ const RAPID = {
   holdMs: 10000,      // no trade lives longer, ahead or behind (the person can choose less)
   leadMs: 700,        // closing starts this much earlier, because the order needs a moment
   gapMs: 1000,        // two trades on the same side of a pair are at least this far apart, so they do not all start at one price
-  restMs: 30000,      // a closed trade keeps its place for this long, so quick exits do not turn into twice as many trades and costs
-  spreadMax: 1.2,     // no new trade while the spread is wider than usual: it is the main thing a scalp loses
-  push: 0.2,          // price must have moved this many costs the trade's way in the last 3 seconds (not measured on real ticks)
+  restMs: 5000,      // a closed trade keeps its place for this long, so quick exits do not turn into twice as many trades and costs
+  spreadMax: 2.5,     // no new trade while the spread is this many times its usual size (news, the broker's changeover)
   asleepMs: 30000,    // a price that has not moved for this long is not a market
   keepMs: 60000,      // how long prices are remembered
   alike: 2,           // pairs that move alike (the same currency, or two share indices) open the same way at once
@@ -67,8 +66,7 @@ function mayOpen({ side, open, max, lastAt, move = null }, q, commission, now, r
   if (lastAt && now - lastAt < rules.gapMs) return { ok: false, why: 'full' };
   const cost = costOf(q, commission); if (move !== null && move < rules.dear * cost) return { ok: false, why: 'costs_too_high' }; if (q.age >= 20000 && q.range < rules.quiet * cost) return { ok: false, why: 'no_volatility' };
   const score = cost > 0 ? (side === 'buy' ? 1 : -1) * q.move3 / cost : 0;
-  if (score <= -rules.run) return { ok: false, why: 'running_away' };
-  return score < rules.push ? { ok: false, why: 'no_push' } : { ok: true, score };
+  return score <= -rules.run ? { ok: false, why: 'running_away' } : { ok: true, score };
 }
 /** Lots for the automatic size: small, because there will be hundreds of trades. */
 function rapidLots({ equity, spec, cost, rules = RAPID }) {

@@ -7,7 +7,7 @@ import { createStore } from '../../core/store';
 
 export interface Msg { id: string; from: 'user' | 'admin'; text: string; at: string; readAt: string | null }
 export interface Thread { id: string; status: 'open' | 'closed'; subject: string; createdAt: string; lastMessageAt: string; lastFrom: 'user' | 'admin'; userUnread: number }
-export interface Help { faq: { q: string; a: string }[]; troubleshooting: { title: string; steps: string[] }[]; contact: { whatsapp: string; email: string; phone: string; hours: string } }
+export interface Help { faq: { q: string; a: string }[]; troubleshooting: { title: string; steps: string[] }[]; contact: { telegram: string; community: string; email: string; phone: string; hours: string } }
 export interface SupportState { status: 'idle' | 'loading' | 'ready' | 'error'; thread: Thread | null; messages: Msg[]; hasMore: boolean; help: Help | null; typingUntil: number; older: boolean; olderFailed: boolean }
 const EMPTY: SupportState = { status: 'idle', thread: null, messages: [], hasMore: false, help: null, typingUntil: 0, older: false, olderFailed: false };
 const store = createStore<SupportState>(EMPTY);
