@@ -1,0 +1,23 @@
+/* The main bar's icons (components/NavIcon.tsx). A movement plays once, when a tab is opened; nothing loops. */
+.nav-i { width: 26px; height: 26px; overflow: visible; } .nav-i * { transform-box: view-box; }
+.nav-i .n-fill { fill: transparent; transition: fill 0.25s 0.1s; } .nav-i .a { transition: color 0.25s 0.1s; }
+.tab.now .nav-i .a { color: var(--accent); stroke: currentColor; } .tab.now .nav-i .n-fill, .tab.now .nav-i .n-dot.a { fill: var(--accent); }
+@media (max-width: 1023px) { .tab.now { color: var(--ink); } .tab.now .tab-ic { background: none; } .tab-flag { top: -1px; right: 4px; } .tab-num { top: -6px; inset-inline-start: calc(50% + 8px); } }
+@media (min-width: 1024px) { .nav-i { width: 24px; height: 24px; } }
+@media (prefers-reduced-motion: no-preference) {
+  .now .n-line { stroke-dasharray: 1; animation: n-draw 0.45s cubic-bezier(0.5, 0, 0.3, 1) both; }
+  .now .n-plane { animation: n-fly 0.75s cubic-bezier(0.3, 0.7, 0.3, 1) both; }
+  .now .n-c1, .now .n-c2 { animation: n-grow 0.55s cubic-bezier(0.3, 0.7, 0.3, 1) both; transform-origin: 7px 18.5px; } .now .n-c2 { transform-origin: 17px 20.5px; animation-delay: 0.12s; }
+  .n-bot .n-dot { transform-origin: 4.5px 17.5px; } .n-bot .d2 { transform-origin: 9.5px 11.5px; } .n-bot .d3 { transform-origin: 13px 15px; } .n-bot .d4 { transform-origin: 19px 7.5px; }
+  .now .n-dot { animation: n-pop 0.35s ease-out both; } .now .d2 { animation-delay: 0.12s; } .now .d3 { animation-delay: 0.22s; } .now .d4 { animation-delay: 0.38s; animation-duration: 0.45s; }
+  .n-ring, .n-hands { transform-origin: 12px 12px; } .now .n-ring { animation: n-back 0.75s cubic-bezier(0.4, 0, 0.2, 1) both; } .now .n-hands { animation: n-hands 0.85s cubic-bezier(0.4, 0, 0.2, 1) both; }
+  .now .n-head { animation: n-nod 0.6s cubic-bezier(0.3, 0.7, 0.3, 1) both; } .n-body { transform-origin: 12px 20px; } .now .n-body { animation: n-breathe 0.6s ease-out both; }
+}
+@keyframes n-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes n-fly { 0% { transform: translate(-5px, 5px) scale(0.8); } 25% { transform: translate(-5px, 5px) scale(0.8); } 70% { transform: translate(1.8px, -1.8px); } 100% { transform: none; } }
+@keyframes n-grow { 0% { transform: scaleY(0.3); } 55% { transform: scaleY(1.14); } 100% { transform: none; } }
+@keyframes n-pop { 0% { transform: scale(0); } 65% { transform: scale(1.45); } 100% { transform: none; } }
+@keyframes n-back { from { transform: rotate(360deg); } to { transform: none; } }
+@keyframes n-hands { from { transform: rotate(360deg); } 80% { transform: rotate(-14deg); } to { transform: none; } }
+@keyframes n-nod { 0% { transform: translateY(2px); } 50% { transform: translateY(-2.2px); } 100% { transform: none; } }
+@keyframes n-breathe { 0% { transform: scaleY(0.8); } 55% { transform: scaleY(1.1); } 100% { transform: none; } }

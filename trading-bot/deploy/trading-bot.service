@@ -1,0 +1,21 @@
+[Unit]
+Description=Pip Pilot trading bot platform
+After=network-online.target shule-mongod.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=tradingbot
+Group=tradingbot
+WorkingDirectory=/opt/trading-bot/backend
+EnvironmentFile=/etc/trading-bot/.env
+ExecStart=__NODE__ server.js
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

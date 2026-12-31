@@ -1,0 +1,64 @@
+/* App-wide system pieces added in the architecture pass: top progress bar, status banner, toasts, error screen, page transitions and loading shapes.
+   Loaded after every other file. Motion is transform/opacity only; the global reduced-motion rule (refine.css) switches animations off. */
+
+/* ===== Top progress bar ===== */
+.topbar { position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 100; pointer-events: none; opacity: 0; }
+.topbar i { display: block; width: 100%; height: 100%; background: var(--accent); border-radius: 0 3px 3px 0; transform-origin: 0 50%; transform: scaleX(0.08); }
+.topbar.on { opacity: 1; } .topbar.on i { animation: topbar-run 9s cubic-bezier(0.1, 0.7, 0.2, 1) forwards; }
+.topbar.done { opacity: 0; transition: opacity 0.3s ease 0.12s; } .topbar.done i { transform: scaleX(1); transition: transform 0.2s ease-out; }
+@keyframes topbar-run { from { transform: scaleX(0.08); } to { transform: scaleX(0.92); } }
+@media (prefers-reduced-motion: reduce) { .topbar.on i { transform: scaleX(0.6); } }
+
+/* ===== Status banner + toasts: one stack at the bottom, above the phone's tab bar ===== */
+.sys-stack { position: fixed; z-index: 90; left: 0; right: 0; bottom: calc(14px + env(safe-area-inset-bottom)); display: grid; gap: 8px; justify-items: center; padding: 0 12px; pointer-events: none; }
+.sys-stack:empty { display: none; }
+.app.has-tabs .sys-stack { bottom: calc(98px + env(safe-area-inset-bottom)); }
+@media (min-width: 1024px) { .app.has-tabs .sys-stack { left: 248px; bottom: 18px; } }
+.conn, .toast { pointer-events: auto; display: flex; align-items: center; gap: 10px; max-width: min(460px, 100%); padding: 10px 14px; border-radius: 14px; font-size: 14px; line-height: 1.35; color: var(--ink); background: var(--surface); border: 1px solid var(--line-2); box-shadow: 0 6px 24px var(--shadow-2); animation: rise 0.22s var(--ease) both; }
+.conn svg { flex: none; } .conn span { min-width: 0; overflow-wrap: anywhere; }
+.conn-offline { border-color: var(--bad-line); background: var(--bad-tint); } .conn-offline svg { color: var(--bad); }
+:root[data-theme='dark'] .conn-offline { background: #1c0f0f; }
+.conn-busy, .conn-live { border-color: var(--warn-line); } .conn-busy svg, .conn-live svg { color: var(--warn-dot); }
+.toasts { display: grid; gap: 8px; justify-items: center; width: 100%; }
+.toast { width: 100%; max-width: 460px; justify-content: space-between; } .toast p { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.toast.warn { border-color: var(--warn-line); }
+.toast-act, .toast-x { flex: none; min-height: 44px; border: 0; background: none; cursor: pointer; color: var(--accent); font: 600 14px var(--sans); padding: 0 10px; border-radius: 10px; }
+.toast-x { min-width: 44px; padding: 0; color: var(--muted); display: grid; place-items: center; }
+.toast-act:hover, .toast-x:hover { background: var(--hover); }
+
+/* ===== Error screen ===== */
+.eb { display: grid; place-items: center; padding: 28px 0; } .eb-app { min-height: 100dvh; padding: 24px; }
+.eb-card { width: min(440px, 100%); display: grid; justify-items: center; gap: 10px; text-align: center; padding: 28px 20px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); }
+.eb-ic { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; background: var(--warn-tint); color: var(--warn); }
+.eb-card h2 { font-size: 18px; } .eb-card p { color: var(--muted); font-size: 14px; max-width: 34ch; }
+.eb-btns { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 6px; }
+
+/* ===== Page transitions: the new screen slides in from the side you are heading to ===== */
+.view { display: grid; gap: 16px; min-width: 0; }
+@media (min-width: 1024px) { .app.has-tabs .view { gap: 18px; } }
+/* A screen sliding in must not widen the page: main clips sideways overflow at its padding edge (focus rings stay visible). */
+main.wrap { overflow-x: clip; }
+.view-fwd { animation: view-fwd 0.26s var(--ease) backwards; } .view-back { animation: view-back 0.26s var(--ease) backwards; }
+@keyframes view-fwd { from { opacity: 0; transform: translate3d(26px, 0, 0); } }
+@keyframes view-back { from { opacity: 0; transform: translate3d(-26px, 0, 0); } }
+html[dir='rtl'] .view-fwd { animation-name: view-back; } html[dir='rtl'] .view-back { animation-name: view-fwd; }
+.tab { transition: color 0.2s, background-color 0.2s; }
+
+/* ===== Loading shapes: the same cards and rows as the real pages, grey and softly pulsing ===== */
+.sk { display: block; flex: none; max-width: 100%; border-radius: 6px; background: var(--line); animation: pulse 1.4s ease-in-out infinite; }
+.sk-in { display: grid; gap: 16px; } .sk-wrap { min-width: 0; }
+.sk-title { padding: 2px 0 6px; } .sk-title .sk { border-radius: 8px; }
+.sk-card { display: grid; gap: 12px; align-content: start; min-height: 0; }
+.sk-rows { display: grid; gap: 4px; } .sk-row { display: flex; align-items: center; gap: 14px; padding: 8px 0; } .sk-row > span { flex: 1; display: grid; gap: 8px; min-width: 0; }
+.sk-dot { width: 40px; height: 40px; border-radius: 50%; } .sk-avatar { width: 56px; height: 56px; border-radius: 50%; } .sk-ring { width: 104px; height: 104px; border-radius: 50%; }
+.sk-btn { width: 100%; height: 48px; border-radius: 24px; } .sk-input { width: 100%; height: 48px; border-radius: 10px; } .sk-field { display: grid; gap: 8px; }
+.sk-segs { display: flex; gap: 8px; overflow: hidden; } .sk-plan { display: flex; align-items: center; gap: 18px; } .sk-plan-r { flex: 1; display: grid; gap: 10px; min-width: 0; }
+.sk-me { display: flex; align-items: center; gap: 14px; } .sk-me > span { display: grid; gap: 8px; flex: 1; }
+.sk-bub { display: grid; gap: 8px; max-width: 78%; padding: 12px; border-radius: 16px; background: var(--sunk); } .sk-bub.r { justify-self: end; width: 60%; }
+.sk-hero { display: grid; align-content: start; gap: 8px; min-height: 330px; } .sk-hero-top { display: flex; justify-content: space-between; gap: 12px; align-items: center; margin-bottom: 8px; }
+.sk-chips { display: flex; gap: 8px; margin-top: 6px; } .sk-grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 20px; margin-top: 8px; }
+.sk-tiles .x-tile { gap: 8px; } .sk-land-hero { padding-top: 36px; padding-bottom: 36px; }
+@media (min-width: 1024px) { .sk-grid2 { grid-template-columns: repeat(4, minmax(0, 1fr)); } .sk-hero { min-height: 300px; } }
+
+/* Phones with large system text: the two header buttons need a little less padding so the header never scrolls sideways. */
+@media (max-width: 480px) { .top-actions .btn.sm { padding-inline: 10px; } }

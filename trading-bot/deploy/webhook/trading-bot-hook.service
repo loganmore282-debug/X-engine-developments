@@ -1,0 +1,16 @@
+[Unit]
+Description=Pip Pilot deploy hook (GitHub webhook)
+After=network-online.target
+
+[Service]
+User=tbhook
+Group=tbhook
+EnvironmentFile=/etc/trading-bot/webhook.env
+ExecStart=__NODE__ /usr/local/lib/tb-hook/server.js
+Restart=always
+RestartSec=3
+PrivateTmp=true
+# (NoNewPrivileges must stay off: the update uses sudo for its one root step.)
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,11 @@
+/* Anti-copy deterrents (see core/security.ts for what they do and do not protect). Loaded last. */
+/* The interface is not selectable ... */
+html.guard body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+html.guard img, html.guard svg, html.guard a { -webkit-user-drag: none; user-drag: none; }
+/* ... except the things people really copy: what they type, chat messages, transaction ids, wallet addresses and the amounts they must send or compare. */
+html.guard :is(input, textarea, select, [contenteditable], .sel, [data-sel], .mono, .tx, .addr, .amt-n, .breakall, code, .x-bub p, .x-ltr, .hc-big, .acct-grid dd, .x-hero-rows dd, .x-tile b, .num, .x-secret code, .receipt dd, .h-amt) { -webkit-user-select: text; user-select: text; }
+/* Printing shows nothing but a short note. */
+@media print {
+  html.guard body > * { display: none !important; }
+  html.guard body::before { content: 'Printing is turned off for this page.'; display: block; padding: 24px; font: 16px/1.5 sans-serif; color: #000; }
+}

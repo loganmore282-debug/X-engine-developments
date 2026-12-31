@@ -1,0 +1,35 @@
+[Unit]
+Description=Pip Pilot MetaTrader 5 terminals
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=pipmt5
+Group=pipmt5
+WorkingDirectory=/var/lib/pip-mt5
+EnvironmentFile=/etc/pip-mt5/service.env
+ExecStartPre=+/bin/sh -c 'cp -f /opt/trading-bot/backend/mt5/bridge.js /opt/trading-bot/backend/mt5/worker.py /opt/pip-mt5/app/ 2>/dev/null; chmod 644 /opt/pip-mt5/app/*'
+ExecStart=/opt/pip-mt5/run.sh
+Restart=always
+RestartSec=5
+TimeoutStopSec=30
+RuntimeDirectory=pip-mt5
+RuntimeDirectoryMode=0750
+UMask=0077
+# MetaTrader may never slow down or push out the other sites on this server: last in line for the processor, first to go when memory runs out.
+Nice=10
+CPUWeight=30
+IOWeight=30
+OOMScoreAdjust=700
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+ReadWritePaths=/var/lib/pip-mt5
+
+[Install]
+WantedBy=multi-user.target
