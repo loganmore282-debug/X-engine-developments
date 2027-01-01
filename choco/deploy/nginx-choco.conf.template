@@ -110,7 +110,6 @@ map $http_user_agent $choco_bot_html {
 # place with total 'http' context this project's sites-enabled/* pipeline
 # ever gives it (server_tokens is off-only-in-error-pages-too by default in
 # recent nginx, but stated explicitly here rather than assumed).
-server_tokens off;
 
 # ── rate limiting, ahead of Node -- defense in depth, not a replacement ──
 # server.js already rate-limits and locks out admin login attempts on its
@@ -140,20 +139,15 @@ limit_conn_zone $binary_remote_addr zone=choco_conn:10m;
 # off;`/`limit_req_zone` above -- nginx.conf includes sites-enabled/*
 # straight inside `http{}`), so every `listen ... ssl` block below picks
 # it up without repeating it three times.
-ssl_protocols TLSv1.2 TLSv1.3;
-ssl_prefer_server_ciphers off;
-ssl_ciphers ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305;
-ssl_session_cache shared:ChocoSSL:10m;
-ssl_session_timeout 1d;
 # Off, not just unset -- session TICKETS (distinct from the session CACHE
 # above) trade forward secrecy for a faster resume, and nginx's own ticket
 # key rotates only on a reload/restart. This box reloads rarely enough
 # that the tradeoff isn't worth it here.
-ssl_session_tickets off;
 
 server {
     listen 80;
     listen [::]:80;
+    server_tokens off;
     server_name api.CHOCO_DOMAIN app.CHOCO_DOMAIN cay43cfo.CHOCO_DOMAIN;
 
     location /.well-known/acme-challenge/ {
@@ -168,6 +162,15 @@ server {
 server {
     listen 443 ssl http2;
     listen [::]:443 ssl http2;
+    # TLS hardening + no version banner. Set in each server block (NOT once at the top of the file): another app's file on this server may set the
+    # same single-value directives for the whole http block, and nginx refuses a directive given twice in one context.
+    server_tokens off;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_prefer_server_ciphers off;
+    ssl_ciphers ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305;
+    ssl_session_cache shared:ChocoSSL:10m;
+    ssl_session_timeout 1d;
+    ssl_session_tickets off;
     server_name api.CHOCO_DOMAIN;
 
     # ssl_certificate / ssl_certificate_key are filled in by certbot.
@@ -228,6 +231,15 @@ server {
 server {
     listen 443 ssl http2;
     listen [::]:443 ssl http2;
+    # TLS hardening + no version banner. Set in each server block (NOT once at the top of the file): another app's file on this server may set the
+    # same single-value directives for the whole http block, and nginx refuses a directive given twice in one context.
+    server_tokens off;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_prefer_server_ciphers off;
+    ssl_ciphers ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305;
+    ssl_session_cache shared:ChocoSSL:10m;
+    ssl_session_timeout 1d;
+    ssl_session_tickets off;
     server_name app.CHOCO_DOMAIN;
 
     root /srv/choco-src/choco/user;
@@ -324,6 +336,15 @@ server {
 server {
     listen 443 ssl http2;
     listen [::]:443 ssl http2;
+    # TLS hardening + no version banner. Set in each server block (NOT once at the top of the file): another app's file on this server may set the
+    # same single-value directives for the whole http block, and nginx refuses a directive given twice in one context.
+    server_tokens off;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_prefer_server_ciphers off;
+    ssl_ciphers ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305;
+    ssl_session_cache shared:ChocoSSL:10m;
+    ssl_session_timeout 1d;
+    ssl_session_tickets off;
     server_name cay43cfo.CHOCO_DOMAIN;
 
     root /srv/choco-src/choco/admin;

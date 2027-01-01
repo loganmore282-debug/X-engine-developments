@@ -28,19 +28,16 @@ assert.match(tpl, /127\.0\.0\.1:3026/);
 // hostinger-dns.js "a": makes exactly one A record per call (api, app, the hidden admin name), replace-by-name, ttl 300, with the bearer token; bad names / addresses never reach the API
 const set = fs.readFileSync(path.join(dir, 'set-domain.sh'), 'utf8');
 assert.match(set, /hostinger-dns\.js/); assert.match(set, /for L in api app \$ADMIN_LABEL; do \$HDNS a "\$DOM" "\$L" "\$MYIP"/, 'set-domain.sh makes the three records through the Hostinger API');
-// free-stock-tls.sh: the stock ssl_protocols / ssl_prefer_server_ciphers lines of nginx.conf are commented out once (copy kept), nothing else changes, a second run is a no-op
+// TLS hardening and server_tokens live INSIDE each server block: another app's file may set them for the whole http block, and nginx refuses a directive twice in one context
 {
-  const os = require('node:os'), tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'choco-ngx-')), f = path.join(tmp, 'nginx.conf');
-  const stock = 'http {\n\tsendfile on;\n\tssl_protocols TLSv1 TLSv1.1 TLSv1.2 TLSv1.3; # Dropping SSLv3\n\tssl_prefer_server_ciphers on;\n\tinclude /etc/nginx/conf.d/*.conf;\n}\n';
-  fs.writeFileSync(f, stock);
-  let r = cp.spawnSync('bash', [path.join(dir, 'free-stock-tls.sh'), f], { encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr);
-  const after = fs.readFileSync(f, 'utf8');
-  assert.doesNotMatch(after, /^\s*ssl_protocols/m); assert.doesNotMatch(after, /^\s*ssl_prefer_server_ciphers/m);
-  assert.match(after, /sendfile on;/); assert.match(after, /include \/etc\/nginx\/conf\.d\/\*\.conf;/);
-  assert.equal(fs.readFileSync(f + '.before-choco-domain', 'utf8'), stock, 'the original is kept');
-  r = cp.spawnSync('bash', [path.join(dir, 'free-stock-tls.sh'), f], { encoding: 'utf8' }); assert.equal(fs.readFileSync(f, 'utf8'), after, 'a second run changes nothing'); assert.equal(r.stdout.trim(), '');
-  assert.match(set, /free-stock-tls\.sh/, 'set-domain.sh calls it before nginx is tested');
-  assert.match(set, /cp "\$NGXMAIN\.before-choco-domain" "\$NGXMAIN"/, 'and puts nginx.conf back if nginx refuses the new file');
+  const tplText = fs.readFileSync(path.join(dir, 'nginx-choco.conf.template'), 'utf8');
+  const head = tplText.slice(0, tplText.search(/^server \{/m));
+  assert.doesNotMatch(head, /^(server_tokens|ssl_protocols|ssl_prefer_server_ciphers|ssl_ciphers|ssl_session_cache|ssl_session_timeout|ssl_session_tickets)\b/m, 'no single-value TLS directive at the top of the file');
+  const blocks = tplText.split(/^server \{/m).slice(1);
+  assert.equal(blocks.length, 4, 'the port-80 block and three https blocks');
+  assert.match(blocks[0], /server_tokens off;/, 'port 80 hides the version');
+  for (const b of blocks.slice(1)) for (const d of ['server_tokens off;', 'ssl_protocols TLSv1.2 TLSv1.3;', 'ssl_prefer_server_ciphers off;', 'ssl_session_timeout 1d;', 'ssl_session_tickets off;']) assert.ok(b.includes(d), 'every https block has ' + d);
+  assert.ok(!fs.existsSync(path.join(dir, 'free-stock-tls.sh')) && !/nginx\.conf\b.*sed|free-stock-tls/.test(set), 'set-domain.sh never edits the main nginx.conf');
 }
 // set-domain.sh order: the plain port-80 block first, THEN the certificate (webroot), THEN the full file with the certificate lines (nginx refuses a "listen 443 ssl" block that has none)
 {

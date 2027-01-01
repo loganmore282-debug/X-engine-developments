@@ -69,13 +69,10 @@ fi
 
 echo; echo "1/4  nginx (first the plain address, so the HTTPS certificate can be made)"
 CONF=/etc/nginx/conf.d/choco.conf
-NGXMAIN=${CHOCO_NGINX_MAIN_CONF:-/etc/nginx/nginx.conf}
 command -v certbot >/dev/null 2>&1 || { echo "certbot is not installed."; exit 1; }
 [ -f "$CONF" ] && cp "$CONF" "$CONF.before-domain"
-bash "$HERE/free-stock-tls.sh" "$NGXMAIN"
 put_back() {
   [ -f "$CONF.before-domain" ] && cp "$CONF.before-domain" "$CONF" || rm -f "$CONF"
-  [ -f "$NGXMAIN.before-choco-domain" ] && cp "$NGXMAIN.before-choco-domain" "$NGXMAIN"
   nginx -t >/dev/null 2>&1 && systemctl reload nginx
 }
 mkdir -p /var/www/certbot
