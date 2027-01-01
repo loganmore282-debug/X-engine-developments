@@ -1,6 +1,6 @@
 // ═══════════════════════════════════════════
-// UGANDA PAY: the manual MTN / Airtel payment to the owner's Merchant ID, built from the owner's screenshots (2026-12-28).
-// Form -> confirm -> loading -> transfer page (Merchant ID, account name, dial code, "I have paid"). The page never adds money: "I have paid" files the
+// UGANDA PAY: the manual MTN / Airtel payment to the owner's MTN / Airtel phone number, built from the owner's screenshots (2026-12-28).
+// Form -> confirm -> loading -> transfer page (payment number, account name, dial code, "I have paid"). The page never adds money: "I have paid" files the
 // payment to the admin Recharges tab and the owner's approval there is what credits the wallet (see /deposit/ugpay/* in server.js).
 // English and Kiswahili (the EN pill). Resumes after the app is closed: the order is remembered in localStorage until it is credited or closed.
 // ═══════════════════════════════════════════
@@ -9,10 +9,10 @@ const UGP_I18N = {
   en: {
     amount: 'AMOUNT', selectOp: 'Select operator', enterPhone: 'Enter payment phone number', phPh: 'Enter phone number', pay: 'Pay {amt} UGX', protect: 'Your payment is protected',
     cTitle: 'Confirm payment', cSub: 'Check operator and phone number.', cOp: 'Operator', cNum: 'Your Number', cAmt: 'Amount', cancel: 'Cancel', confirm: 'Confirm', loading: 'Loading', loadingDots: 'Loading...',
-    transferTo: 'Transfer to', merchant: 'Merchant ID', copy: 'Copy', copied: 'Copied', acct: 'Account name', yourNum: 'Your number', dialThis: '1. Dial this code', dialCopy: 'Dial & Copy',
+    transferTo: 'Transfer to', merchant: 'Phone number', copy: 'Copy', copied: 'Copied', acct: 'Account name', yourNum: 'Your number', dialThis: '1. Dial this code', dialCopy: 'Dial & Copy',
     s2: '2. Enter your PIN and confirm', s3: '3. Wait for the success message', dialNote: 'If the dialer does not open, the code is already copied. Paste it into the phone dialer.',
-    how: 'How to transfer?', tap: 'Tap to view', h1: 'Dial the USSD code above from your {op} phone.', h1m: 'Dial the USSD code above from your {op} phone, choose merchant payment, then enter the Merchant ID and the amount shown above.',
-    h2: 'Check the amount and name, then enter your PIN and confirm.', h3: 'Wait until the phone shows the payment success message.', h4: 'Come back here and tap \u201CI have paid\u201D to check the result.',
+    how: 'How to transfer?', tap: 'Tap to view', h1: 'Dial the code above on your {op} phone.', hNum: 'Enter the recipient\'s {opn} number shown above.', hAmt: 'Enter the amount you want to send (the amount shown above).', hReason: 'Select the reason for sending, if requested.', hName: 'Confirm the recipient\'s name and the transaction details.', hPin: 'Enter your {op} PIN.', hOk: 'Confirm to complete the transaction.', hSms: 'You will receive an SMS confirming the transfer.',
+    h2: '', h3: '', h4: 'Come back here and tap \u201CI have paid\u201D to check the result.',
     paid: 'I have paid', notRecv: 'Payment not received yet. Please try again later.', backAlready: 'Back already? If you have paid, tap \u201CI have paid\u201D.',
     badPhone: 'Enter a valid phone number, for example 0771234567.', noOp: 'This payment option is not available right now.', expired: 'This payment order has closed. Please start again.',
     closed: 'Your payment could not be confirmed. Please contact customer service.', failed: 'Could not start the payment. Please try again.', credited: 'Recharge successful', english: 'English', swahili: 'Kiswahili',
@@ -21,10 +21,10 @@ const UGP_I18N = {
   sw: {
     amount: 'KIASI', selectOp: 'Chagua mtandao', enterPhone: 'Weka namba ya simu ya malipo', phPh: 'Weka namba ya simu', pay: 'Lipa {amt} UGX', protect: 'Malipo yako yako salama',
     cTitle: 'Thibitisha malipo', cSub: 'Angalia mtandao na namba ya simu.', cOp: 'Mtandao', cNum: 'Namba yako', cAmt: 'Kiasi', cancel: 'Ghairi', confirm: 'Thibitisha', loading: 'Inapakia', loadingDots: 'Inapakia...',
-    transferTo: 'Tuma kwa', merchant: 'Merchant ID', copy: 'Nakili', copied: 'Imenakiliwa', acct: 'Jina la akaunti', yourNum: 'Namba yako', dialThis: '1. Piga msimbo huu', dialCopy: 'Piga na Nakili',
+    transferTo: 'Tuma kwa', merchant: 'Namba ya simu', copy: 'Nakili', copied: 'Imenakiliwa', acct: 'Jina la akaunti', yourNum: 'Namba yako', dialThis: '1. Piga msimbo huu', dialCopy: 'Piga na Nakili',
     s2: '2. Weka PIN yako na uthibitishe', s3: '3. Subiri ujumbe wa mafanikio', dialNote: 'Simu isipofungua kipiga simu, msimbo tayari umenakiliwa. Ubandike kwenye kipiga simu.',
-    how: 'Jinsi ya kutuma?', tap: 'Gusa kuona', h1: 'Piga msimbo wa USSD ulio hapo juu kutoka kwa simu yako ya {op}.', h1m: 'Piga msimbo wa USSD ulio hapo juu kutoka kwa simu yako ya {op}, chagua malipo ya mfanyabiashara, kisha weka Merchant ID na kiasi kilichoonyeshwa hapo juu.',
-    h2: 'Angalia kiasi na jina, kisha weka PIN yako na uthibitishe.', h3: 'Subiri hadi simu ionyeshe ujumbe wa malipo yaliyofanikiwa.', h4: 'Rudi hapa na ugonge \u201CNimelipa\u201D kuangalia matokeo.',
+    how: 'Jinsi ya kutuma?', tap: 'Gusa kuona', h1: 'Piga msimbo ulio hapo juu kwenye simu yako ya {op}.', hNum: 'Weka namba ya {opn} ya mpokeaji iliyoonyeshwa hapo juu.', hAmt: 'Weka kiasi unachotaka kutuma (kiasi kilichoonyeshwa hapo juu).', hReason: 'Chagua sababu ya kutuma, ukiulizwa.', hName: 'Thibitisha jina la mpokeaji na maelezo ya muamala.', hPin: 'Weka PIN yako ya {op}.', hOk: 'Thibitisha ili kukamilisha muamala.', hSms: 'Utapokea SMS ya kuthibitisha uhamisho.',
+    h2: '', h3: '', h4: 'Rudi hapa na ugonge \u201CNimelipa\u201D kuangalia matokeo.',
     paid: 'Nimelipa', notRecv: 'Malipo hayajapokelewa bado. Tafadhali jaribu tena baadaye.', backAlready: 'Umerudi tayari? Kama umelipa, gusa \u201CNimelipa\u201D.',
     badPhone: 'Weka namba sahihi ya simu, kwa mfano 0771234567.', noOp: 'Chaguo hili la malipo halipatikani sasa hivi.', expired: 'Agizo hili la malipo limefungwa. Tafadhali anza tena.',
     closed: 'Malipo yako hayakuweza kuthibitishwa. Tafadhali wasiliana na huduma kwa wateja.', failed: 'Haikuweza kuanza malipo. Tafadhali jaribu tena.', credited: 'Malipo yamefanikiwa', english: 'English', swahili: 'Kiswahili',
@@ -77,8 +77,13 @@ function ugpFormHtml(){
       + '<button type="button" class="ugp-pay" onclick="ugpStartTap()">' + esc(ugpT('pay', { amt: ugpNum(_ugp.amount) })) + ' <span>\u2192</span></button>'
       + '<div class="ugp-prot"><img src="/art/ugp-shield.png" alt=""><span>' + ugpT('protect') + '</span></div>')) + '</section>';
 }
+// The send-money steps, as the owner gave them: MTN has 6, Airtel 7 (it also asks for the reason for sending).
+function ugpSteps(kind, opName, opn){
+  const keys = kind === 'airtel' ? ['h1', 'hNum', 'hAmt', 'hReason', 'hName', 'hPin', 'hOk'] : ['h1', 'hNum', 'hAmt', 'hName', 'hPin', 'hOk'];
+  return keys.map(k => '<li>' + esc(ugpT(k, { op: opName, opn: opn })) + '</li>').join('');
+}
 function ugpTransferHtml(){
-  const o = _ugp.order, op = UGP_OPS[o.kind] || UGP_OPS.mtn, hasM = String(o.dial || '').indexOf(String(o.merchantCode)) >= 0;
+  const o = _ugp.order, op = UGP_OPS[o.kind] || UGP_OPS.mtn, opn = o.kind === 'airtel' ? 'Airtel' : 'MTN';
   const cool = _ugp.cool > 0;
   return '<section class="ugp-card ugp-c1"><span class="ugp-chip"><img src="' + op.img + '" alt=""><b>' + op.name + '</b></span>'
     + '<div class="ugp-tt"><b>' + ugpT('transferTo') + '</b><em>' + ugpT('merchant') + '</em></div>'
@@ -90,7 +95,7 @@ function ugpTransferHtml(){
     + '<button type="button" class="ugp-dbtn" onclick="ugpDialTap()">' + ugpT('dialCopy') + '</button>'
     + '<h4 class="s">' + ugpT('s2') + '</h4><h4 class="s">' + ugpT('s3') + '</h4><p class="ugp-note">' + ugpT('dialNote') + '</p><hr>'
     + '<button type="button" class="ugp-how' + (_ugp.howOpen ? ' open' : '') + '" onclick="ugpHowToggle()"><b>' + ugpT('how') + '</b><span>' + (_ugp.howOpen ? '' : ugpT('tap')) + '</span>' + UGP_CHEV + '</button>'
-    + (_ugp.howOpen ? '<ol class="ugp-steps"><li>' + ugpT(hasM ? 'h1' : 'h1m', { op: op.name }) + '</li><li>' + ugpT('h2') + '</li><li>' + ugpT('h3') + '</li><li>' + ugpT('h4') + '</li></ol>' : '') + '</section>'
+    + (_ugp.howOpen ? '<ol class="ugp-steps">' + ugpSteps(o.kind, op.name, opn) + '</ol><p class="ugp-note">' + ugpT('hSms') + ' ' + ugpT('h4') + '</p>' : '') + '</section>'
     + '<section class="ugp-card ugp-c3"><button type="button" id="ugpPaidBtn" class="ugp-paid' + (cool ? ' cool' : '') + '"' + (cool || _ugp.busy ? ' disabled' : '') + ' onclick="ugpPaidTap()">' + ugpT('paid') + ' <span>\u2192</span>' + (cool ? ' (' + _ugp.cool + 's)' : '') + '</button>'
     + '<p class="ugp-msg" id="ugpMsg">' + esc(_ugp.msg) + '</p></section>';
 }

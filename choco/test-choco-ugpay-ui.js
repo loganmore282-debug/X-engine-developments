@@ -34,11 +34,11 @@ async function run(rk) {
     ok(/paused/i.test(await p.locator('#pageHost').innerText()), 'and says deposits are paused', await p.locator('#pageHost').innerText());
     const pubBefore = (await h.call('GET', '/public/settings?region=ug', null, null)).j.settings || {};
     ok(pubBefore.ugandaPay === false, 'the public settings say Uganda Pay is off', pubBefore.ugandaPay);
-    let r = await h.admin('POST', '/admin/ugpay/save', { kind: 'mtn', accountName: 'JULIET NABIFO', merchantCode: '52654001' }, 'ug'); ok(r.j.status === 'success', 'the owner saves the MTN Merchant ID', r.j);
-    r = await h.admin('POST', '/admin/ugpay/save', { kind: 'airtel', accountName: 'JULIET NABIFO', merchantCode: '6012345' }, 'ug'); ok(r.j.status === 'success', 'and the Airtel one', r.j);
+    let r = await h.admin('POST', '/admin/ugpay/save', { kind: 'mtn', accountName: 'JULIET NABIFO', merchantCode: '0772123456' }, 'ug'); ok(r.j.status === 'success', 'the owner saves the MTN Merchant ID', r.j);
+    r = await h.admin('POST', '/admin/ugpay/save', { kind: 'airtel', accountName: 'JULIET NABIFO', merchantCode: '0751234567' }, 'ug'); ok(r.j.status === 'success', 'and the Airtel one', r.j);
     const pub = (await h.call('GET', '/public/settings?region=ug', null, null)).j.settings || {};
     ok(pub.ugandaPay === true && JSON.stringify(pub.ugandaPayKinds) === '["mtn","airtel"]', 'the public settings now offer MTN and Airtel', [pub.ugandaPay, pub.ugandaPayKinds]);
-    ok(!/52654001|6012345/.test(JSON.stringify(pub)), 'and never carry a Merchant ID');
+    ok(!/0772123456|0751234567/.test(JSON.stringify(pub)), 'and never carry a Merchant ID');
     await p.evaluate(() => loadSettings(0)); await go('home', null, 300); await go('deposit', null, 800);
     const dtxt = await p.locator('#pageHost').innerText();
     ok(/Uganda Pay/.test(dtxt) && !/BankPay|PesaJet|MarzPay/i.test(dtxt), 'once saved, the Deposit page shows Uganda Pay as the way to pay and names no gateway', dtxt.slice(0, 400));
@@ -87,12 +87,18 @@ async function run(rk) {
     await p.click('.ugp-cb .c'); await p.waitForTimeout(300); ok(await p.locator('.ugp-cbg').count() === 0, 'Cancel closes it');
     await p.click('.ugp-pay'); await p.waitForSelector('.ugp-cbg'); await p.click('.ugp-cb .ok'); await p.waitForSelector('.ugp-c1', { timeout: 9000 }); await p.waitForTimeout(500);
     // ── the transfer page ──
-    const tp = await p.textContent('#ugp'); ok(/52654001/.test(tp) && /JULIET NABIFO/.test(tp) && /\*165\*3\*52654001\*10000\*1#/.test(tp) && /0769968158/.test(tp), 'the transfer page shows the Merchant ID, account name, dial code and number');
+    const tp = await p.textContent('#ugp'); ok(/0772123456/.test(tp) && /JULIET NABIFO/.test(tp) && /\*165\*1\*1#/.test(tp) && /0769968158/.test(tp), 'the transfer page shows the Merchant ID, account name, dial code and number');
     b = await box('.ugp-code'); ok(b && near(b.h, 51.4), 'the Merchant ID box is 51.4 high', b);
     b = await box('.ugp-dbtn'); ok(b && near(b.h, 43.3), 'Dial & Copy is 43.3 high', b);
     b = await box('#ugpPaidBtn'); ok(b && near(b.h, 43), 'I have paid is 43 high', b);
     ok(/\d\d:\d\d/.test(await p.textContent('.ugp-timer')), 'a countdown shows in the header');
-    await p.click('.ugp-how'); ok(await p.locator('.ugp-steps').count() === 1, '"How to transfer?" opens its steps'); await p.click('.ugp-how');
+    await p.click('.ugp-how'); ok(await p.locator('.ugp-steps').count() === 1, '"How to transfer?" opens its steps');
+    const mtnSteps = await p.$$eval('.ugp-steps li', l => l.map(x => x.innerText)), mtnNote = await p.textContent('#ugp .ugp-c2 .ugp-note:last-of-type');
+    ok(mtnSteps.length === 6 && /^Dial the code above on your MTN/.test(mtnSteps[0]) && /recipient's MTN number/.test(mtnSteps[1]) && /amount/.test(mtnSteps[2]) && /recipient's name/.test(mtnSteps[3]) && /PIN/.test(mtnSteps[4]) && /Confirm to complete/.test(mtnSteps[5]) && !mtnSteps.some(x => /reason/i.test(x)), 'MTN shows the 6 send-money steps, as the owner gave them', mtnSteps);
+    ok(/SMS confirming the transfer/.test(mtnNote), 'and the SMS line under them', mtnNote);
+    const airSteps = await p.evaluate(() => ugpSteps('airtel', 'Airtel Money', 'Airtel').replace(/<\/li>$/, '').split('</li>').map(x => x.replace('<li>', '')));
+    ok(airSteps.length === 7 && /^Dial the code above on your Airtel/.test(airSteps[0]) && /recipient(&#39;|')s Airtel number/.test(airSteps[1]) && /reason for sending/.test(airSteps[3]) && /Airtel Money PIN/.test(airSteps[5]) && /Confirm to complete/.test(airSteps[6]), 'Airtel shows the 7 steps (it also asks for the reason for sending)', airSteps);
+    await p.click('.ugp-how');
     const dep = await p.evaluate(() => _ugp.order.depositId); const bal0 = (await acc()).walletBalance;
     await p.click('#ugpPaidBtn'); await p.waitForTimeout(1200);
     ok(/Payment not received yet/.test(await p.textContent('#ugpMsg')), 'I have paid never credits: "Payment not received yet"');
@@ -100,14 +106,14 @@ async function run(rk) {
     ok((await acc()).walletBalance === bal0, 'and the wallet did not move');
     let li = await h.admin('POST', '/admin/deposits/list', {}, 'ug'); let row = ((li.j.deposits || li.j.rows || []).find(d => d.id === dep)) || {};
     ok(row.ugpay === true && row.status === 'review' && row.method === 'manual', 'the owner sees it under Recharges, waiting for review', [row.ugpay, row.status, row.method]);
-    ok(/Merchant ID 52654001/.test(row.reviewReason || '') && /0769968158/.test(row.reviewReason || ''), 'with the Merchant ID and the payer number to check', row.reviewReason);
+    ok(/number 0772123456/.test(row.reviewReason || '') && /0769968158/.test(row.reviewReason || ''), 'with the Merchant ID and the payer number to check', row.reviewReason);
     // ── Back ──
     await p.goBack(); await p.waitForTimeout(600);
     ok(await p.locator('#ugp').count() === 0 && !(await p.evaluate(() => document.body.classList.contains('ugp-open'))), 'the phone Back button closes Uganda Pay');
     ok(await p.evaluate(() => UI.cur) === 'deposit' && await p.locator('#depAmount').count() === 1, 'and the member is back on the Deposit page, not outside it');
     // ── resume: the same payment again does not make a second order ──
     await p.fill('#depAmount', '10000'); await p.click('#depSubmitBtn'); await p.waitForSelector('.ugp-c1', { timeout: 8000 });
-    ok(/52654001/.test(await p.textContent('#ugp')) && await p.evaluate(() => _ugp.order.depositId) === dep, 'opening it again with the same amount resumes the same order (no second order)');
+    ok(/0772123456/.test(await p.textContent('#ugp')) && await p.evaluate(() => _ugp.order.depositId) === dep, 'opening it again with the same amount resumes the same order (no second order)');
     li = await h.admin('POST', '/admin/deposits/list', {}, 'ug'); const rows = (li.j.deposits || li.j.rows || []).filter(d => d.ugpay); ok(rows.length === 1, 'the owner has exactly one order', rows.map(d => d.status));
     // ── the owner approves ──
     r = await h.admin('POST', '/admin/deposit/force-credit', { depositId: dep }, 'ug'); ok(r.j.status === 'success', 'the owner approves it: ' + (r.j.message || ''));

@@ -16,7 +16,7 @@ const src = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
     // ── nothing is offered until a Merchant ID exists ──
     let p = await pub(); ok(p.gatewayRecharge === false, 'gateway recharges are OFF by default', p.gatewayRecharge);
     ok(p.depositAvailable === false && p.ugandaPay === false && p.autoRecharge === false, 'with no Merchant ID Uganda has no way to recharge: paused', [p.depositAvailable, p.ugandaPay, p.autoRecharge]);
-    let r = await h.admin('POST', '/admin/ugpay/save', { kind: 'mtn', accountName: 'JULIET NABIFO', merchantCode: '52654001' }, 'ug'); ok(r.j.status === 'success', 'the owner saves a Merchant ID', r.j);
+    let r = await h.admin('POST', '/admin/ugpay/save', { kind: 'mtn', accountName: 'JULIET NABIFO', merchantCode: '0772123456' }, 'ug'); ok(r.j.status === 'success', 'the owner saves a Merchant ID', r.j);
     p = await pub(); ok(p.depositAvailable === true && p.ugandaPay === true && p.autoRecharge === false, 'Uganda Pay alone opens recharge', [p.depositAvailable, p.ugandaPay, p.autoRecharge]);
     // ── every gateway the admin can choose is refused, and nothing is written ──
     const bal0 = (await h.account(ug)).walletBalance;
@@ -31,7 +31,7 @@ const src = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
     // a bad amount or a banned member gets the same plain refusal rules as before (the new rule does not hide them)
     r = await h.post(ug, '/deposit/marzpay', { amount: 'x', phone: ug.phone }); ok(r.s === 400 && r.j.message === 'Invalid amount', 'a bad amount is still "Invalid amount"', r.j);
     // ── Uganda Pay itself keeps working ──
-    r = await h.post(ug, '/deposit/ugpay/order', { amount: 20000, kind: 'mtn', payer: '0769968158' }); ok(r.j.status === 'success' && r.j.order.merchantCode === '52654001', 'Uganda Pay orders still work', r.j);
+    r = await h.post(ug, '/deposit/ugpay/order', { amount: 20000, kind: 'mtn', payer: '0769968158' }); ok(r.j.status === 'success' && r.j.order.merchantCode === '0772123456', 'Uganda Pay orders still work', r.j);
     // ── the owner's switch brings the old path back (and only then) ──
     ok((await set({ gatewayRecharge: 'true' })).s === 200, 'the owner turns the switch on');
     p = await pub(); ok(p.gatewayRecharge === true && p.autoRecharge === true, 'the public settings follow', [p.gatewayRecharge, p.autoRecharge]);

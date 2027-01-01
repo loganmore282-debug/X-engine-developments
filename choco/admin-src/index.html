@@ -2164,7 +2164,7 @@ async function renderDeposits(){
     <tbody>${dRows.map(d=>`<tr><td>${dayLabel(d.day)}</td><td><b style="font-size:16px">${d.count}</b></td><td>${d.amount?ugx(d.amount):'Not set'}</td></tr>`).join('')}</tbody></table></div></div>` : '';
   $('content').innerHTML = `
     <h2 class="sec" style="margin:0 0 4px">Recharges</h2>
-    ${ADMIN_REGION==='ug'?`<p class="muted" style="margin:0 0 12px">Members recharge with <b>Uganda Pay</b> (your MTN or Airtel Merchant ID). Nothing is added to a wallet until you check your merchant phone and tap <b>Approve</b> under <b>To approve</b>.</p>`:`<p class="muted" style="margin:0 0 12px">Members pay with Wave (set up under Wave payments) or send USDT. When a member sends the payment details, it appears under <b>To approve</b>. Check that the money really arrived, then tap <b>Approve</b> to add it to their wallet &mdash; or <b>Reject</b>.</p>`}
+    ${ADMIN_REGION==='ug'?`<p class="muted" style="margin:0 0 12px">Members recharge with <b>Uganda Pay</b> (your MTN or Airtel phone number). Nothing is added to a wallet until you check your phone and tap <b>Approve</b> under <b>To approve</b>.</p>`:`<p class="muted" style="margin:0 0 12px">Members pay with Wave (set up under Wave payments) or send USDT. When a member sends the payment details, it appears under <b>To approve</b>. Check that the money really arrived, then tap <b>Approve</b> to add it to their wallet &mdash; or <b>Reject</b>.</p>`}
     ${r.truncated?'<div class="panel-card" style="margin-bottom:12px;color:var(--danger)">Showing the first '+_deps.length+' recharges only. The platform has more history than this list can currently display.</div>':''}
     <div class="panel-card" style="margin-bottom:12px"><input id="depSearch" placeholder="Search phone or referral code"></div>
     <div class="subtabs" id="depTabs">${DEP_TABS.map(([k,l])=>`<button class="subtab${_depFilter===k?' active':''}" data-df="${k}">${depTabLabel(k,l)}</button>`).join('')}</div>
@@ -2187,7 +2187,7 @@ function depCardHtml(d){
   }
   const method = isUsdt
     ? `USDT (TRC20)${d.autoVerified?' <span class="pill-tag t-ok" style="font-size:9.5px;padding:2px 6px">Auto</span>':d.autoDeclined?' <span class="pill-tag t-bad" style="font-size:9.5px;padding:2px 6px">Auto-declined</span>':''}<br><a href="https://tronscan.org/#/transaction/${esc(d.txid||'')}" target="_blank" rel="noopener" style="font-size:11px">${esc((d.txid||'').slice(0,12))}…</a>${d.exactMicros?`<br><span style="font-size:11px" title="The transfer must be exactly this amount">${esc((Number(d.exactMicros)/1e6).toFixed(6))} USDT</span>`:''}`
-    : isManual && d.ugpay ? `Uganda Pay<br><span data-no-i18n>${esc(d.network||'')}</span><br><span class="muted" style="font-size:12px" data-no-i18n>Merchant ID ${esc(d.merchantCode||d.assignedNumber||'')} · ${esc(d.assignedName||'')} · from ${esc(d.senderPhone||'')}</span>`
+    : isManual && d.ugpay ? `Uganda Pay<br><span data-no-i18n>${esc(d.network||'')}</span><br><span class="muted" style="font-size:12px" data-no-i18n>Number ${esc(d.merchantCode||d.assignedNumber||'')} · ${esc(d.assignedName||'')} · from ${esc(d.senderPhone||'')}</span>`
     : isManual ? `<span data-no-i18n>${esc(d.network||'Wave')}</span><br><span class="muted" style="font-size:12px" data-no-i18n>${esc(d.assignedName||'')}${d.assignedName?' · ':''}${esc(d.assignedNumber||'')}</span>`
     : esc(d.method||'Recharge');
   const checks = [];
@@ -3430,8 +3430,8 @@ function drawPayNumbers(){
   };
 }
 const UGP_KINDS = [
-  { kind:'mtn', name:'MTN Mobile Money', dial:'*165*3*{merchant}*{amount}*1#' },
-  { kind:'airtel', name:'Airtel Money', dial:'*185*9#' },
+  { kind:'mtn', name:'MTN Mobile Money', dial:'*165*1*1#' },
+  { kind:'airtel', name:'Airtel Money', dial:'*185*1#' },
 ];
 async function renderUgPay(){
   const r = await api('/admin/ugpay/list', {});
@@ -3440,16 +3440,16 @@ async function renderUgPay(){
   const owner = SESSION_ROLE === 'owner';
   const row = k => (r.channels || []).find(c => c.kind === k.kind) || null;
   $('content').innerHTML = `<h2 class="sec">Uganda Pay</h2>
-    <p class="muted" style="margin:0 0 12px">The Uganda Pay page in the member app. The member picks MTN or Airtel, is shown the Merchant ID below, pays on their own phone and taps &ldquo;I have paid&rdquo;. That tap only files the payment under <b>Recharges</b> (To approve): nothing is added to a wallet until you check your merchant phone and tap <b>Approve</b>. Until a network has a Merchant ID, members are not offered it.</p>
+    <p class="muted" style="margin:0 0 12px">The Uganda Pay page in the member app. The member picks MTN or Airtel, is shown the payment number below, sends the money to it from their own phone and taps &ldquo;I have paid&rdquo;. That tap only files the payment under <b>Recharges</b> (To approve): nothing is added to a wallet until you check your phone and tap <b>Approve</b>. Until a network has a payment number, members are not offered it.</p>
     ${UGP_KINDS.map(k => { const c = row(k) || {}; return `<div class="panel-card ugp-row" data-kind="${k.kind}" style="margin-bottom:12px">
       <div style="font-weight:700;margin-bottom:8px">${esc(k.name)}${c.id ? '' : ' <span class="muted" style="font-weight:400">(not set up)</span>'}</div>
       <div class="row">
-        <div><label>Merchant ID (3 to 12 digits)</label><input class="ugpCode" inputmode="numeric" maxlength="12" autocomplete="off" value="${esc(c.merchantCode || '')}" placeholder="e.g. 52654001"></div>
+        <div><label>Payment number (${k.kind === 'airtel' ? 'Airtel' : 'MTN'} phone number)</label><input class="ugpCode" inputmode="tel" maxlength="14" autocomplete="off" value="${esc(c.merchantCode || '')}" placeholder="${k.kind === 'airtel' ? 'e.g. 0751234567' : 'e.g. 0772123456'}"></div>
         <div><label>Account name it is registered to</label><input class="ugpName" maxlength="60" autocomplete="off" value="${esc(c.accountName || '')}" placeholder="e.g. JULIET NABIFO"></div>
         <div><label>Uganda Pay for this network</label><select class="ugpOn"><option value="true"${c.active === false ? '' : ' selected'}>On</option><option value="false"${c.active === false ? ' selected' : ''}>Off</option></select></div>
       </div>
       <div class="row" style="margin-top:6px"><div><label>Dial code (leave empty to use ${esc(k.dial)})</label><input class="ugpDial" maxlength="60" autocomplete="off" value="${esc(c.ussd || '')}" placeholder="${esc(k.dial)}"></div></div>
-      <p class="muted" style="margin:6px 0 0;font-size:11.5px">Write <code>{merchant}</code> where the Merchant ID goes and <code>{amount}</code> where the amount goes. Only digits, * and # are allowed, ending with #.${k.kind === 'airtel' ? ' The Airtel code is the plain menu until you have tested a one-line code on a real Airtel line.' : ''}</p>
+      <p class="muted" style="margin:6px 0 0;font-size:11.5px">This is the send-money menu code the member dials; leave it empty to use the default. Only digits, * and # are allowed, ending with #.</p>
       ${owner ? `<div style="margin-top:8px;display:flex;gap:8px"><button class="btn ugpSave" type="button">Save ${esc(k.name)}</button>${c.id ? '<button class="btn danger ugpDel" type="button">Remove</button>' : ''}</div>` : ''}
     </div>`; }).join('')}`;
   $('content').querySelectorAll('.ugp-row').forEach(box => {
@@ -3463,7 +3463,7 @@ async function renderUgPay(){
       if (d.status === 'success') renderUgPay();
     };
     if (del) del.onclick = async () => {
-      if (!confirm('Remove this Merchant ID? Members will no longer be offered this network on Uganda Pay.')) return;
+      if (!confirm('Remove this payment number? Members will no longer be offered this network on Uganda Pay.')) return;
       const d = await api('/admin/ugpay/delete', { kind });
       toast(d.status === 'success' ? 'Removed' : (d.message || 'Failed'), d.status === 'success' ? 'ok' : 'err');
       if (d.status === 'success') renderUgPay();

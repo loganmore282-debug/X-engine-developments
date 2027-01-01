@@ -67,31 +67,35 @@ async function call(h, body, opts = {}) {
   // ── dial codes ──
   for (const g of ['*165*3*{merchant}*{amount}*1#', '*185*9#', '*185*9*{merchant}*{amount}#', '*123#']) ok(api.ugpayDialOk(g), 'a dial code is allowed: ' + g);
   for (const bad of ['', '165*3#', '*165*abc#', '*165*3*1', 'tel:*165#', '*165*3*{other}#', '*1*2*3*4*5*6*7*8*9*0*1*2*3*4*5*6*7*8*9*0*1*2*3*4*5*6*7*8*9*0*1#', '*165#<script>']) ok(!api.ugpayDialOk(bad), 'a dial code is refused: ' + bad);
-  eq(api.ugpayDialString({ kind: 'mtn', merchantCode: '52654001' }, 10000), '*165*3*52654001*10000*1#', 'MTN default dial code');
-  eq(api.ugpayDialString({ kind: 'airtel', merchantCode: '6012345' }, 20000), '*185*9#', 'Airtel default is the menu code');
-  eq(api.ugpayDialString({ kind: 'airtel', merchantCode: '6012345', ussd: '*185*9*{merchant}*{amount}#' }, 20000), '*185*9*6012345*20000#', 'an owner template fills the holes');
-  eq(api.ugpayDialString({ kind: 'mtn', merchantCode: '1', ussd: 'tel:evil' }, 1), '*165*3*1*1*1#', 'a bad template is ignored, the default is used');
+  eq(api.ugpayDialString({ kind: 'mtn', merchantCode: '0772123456' }, 10000), '*165*1*1#', 'MTN default dial code (the send-money menu)');
+  eq(api.ugpayDialString({ kind: 'airtel', merchantCode: '0751234567' }, 20000), '*185*1#', 'Airtel default is the send-money menu code');
+  eq(api.ugpayDialString({ kind: 'airtel', merchantCode: '0751234567', ussd: '*185*9*{merchant}*{amount}#' }, 20000), '*185*9*0751234567*20000#', 'an owner template still fills the holes');
+  eq(api.ugpayDialString({ kind: 'mtn', merchantCode: '1', ussd: 'tel:evil' }, 1), '*165*1*1#', 'a bad template is ignored, the default is used');
   // ── member phone numbers ──
   for (const g of ['0769968158', '+256769968158', '256769968158', '769968158', '07 69 96 81 58']) eq(api.ugLocalNumber(g), '0769968158', 'a Ugandan number is read: ' + g);
   for (const bad of ['', '12345', '0669968158', '07699681581', 'abc', '+225769968158']) eq(api.ugLocalNumber(bad), '', 'a number is refused: ' + bad);
   // ── admin: one row per network ──
   let r = await call(H['POST /admin/ugpay/list'], {}); eq(r.body.channels, [], 'nothing is set up yet'); ok(r.body.available === true, 'Uganda: available');
-  ctx.owner = false; r = await call(H['POST /admin/ugpay/save'], { kind: 'mtn', merchantCode: '52654001', accountName: 'JULIET' }); eq(r.code, 401, 'only the owner saves'); ctx.owner = true;
-  ctx.region = 'ci'; r = await call(H['POST /admin/ugpay/save'], { kind: 'mtn', merchantCode: '52654001', accountName: 'JULIET' }); eq(r.code, 400, 'not in Cote d\'Ivoire'); ok(/only for Uganda/.test(r.body.message), 'says why');
+  ctx.owner = false; r = await call(H['POST /admin/ugpay/save'], { kind: 'mtn', merchantCode: '0772123456', accountName: 'JULIET' }); eq(r.code, 401, 'only the owner saves'); ctx.owner = true;
+  ctx.region = 'ci'; r = await call(H['POST /admin/ugpay/save'], { kind: 'mtn', merchantCode: '0772123456', accountName: 'JULIET' }); eq(r.code, 400, 'not in Cote d\'Ivoire'); ok(/only for Uganda/.test(r.body.message), 'says why');
   r = await call(H['POST /admin/ugpay/list'], {}); ok(r.body.available === false && r.body.channels.length === 0, 'Cote d\'Ivoire has nothing to list'); ctx.region = 'ug';
-  for (const [body, re] of [[{ kind: 'bus', merchantCode: '52654001', accountName: 'J' }, /MTN or Airtel/], [{ kind: 'mtn', merchantCode: '52AB', accountName: 'J' }, /3 to 12 digits/], [{ kind: 'mtn', merchantCode: '12', accountName: 'J' }, /3 to 12 digits/],
-    [{ kind: 'mtn', merchantCode: '1234567890123', accountName: 'J' }, /3 to 12 digits/], [{ kind: 'mtn', merchantCode: '52654001', accountName: '' }, /account name/], [{ kind: 'mtn', merchantCode: '52654001', accountName: 'J', ussd: '*165*abc#' }, /digits, \* and #/]]) {
+  for (const [body, re] of [[{ kind: 'bus', merchantCode: '0772123456', accountName: 'J' }, /MTN or Airtel/], [{ kind: 'mtn', merchantCode: '52AB', accountName: 'J' }, /(MTN|Airtel) number/], [{ kind: 'mtn', merchantCode: '12', accountName: 'J' }, /(MTN|Airtel) number/],
+    [{ kind: 'mtn', merchantCode: '1234567890123', accountName: 'J' }, /(MTN|Airtel) number/], [{ kind: 'mtn', merchantCode: '0772123456', accountName: '' }, /account name/], [{ kind: 'mtn', merchantCode: '0772123456', accountName: 'J', ussd: '*165*abc#' }, /digits, \* and #/]]) {
     r = await call(H['POST /admin/ugpay/save'], body); ok(r.code === 400 && re.test(r.body.message), 'refused: ' + JSON.stringify(body) + ' -> ' + r.body.message);
   }
-  r = await call(H['POST /admin/ugpay/save'], { kind: 'mtn', merchantCode: '52654001', accountName: 'JULIET NABIFO' }); eq(r.body.status, 'success', 'MTN is saved'); eq(r.body.id, 'ug_mtn', 'one row per network');
-  r = await call(H['POST /admin/ugpay/save'], { kind: 'mtn', merchantCode: '52654002', accountName: 'JULIET NABIFO' }); eq(db.col('ugpayChannels').size, 1, 'saving MTN again updates the same row'); eq(db.col('ugpayChannels').get('ug_mtn').merchantCode, '52654002', '... with the new Merchant ID');
-  await call(H['POST /admin/ugpay/save'], { kind: 'mtn', merchantCode: '52654001', accountName: 'JULIET NABIFO' });
+  // The payment number must be a real Ugandan number OF THAT NETWORK: an Airtel number cannot be saved as MTN, or the other way round.
+  r = await call(H['POST /admin/ugpay/save'], { kind: 'mtn', merchantCode: '0751234567', accountName: 'J' }); ok(r.code === 400 && /MTN number/.test(r.body.message), 'an Airtel number cannot be the MTN payment number');
+  r = await call(H['POST /admin/ugpay/save'], { kind: 'airtel', merchantCode: '0772123456', accountName: 'J' }); ok(r.code === 400 && /Airtel number/.test(r.body.message), 'an MTN number cannot be the Airtel payment number');
+  r = await call(H['POST /admin/ugpay/save'], { kind: 'mtn', merchantCode: '+256 772 123 456', accountName: 'JULIET NABIFO' }); eq(r.body.status, 'success', 'a number typed with +256 and spaces is accepted'); eq(db.col('ugpayChannels').get('ug_mtn').merchantCode, '0772123456', 'and is saved as 0772123456');
+  r = await call(H['POST /admin/ugpay/save'], { kind: 'mtn', merchantCode: '0772123456', accountName: 'JULIET NABIFO' }); eq(r.body.status, 'success', 'MTN is saved'); eq(r.body.id, 'ug_mtn', 'one row per network');
+  r = await call(H['POST /admin/ugpay/save'], { kind: 'mtn', merchantCode: '0772123457', accountName: 'JULIET NABIFO' }); eq(db.col('ugpayChannels').size, 1, 'saving MTN again updates the same row'); eq(db.col('ugpayChannels').get('ug_mtn').merchantCode, '0772123457', '... with the new Merchant ID');
+  await call(H['POST /admin/ugpay/save'], { kind: 'mtn', merchantCode: '0772123456', accountName: 'JULIET NABIFO' });
   eq((await api.activeUgPayChannels()).map(c => c.kind), ['mtn'], 'members are offered MTN only');
-  await call(H['POST /admin/ugpay/save'], { kind: 'airtel', merchantCode: '6012345', accountName: 'JULIET NABIFO', ussd: '*185*9*{merchant}*{amount}#' });
+  await call(H['POST /admin/ugpay/save'], { kind: 'airtel', merchantCode: '0751234567', accountName: 'JULIET NABIFO', ussd: '*185*9*{merchant}*{amount}#' });
   eq((await api.activeUgPayChannels()).map(c => c.kind), ['mtn', 'airtel'], 'then both, MTN first');
-  await call(H['POST /admin/ugpay/save'], { kind: 'airtel', merchantCode: '6012345', accountName: 'JULIET NABIFO', ussd: '*185*9*{merchant}*{amount}#', active: false });
+  await call(H['POST /admin/ugpay/save'], { kind: 'airtel', merchantCode: '0751234567', accountName: 'JULIET NABIFO', ussd: '*185*9*{merchant}*{amount}#', active: false });
   eq((await api.activeUgPayChannels()).map(c => c.kind), ['mtn'], 'Off hides a network');
-  await call(H['POST /admin/ugpay/save'], { kind: 'airtel', merchantCode: '6012345', accountName: 'JULIET NABIFO', ussd: '*185*9*{merchant}*{amount}#', active: true });
+  await call(H['POST /admin/ugpay/save'], { kind: 'airtel', merchantCode: '0751234567', accountName: 'JULIET NABIFO', ussd: '*185*9*{merchant}*{amount}#', active: true });
   ctx.region = 'ci'; eq(await api.activeUgPayChannels(), [], 'Cote d\'Ivoire members are offered nothing'); ctx.region = 'ug';
   // ── the member's order ──
   reset();
@@ -102,14 +106,14 @@ async function call(h, body, opts = {}) {
   reset(); ctx.region = 'ci'; r = await call(H['POST /deposit/ugpay/order'], { amount: 10000, kind: 'mtn', payer: '0769968158' }); eq(r.code, 400, 'a Cote d\'Ivoire member cannot order'); eq(api._ugpayOrderAt.size, 0, '... and is refused before anything is recorded for them'); eq(db.col('pendingDeposits').size, 0, '... and no order exists'); ctx.region = 'ug';
   db.col('users').get('u2').status = 'banned'; ctx.user = 'u2'; reset(); r = await call(H['POST /deposit/ugpay/order'], { amount: 10000, kind: 'mtn', payer: '0769968158' }); eq(r.code, 403, 'a suspended member cannot order'); ctx.user = 'u1';
   reset(); r = await call(H['POST /deposit/ugpay/order'], { amount: 10000, kind: 'mtn', payer: '+256769968158' }); eq(r.body.status, 'success', 'an order is made');
-  const o1 = r.body.order; eq([o1.kind, o1.network, o1.merchantCode, o1.accountName, o1.payer, o1.amount], ['mtn', 'MTN Mobile Money', '52654001', 'JULIET NABIFO', '0769968158', 10000], 'the order carries what the page shows');
-  eq(o1.dial, '*165*3*52654001*10000*1#', 'with the MTN dial code'); ok(o1.expiresAt > Date.now() + 29 * 60000 && o1.expiresAt < Date.now() + 31 * 60000, 'a 30 minute clock');
+  const o1 = r.body.order; eq([o1.kind, o1.network, o1.merchantCode, o1.accountName, o1.payer, o1.amount], ['mtn', 'MTN Mobile Money', '0772123456', 'JULIET NABIFO', '0769968158', 10000], 'the order carries what the page shows');
+  eq(o1.dial, '*165*1*1#', 'with the MTN dial code'); ok(o1.expiresAt > Date.now() + 29 * 60000 && o1.expiresAt < Date.now() + 31 * 60000, 'a 30 minute clock');
   const d1 = db.col('pendingDeposits').get(o1.depositId);
   ok(d1.ugpay === true && d1.method === 'manual' && d1.provider === 'manual' && d1.status === 'pending' && d1.regionKey === 'ug' && d1.commissionBasis === 'deposit' && /^U/.test(d1.ref), 'it is stored as a pending manual deposit of Uganda Pay');
   eq(db.col('users').get('u1').walletBalance, 100, 'ordering moves no money');
   r = await call(H['POST /deposit/ugpay/order'], { amount: 20000, kind: 'airtel', payer: '0769968158' }); eq(r.code, 429, 'pressing Pay twice quickly is slowed down');
   reset(); r = await call(H['POST /deposit/ugpay/order'], { amount: 20000, kind: 'airtel', payer: '0769968158' }); const o2 = r.body.order;
-  eq(o2.dial, '*185*9*6012345*20000#', 'Airtel uses the owner template'); eq(db.col('pendingDeposits').get(o1.depositId).status, 'failed', 'a newer order closes the older unpaid one'); ok(/Replaced/.test(db.col('pendingDeposits').get(o1.depositId).failureReason), '... with its reason');
+  eq(o2.dial, '*185*9*0751234567*20000#', 'Airtel uses the owner template'); eq(db.col('pendingDeposits').get(o1.depositId).status, 'failed', 'a newer order closes the older unpaid one'); ok(/Replaced/.test(db.col('pendingDeposits').get(o1.depositId).failureReason), '... with its reason');
   // ── "I have paid" ──
   reset(); r = await call(H['POST /deposit/ugpay/check'], { depositId: o1.depositId }); eq(r.body.state, 'expired', 'the replaced order says it has closed');
   ctx.user = 'u3'; r = await call(H['POST /deposit/ugpay/check'], { depositId: o2.depositId }); eq(r.code, 404, 'another member cannot see this order'); ctx.user = 'u1';
@@ -118,7 +122,7 @@ async function call(h, body, opts = {}) {
   reset(); r = await call(H['POST /deposit/ugpay/check'], { depositId: o2.depositId, claim: true });
   eq(r.body.state, 'waiting', 'I have paid: the payment is waiting for the owner'); ok(/Payment not received yet/.test(r.body.message), '"Payment not received yet" is what the member reads');
   const d2 = db.col('pendingDeposits').get(o2.depositId);
-  ok(d2.status === 'review' && /Merchant ID 6012345/.test(d2.reviewReason) && /0769968158/.test(d2.reviewReason) && /Airtel/.test(d2.reviewReason), 'it is filed for review with the evidence the owner needs: ' + d2.reviewReason);
+  ok(d2.status === 'review' && /number 0751234567/.test(d2.reviewReason) && /0769968158/.test(d2.reviewReason) && /Airtel/.test(d2.reviewReason), 'it is filed for review with the evidence the owner needs: ' + d2.reviewReason);
   eq(db.col('users').get('u1').walletBalance, 100, 'NO money moved'); ok(!d2.matchedAmount && d2.status !== 'matched', 'and the deposit is not credited');
   eq(db.col('transactions').size, 1, 'one "Deposit: Processing" ledger row'); eq(pushes.length, 1, 'the owner is pushed once');
   reset(); r = await call(H['POST /deposit/ugpay/check'], { depositId: o2.depositId, claim: true }); eq(r.body.state, 'waiting', 'pressing again still waits'); eq(db.col('transactions').size, 1, '... with no second ledger row'); eq(pushes.length, 1, '... and no second push');
@@ -137,7 +141,7 @@ async function call(h, body, opts = {}) {
   // the cap on payments waiting at once
   ok(api.UGPAY_MAX_WAITING >= 1 && api.UGPAY_MAX_WAITING <= 10, 'the waiting cap is a small number (' + api.UGPAY_MAX_WAITING + ')');
   const dock = [];
-  for (let i = 0; i < api.UGPAY_MAX_WAITING + 1; i++) { db.col('pendingDeposits').set('w' + i, { userId: 'u1', ugpay: true, status: i < api.UGPAY_MAX_WAITING ? 'review' : 'pending', amount: 10000, ref: 'U' + i, expiresAt: new Date(Date.now() + 60000), network: 'MTN Mobile Money', merchantCode: '52654001', senderPhone: '0769968158' }); dock.push('w' + i); }
+  for (let i = 0; i < api.UGPAY_MAX_WAITING + 1; i++) { db.col('pendingDeposits').set('w' + i, { userId: 'u1', ugpay: true, status: i < api.UGPAY_MAX_WAITING ? 'review' : 'pending', amount: 10000, ref: 'U' + i, expiresAt: new Date(Date.now() + 60000), network: 'MTN Mobile Money', merchantCode: '0772123456', senderPhone: '0769968158' }); dock.push('w' + i); }
   reset(); r = await call(H['POST /deposit/ugpay/check'], { depositId: 'w' + api.UGPAY_MAX_WAITING, claim: true }); eq(r.code, 429, 'a member cannot have more than ' + api.UGPAY_MAX_WAITING + ' payments waiting'); eq(db.col('pendingDeposits').get('w' + api.UGPAY_MAX_WAITING).status, 'pending', '... the extra one is not filed');
   // ── wiring in the real server: public settings carry the flags but never a Merchant ID; it is Uganda only; the owner approves ──
   const ps = src.slice(src.indexOf("app.get('/public/settings'"), src.indexOf('// Members must never be shown a payout'));

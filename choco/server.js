@@ -7274,7 +7274,11 @@ async function sweepManualOrders() {
 // ═══════════════════════════════════════════
 const UGPAY_KINDS = ['mtn', 'airtel'];
 const UGPAY_NETWORK = Object.freeze({ mtn: 'MTN Mobile Money', airtel: 'Airtel Money' });
-const UGPAY_DIAL_DEFAULT = Object.freeze({ mtn: '*165*3*{merchant}*{amount}*1#', airtel: '*185*9#' });
+// Owner (2027-01-01): members SEND MONEY to the owner's MTN / Airtel phone number (saved in admin as the payment number, field merchantCode); the dial codes are the send-money menus.
+const UGPAY_DIAL_DEFAULT = Object.freeze({ mtn: '*165*1*1#', airtel: '*185*1#' });
+const UGPAY_NUM_PREFIX = Object.freeze({ mtn: ['076', '077', '078', '079'], airtel: ['070', '073', '074', '075'] });
+// The payment number typed in admin -> 0 + 9 digits, and only when it belongs to that network. '' otherwise.
+function ugpayPayNumber(kind, raw) { const n = ugLocalNumber(raw); return n && (UGPAY_NUM_PREFIX[kind] || []).includes(n.slice(0, 3)) ? n : ''; }
 const UGPAY_CLAIM_GRACE_MS = 30 * 60 * 1000;      // a claim is still taken for 30 minutes after the order's own 30
 const UGPAY_MAX_WAITING = 5;                        // payments one member may have waiting for the admin at once
 const _ugpayOrderAt = new Map(), _ugpayCheckAt = new Map();
@@ -7300,7 +7304,7 @@ async function readUgPayChannels() {
 async function activeUgPayChannels() {
   try {
     if (!isUgandaNow()) return [];
-    return (await readUgPayChannels()).filter(c => c.active !== false && /^\d{3,12}$/.test(String(c.merchantCode || '')) && c.accountName);
+    return (await readUgPayChannels()).filter(c => c.active !== false && !!ugpayPayNumber(c.kind, c.merchantCode) && c.accountName);
   } catch (_) { return []; }
 }
 function ugpayOrderPublic(dep, id) {
@@ -7323,10 +7327,10 @@ app.post('/admin/ugpay/save', async (req, res) => {
     const b = req.body || {};
     const kind = String(b.kind || '');
     if (!UGPAY_KINDS.includes(kind)) return res.status(400).json({ status: 'error', message: 'Choose MTN or Airtel.' });
-    const merchantCode = String(b.merchantCode == null ? '' : b.merchantCode).replace(/\s/g, '');
-    if (!/^\d{3,12}$/.test(merchantCode)) return res.status(400).json({ status: 'error', message: 'The Merchant ID is 3 to 12 digits.' });
+    const merchantCode = ugpayPayNumber(kind, String(b.merchantCode == null ? '' : b.merchantCode).replace(/\s/g, ''));
+    if (!merchantCode) return res.status(400).json({ status: 'error', message: kind === 'airtel' ? 'Type an Airtel number (070, 073, 074 or 075 and 7 more digits).' : 'Type an MTN number (076, 077, 078 or 079 and 7 more digits).' });
     const accountName = cleanPayText(b.accountName, 60);
-    if (!accountName) return res.status(400).json({ status: 'error', message: 'Type the account name the Merchant ID is registered to.' });
+    if (!accountName) return res.status(400).json({ status: 'error', message: 'Type the account name the number is registered to.' });
     const ussd = String(b.ussd == null ? '' : b.ussd).trim();
     if (ussd && !ugpayDialOk(ussd)) return res.status(400).json({ status: 'error', message: 'The dial code may only hold digits, * and #, with {merchant} and {amount} where they go.' });
     const doc = { regionKey: 'ug', kind, name: UGPAY_NETWORK[kind], accountName, merchantCode, ussd, active: b.active !== false, updatedAt: FieldValue.serverTimestamp() };
@@ -7428,7 +7432,7 @@ app.post('/deposit/ugpay/check', async (req, res) => {
       const waiting = await db.collection('pendingDeposits').where('userId', '==', userId).where('status', '==', 'review').get();
       if (waiting.docs.filter(x => x.id !== depId && x.data().ugpay === true).length >= UGPAY_MAX_WAITING)
         return res.status(429).json({ status: 'error', message: 'You already have payments waiting to be checked. Please wait for them or contact customer service.' });
-      const reason = `Member says they paid ${fmtMoney(d.amount)} to the ${d.network} Merchant ID ${d.merchantCode} from ${d.senderPhone}. Look for it on your merchant phone, then approve or reject.`;
+      const reason = `Member says they paid ${fmtMoney(d.amount)} to your ${d.network} number ${d.merchantCode} from ${d.senderPhone}. Look for it on your phone, then approve or reject.`;
       const updated = await depRef.updateIf({ status: 'pending' }, { status: 'review', reviewReason: reason, paidClaimedAt: FieldValue.serverTimestamp(), paidClaimedMs: Date.now() });
       if (updated) {
         const { date, time } = nowStr();
@@ -7436,7 +7440,7 @@ app.post('/deposit/ugpay/check', async (req, res) => {
           userId, statementId: newStatementId(), type: 'deposit', description: `Deposit: Processing (${fmtMoney(d.amount)})`,
           amount: d.amount, displayAmount: d.amount, status: 'pending', date, time, ref: d.ref, depositId: depId, createdAt: FieldValue.serverTimestamp()
         }).catch(e => console.error(`Uganda Pay ledger row create failed for dep=${depId}:`, e.message));
-        sendAdminPush('Uganda Pay payment to check', `${fmtMoney(d.amount)} from ${d.senderPhone} (${d.network}). Check your merchant phone, then approve in Recharges.`, { type: 'deposit_review', depositId: depId }).catch(() => {});
+        sendAdminPush('Uganda Pay payment to check', `${fmtMoney(d.amount)} from ${d.senderPhone} (${d.network}). Check your phone, then approve in Recharges.`, { type: 'deposit_review', depositId: depId }).catch(() => {});
       }
       d = (await depRef.get()).data();
       if (depositFullyCredited(d)) return res.json({ status: 'success', state: 'credited', amount: d.amount, reference: d.ref });
