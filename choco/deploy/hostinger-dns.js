@@ -4,6 +4,7 @@
 // certificate AND for every renewal (certbot calls the "auth" and "cleanup" commands, see set-wildcard.sh).
 //   node deploy/hostinger-dns.js check   <domain>             token works and the domain is on this Hostinger account
 //   node deploy/hostinger-dns.js wild-a  <domain> <ip>        *.<domain>  A  <ip>
+//   node deploy/hostinger-dns.js a       <domain> <name> <ip> <name>.<domain>  A  <ip>   (set-domain.sh makes api, app and the hidden admin name this way)
 //   node deploy/hostinger-dns.js auth                         (certbot) puts _acme-challenge TXT = $CERTBOT_VALIDATION, waits until it is visible
 //   node deploy/hostinger-dns.js cleanup                      (certbot) removes that TXT record again
 // The API token (Hostinger hPanel -> API) is read from HOSTINGER_API_TOKEN or /srv/choco-secrets/hostinger.token (root only); it is never printed.
@@ -43,6 +44,10 @@ async function visibleOnAuthoritative(domain, want) {
   } else if (cmd === 'wild-a') {
     if (!a || !/^\d{1,3}(\.\d{1,3}){3}$/.test(b || '')) die('usage: wild-a <domain> <ip>');
     await put(a, '*', 'A', 300, [b]); console.log('*.' + a + ' -> ' + b);
+  } else if (cmd === 'a') {
+    const name = process.argv[4], ip = process.argv[5];
+    if (!a || !/^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/.test(name || '') || !/^\d{1,3}(\.\d{1,3}){3}$/.test(ip || '')) die('usage: a <domain> <name> <ip>');
+    await put(a, name, 'A', 300, [ip]); console.log(name + '.' + a + ' -> ' + ip);
   } else if (cmd === 'auth') {
     const dom = process.env.CERTBOT_DOMAIN, val = process.env.CERTBOT_VALIDATION;
     if (!dom || !val) die('certbot did not give CERTBOT_DOMAIN / CERTBOT_VALIDATION');
@@ -53,5 +58,5 @@ async function visibleOnAuthoritative(domain, want) {
   } else if (cmd === 'cleanup') {
     const dom = process.env.CERTBOT_DOMAIN; if (!dom) die('certbot did not give CERTBOT_DOMAIN');
     await del(dom, '_acme-challenge', 'TXT').catch(() => {});   // never fail a certificate because the tidy-up failed
-  } else die('commands: check | wild-a | auth | cleanup');
+  } else die('commands: check | wild-a | a | auth | cleanup');
 })().catch(e => die('hostinger-dns: ' + (e && e.message || e)));

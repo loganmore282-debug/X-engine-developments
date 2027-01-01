@@ -30,7 +30,7 @@ case "${1:-status}" in
     cp -a "$CHOCO/user/." "$DIR.new/user/"; cp -a "$CHOCO/admin/." "$DIR.new/admin/"
     # the pages' own security rule must let them talk to this one address (the shim in each page points the server address at it)
     for f in "$DIR.new/user/index.html" "$DIR.new/admin/index.html"; do
-      sed -i -e "s#connect-src 'self' https://api\.choco\.example\.com#connect-src 'self' https://api.choco.example.com http://$IP:$SPORT#" \
+      sed -i -e "s#connect-src 'self' https://api\.choco-mcc\.com#connect-src 'self' https://api.choco-mcc.com http://$IP:$SPORT#" \
              -e "s#img-src 'self' data: blob: https:#img-src 'self' data: blob: https: http://$IP:$SPORT#" "$f"
       grep -q "http://$IP:$SPORT" "$f" || { echo "Could not prepare $f (its security rule has changed). Nothing was changed."; rm -rf "$DIR.new"; exit 1; }
     done

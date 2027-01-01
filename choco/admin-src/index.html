@@ -41,7 +41,7 @@
      frame-ancestors is NOT here: a meta policy cannot express it (the browser
      ignores it), which is exactly why render.yaml keeps sending the header
      version too. The two are not redundant. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src 'self' https://api.choco.example.com; worker-src 'self'; manifest-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src 'self' https://api.choco-mcc.com; worker-src 'self'; manifest-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'">
 <script>
 /* Preview by IP address (deploy/preview.sh): on a bare IP:port the page and the server answer on that machine's two ports (page port, server = page port + 1).
    Everything the page asks of the placeholder server address is sent there instead. On a real domain this does nothing. */
@@ -61,8 +61,8 @@ if(window.EventSource){var E=window.EventSource;window.EventSource=function(u,c)
      that shipped in the repo, so the icon "never changed" here no matter how
      many times it was replaced. One source of truth now: whatever
      /admin/app-icon/set last wrote. -->
-<link rel="icon" href="https://api.choco.example.com/public/app-icon-192.png">
-<link rel="apple-touch-icon" href="https://api.choco.example.com/public/app-icon-192.png">
+<link rel="icon" href="https://api.choco-mcc.com/public/app-icon-192.png">
+<link rel="apple-touch-icon" href="https://api.choco-mcc.com/public/app-icon-192.png">
 <script>if('serviceWorker' in navigator){navigator.serviceWorker.register('/sw.js').catch(function(){});}
 window._adminInstallPrompt = null;
 window.addEventListener('beforeinstallprompt', function(e){ e.preventDefault(); window._adminInstallPrompt = e;
@@ -606,7 +606,7 @@ window.createChocoIdleSession = function(key, onExpire, onActivity){
 
 <script>
 // Choco Admin panel.
-const SERVER = 'https://api.choco.example.com';
+const SERVER = 'https://api.choco-mcc.com';
 
 let SESSION_TOKEN = '', SESSION_USER = '', SESSION_ROLE = '';
 try {
@@ -5522,7 +5522,7 @@ if ('serviceWorker' in navigator) {
     var h={};var t=token();if(t)h.Authorization='Bearer '+t;
     var o={method:body?'POST':'GET',headers:h};
     if(body){h['Content-Type']='application/json';o.body=JSON.stringify(body);}
-    var r=await fetch('https://api.choco.example.com'+path,o);return r.json();
+    var r=await fetch('https://api.choco-mcc.com'+path,o);return r.json();
   }
   async function mount(){
     if(busy)return;

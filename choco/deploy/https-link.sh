@@ -17,7 +17,7 @@ addr() { getent ahostsv4 "$1" 2>/dev/null | awk '{print $1; exit}'; }
 pages() {   # $1 = host. The copies talk to the secure server address instead of the placeholder one.
   local api; api=$(api_of "$1"); rm -rf "$DIR.new"; mkdir -p "$DIR.new/user" "$DIR.new/admin" "$DIR/acme"
   cp -a "$CHOCO/user/." "$DIR.new/user/" && cp -a "$CHOCO/admin/." "$DIR.new/admin/" || return 1
-  sed -i "s#https://api\.choco\.example\.com#https://$api#g" "$DIR.new/user/index.html" "$DIR.new/user/sw.js" "$DIR.new/admin/index.html" "$DIR.new/admin/sw.js" || return 1
+  sed -i "s#https://api\.choco-mcc\.com#https://$api#g" "$DIR.new/user/index.html" "$DIR.new/user/sw.js" "$DIR.new/admin/index.html" "$DIR.new/admin/sw.js" || return 1
   grep -q "live='https://$api'" "$DIR.new/user/index.html" && grep -q "live='https://$api'" "$DIR.new/admin/index.html" || { rm -rf "$DIR.new"; echo "Could not prepare the pages."; return 1; }
   for d in user admin; do rm -rf "$DIR/$d.old"; [ -d "$DIR/$d" ] && mv "$DIR/$d" "$DIR/$d.old"; mv "$DIR.new/$d" "$DIR/$d"; rm -rf "$DIR/$d.old"; done
   rm -rf "$DIR.new"

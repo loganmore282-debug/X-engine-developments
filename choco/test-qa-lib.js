@@ -1,12 +1,12 @@
 'use strict';
 // QA kit: the REAL server (test-choco-lib harness: local database, fresh, controllable clock) + the BUILT member app (user/) and BUILT admin (admin/) in real
-// Chromium. The apps' API origin (https://api.choco.example.com) is proxied, request by request, to the real local server (nothing is stubbed), and every
+// Chromium. The apps' API origin (https://api.choco-mcc.com) is proxied, request by request, to the real local server (nothing is stubbed), and every
 // request is logged (status, milliseconds) so tests can report 4xx/5xx and slow calls.
 //   const qa = await require('./test-qa-lib').start();  const p = await qa.page({ region:'ug', member:m, width:390 });  ...  await qa.stop();
 const fs = require('fs'), path = require('path'), http = require('http');
 const { harness, sleep } = require('./test-choco-lib');
 const { chromium } = require('playwright');
-const API = 'https://api.choco.example.com';
+const API = 'https://api.choco-mcc.com';
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.jpg': 'image/jpeg', '.css': 'text/css' };
 const SHOTS = process.env.QA_SHOTS || '/tmp/claude-0/s/928644339500/scratchpad/choco-c';
 function serve(root) {

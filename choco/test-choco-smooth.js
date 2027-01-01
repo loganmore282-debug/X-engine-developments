@@ -5,7 +5,7 @@
 //   quick random tapping always ends on the page tapped last, fully visible, with the matching history entry; Back restores the scroll position; no page scrolls sideways.
 //   node test-choco-smooth.js          both countries      node test-choco-smooth.js ug | ci
 const http = require('http'), fs = require('fs'), path = require('path'); const { chromium } = require('playwright'); const { harness } = require('./test-choco-lib.js');
-const ROOT = path.join(__dirname, 'user'), API = 'https://api.choco.example.com', PW = 'Test-pass-77!';
+const ROOT = path.join(__dirname, 'user'), API = 'https://api.choco-mcc.com', PW = 'Test-pass-77!';
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.jpg': 'image/jpeg' };
 async function run(rk) {
   const h = harness('smooth' + rk), ug = rk === 'ug', phone = ug ? '771234567' : '0748319256'; let br, web, fails = 0, n = 0;

@@ -1,7 +1,7 @@
 // Choco backend, on the same Hostinger VPS as this frontend (pm2, port 3000
 // behind nginx). api./app. are still different subdomains -- different
 // browser origins -- so this host must stay in server.js's CORS allowlist.
-var API_BASE = 'https://api.choco.example.com';
+var API_BASE = 'https://api.choco-mcc.com';
 
 
 

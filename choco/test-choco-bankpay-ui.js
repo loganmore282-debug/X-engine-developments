@@ -3,7 +3,7 @@
 // A fake BankPay runs inside this test (it makes the order and answers with a payment page address).
 // node test-choco-bankpay-ui.js
 const http = require('http'), fs = require('fs'), path = require('path'); const { chromium } = require('playwright'); const { harness } = require('./test-choco-lib.js');
-const ROOT = path.join(__dirname, 'user'), API = 'https://api.choco.example.com', PW = 'Test-pass-77!';
+const ROOT = path.join(__dirname, 'user'), API = 'https://api.choco-mcc.com', PW = 'Test-pass-77!';
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.jpg': 'image/jpeg' };
 async function run(rk) {
   const h = harness('bpui' + rk); let br, web, fails = 0, n = 0; const ug = true, phone = '771234567';

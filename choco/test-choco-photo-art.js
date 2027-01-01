@@ -80,7 +80,7 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.
   const { chromium } = require('playwright'); await h.start({ TZ: 'UTC' });
   // Uganda recharges are by Uganda Pay only, and the Deposit page is "paused" until a Merchant ID is saved: save one so its pictures are drawn.
   await h.admin('POST', '/admin/ugpay/save', { kind: 'mtn', accountName: 'TEST ACCOUNT', merchantCode: '52654001' }, 'ug');
-  const ROOT = path.join(__dirname, 'user'), API = 'https://api.choco.example.com';
+  const ROOT = path.join(__dirname, 'user'), API = 'https://api.choco-mcc.com';
   const web = http.createServer((q, r) => { const f = path.join(ROOT, q.url.split('?')[0] === '/' ? 'index.html' : decodeURIComponent(q.url.split('?')[0])); if (!f.startsWith(ROOT) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.statusCode = 404; return r.end(); } r.setHeader('content-type', MIME[path.extname(f)] || 'application/octet-stream'); r.end(fs.readFileSync(f)); });
   await new Promise(r => web.listen(0, '127.0.0.1', r)); const br = await chromium.launch();
   try {

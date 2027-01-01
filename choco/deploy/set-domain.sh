@@ -3,7 +3,8 @@
 #   bash /srv/choco-src/choco/deploy/set-domain.sh yourdomain.com
 # Addresses it sets up:  api.yourdomain.com (the backend), app.yourdomain.com (the member app), cay43cfo.yourdomain.com (the admin panel, the hidden
 # label is the one inside nginx-choco.conf.template). It REFUSES to run while the domain is still the placeholder choco.example.com.
-# It changes NOTHING until the three DNS "A" records exist (it prints them first) and the app files already point at api.yourdomain.com
+# DNS: with a Hostinger API token (asked for once, kept in /srv/choco-secrets/hostinger.token) it CREATES the three A records itself and waits for them; without one it prints them to add by hand.
+# It changes NOTHING else until the three DNS "A" records exist (it prints them first) and the app files already point at api.yourdomain.com
 # (if they do not, it prints the exact two commands to run on a computer, then push). Nothing here touches any other app.
 set -u
 [ "$(id -u)" = 0 ] || { echo "Run this as root."; exit 1; }
@@ -28,6 +29,31 @@ echo; echo "DNS records needed at the place your domain's DNS is managed (type A
 echo "    api   ($DOM -> api.$DOM)"
 echo "    app   (app.$DOM)"
 echo "    $ADMIN_LABEL   ($ADMIN_LABEL.$DOM, the hidden admin address)"
+TOKEN_FILE=${CHOCO_HOSTINGER_TOKEN_FILE:-$SECRETS_DIR/hostinger.token}
+HDNS="$(command -v node) $HERE/hostinger-dns.js"
+AUTO=""
+if [ -n "$MYIP" ]; then
+  if [ ! -s "$TOKEN_FILE" ] && [ -t 0 ]; then
+    echo; echo "To let this script make the three DNS records by itself, paste a Hostinger API token (hPanel -> your profile -> API -> create a token)."
+    printf "Token (nothing shows as you type; press Enter alone to add the records by hand): "; read -rs T; echo
+    T=$(printf '%s' "$T" | tr -d '[:space:]')
+    [ -n "$T" ] && { mkdir -p "$SECRETS_DIR"; (umask 077; printf '%s\n' "$T" > "$TOKEN_FILE"); chmod 600 "$TOKEN_FILE"; }
+  fi
+  if [ -s "$TOKEN_FILE" ]; then
+    if OUT=$($HDNS check "$DOM" 2>&1); then
+      echo "Hostinger: $OUT"; AUTO=1
+      for L in api app $ADMIN_LABEL; do $HDNS a "$DOM" "$L" "$MYIP" 2>&1 | sed 's/^/    made  /' || true; done
+      printf "Waiting for the records to answer"
+      for i in $(seq 1 60); do
+        OKALL=1; for H in api.$DOM app.$DOM $ADMIN_LABEL.$DOM; do [ "$(getent ahostsv4 "$H" 2>/dev/null | awk '{print $1; exit}')" = "$MYIP" ] || OKALL=""; done
+        [ -n "$OKALL" ] && break; printf "."; sleep 5
+      done; echo
+    else
+      echo "Hostinger said: $OUT"; echo "(The token was refused, or $DOM is not in that Hostinger account. Add the records by hand, or make a new token and run this again.)"
+      case "$OUT" in *"said 401"*|*"said 403"*) rm -f "$TOKEN_FILE" ;; esac
+    fi
+  fi
+fi
 MISSING=""
 for H in api.$DOM app.$DOM $ADMIN_LABEL.$DOM; do
   HIP=$(getent ahostsv4 "$H" 2>/dev/null | awk '{print $1; exit}')

@@ -3,7 +3,7 @@
 // the phone Back button, resuming the same order, and the credited screen once the owner approves it. A Cote d'Ivoire member never sees it.
 // node test-choco-ugpay-ui.js
 const http = require('http'), fs = require('fs'), path = require('path'); const { chromium } = require('playwright'); const { harness } = require('./test-choco-lib.js');
-const ROOT = path.join(__dirname, 'user'), API = 'https://api.choco.example.com', PW = 'Test-pass-77!';
+const ROOT = path.join(__dirname, 'user'), API = 'https://api.choco-mcc.com', PW = 'Test-pass-77!';
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.jpg': 'image/jpeg' };
 async function run(rk) {
   const h = harness('ugpui' + rk); let br, web, fails = 0, n = 0; const ug = true, phone = '771234567';

@@ -1,7 +1,7 @@
 'use strict';
 // Côte d'Ivoire's payout account form: phone number, Wave network, the Wave account owner's name, all in French. Uganda's form is unchanged. Also: no English text left in the member app's pages in French.
 const http = require('http'), fs = require('fs'), path = require('path'); const { chromium } = require('playwright'); const { harness } = require('./test-choco-lib.js'); const h = harness('waveacct');
-const API = 'https://api.choco.example.com', cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
+const API = 'https://api.choco-mcc.com', cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
 (async () => {
   await h.start({ TZ: 'UTC' }); const ci = await h.signup(h.CI(1), { fund: 60000 }), ug = await h.signup(h.UG(1), { fund: 60000 });
   const srv = http.createServer((q, s) => { let p = path.join(__dirname, 'user', decodeURIComponent(new URL(q.url, 'http://x').pathname)); if (!fs.existsSync(p) || fs.statSync(p).isDirectory()) p = path.join(__dirname, 'user/index.html'); s.writeHead(200, { 'content-type': /html$/.test(p) ? 'text/html' : /css$/.test(p) ? 'text/css' : /js$/.test(p) ? 'text/javascript' : 'application/octet-stream' }); fs.createReadStream(p).pipe(s); });

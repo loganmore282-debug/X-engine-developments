@@ -25,4 +25,21 @@ for (const d of ['choco.example.com', 'example.com', 'x.example.com']) {
 const tpl = fs.readFileSync(path.join(dir, 'nginx-choco.conf.template'), 'utf8');
 for (const z of tpl.match(/zone=([a-z_]+)/g)) assert.match(z, /zone=choco_/, 'zone ' + z);
 assert.match(tpl, /127\.0\.0\.1:3026/);
-console.log('Choco deploy scripts (syntax, own names and ports, placeholder domain refused, nginx zones choco_*): pass');
+// hostinger-dns.js "a": makes exactly one A record per call (api, app, the hidden admin name), replace-by-name, ttl 300, with the bearer token; bad names / addresses never reach the API
+const set = fs.readFileSync(path.join(dir, 'set-domain.sh'), 'utf8');
+assert.match(set, /hostinger-dns\.js/); assert.match(set, /for L in api app \$ADMIN_LABEL; do \$HDNS a "\$DOM" "\$L" "\$MYIP"/, 'set-domain.sh makes the three records through the Hostinger API');
+(async () => {
+  const http = require('node:http'), calls = [];
+  const srv = http.createServer((q, r) => { let b = ''; q.on('data', d => b += d); q.on('end', () => { calls.push({ m: q.method, u: q.url, auth: q.headers.authorization, b: b ? JSON.parse(b) : null }); r.setHeader('content-type', 'application/json'); r.end('[]'); }); });
+  await new Promise(r => srv.listen(0, '127.0.0.1', r));
+  const env = Object.assign({}, process.env, { HOSTINGER_API: 'http://127.0.0.1:' + srv.address().port, HOSTINGER_API_TOKEN: 'tok123', CHOCO_HOSTINGER_TOKEN_FILE: '/nonexistent/none' });
+  const run = args => new Promise(res => cp.execFile('node', [path.join(dir, 'hostinger-dns.js'), ...args], { env }, (e, so, se) => res({ code: e ? e.code : 0, so, se })));
+  for (const name of ['api', 'app', 'cay43cfo']) { const r = await run(['a', 'choco-mcc.com', name, '161.97.98.107']); assert.equal(r.code, 0, r.se); assert.match(r.so, new RegExp(name + '\\.choco-mcc\\.com -> 161\\.97\\.98\\.107')); }
+  assert.equal(calls.length, 3, 'one call per record');
+  calls.forEach((c, i) => { const name = ['api', 'app', 'cay43cfo'][i]; assert.equal(c.m, 'PUT'); assert.equal(c.u, '/api/dns/v1/zones/choco-mcc.com'); assert.equal(c.auth, 'Bearer tok123');
+    assert.deepEqual(c.b, { overwrite: true, zone: [{ name, type: 'A', ttl: 300, records: [{ content: '161.97.98.107' }] }] }); });
+  for (const bad of [['a', 'choco-mcc.com', '*', '1.2.3.4'], ['a', 'choco-mcc.com', 'api', '999x'], ['a', 'choco-mcc.com', '-x', '1.2.3.4'], ['a', 'choco-mcc.com', 'a.b', '1.2.3.4'], ['a', '', 'api', '1.2.3.4']]) { const r = await run(bad); assert.notEqual(r.code, 0, bad.join(' ') + ' must be refused'); }
+  assert.equal(calls.length, 3, 'a refused record never reaches the API');
+  srv.close();
+  console.log('Choco deploy scripts (syntax, own names and ports, placeholder domain refused, nginx zones choco_*, Hostinger makes the three records): pass');
+})().catch(e => { console.error(e); process.exit(1); });

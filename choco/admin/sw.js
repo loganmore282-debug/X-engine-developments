@@ -6,7 +6,7 @@ const SHELL = ['/', '/index.html', '/manifest.json', '/icon-192.png', '/icon-512
 // the offline shell copy. Before this, the admin panel read the PNG that
 // shipped in the repo, so replacing the icon in Admin -> Brand changed the
 // members' app and left the admin's own icon untouched forever.
-const BRAND_ICON = 'https://api.choco.example.com/public/app-icon-192.png';
+const BRAND_ICON = 'https://api.choco-mcc.com/public/app-icon-192.png';
 
 // The backend address, derived from BRAND_ICON so there is still exactly one place that moves when the backend does (see set-backend-url.js).
 const API_ORIGIN = new URL(BRAND_ICON).origin;

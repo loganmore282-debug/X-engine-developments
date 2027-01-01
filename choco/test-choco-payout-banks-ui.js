@@ -3,7 +3,7 @@
 // The page tests with a made-up API passed while the real app blinked, because the real answers carry more (mySpinsToday, a message without a date, a session time by the server's clock).
 //   node test-choco-live-run.js          both countries      node test-choco-live-run.js ug | ci
 const http = require('http'), fs = require('fs'), path = require('path'); const { chromium } = require('playwright'); const { harness } = require('./test-choco-lib.js');
-const ROOT = path.join(__dirname, 'user'), API = 'https://api.choco.example.com', PW = 'Test-pass-77!';
+const ROOT = path.join(__dirname, 'user'), API = 'https://api.choco-mcc.com', PW = 'Test-pass-77!';
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.jpg': 'image/jpeg' };
 async function run(rk) {
   const h = harness('banksui' + rk); let br, web, fails = 0, n = 0; const ug = rk === 'ug', phone = ug ? '771234567' : '0748319256';

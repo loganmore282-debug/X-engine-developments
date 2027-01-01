@@ -41,7 +41,7 @@ if (WHICH !== 'user' && WHICH !== 'admin') {
 }
 const ROOT = path.join(__dirname, WHICH);
 const PORT = Number(process.env.PORT) || 8100;
-const API_ORIGIN = (process.env.CHOCO_API_ORIGIN || 'https://api.choco.example.com')
+const API_ORIGIN = (process.env.CHOCO_API_ORIGIN || 'https://api.choco-mcc.com')
   .trim().replace(/\/+$/, '');
 
 if (!fs.existsSync(path.join(ROOT, 'index.html'))) {

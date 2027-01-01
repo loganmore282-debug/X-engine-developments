@@ -13,7 +13,7 @@
      disableConsoleOutput helper (Function('return this')()), whose catch branch falls back to `window`. Do NOT add 'unsafe-eval' to silence it.
      The fonts are the app's own files (font-src 'self'): nothing is fetched from a font host any more. frame-ancestors is not here (a meta
      policy cannot express it); the server header carries it. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src 'self' https://api.choco.example.com; worker-src 'self'; manifest-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src 'self' https://api.choco-mcc.com; worker-src 'self'; manifest-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'">
 <!-- The status bar takes the page's own top colour so it reads as part of the page. manifest.json's theme_color must match; an
      already-installed app keeps the colour it was installed with until it is reinstalled. -->
 <script>
@@ -245,7 +245,7 @@ window.createChocoIdleSession = function(key, onExpire, onActivity){
   // from anyone else. It keeps the small surface the app's screens were written against (window.fbSignIn / fbCreateUser / fbSignOut /
   // fbChangePassword / fbAuth.currentUser and the 'snow-auth' event), so those screens did not have to change.
   // The origin below is rewritten by set-backend-url.js together with the app's other copies of it.
-  const CHOCO_AUTH_API = 'https://api.choco.example.com';
+  const CHOCO_AUTH_API = 'https://api.choco-mcc.com';
   const KEY = 'choco_auth_session';
   // The session is kept on the phone (SESSION_POLICY.md): closing the app does not sign the member out. The token is random, expires on the
   // server (7 days unused, 30 days in all) and is revoked there by Log out or a password change.
