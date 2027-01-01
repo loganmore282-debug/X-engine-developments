@@ -67,21 +67,40 @@ if ! grep -q "^var API_BASE = 'https://api.$DOM'" "$CHOCO/user-src/original_modu
   echo "Then on this server:  bash $CHOCO/deploy/quick-update.sh   and run this command again. NOTHING was changed."; exit 1
 fi
 
-echo; echo "1/4  nginx"
+echo; echo "1/4  nginx (first the plain address, so the HTTPS certificate can be made)"
 CONF=/etc/nginx/conf.d/choco.conf
+NGXMAIN=${CHOCO_NGINX_MAIN_CONF:-/etc/nginx/nginx.conf}
+command -v certbot >/dev/null 2>&1 || { echo "certbot is not installed."; exit 1; }
 [ -f "$CONF" ] && cp "$CONF" "$CONF.before-domain"
-sed "s/CHOCO_DOMAIN/$DOM/g" "$TEMPLATE" > "$CONF.new" && mv "$CONF.new" "$CONF"
+bash "$HERE/free-stock-tls.sh" "$NGXMAIN"
+put_back() {
+  [ -f "$CONF.before-domain" ] && cp "$CONF.before-domain" "$CONF" || rm -f "$CONF"
+  [ -f "$NGXMAIN.before-choco-domain" ] && cp "$NGXMAIN.before-choco-domain" "$NGXMAIN"
+  nginx -t >/dev/null 2>&1 && systemctl reload nginx
+}
+mkdir -p /var/www/certbot
+# nginx refuses a "listen 443 ssl" block that has no certificate yet, so the certificate comes first: only the port-80 block (it answers certbot's check) goes live now.
+sed "s/CHOCO_DOMAIN/$DOM/g" "$TEMPLATE" | awk '/^server \{/{n++} n==1{print} /^\}/ && n==1{exit}' > "$CONF.new" && mv "$CONF.new" "$CONF"
 if ! nginx -t >/tmp/choco.nginxtest 2>&1; then
-  tail -4 /tmp/choco.nginxtest; [ -f "$CONF.before-domain" ] && cp "$CONF.before-domain" "$CONF" || rm -f "$CONF"
-  echo "nginx refused the file; put back as it was. Send me the lines above."; exit 1
+  tail -4 /tmp/choco.nginxtest; put_back; echo "nginx refused the file; put back as it was. Send me the lines above."; exit 1
 fi
 systemctl reload nginx && echo "    nginx reloaded"
 
 echo "2/4  HTTPS certificate"
-command -v certbot >/dev/null 2>&1 || { echo "certbot is not installed."; exit 1; }
-certbot --nginx --cert-name "api.$DOM" --expand -d "api.$DOM" -d "app.$DOM" -d "$ADMIN_LABEL.$DOM" --non-interactive --agree-tos --register-unsafely-without-email --redirect 2>&1 | tail -3
-sed -i -E 's#return 301 https://#return 308 https://#' "$CONF"
-nginx -t >/dev/null 2>&1 && systemctl reload nginx
+CERTDIR=/etc/letsencrypt/live/api.$DOM
+if [ ! -s "$CERTDIR/fullchain.pem" ]; then
+  certbot certonly --webroot -w /var/www/certbot --cert-name "api.$DOM" -d "api.$DOM" -d "app.$DOM" -d "$ADMIN_LABEL.$DOM" --non-interactive --agree-tos --register-unsafely-without-email --deploy-hook "systemctl reload nginx" 2>&1 | tail -4
+fi
+if [ ! -s "$CERTDIR/fullchain.pem" ]; then put_back; echo "The HTTPS certificate was not made (see the lines above). Everything was put back as it was. Check the three records point to this server, wait a few minutes and run this again."; exit 1; fi
+echo "    certificate ready"
+# the full file: the certificate lines go into every "listen 443" block, and plain http now sends people to https
+sed "s/CHOCO_DOMAIN/$DOM/g" "$TEMPLATE" \
+  | sed "/listen \[::\]:443 ssl http2;/a\\    ssl_certificate $CERTDIR/fullchain.pem;\\n    ssl_certificate_key $CERTDIR/privkey.pem;" \
+  | sed '0,/return 404;/s#return 404;#return 308 https://$host$request_uri;#' > "$CONF.new" && mv "$CONF.new" "$CONF"
+if ! nginx -t >/tmp/choco.nginxtest 2>&1; then
+  tail -4 /tmp/choco.nginxtest; put_back; echo "nginx refused the full file; put back as it was. Send me the lines above."; exit 1
+fi
+systemctl reload nginx && echo "    nginx reloaded with https"
 
 echo "3/4  Telling the server its domain"
 CHOCO_SECRET_VALUE="$DOM" node "$HERE/set-secret.js" BASE_DOMAIN >/dev/null && echo "    BASE_DOMAIN saved"

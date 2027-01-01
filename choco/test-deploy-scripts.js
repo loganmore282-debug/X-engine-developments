@@ -28,6 +28,27 @@ assert.match(tpl, /127\.0\.0\.1:3026/);
 // hostinger-dns.js "a": makes exactly one A record per call (api, app, the hidden admin name), replace-by-name, ttl 300, with the bearer token; bad names / addresses never reach the API
 const set = fs.readFileSync(path.join(dir, 'set-domain.sh'), 'utf8');
 assert.match(set, /hostinger-dns\.js/); assert.match(set, /for L in api app \$ADMIN_LABEL; do \$HDNS a "\$DOM" "\$L" "\$MYIP"/, 'set-domain.sh makes the three records through the Hostinger API');
+// free-stock-tls.sh: the stock ssl_protocols / ssl_prefer_server_ciphers lines of nginx.conf are commented out once (copy kept), nothing else changes, a second run is a no-op
+{
+  const os = require('node:os'), tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'choco-ngx-')), f = path.join(tmp, 'nginx.conf');
+  const stock = 'http {\n\tsendfile on;\n\tssl_protocols TLSv1 TLSv1.1 TLSv1.2 TLSv1.3; # Dropping SSLv3\n\tssl_prefer_server_ciphers on;\n\tinclude /etc/nginx/conf.d/*.conf;\n}\n';
+  fs.writeFileSync(f, stock);
+  let r = cp.spawnSync('bash', [path.join(dir, 'free-stock-tls.sh'), f], { encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr);
+  const after = fs.readFileSync(f, 'utf8');
+  assert.doesNotMatch(after, /^\s*ssl_protocols/m); assert.doesNotMatch(after, /^\s*ssl_prefer_server_ciphers/m);
+  assert.match(after, /sendfile on;/); assert.match(after, /include \/etc\/nginx\/conf\.d\/\*\.conf;/);
+  assert.equal(fs.readFileSync(f + '.before-choco-domain', 'utf8'), stock, 'the original is kept');
+  r = cp.spawnSync('bash', [path.join(dir, 'free-stock-tls.sh'), f], { encoding: 'utf8' }); assert.equal(fs.readFileSync(f, 'utf8'), after, 'a second run changes nothing'); assert.equal(r.stdout.trim(), '');
+  assert.match(set, /free-stock-tls\.sh/, 'set-domain.sh calls it before nginx is tested');
+  assert.match(set, /cp "\$NGXMAIN\.before-choco-domain" "\$NGXMAIN"/, 'and puts nginx.conf back if nginx refuses the new file');
+}
+// set-domain.sh order: the plain port-80 block first, THEN the certificate (webroot), THEN the full file with the certificate lines (nginx refuses a "listen 443 ssl" block that has none)
+{
+  const iBoot = set.indexOf("awk '/^server"), iCert = set.indexOf('certbot certonly --webroot'), iFull = set.indexOf('ssl_certificate $CERTDIR/fullchain.pem');
+  assert.ok(iBoot > 0 && iCert > iBoot && iFull > iCert, 'set-domain.sh: port-80 block, then certificate, then the full nginx file');
+  assert.doesNotMatch(set, /certbot --nginx/, 'no certbot installer (it cannot edit a file nginx already refuses)');
+  assert.match(set, /put_back/); assert.match(set, /ssl_certificate_key \$CERTDIR\/privkey\.pem/);
+}
 (async () => {
   const http = require('node:http'), calls = [];
   const srv = http.createServer((q, r) => { let b = ''; q.on('data', d => b += d); q.on('end', () => { calls.push({ m: q.method, u: q.url, auth: q.headers.authorization, b: b ? JSON.parse(b) : null }); r.setHeader('content-type', 'application/json'); r.end('[]'); }); });
