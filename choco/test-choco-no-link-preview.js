@@ -19,5 +19,5 @@ const empty = rd('user/no-preview.html'); assert.ok(!/<title|<link|<img|property
 // admin: no words card, no picture slot
 assert.ok(!/lpCard|lpSave|linkPreviewTitle/.test(pic), 'the Pictures tab has no link-preview words card');
 assert.ok(!art.includes("['linkpreview'"), 'art.js has no linkpreview picture slot');
-assert.ok(!/link-preview/.test(pkg), 'the audit list no longer names a link-preview test');
+assert.ok(!/test-choco-link-preview/.test(pkg) && /test-choco-no-link-preview/.test(pkg), 'the audit list runs this test and no old link-preview test');
 console.log('PASS Choco: no link preview (server, nginx, admin): ' + 16 + ' checks');
