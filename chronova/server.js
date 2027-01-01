@@ -1427,13 +1427,13 @@ app.post('/auth/check-username', async (req, res) => {
 // is created — a forged/mistyped code must stop registration, not slide through.
 app.post('/auth/check-referral', async (req, res) => {
   const raw = String(req.body.referralCode || '').trim();
-  if (!raw) return res.json({ status: 'success', valid: true, empty: true }); // no code = fine
+  if (!raw) return res.json({ status: 'success', valid: false, empty: true, reason: 'Invitation code is required' }); // the code is required to sign up
   try {
     let snap = await db.collection('users').where('usernameLower', '==', raw.toLowerCase()).limit(1).get();
     if (snap.empty)
       snap = await db.collection('users').where('referralCode', '==', raw).limit(1).get();
     return res.json({ status: 'success', valid: !snap.empty,
-      reason: snap.empty ? 'That referral code does not exist. Check it or leave it empty.' : '' });
+      reason: snap.empty ? 'That invitation code does not exist. Check it and try again.' : '' });
   } catch (e) { return res.status(500).json({ status: 'error', message: e.message }); }
 });
 
@@ -1623,7 +1623,7 @@ app.post('/register', async (req, res) => {
         refSnap = await db.collection('users').where('referralCode', '==', useCode).limit(1).get();
       if (refSnap.empty && strict)
         return res.status(400).json({ status: 'error', code: 'BAD_REFERRAL',
-          message: 'That referral code does not exist. Check it and try again, or leave it empty.' });
+          message: 'That invitation code does not exist. Check it and try again.' });
       if (!refSnap.empty && refSnap.docs[0].id === userId && strict)
         return res.status(400).json({ status: 'error', code: 'BAD_REFERRAL',
           message: 'You cannot use your own referral code.' });

@@ -64,6 +64,9 @@ const phoneOk = async (phone, pw) => (await post('/auth/login', { phone, passwor
   check('six sign-ups for one phone at the same instant leave exactly one account', par.filter(x => x.status === 'success').length === 1, par.map(x => x.status + ':' + (x.message || '')));
   const prof = await post('/account/create-profile', { username: 'amina', phone: '0771000001' }, reg.customToken);
   check('the session token works for the app\'s calls (create profile)', prof.status === 'success', prof);
+  const ckEmpty = await post('/auth/check-referral', { referralCode: '' }), ckBlank = await post('/auth/check-referral', {}), ckBad = await post('/auth/check-referral', { referralCode: 'NOSUCHCODE' }), ckOk = await post('/auth/check-referral', { referralCode: 'amina' });
+  check('the invitation code is required: an empty or missing code is refused with "Invitation code is required"', ckEmpty.valid === false && ckBlank.valid === false && ckEmpty.reason === 'Invitation code is required', [ckEmpty, ckBlank]);
+  check('a code that belongs to nobody is refused, a real one is accepted', ckBad.valid === false && /does not exist/.test(ckBad.reason) && ckOk.valid === true, [ckBad, ckOk]);
   const noTok = await post('/account/create-profile', { phone: '0771000099' });
   check('with no token the same call is refused', noTok._http === 401, noTok);
 

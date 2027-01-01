@@ -411,6 +411,8 @@ document.getElementById('registerForm').addEventListener('submit', async (e) => 
   if (phone.startsWith('0')) return fieldTip(phoneInput, 'Phone number cannot start with 0');
   if (pass.length < 6) return fieldTip(passInput, 'Password must be at least 6 characters.');
   if (pass !== pass2) return fieldTip(pass2Input, 'The two passwords do not match.');
+  // The invitation code is REQUIRED: nobody can sign up without one (the same words the owner's screenshot shows).
+  if (!ref) return toast('Invitation code is required');
   document.getElementById('authErr').classList.add('hidden');
   const restore = setBusy(document.getElementById('rgSubmit'), 'Please wait');
   try {

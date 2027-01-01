@@ -71,8 +71,19 @@ const stop = async () => { try { browser && await browser.close(); } catch (_) {
 
   const mainShown = pg => pg.waitForFunction(() => !document.getElementById('mainView').classList.contains('hidden'), { timeout: 20000 }).then(() => true, () => false);
   await page.goto(SITE + '/'); await page.waitForSelector('#liPhone', { timeout: 20000 });
+  // Sign-up needs an invitation code now: make a referrer first (through the API) and use its code.
+  const apiPost = async (p, b, t) => (await fetch(WEB + '/k7x2' + p, { method: 'POST', headers: Object.assign({ 'content-type': 'application/json' }, t ? { authorization: 'Bearer ' + t } : {}), body: JSON.stringify(b) })).json();
+  const refReg = await apiPost('/auth/register', { phone: '771000777', password: 'secret12' });
+  const refProf = await apiPost('/account/create-profile', { phone: '0771000777' }, refReg.customToken);
+  const INVITE = refProf.username;
   await page.click('#toRegister'); await sleep(500);
-  await page.fill('#rgPhone', '771000001'); await page.fill('#rgPass', 'secret12'); await page.fill('#rgPass2', 'secret12'); await page.click('#rgSubmit');
+  const ph = await page.getAttribute('#rgRef', 'placeholder');
+  check('the invite box no longer says (optional)', ph === 'Invite code', ph);
+  await page.fill('#rgPhone', '771000001'); await page.fill('#rgPass', 'secret12'); await page.fill('#rgPass2', 'secret12'); await page.fill('#rgRef', ''); await page.click('#rgSubmit');
+  await sleep(500);
+  const tst = await page.evaluate(() => ({ t: (document.querySelector('#toastRoot .toast') || {}).innerText, main: !document.getElementById('mainView').classList.contains('hidden') }));
+  check('Register Now with no invitation code shows the toast "Invitation code is required" and does not sign up', tst.t === 'Invitation code is required' && !tst.main, tst);
+  await page.fill('#rgRef', INVITE); await page.click('#rgSubmit');
   check('a new member signs up and reaches the main screen', await mainShown(page));
   await sleep(2500);
   const sess = await page.evaluate(() => JSON.parse(localStorage.getItem('chr_session_v1') || 'null'));
