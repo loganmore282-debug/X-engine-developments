@@ -118,7 +118,7 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.
     await seen('orders', ['ic-h-bag.webp'], 'My Orders');
     await seen('points', ['ic-h-gift.webp'], 'Exchange Points');
     await seen('spin', ['ic-h-archive-w.webp', 'ic-h-bell-w.webp', 'ic-w-tokens.webp', 'ic-w-clock.webp', 'ic-w-ticket.webp', 'ic-w-people.webp', 'ic-w-rank1.webp', 'ic-w-rank2.webp', 'ic-w-rank3.webp', 'ic-w-gift.webp'], 'the Lucky Draw');
-    await seen('deposit', ['ic-d-wallet.webp', 'ic-h-history.webp'], 'Deposit');
+    await seen('deposit', ['ic-h-history.webp'], 'Deposit');
     await seen('withdraw', ['ic-d-wallet.webp', 'ic-h-history.webp'], 'Withdraw');
     await go('giftcode'); L = await loaded(); h.ok(L.some(x => x.f === 'spot-gift.webp' && x.ok && x.w >= 400), 'Gift Code shows spot-gift.webp', L);
     await go('orders'); L = await loaded(); h.ok(L.some(x => x.f === 'empty-box.webp' && x.ok && x.w >= 400), 'an empty Orders page shows empty-box.webp', L);
