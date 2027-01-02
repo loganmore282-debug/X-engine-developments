@@ -115,14 +115,15 @@ function seedWithdrawal(id, uid, amount = 50000) {
   const successes = results.filter(r => r.body?.status === 'success');
   const conflicts  = results.filter(r => r.code === 409);
   check('exactly ONE of the two simultaneous requests succeeded', successes.length === 1, results.map(r => r.body));
-  check('the other was rejected as a conflict (409), not double-processed', conflicts.length === 1, results.map(r => [r.code, r.body?.message]));
-  check('MarzPay send-money was called exactly ONCE despite two requests', sendMoneyCalls === 1, sendMoneyCalls);
+  check('the other was refused (409 busy, or 400 already settled), not double-processed', results.filter(r => r.code === 409 || r.code === 400).length === 1, results.map(r => [r.code, r.body?.message]));
+  check('MarzPay send-money was NEVER called (Mark as paid only records it)', sendMoneyCalls === 0, sendMoneyCalls);
   const w1 = mockdb.__store.get('withdrawals').get('wit-race-1');
-  check('withdrawal ended up in a single consistent state (processing)', w1.status === 'processing', w1.status);
+  check('withdrawal ended up in a single consistent state (processed, marked by hand)', w1.status === 'processed' && w1.provider === 'manual', w1);
+  check('the member total withdrawn went up exactly once', mockdb.__store.get('users').get('alice-uid').totalWithdrawn === 50000, mockdb.__store.get('users').get('alice-uid').totalWithdrawn);
 
   console.log('\n── 2. A third, later request against the now-processing withdrawal is cleanly rejected (not a 409 — the lock already released)');
   const r3 = await call('POST', '/admin/withdraw/process', { body: { ...ADMIN, withdrawalId: 'wit-race-1' } });
-  check('follow-up call gets the normal "already processing" 400, proving the lock was released after the race', r3.code === 400 && /processing/.test(r3.body?.message || ''), r3.body);
+  check('follow-up call gets the normal "already processing" 400, proving the lock was released after the race', r3.code === 400 && /processed/.test(r3.body?.message || ''), r3.body);
 
   console.log('\n── 3. "Process" racing "Reject" on the same withdrawal — must never pay AND refund');
   // Real life: the wallet is already debited by the 50000 the moment the user
@@ -140,13 +141,13 @@ function seedWithdrawal(id, uid, amount = 50000) {
   ]);
   const w2 = mockdb.__store.get('withdrawals').get('wit-race-2');
   const bobBal = mockdb.__store.get('users').get('bob-uid').walletBalance;
-  check('final withdrawal status is a single coherent outcome (processing XOR failed)', w2.status === 'processing' || w2.status === 'failed', w2.status);
+  check('final withdrawal status is a single coherent outcome (processed XOR failed)', w2.status === 'processed' || w2.status === 'failed', w2.status);
   if (w2.status === 'failed') {
     check('rejected path: wallet was refunded exactly once (no double refund)', bobBal === 1000000, bobBal);
     check('rejected path: MarzPay was never actually called', sendMoneyCalls === 0, sendMoneyCalls);
   } else {
     check('processed path: wallet was NOT also refunded (still debited, money in flight)', bobBal === 950000, bobBal);
-    check('processed path: MarzPay was called exactly once', sendMoneyCalls === 1, sendMoneyCalls);
+    check('processed path: MarzPay was never called', sendMoneyCalls === 0, sendMoneyCalls);
   }
 
   console.log('\n── 4. Admin "Sync MarzPay" button settles a stuck processing withdrawal on demand');

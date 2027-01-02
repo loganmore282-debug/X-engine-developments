@@ -3955,6 +3955,8 @@ async function autoReleaseWithdrawal(witDoc) {
 
 let _sweepingWithdrawals = false;
 async function sweepPendingWithdrawals() {
+  return 0; // the server never sends a payout by itself any more: the owner sends by hand and taps "Mark as paid" (2027-01-02)
+  // eslint-disable-next-line no-unreachable
   if (!inWithdrawWindow()) return 0; // outside 7am-6pm Kampala — the server takes no action
   if (_sweepingWithdrawals) return 0;
   _sweepingWithdrawals = true;
@@ -3999,64 +4001,14 @@ app.post('/admin/withdraw/process', async (req, res) => {
 
     const phone = wit.withdrawalPhone || wit.userPhone || '';
     const netAmount = wit.netAmount || wit.amount;
-    // MarzPay is the only payout path — deposits and withdrawals both run through
-    // it exclusively, so there is no provider to pick.
-    // ── MarzPay payout ──
-    const reference = uuidv4();
-    const processedByPre = req.adminUser?.username || 'owner-key';
-    // Mark this as "being sent" and record OUR OWN reference BEFORE calling
-    // the gateway, not after. marzSendMoney() below can trigger a REAL
-    // MarzPay payout even if this process crashes right after that call
-    // succeeds (a redeploy at the wrong instant) — writing this first means
-    // a crash can never leave an invisible payout stuck silently at
-    // 'pending' forever with no trace of what was actually attempted.
-    await db.collection('withdrawals').doc(withdrawalId).update({
-      status: 'sending', sendingReference: reference, sendingBy: processedByPre, sendingAt: FieldValue.serverTimestamp()
-    });
-    const mpData = await marzSendMoney({
-      amount: netAmount, phone, reference, description: wit.userName || wit.userId,
-      callbackUrl: PUBLIC_URL ? PUBLIC_URL + '/withdraw/callback' : undefined
-    });
-    const witSandbox = mpData.status === 'sandbox' || mpData.data?.disbursement?.mode === 'sandbox';
-    if (mpData.status !== 'success' && mpData.status !== 'pending' && !witSandbox) {
-      // Gateway explicitly rejected — no money moved, so it's safe to put
-      // this back to 'pending' exactly as before (matching the message
-      // below, which promises it stays pending and untouched).
-      await db.collection('withdrawals').doc(withdrawalId).update({
-        status: 'pending', sendingReference: null, sendingBy: null, sendingAt: null
-      }).catch(() => {});
-      const reason = marzUserMsg(mpData, '');
-      const detail = (reason && reason !== PROVIDER_BUSY_MSG) ? ` MarzPay said: ${reason}` : '';
-      return res.status(400).json({ status: 'error',
-        message: `MarzPay could not send this payout right now. That is on the payment provider's side, not the panel.${detail} The withdrawal stays pending and the money is untouched, so just try again in a moment (or check your MarzPay disbursement balance).` });
-    }
-    const { date, time } = nowStr();
-    const batch = db.batch();
-    const marzTxUuid = mpData.data?.transaction?.uuid || '';
-    // Who approved this and when — stored right on the withdrawal record
-    // itself (not just the separate Activity Log) so it's visible directly
-    // alongside the payout in the Withdrawals list.
+    // MARK AS PAID (owner, 2027-01-02): the owner sends the money by hand from their own phone, then taps this. Nothing is sent through MarzPay any more:
+    // this only records it as paid (status 'processed', the member's total withdrawn goes up, the transaction turns to success).
     const processedBy = req.adminUser?.username || 'owner-key';
-    if (witSandbox) {
-      batch.update(db.collection('withdrawals').doc(withdrawalId), {
-        status: 'processed', provider: 'marzpay', marzReference: reference, marzTxUuid, processedBy,
-        processedAt: FieldValue.serverTimestamp(), completedAt: FieldValue.serverTimestamp()
-      });
-      batch.update(db.collection('users').doc(wit.userId), { totalWithdrawn: FieldValue.increment(netAmount) });
-    } else {
-      batch.update(db.collection('withdrawals').doc(withdrawalId), {
-        status: 'processing', provider: 'marzpay', marzReference: reference, marzTxUuid, processedBy, processedAt: FieldValue.serverTimestamp()
-      });
-    }
-    await batch.commit();
-    try {
-      const txSnap = await db.collection('transactions').where('withdrawalId', '==', withdrawalId).limit(1).get();
-      if (!txSnap.empty) await txSnap.docs[0].ref.update({ status: witSandbox ? 'success' : 'processing', marzReference: reference });
-    } catch (txErr) { console.warn('Process tx update (non-critical):', txErr.message); }
-    logAdminAction(req, 'withdrawal_processed', { withdrawalId, amount: netAmount, phone, userId: wit.userId });
-    return res.json({ status: 'success',
-      message: witSandbox ? `Sandbox: withdrawal marked complete — ${fmtUGX(netAmount)} to ${phone}` : `Withdrawal processing. ${fmtUGX(netAmount)} is being sent to ${phone}`,
-      sandbox: witSandbox });
+    const done = await completeWithdrawal(witSnap);
+    if (!done) return res.status(409).json({ status: 'error', message: 'This withdrawal was already settled a moment ago. Refresh the list.' });
+    await witSnap.ref.update({ provider: 'manual', processedBy, processedAt: FieldValue.serverTimestamp() }).catch(() => {});
+    logAdminAction(req, 'withdrawal_marked_paid', { withdrawalId, amount: netAmount, phone, userId: wit.userId });
+    return res.json({ status: 'success', message: `Marked as paid: ${fmtUGX(netAmount)} to ${phone}` });
   } catch (e) {
     console.error('Process withdrawal error:', e.message);
     const friendly = /abort|timeout|fetch failed|network|ENOTFOUND|ECONN|Unexpected token|JSON/i.test(e.message || '')

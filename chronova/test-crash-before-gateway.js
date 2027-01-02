@@ -101,26 +101,19 @@ function seedUser(uid, overrides = {}) {
   check('the Integrity Audit still flags such a row once it\'s been sitting a few minutes, with its reference for the owner to check on the gateway dashboard',
     !!stuckDep && !!stuckDep.reference, r.body?.alerts);
 
-  console.log('\n── Withdrawal: a crash during the gateway call leaves a findable record, not a silently-stuck "pending"');
+  console.log('\n── Withdrawal: "Mark as paid" never touches the gateway and never leaves a half-done "sending" row');
   seedUser('paul-uid', { walletBalance: 50000 });
   mockdb.__store.get('withdrawals') || mockdb.__store.set('withdrawals', new Map());
   mockdb.__store.get('withdrawals').set('wit-paul-1', {
     userId: 'paul-uid', userName: 'paul-uid', userPhone: '0771000002', withdrawalPhone: '0771000002',
     amount: 20000, fee: 0, netAmount: 20000, status: 'pending', createdAt: new Date(),
   });
-  killSend = true;
+  killSend = true;   // if the gateway were called, it would crash
   const r2 = await call('POST', '/admin/withdraw/process', { body: { ...ADMIN, withdrawalId: 'wit-paul-1' } });
   killSend = false;
-  check('the client sees the call fail (500)', r2.code === 500, r2.body);
+  check('the call succeeds even though the gateway would have crashed (it is never called)', r2.code === 200 && r2.body?.status === 'success', r2.body);
   const witAfter = mockdb.__store.get('withdrawals').get('wit-paul-1');
-  check('the withdrawal is NOT silently stuck at plain \'pending\' with no trace — it shows \'sending\' + our reference',
-    witAfter.status === 'sending' && !!witAfter.sendingReference, witAfter);
-
-  witAfter.sendingAt = new Date(Date.now() - 5 * 60000);
-  r = await call('POST', '/admin/integrity', { body: { ...ADMIN } });
-  const stuckWit = (r.body?.alerts || []).find(a => a.kind === 'withdrawal_stuck_sending' && a.withdrawalId === 'wit-paul-1');
-  check('the Integrity Audit flags the stuck withdrawal too, with its reference for the owner to check against the gateway',
-    !!stuckWit && !!stuckWit.reference, r.body?.alerts);
+  check('the withdrawal is processed, marked by hand, with no "sending" trace', witAfter.status === 'processed' && witAfter.provider === 'manual' && !witAfter.sendingReference, witAfter);
 
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
